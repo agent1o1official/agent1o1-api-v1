@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Auth\AuthEventController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LoginController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutEverywhereController;
@@ -17,5 +18,6 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
     Route::middleware('auth:api')->group(function (): void {
         Route::post('logout', [LogoutController::class, 'store'])->name('logout');
         Route::post('logout-all', [LogoutEverywhereController::class, 'store'])->name('logout-all');
+        Route::get('events', [AuthEventController::class, 'index'])->name('events.index');
     });
 });

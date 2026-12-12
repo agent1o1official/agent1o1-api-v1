@@ -6,6 +6,7 @@ namespace App\Actions\Auth;
 
 use App\Data\Auth\Registration;
 use App\Data\Auth\SignedIn;
+use App\Enums\Auth\AuthEvent;
 use App\Models\Auth\User;
 use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Auth\Events\Registered;
@@ -16,6 +17,7 @@ final readonly class RegisterUser
 {
     public function __construct(
         private TokenIssuer $tokens,
+        private RecordAuthEvent $recordAuthEvent,
     ) {}
 
     /**
@@ -34,6 +36,8 @@ final readonly class RegisterUser
 
             return new SignedIn($user, $this->tokens->forPassword($user->email, $registration->password));
         });
+
+        $this->recordAuthEvent->handle(AuthEvent::Registered, $signedIn->user);
 
         event(new Registered($signedIn->user));
 

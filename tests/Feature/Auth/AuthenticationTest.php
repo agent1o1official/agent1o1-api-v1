@@ -5,16 +5,10 @@ declare(strict_types=1);
 use App\Models\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
-use Laravel\Passport\ClientRepository;
 
 uses(RefreshDatabase::class);
 
-beforeEach(function (): void {
-    $client = resolve(ClientRepository::class)->createPasswordGrantClient('Agent1o1', 'users', confidential: true);
-
-    config()->set('passport.password_client_id', $client->getKey());
-    config()->set('passport.password_client_secret', $client->plainSecret);
-});
+beforeEach(fn () => createPasswordClient());
 
 /** Get the refresh token cookie a sign-in set. */
 function refreshTokenFrom(TestResponse $response): string
@@ -26,8 +20,8 @@ it('registers an account and signs it in', function (): void {
     $response = $this->postJson('/api/v1/auth/register', [
         'name' => 'Ada Lovelace',
         'email' => ' Ada@Example.com ',
-        'password' => 'a-long-password',
-        'password_confirmation' => 'a-long-password',
+        'password' => 'Str0ng-pass!',
+        'password_confirmation' => 'Str0ng-pass!',
     ]);
 
     $response->assertCreated()
@@ -46,27 +40,27 @@ it('refuses an email that is already taken', function (): void {
     $this->postJson('/api/v1/auth/register', [
         'name' => 'Ada',
         'email' => 'ADA@example.com',
-        'password' => 'a-long-password',
-        'password_confirmation' => 'a-long-password',
+        'password' => 'Str0ng-pass!',
+        'password_confirmation' => 'Str0ng-pass!',
     ])->assertUnprocessable()->assertJsonPath('success', false)->assertJsonValidationErrors('email');
 });
 
 it('logs in with the right password only', function (): void {
-    User::factory()->create(['email' => 'ada@example.com', 'password' => 'a-long-password']);
+    User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
 
     $this->postJson('/api/v1/auth/login', ['email' => 'ada@example.com', 'password' => 'wrong-password'])
         ->assertUnprocessable()
         ->assertJsonPath('errors.email.0', 'These credentials do not match our records.');
 
-    $this->postJson('/api/v1/auth/login', ['email' => 'Ada@Example.com', 'password' => 'a-long-password'])
+    $this->postJson('/api/v1/auth/login', ['email' => 'Ada@Example.com', 'password' => 'Str0ng-pass!'])
         ->assertOk()
         ->assertJsonPath('data.user.email', 'ada@example.com');
 });
 
 it('swaps a refresh token for new tokens once', function (): void {
-    User::factory()->create(['email' => 'ada@example.com', 'password' => 'a-long-password']);
+    User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
 
-    $refreshToken = refreshTokenFrom($this->postJson('/api/v1/auth/login', ['email' => 'ada@example.com', 'password' => 'a-long-password']));
+    $refreshToken = refreshTokenFrom($this->postJson('/api/v1/auth/login', ['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']));
 
     $refreshed = $this->withCredentials()->withUnencryptedCookie('refresh_token', $refreshToken)->postJson('/api/v1/auth/refresh');
 
@@ -82,9 +76,9 @@ it('asks for a refresh token cookie', function (): void {
 });
 
 it('logs out the current session', function (): void {
-    User::factory()->create(['email' => 'ada@example.com', 'password' => 'a-long-password']);
+    User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
 
-    $accessToken = $this->postJson('/api/v1/auth/login', ['email' => 'ada@example.com', 'password' => 'a-long-password'])
+    $accessToken = $this->postJson('/api/v1/auth/login', ['email' => 'ada@example.com', 'password' => 'Str0ng-pass!'])
         ->json('data.tokens.access_token');
 
     $this->withToken($accessToken)->postJson('/api/v1/auth/logout')->assertNoContent();
@@ -95,8 +89,8 @@ it('logs out the current session', function (): void {
 });
 
 it('logs out every session', function (): void {
-    $user = User::factory()->create(['email' => 'ada@example.com', 'password' => 'a-long-password']);
-    $credentials = ['email' => 'ada@example.com', 'password' => 'a-long-password'];
+    $user = User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
+    $credentials = ['email' => 'ada@example.com', 'password' => 'Str0ng-pass!'];
 
     $first = $this->postJson('/api/v1/auth/login', $credentials)->json('data.tokens.access_token');
     $this->postJson('/api/v1/auth/login', $credentials);

@@ -121,4 +121,23 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login Lockout
+    |--------------------------------------------------------------------------
+    |
+    | Repeated failed sign-ins lock an account for longer each time. The `auth`
+    | rate limiter caps guesses per address; this caps guesses per account,
+    | however many addresses they come from. "backoff" lists the lock in minutes
+    | for each lockout within "escalation_window_hours"; the last one repeats.
+    |
+    */
+
+    'lockout' => [
+        'max_attempts' => (int) env('AUTH_LOCKOUT_MAX_ATTEMPTS', 5),
+        'attempt_window_minutes' => (int) env('AUTH_LOCKOUT_ATTEMPT_WINDOW', 15),
+        'backoff' => [1, 5, 15, 30, 60],
+        'escalation_window_hours' => (int) env('AUTH_LOCKOUT_ESCALATION_WINDOW', 24),
+    ],
+
 ];

@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Laravel\Passport\ClientRepository;
 use Tests\TestCase;
 
 /*
@@ -42,7 +43,11 @@ expect()->extend('toBeOne', fn () => $this->toBe(1));
 |
 */
 
-function something(): void
+/** Create the first-party password client the auth endpoints sign in through. */
+function createPasswordClient(): void
 {
-    // ..
+    $client = resolve(ClientRepository::class)->createPasswordGrantClient('Agent1o1', 'users', confidential: true);
+
+    config()->set('passport.password_client_id', $client->getKey());
+    config()->set('passport.password_client_secret', $client->plainSecret);
 }

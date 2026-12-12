@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
@@ -37,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDates();
         $this->configurePassport();
         $this->configureRateLimits();
+        $this->configurePasswords();
     }
 
     /**
@@ -48,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
 
         Relation::enforceMorphMap([
             'user' => User::class,
+            'auth_event' => AuthEventLog::class,
         ]);
     }
 
@@ -76,6 +80,14 @@ class AppServiceProvider extends ServiceProvider
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
         Passport::personalAccessTokensExpireIn(CarbonInterval::months(6));
         Passport::enablePasswordGrant();
+    }
+
+    /**
+     * Ask for strong passwords: eight characters with mixed case, numbers and symbols.
+     */
+    private function configurePasswords(): void
+    {
+        Password::defaults(fn (): Password => Password::min(8)->mixedCase()->numbers()->symbols());
     }
 
     /**

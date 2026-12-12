@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -17,7 +18,7 @@ use Laravel\Passport\HasApiTokens;
 
 /** A person who signs in to Agent1o1. */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -33,6 +34,28 @@ class User extends Authenticatable implements OAuthenticatable
     public function findForPassport(string $username): ?self
     {
         return self::query()->where('email', self::normalizeEmail($username))->first();
+    }
+
+    /**
+     * Get the account's security log.
+     *
+     * @return HasMany<AuthEventLog, $this>
+     */
+    public function authEvents(): HasMany
+    {
+        return $this->hasMany(AuthEventLog::class);
+    }
+
+    /** Determine whether a super admin has suspended the account. */
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
+    }
+
+    /** Determine whether the user has confirmed two-factor authentication. */
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
     }
 
     /**
@@ -55,6 +78,11 @@ class User extends Authenticatable implements OAuthenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
+            'pending_email_requested_at' => 'datetime',
+            'suspended_at' => 'datetime',
         ];
     }
 }

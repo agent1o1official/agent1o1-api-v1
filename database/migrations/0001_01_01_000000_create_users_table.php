@@ -19,6 +19,13 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->text('two_factor_secret')->nullable();
+            $table->text('two_factor_recovery_codes')->nullable();
+            $table->timestamp('two_factor_confirmed_at')->nullable();
+            $table->string('pending_email')->nullable();
+            $table->timestamp('pending_email_requested_at')->nullable();
+            $table->timestamp('suspended_at')->nullable();
+            $table->string('suspended_reason')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });
