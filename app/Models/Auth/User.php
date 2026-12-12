@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Models\Auth;
 
+use App\Models\Workspaces\Workspace;
 use Database\Factories\Auth\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -45,6 +48,7 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'pending_email_requested_at' => null,
         'suspended_at' => null,
         'suspended_reason' => null,
+        'current_workspace_id' => null,
     ];
 
     /** Store and match emails in one spelling. */
@@ -77,6 +81,26 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
     public function socialAccounts(): HasMany
     {
         return $this->hasMany(SocialAccount::class);
+    }
+
+    /**
+     * Get the workspaces the user belongs to, with their role in each.
+     *
+     * @return BelongsToMany<Workspace, $this>
+     */
+    public function workspaces(): BelongsToMany
+    {
+        return $this->belongsToMany(Workspace::class, 'workspace_members')->withPivot('role')->withTimestamps();
+    }
+
+    /**
+     * Get the workspace the user last worked in.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function currentWorkspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class, 'current_workspace_id');
     }
 
     /** Determine whether a super admin has suspended the account. */

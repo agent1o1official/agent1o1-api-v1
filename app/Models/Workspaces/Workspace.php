@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Workspaces;
+
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use Database\Factories\Workspaces\WorkspaceFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Override;
+
+/** A team's shared space: its members, and everything they build. */
+#[Fillable(['name', 'slug', 'avatar', 'timezone', 'owner_id'])]
+class Workspace extends Model
+{
+    /** @use HasFactory<WorkspaceFactory> */
+    use HasFactory, HasUuids, SoftDeletes;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'avatar' => null,
+        'timezone' => 'UTC',
+        'suspended_at' => null,
+        'suspended_reason' => null,
+    ];
+
+    /**
+     * Get the user who owns the workspace.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * Get the workspace's memberships.
+     *
+     * @return HasMany<WorkspaceMember, $this>
+     */
+    public function members(): HasMany
+    {
+        return $this->hasMany(WorkspaceMember::class);
+    }
+
+    /**
+     * Get the workspace's members as users.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'workspace_members')->withPivot('role')->withTimestamps();
+    }
+
+    /** Get the user's role here, or null when they are not a member. */
+    public function roleOf(User $user): ?Role
+    {
+        if ($this->owner_id === $user->id) {
+            return Role::Owner;
+        }
+
+        return once(fn (): ?Role => $this->members()->where('user_id', $user->id)->first()?->role);
+    }
+
+    /** Determine whether a super admin has suspended the workspace. */
+    public function isSuspended(): bool
+    {
+        return $this->suspended_at !== null;
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'suspended_at' => 'datetime',
+        ];
+    }
+}

@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Workspaces;
+
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/** Create a workspace and make its creator the owner. */
+final readonly class CreateWorkspace
+{
+    /** Create the workspace, add the owner as a member, and switch them into it. */
+    public function handle(User $owner, string $name, string $timezone = 'UTC'): Workspace
+    {
+        return DB::transaction(function () use ($owner, $name, $timezone): Workspace {
+            $workspace = Workspace::query()->create([
+                'name' => $name,
+                'slug' => $this->uniqueSlug($name),
+                'timezone' => $timezone,
+                'owner_id' => $owner->id,
+            ]);
+
+            $workspace->members()->create(['user_id' => $owner->id, 'role' => Role::Owner, 'joined_at' => now()]);
+
+            $owner->forceFill(['current_workspace_id' => $workspace->id])->save();
+
+            return $workspace;
+        });
+    }
+
+    /** Make a slug from the name that no workspace, even a deleted one, has used. */
+    private function uniqueSlug(string $name): string
+    {
+        $base = Str::slug($name) ?: 'workspace';
+        $slug = $base;
+
+        for ($suffix = 1; Workspace::withTrashed()->where('slug', $slug)->exists(); $suffix++) {
+            $slug = "{$base}-{$suffix}";
+        }
+
+        return $slug;
+    }
+}

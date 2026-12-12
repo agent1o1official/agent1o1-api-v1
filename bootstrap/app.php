@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\EnsureWorkspaceMember;
 use App\Http\Middleware\ShareRequestContext;
 use App\Http\Middleware\TouchAccessTokenUsage;
 use App\Http\Responses\ApiResponse;
@@ -34,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         attributes: ['prefix' => 'api', 'middleware' => ['auth:api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias(['workspace.member' => EnsureWorkspaceMember::class]);
+
         $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class]);
 
         $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/');

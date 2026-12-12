@@ -17,4 +17,5 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/auth.php';
+    require __DIR__.'/workspaces.php';
 });
