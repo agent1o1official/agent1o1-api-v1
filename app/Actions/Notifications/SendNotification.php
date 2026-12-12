@@ -8,9 +8,13 @@ use App\Models\Auth\User;
 use App\Notifications\AppNotification;
 use Illuminate\Support\Facades\Notification;
 
-/** Send a notification to people, each once, by their own settings. */
+/** Send a notification to people, each once, by their own settings, and to the workspace's channels. */
 final readonly class SendNotification
 {
+    public function __construct(
+        private RouteToChannels $routeToChannels,
+    ) {}
+
     /**
      * Send to every distinct recipient.
      *
@@ -23,5 +27,7 @@ final readonly class SendNotification
         if ($unique->isNotEmpty()) {
             Notification::send($unique, $notification);
         }
+
+        $this->routeToChannels->handle($notification);
     }
 }

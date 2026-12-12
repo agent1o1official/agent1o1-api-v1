@@ -14,6 +14,8 @@ use App\Models\Billing\CreditPack;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
+use App\Models\Notifications\NotificationChannel;
+use App\Models\Notifications\NotificationRoute;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -93,6 +95,26 @@ class Workspace extends Model
     public function apiKeys(): HasMany
     {
         return $this->hasMany(ApiKey::class);
+    }
+
+    /**
+     * Get the workspace's notification channels.
+     *
+     * @return HasMany<NotificationChannel, $this>
+     */
+    public function notificationChannels(): HasMany
+    {
+        return $this->hasMany(NotificationChannel::class);
+    }
+
+    /**
+     * Get the rules sending the workspace's notifications to its channels.
+     *
+     * @return HasMany<NotificationRoute, $this>
+     */
+    public function notificationRoutes(): HasMany
+    {
+        return $this->hasMany(NotificationRoute::class);
     }
 
     /**

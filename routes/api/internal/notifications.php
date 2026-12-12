@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Notifications\ArchivedNotificationController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationCatalogController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelSecretController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelTestController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationDeliveryController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationPreferenceController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationRouteController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationSummaryController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ReadNotificationController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\UnsubscribeController;
@@ -27,7 +32,20 @@ Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->gr
 
 Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware('signed')->name('notifications.unsubscribe');
 
-Route::prefix('workspaces/{workspace}/notification-preferences')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
-    Route::get('/', [NotificationPreferenceController::class, 'show'])->name('workspaces.notification-preferences.show');
-    Route::put('/', [NotificationPreferenceController::class, 'update'])->name('workspaces.notification-preferences.update');
+Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->scopeBindings()->as('workspaces.')->group(function (): void {
+    Route::get('notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');
+    Route::put('notification-preferences', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');
+
+    Route::get('notification-channels', [NotificationChannelController::class, 'index'])->name('notification-channels.index');
+    Route::post('notification-channels', [NotificationChannelController::class, 'store'])->name('notification-channels.store');
+    Route::patch('notification-channels/{notificationChannel}', [NotificationChannelController::class, 'update'])->whereUuid('notificationChannel')->name('notification-channels.update');
+    Route::delete('notification-channels/{notificationChannel}', [NotificationChannelController::class, 'destroy'])->whereUuid('notificationChannel')->name('notification-channels.destroy');
+    Route::post('notification-channels/{notificationChannel}/test', [NotificationChannelTestController::class, 'store'])->whereUuid('notificationChannel')->name('notification-channels.test');
+    Route::post('notification-channels/{notificationChannel}/rotate-secret', [NotificationChannelSecretController::class, 'update'])->whereUuid('notificationChannel')->name('notification-channels.rotate-secret');
+    Route::get('notification-channels/{notificationChannel}/deliveries', [NotificationDeliveryController::class, 'index'])->whereUuid('notificationChannel')->name('notification-channels.deliveries');
+
+    Route::get('notification-routes', [NotificationRouteController::class, 'index'])->name('notification-routes.index');
+    Route::post('notification-routes', [NotificationRouteController::class, 'store'])->name('notification-routes.store');
+    Route::patch('notification-routes/{notificationRoute}', [NotificationRouteController::class, 'update'])->whereUuid('notificationRoute')->name('notification-routes.update');
+    Route::delete('notification-routes/{notificationRoute}', [NotificationRouteController::class, 'destroy'])->whereUuid('notificationRoute')->name('notification-routes.destroy');
 });

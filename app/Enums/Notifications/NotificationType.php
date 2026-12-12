@@ -25,6 +25,7 @@ enum NotificationType: string
     case SubscriptionCanceled = 'billing.subscription_canceled';
     case CreditsLow = 'billing.credits_low';
     case CreditsExhausted = 'billing.credits_exhausted';
+    case ChannelDisabled = 'integration.channel_disabled';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
 
@@ -41,6 +42,7 @@ enum NotificationType: string
             self::SubscriptionCanceled => 'Subscription cancelled',
             self::CreditsLow => 'Credits running low',
             self::CreditsExhausted => 'Out of credits',
+            self::ChannelDisabled => 'A notification channel was switched off',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
         };
@@ -83,6 +85,13 @@ enum NotificationType: string
                 defaultEmail: true,
                 needsAction: true,
                 actionLabel: 'Top up credits',
+            ),
+            self::ChannelDisabled => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Critical,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Open notification channels',
             ),
             self::SecurityAlert => new NotificationDefinition(
                 category: NotificationCategory::Security,
@@ -128,6 +137,7 @@ enum NotificationType: string
             self::PlanPurchased => "{$workspace}/settings/billing",
             self::SubscriptionCanceled => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted => "{$workspace}/settings/billing/credits",
+            self::ChannelDisabled => "{$workspace}/settings/notification-channels",
         };
     }
 

@@ -25,7 +25,10 @@ use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\NotificationChannel;
+use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationPreference;
+use App\Models\Notifications\NotificationRoute;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -107,6 +110,9 @@ class AppServiceProvider extends ServiceProvider
             'inbox_notification' => InboxNotification::class,
             'notification_preference' => NotificationPreference::class,
             'account_notification_preference' => AccountNotificationPreference::class,
+            'notification_channel' => NotificationChannel::class,
+            'notification_route' => NotificationRoute::class,
+            'notification_delivery' => NotificationDelivery::class,
         ]);
     }
 
