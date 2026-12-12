@@ -101,6 +101,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | AI Cost Guardrails
+    |--------------------------------------------------------------------------
+    |
+    | credit_value_usd is what one credit costs us. Spend is measured in
+    | credits at that value until the AI area reports provider cost.
+    | kill_switch is "off", "free_and_trial" or "everyone". The free tier
+    | budget caps what free and trial credits may cost in a day; the platform
+    | budget pauses free and trial usage when reached, and everyone at
+    | platform_hard_stop_ratio times the budget.
+    |
+    */
+
+    'credit_value_usd' => (float) env('BILLING_CREDIT_VALUE_USD', 0.005),
+
+    'guardrails' => [
+        'enabled' => (bool) env('BILLING_GUARDRAILS_ENABLED', true),
+        'free_tier_daily_budget_usd' => is_numeric(env('FREE_TIER_DAILY_BUDGET_USD')) ? (float) env('FREE_TIER_DAILY_BUDGET_USD') : null,
+        'kill_switch' => env('BILLING_KILL_SWITCH', 'off'),
+        'platform_daily_budget_usd' => is_numeric(env('PLATFORM_DAILY_AI_BUDGET_USD')) ? (float) env('PLATFORM_DAILY_AI_BUDGET_USD') : null,
+        'platform_hard_stop_ratio' => (float) env('PLATFORM_AI_HARD_STOP_RATIO', 1.5),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Cancellation Offers
     |--------------------------------------------------------------------------
     |

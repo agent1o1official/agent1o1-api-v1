@@ -93,6 +93,34 @@ class Plan extends Model
         return is_numeric($value) && $value >= 0 ? (int) $value : $this->credits_monthly;
     }
 
+    /** Get the most AI spend a day, in dollars, or null for no cap. */
+    public function aiCostDailyUsd(): ?float
+    {
+        return $this->positiveLimit('ai_cost_daily_usd');
+    }
+
+    /** Get the most AI spend over seven days, in dollars, or null for no cap. */
+    public function aiCostWeeklyUsd(): ?float
+    {
+        return $this->positiveLimit('ai_cost_weekly_usd');
+    }
+
+    /** Get how many workflow runs may go at once, or null for no cap. */
+    public function maxConcurrentRuns(): ?int
+    {
+        $value = $this->positiveLimit('max_concurrent_runs');
+
+        return $value === null ? null : (int) $value;
+    }
+
+    /** Get the most credits one run may use, or null for no cap. */
+    public function maxRunCredits(): ?int
+    {
+        $value = $this->positiveLimit('max_run_credits');
+
+        return $value === null ? null : (int) $value;
+    }
+
     /** Determine whether the plan is at least as high as another, by tier. */
     public function reaches(self $minimum): bool
     {
@@ -176,6 +204,14 @@ class Plan extends Model
         )));
 
         return self::query()->whereAny($columns, $priceId)->first();
+    }
+
+    /** Read a positive number from the plan's limits, or null. */
+    private function positiveLimit(string $key): ?float
+    {
+        $value = $this->limits[$key] ?? null;
+
+        return is_numeric($value) && $value > 0 ? (float) $value : null;
     }
 
     /**
