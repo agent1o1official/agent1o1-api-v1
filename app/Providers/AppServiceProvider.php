@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
+use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
@@ -21,7 +22,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Passport\Bridge\RefreshTokenRepository;
 use Laravel\Passport\Passport;
+use League\OAuth2\Server\AuthorizationServer;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -76,7 +79,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Keep access tokens short-lived and let refresh tokens renew them.
+     * Keep access tokens short-lived, let refresh tokens renew them, and turn on our own grants.
      */
     private function configurePassport(): void
     {
@@ -84,6 +87,14 @@ class AppServiceProvider extends ServiceProvider
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
         Passport::personalAccessTokensExpireIn(CarbonInterval::months(6));
         Passport::enablePasswordGrant();
+
+        $this->app->resolving(AuthorizationServer::class, function (AuthorizationServer $server): void {
+            $grant = new OneTimeCodeGrant;
+            $grant->setRefreshTokenRepository($this->app->make(RefreshTokenRepository::class));
+            $grant->setRefreshTokenTTL(Passport::refreshTokensExpireIn());
+
+            $server->enableGrantType($grant, Passport::tokensExpireIn());
+        });
     }
 
     /**

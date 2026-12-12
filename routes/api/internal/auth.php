@@ -11,9 +11,12 @@ use App\Http\Controllers\Api\Internal\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutEverywhereController;
 use App\Http\Controllers\Api\Internal\V1\Auth\PendingEmailController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ProfileController;
+use App\Http\Controllers\Api\Internal\V1\Auth\RecoveryCodeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RefreshTokenController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ResetPasswordController;
+use App\Http\Controllers\Api\Internal\V1\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Api\Internal\V1\Auth\TwoFactorController;
 use App\Http\Controllers\Api\Internal\V1\Auth\VerificationEmailController;
 use App\Http\Controllers\Api\Internal\V1\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +27,7 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
     Route::post('refresh', [RefreshTokenController::class, 'store'])->name('refresh');
     Route::post('forgot-password', [ForgotPasswordController::class, 'store'])->name('forgot-password');
     Route::post('reset-password', [ResetPasswordController::class, 'store'])->name('reset-password');
+    Route::post('2fa/verify', [TwoFactorChallengeController::class, 'store'])->name('2fa.verify');
 
     Route::get('verify-email/{id}/{hash}', [VerifyEmailController::class, 'show'])->whereUuid('id')->name('verify-email');
     Route::get('confirm-email-change/{id}/{hash}', [ConfirmEmailChangeController::class, 'show'])->whereUuid('id')->name('confirm-email-change');
@@ -34,6 +38,14 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
         Route::post('change-password', [ChangePasswordController::class, 'store'])->name('change-password');
         Route::post('resend-verification', [VerificationEmailController::class, 'store'])->name('resend-verification');
         Route::get('events', [AuthEventController::class, 'index'])->name('events.index');
+
+        Route::prefix('2fa')->as('2fa.')->group(function (): void {
+            Route::post('enable', [TwoFactorController::class, 'store'])->name('enable');
+            Route::post('confirm', [TwoFactorController::class, 'update'])->name('confirm');
+            Route::post('disable', [TwoFactorController::class, 'destroy'])->name('disable');
+            Route::get('recovery-codes', [RecoveryCodeController::class, 'index'])->name('recovery-codes');
+            Route::post('recovery-codes/regenerate', [RecoveryCodeController::class, 'store'])->name('recovery-codes.regenerate');
+        });
     });
 });
 

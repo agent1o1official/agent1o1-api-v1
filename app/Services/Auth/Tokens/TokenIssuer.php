@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Services\Auth\Tokens;
 
 use App\Data\Auth\IssuedTokens;
+use App\Models\Auth\User;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
 /**
- * Issue tokens through Passport's password and refresh token grants.
+ * Issue tokens through Passport's password, refresh token and one-time code grants.
  *
  * It calls the OAuth server directly instead of posting to /oauth/token, so no
  * second HTTP request runs and the caller's database transaction is shared.
@@ -34,6 +37,23 @@ final readonly class TokenIssuer
             'grant_type' => 'password',
             'username' => $email,
             'password' => $password,
+        ], 'email', 'These credentials do not match our records.');
+    }
+
+    /**
+     * Issue tokens for a user who has already proven who they are, such as by 2FA or a social provider.
+     *
+     * @throws ValidationException
+     */
+    public function forUser(User $user): IssuedTokens
+    {
+        $code = Str::random(64);
+
+        Cache::put(OneTimeCodeGrant::cacheKey($code), $user->getKey(), now()->addMinute());
+
+        return $this->issue([
+            'grant_type' => 'one_time_code',
+            'code' => $code,
         ], 'email', 'These credentials do not match our records.');
     }
 

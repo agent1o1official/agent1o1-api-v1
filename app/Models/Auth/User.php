@@ -18,7 +18,11 @@ use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 use Override;
 
-/** A person who signs in to Agent1o1. */
+/**
+ * A person who signs in to Agent1o1.
+ *
+ * @property ?list<string> $two_factor_recovery_codes
+ */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
