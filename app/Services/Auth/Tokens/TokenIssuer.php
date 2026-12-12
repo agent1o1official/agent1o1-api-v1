@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Auth\Tokens;
+
+use App\Data\Auth\IssuedTokens;
+use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\ServerRequest;
+use Illuminate\Validation\ValidationException;
+use League\OAuth2\Server\AuthorizationServer;
+use League\OAuth2\Server\Exception\OAuthServerException;
+
+/**
+ * Issue tokens through Passport's password and refresh token grants.
+ *
+ * It calls the OAuth server directly instead of posting to /oauth/token, so no
+ * second HTTP request runs and the caller's database transaction is shared.
+ */
+final readonly class TokenIssuer
+{
+    public function __construct(
+        private AuthorizationServer $server,
+    ) {}
+
+    /**
+     * Issue tokens for an email and password.
+     *
+     * @throws ValidationException
+     */
+    public function forPassword(string $email, string $password): IssuedTokens
+    {
+        return $this->issue([
+            'grant_type' => 'password',
+            'username' => $email,
+            'password' => $password,
+        ], 'email', 'These credentials do not match our records.');
+    }
+
+    /**
+     * Swap a refresh token for new tokens.
+     *
+     * @throws ValidationException
+     */
+    public function forRefreshToken(string $refreshToken): IssuedTokens
+    {
+        return $this->issue([
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $refreshToken,
+        ], 'refresh_token', 'This refresh token is invalid or has expired.');
+    }
+
+    /**
+     * Run a grant with the first-party password client.
+     *
+     * @param  array<string, string>  $parameters
+     *
+     * @throws ValidationException
+     */
+    private function issue(array $parameters, string $field, string $failureMessage): IssuedTokens
+    {
+        $request = new ServerRequest('POST', '/oauth/token')->withParsedBody([
+            ...$parameters,
+            'client_id' => config()->string('passport.password_client_id'),
+            'client_secret' => config()->string('passport.password_client_secret'),
+            'scope' => '',
+        ]);
+
+        try {
+            $response = $this->server->respondToAccessTokenRequest($request, new Response);
+        } catch (OAuthServerException) {
+            throw ValidationException::withMessages([$field => $failureMessage]);
+        }
+
+        /** @var array{access_token: string, refresh_token: string, expires_in: int, token_type: string} $payload */
+        $payload = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
+
+        return new IssuedTokens(
+            accessToken: $payload['access_token'],
+            refreshToken: $payload['refresh_token'],
+            expiresIn: $payload['expires_in'],
+            tokenType: $payload['token_type'],
+        );
+    }
+}

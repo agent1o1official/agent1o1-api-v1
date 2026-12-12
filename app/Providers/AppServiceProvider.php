@@ -7,10 +7,13 @@ namespace App\Providers;
 use App\Models\Auth\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
 
@@ -33,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDatabase();
         $this->configureDates();
         $this->configurePassport();
+        $this->configureRateLimits();
     }
 
     /**
@@ -71,5 +75,19 @@ class AppServiceProvider extends ServiceProvider
         Passport::tokensExpireIn(CarbonInterval::minutes(60));
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
         Passport::personalAccessTokensExpireIn(CarbonInterval::months(6));
+        Passport::enablePasswordGrant();
+    }
+
+    /**
+     * Limit how often sign-in endpoints can be called, per address and per email.
+     */
+    private function configureRateLimits(): void
+    {
+        RateLimiter::for('auth', fn (Request $request): array => array_filter([
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            is_string($request->input('email'))
+                ? Limit::perMinute(5)->by('email:'.User::normalizeEmail($request->input('email')))
+                : null,
+        ]));
     }
 }
