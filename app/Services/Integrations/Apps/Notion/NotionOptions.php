@@ -150,6 +150,6 @@ class NotionOptions extends HttpOptionsSource
 
         $this->ensureSuccessful($response, $path);
 
-        return (array) $response->json();
+        return Cast::array($response->json());
     }
 }

@@ -28,7 +28,7 @@ trait UsesConnectedAccount
      */
     protected function accessToken(NodeContext $context, array $config): string
     {
-        return resolve(CredentialTokens::class)->accessToken($this->connectedAccount($context, $config));
+        return resolve(CredentialTokens::class)->accessToken($this->connectedCredential($context, $config));
     }
 
     /**
@@ -42,7 +42,7 @@ trait UsesConnectedAccount
      */
     protected function accountData(NodeContext $context, array $config): array
     {
-        $credential = $this->connectedAccount($context, $config);
+        $credential = $this->connectedCredential($context, $config);
         $credential->forceFill(['last_used_at' => now()])->saveQuietly();
 
         return $credential->data;
@@ -71,7 +71,7 @@ trait UsesConnectedAccount
      *
      * @throws ConnectorFailed
      */
-    private function connectedAccount(NodeContext $context, array $config): ConnectorCredential
+    private function connectedCredential(NodeContext $context, array $config): ConnectorCredential
     {
         $credentialId = $config['credential_id'] ?? null;
 
