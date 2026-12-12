@@ -8,11 +8,11 @@ use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
-it('rejects api requests without a token', function () {
+it('rejects api requests without a token', function (): void {
     $this->getJson('/api/user')->assertUnauthorized();
 });
 
-it('accepts api requests with a passport token', function () {
+it('accepts api requests with a passport token', function (): void {
     $user = User::factory()->create();
 
     Passport::actingAs($user);

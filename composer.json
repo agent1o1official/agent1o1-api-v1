@@ -15,6 +15,7 @@
         "laravel/tinker": "^3.0"
     },
     "require-dev": {
+        "driftingly/rector-laravel": "^2.7",
         "fakerphp/faker": "^1.23",
         "larastan/larastan": "^3.16",
         "laravel/boost": "^2.2",
@@ -24,7 +25,9 @@
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
         "pestphp/pest": "^5.4",
-        "pestphp/pest-plugin-laravel": "^5.0"
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "pestphp/pest-plugin-type-coverage": "^5.1",
+        "rector/rector": "^2.9"
     },
     "autoload": {
         "psr-4": {
@@ -76,6 +79,19 @@
         ],
         "analyse": [
             "phpstan analyse --memory-limit=1G"
+        ],
+        "refactor": [
+            "rector process"
+        ],
+        "test:types": [
+            "pest --type-coverage --min=100"
+        ],
+        "check": [
+            "@composer refactor -- --dry-run",
+            "pint --test",
+            "@composer analyse",
+            "@composer test:types",
+            "@php artisan test --compact"
         ]
     },
     "extra": {
