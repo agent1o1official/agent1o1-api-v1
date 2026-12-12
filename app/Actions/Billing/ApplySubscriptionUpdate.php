@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\PaymentCard;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\PlanPurchased;
+use App\Notifications\Billing\SubscriptionCanceled;
 use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\PaymentManager;
@@ -23,6 +26,7 @@ final readonly class ApplySubscriptionUpdate
         private UsagePeriods $usagePeriods,
         private TrialCreditPolicy $trials,
         private PaymentManager $payments,
+        private SendNotification $sendNotification,
     ) {}
 
     /** Save the subscription as the gateway sees it; an update for an unknown workspace is logged and skipped. */
@@ -64,7 +68,10 @@ final readonly class ApplySubscriptionUpdate
             $this->checkTrialCard($workspace, $subscription, $update->card);
         }
 
-        $this->usagePeriods->sync(Workspace::query()->findOrFail($workspace->id));
+        $workspace = Workspace::query()->findOrFail($workspace->id);
+
+        $this->usagePeriods->sync($workspace);
+        $this->announce($workspace, $existing, $subscription);
 
         return $subscription;
     }
@@ -80,6 +87,21 @@ final readonly class ApplySubscriptionUpdate
         }
 
         return BillingCustomer::query()->where('gateway', $update->gateway)->where('gateway_customer_id', $customerId)->first()?->workspace;
+    }
+
+    /** Tell owners and admins when the subscription starts entitling the workspace, or ends. */
+    private function announce(Workspace $workspace, ?Subscription $before, Subscription $after): void
+    {
+        $started = $after->isEntitling() && (! $before instanceof Subscription || ! $before->isEntitling());
+        $ended = $after->status === SubscriptionStatus::Canceled && $before instanceof Subscription && $before->status !== SubscriptionStatus::Canceled;
+
+        if ($started && $after->plan !== null) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PlanPurchased($workspace, $after->plan->name));
+        }
+
+        if ($ended) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionCanceled($workspace));
+        }
     }
 
     /** Check the card a trial started with; a refused card ends the trial now, or cancels it where the gateway can't. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Actions\Notifications\SendNotification;
 use App\Enums\Billing\PlanLimit;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
@@ -12,6 +13,7 @@ use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Workspaces\InvitedToWorkspace;
+use App\Notifications\Workspaces\MemberInvited;
 use App\Services\Billing\PlanLimits;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -23,6 +25,7 @@ final readonly class InviteMember
     public function __construct(
         private RecordAuditEvent $recordAuditEvent,
         private PlanLimits $planLimits,
+        private SendNotification $sendNotification,
     ) {}
 
     /**
@@ -58,6 +61,8 @@ final readonly class InviteMember
             $inviter->name,
             config()->string('app.frontend_url').'/invitations/accept?'.http_build_query(['token' => $token]),
         ));
+
+        $this->sendNotification->handle($workspace->ownersAndAdmins($inviter), new MemberInvited($workspace, $inviter->name, $email, $role->value));
 
         return $invitation;
     }

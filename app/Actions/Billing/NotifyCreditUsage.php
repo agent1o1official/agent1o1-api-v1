@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Actions\Notifications\SendNotification;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\CreditsRunningLow;
 use App\Notifications\Billing\OutOfCredits;
 use App\Services\Billing\Credits\CreditOverage;
 use App\Services\Billing\Credits\CreditWallet;
-use Illuminate\Support\Facades\Notification;
 
 /** Email owners and admins as a period's allowance runs down, each threshold once. */
 final readonly class NotifyCreditUsage
@@ -18,6 +18,7 @@ final readonly class NotifyCreditUsage
     public function __construct(
         private CreditWallet $wallet,
         private CreditOverage $overage,
+        private SendNotification $sendNotification,
     ) {}
 
     /** Send the alerts the period has newly earned. */
@@ -27,7 +28,6 @@ final readonly class NotifyCreditUsage
             return;
         }
 
-        $billingUrl = config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing";
         $percentUsed = (int) floor(min($period->credits_used, $period->credits_limit) * 100 / $period->credits_limit);
         $notified = $period->notified_thresholds ?? [];
         $crossed = array_values(array_filter(
@@ -38,7 +38,7 @@ final readonly class NotifyCreditUsage
         if ($crossed !== []) {
             $period->update(['notified_thresholds' => [...$notified, ...$crossed]]);
 
-            Notification::send($workspace->billingContacts(), new CreditsRunningLow($workspace->name, max($crossed), $billingUrl));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new CreditsRunningLow($workspace->id, $workspace->name, max($crossed)));
         }
 
         $outOfCredits = $this->wallet->balance($workspace) <= 0 && $this->overage->remainingFor($workspace, $period) === 0;
@@ -46,7 +46,7 @@ final readonly class NotifyCreditUsage
         if ($outOfCredits && $workspace->out_of_credits_notification_enabled && $period->out_of_credits_notified_at === null) {
             $period->update(['out_of_credits_notified_at' => now()]);
 
-            Notification::send($workspace->billingContacts(), new OutOfCredits($workspace->name, $billingUrl));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new OutOfCredits($workspace->id, $workspace->name));
         }
     }
 }

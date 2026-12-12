@@ -206,13 +206,19 @@ class Workspace extends Model
     }
 
     /**
-     * Get the owner and admins, who hear about billing.
+     * Get the owner and admins, who hear about members and billing, leaving out whoever acted.
      *
      * @return Collection<int, User>
      */
-    public function billingContacts(): Collection
+    public function ownersAndAdmins(?User $except = null): Collection
     {
-        return $this->users()->wherePivotIn('role', [Role::Owner->value, Role::Admin->value])->get();
+        $contacts = $this->users()->wherePivotIn('role', [Role::Owner->value, Role::Admin->value]);
+
+        if ($except instanceof User) {
+            $contacts->whereKeyNot($except->id);
+        }
+
+        return $contacts->get();
     }
 
     /** Get the user's role here, or null when they are not a member. */

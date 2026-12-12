@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Enums\Notifications;
+
+use App\Data\Notifications\NotificationDefinition;
+use App\Data\Notifications\NotificationGrouping;
+
+/**
+ * Every kind of notification a member can get: its definition and where following it leads.
+ *
+ * It drives preferences, which channels send it, the inbox, and the catalogue
+ * the frontend builds its settings page and bell from. An area adds its
+ * events here when it is built.
+ */
+enum NotificationType: string
+{
+    case MemberInvited = 'workspace.member_invited';
+    case MemberJoined = 'workspace.member_joined';
+    case MemberRemoved = 'workspace.member_removed';
+    case MemberRoleChanged = 'workspace.member_role_changed';
+    case PlanPurchased = 'billing.plan_purchased';
+    case CreditPackPurchased = 'billing.credit_pack_purchased';
+    case SubscriptionCanceled = 'billing.subscription_canceled';
+    case CreditsLow = 'billing.credits_low';
+    case CreditsExhausted = 'billing.credits_exhausted';
+    case SecurityAlert = 'auth.security_alert';
+    case PlatformMessage = 'admin.message';
+
+    /** Get the label people see. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::MemberInvited => 'Someone was invited',
+            self::MemberJoined => 'Someone joined',
+            self::MemberRemoved => 'Someone was removed',
+            self::MemberRoleChanged => "Someone's role changed",
+            self::PlanPurchased => 'Plan purchased',
+            self::CreditPackPurchased => 'Credits purchased',
+            self::SubscriptionCanceled => 'Subscription cancelled',
+            self::CreditsLow => 'Credits running low',
+            self::CreditsExhausted => 'Out of credits',
+            self::SecurityAlert => 'Security alerts',
+            self::PlatformMessage => 'Messages from the team',
+        };
+    }
+
+    /** Get the event's category, severity, defaults and grouping. */
+    public function definition(): NotificationDefinition
+    {
+        return match ($this) {
+            self::MemberInvited, self::MemberRemoved, self::MemberRoleChanged => new NotificationDefinition(
+                category: NotificationCategory::Workspace,
+                severity: NotificationSeverity::Info,
+                actionLabel: 'Open members',
+            ),
+            self::MemberJoined => new NotificationDefinition(
+                category: NotificationCategory::Workspace,
+                severity: NotificationSeverity::Success,
+                actionLabel: 'Open members',
+            ),
+            self::PlanPurchased, self::CreditPackPurchased => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Success,
+                actionLabel: 'Open billing',
+            ),
+            self::SubscriptionCanceled => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Warning,
+                actionLabel: 'View plans',
+            ),
+            self::CreditsLow => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                grouping: new NotificationGrouping(windowMinutes: 24 * 60),
+                actionLabel: 'Top up credits',
+            ),
+            self::CreditsExhausted => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Critical,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Top up credits',
+            ),
+            self::SecurityAlert => new NotificationDefinition(
+                category: NotificationCategory::Security,
+                severity: NotificationSeverity::Warning,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+                mandatory: true,
+                actionLabel: 'Review your sessions',
+            ),
+            self::PlatformMessage => new NotificationDefinition(
+                category: NotificationCategory::ProductUpdates,
+                severity: NotificationSeverity::Info,
+                scope: NotificationScope::Account,
+                mandatory: true,
+                configurable: false,
+            ),
+        };
+    }
+
+    /**
+     * Get the frontend path following the notification leads to.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function actionPath(?string $workspaceId, array $data): ?string
+    {
+        if ($this === self::SecurityAlert) {
+            return '/settings/security';
+        }
+
+        if ($this === self::PlatformMessage) {
+            return is_string($data['action_url'] ?? null) ? $data['action_url'] : null;
+        }
+
+        if ($workspaceId === null) {
+            return null;
+        }
+
+        $workspace = '/'.rawurlencode($workspaceId);
+
+        return match ($this) {
+            self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged => "{$workspace}/settings/members",
+            self::PlanPurchased => "{$workspace}/settings/billing",
+            self::SubscriptionCanceled => "{$workspace}/settings/billing/plans",
+            self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted => "{$workspace}/settings/billing/credits",
+        };
+    }
+
+    /**
+     * Get the label of the notification's button.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function actionLabel(array $data): ?string
+    {
+        if ($this === self::PlatformMessage) {
+            return is_string($data['action_label'] ?? null) ? $data['action_label'] : null;
+        }
+
+        return $this->definition()->actionLabel;
+    }
+
+    /**
+     * Get the events the bell's "Needs action" filter shows.
+     *
+     * @return list<string>
+     */
+    public static function needingAction(): array
+    {
+        return array_values(array_map(
+            fn (self $event): string => $event->value,
+            array_filter(self::cases(), fn (self $event): bool => $event->definition()->needsAction),
+        ));
+    }
+
+    /**
+     * Get the catalogue the settings page and bell are built from, grouped by category.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function categorizedCatalog(): array
+    {
+        $catalog = [];
+
+        foreach (NotificationCategory::cases() as $category) {
+            $events = array_values(array_filter(self::cases(), fn (self $event): bool => $event->definition()->category === $category));
+
+            if ($events === []) {
+                continue;
+            }
+
+            $catalog[] = [
+                'key' => $category->value,
+                'preference_key' => $category->preferenceKey(),
+                'label' => $category->label(),
+                'description' => $category->description(),
+                'icon' => $category->icon(),
+                'events' => array_map(fn (self $event): array => [
+                    'key' => $event->value,
+                    'label' => $event->label(),
+                    'severity' => $event->definition()->severity->value,
+                    'scope' => $event->definition()->scope->value,
+                    'mandatory' => $event->definition()->mandatory,
+                    'configurable' => $event->definition()->configurable,
+                    'needs_action' => $event->definition()->needsAction,
+                    'defaults' => ['in_app' => $event->definition()->defaultInApp, 'email' => $event->definition()->defaultEmail],
+                ], $events),
+            ];
+        }
+
+        return $catalog;
+    }
+}

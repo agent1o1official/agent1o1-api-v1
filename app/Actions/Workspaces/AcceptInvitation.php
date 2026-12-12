@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Actions\Notifications\SendNotification;
 use App\Enums\Workspaces\AuditAction;
 use App\Models\Auth\User;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
+use App\Notifications\Workspaces\MemberJoined;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +18,7 @@ final readonly class AcceptInvitation
 {
     public function __construct(
         private RecordAuditEvent $recordAuditEvent,
+        private SendNotification $sendNotification,
     ) {}
 
     /**
@@ -36,7 +39,7 @@ final readonly class AcceptInvitation
             default => null,
         };
 
-        return DB::transaction(function () use ($invitation, $user): WorkspaceMember {
+        $member = DB::transaction(function () use ($invitation, $user): WorkspaceMember {
             $invitation->update(['accepted_at' => now()]);
 
             $member = $invitation->workspace->members()->create([
@@ -50,5 +53,9 @@ final readonly class AcceptInvitation
 
             return $member;
         });
+
+        $this->sendNotification->handle($invitation->workspace->ownersAndAdmins($user), new MemberJoined($invitation->workspace, $user->name, $invitation->role->value));
+
+        return $member;
     }
 }

@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Actions\Notifications\SendNotification;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
 use App\Models\Workspaces\WorkspaceMember;
+use App\Notifications\Workspaces\MemberRoleChanged;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
 
 /** Change a member's role. */
 final readonly class ChangeMemberRole
 {
     public function __construct(
         private RecordAuditEvent $recordAuditEvent,
+        private SendNotification $sendNotification,
     ) {}
 
     /**
@@ -36,5 +41,12 @@ final readonly class ChangeMemberRole
             'from' => $previousRole->value,
             'to' => $role->value,
         ]);
+
+        $actor = Auth::user();
+
+        $this->sendNotification->handle(
+            $member->workspace->ownersAndAdmins($actor instanceof User ? $actor : null),
+            new MemberRoleChanged($member->workspace, $member->user->name ?? 'A member', $previousRole->value, $role->value),
+        );
     }
 }

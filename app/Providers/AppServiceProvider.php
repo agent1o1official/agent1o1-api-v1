@@ -23,6 +23,9 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
+use App\Models\Notifications\AccountNotificationPreference;
+use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\NotificationPreference;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -101,6 +104,9 @@ class AppServiceProvider extends ServiceProvider
             'subscription_cancellation' => SubscriptionCancellation::class,
             'free_credit_claim' => FreeCreditClaim::class,
             'trial_claim' => TrialClaim::class,
+            'inbox_notification' => InboxNotification::class,
+            'notification_preference' => NotificationPreference::class,
+            'account_notification_preference' => AccountNotificationPreference::class,
         ]);
     }
 

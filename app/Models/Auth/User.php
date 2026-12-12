@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Auth;
 
+use App\Models\Notifications\InboxNotification;
 use App\Models\Workspaces\Workspace;
 use Database\Factories\Auth\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
@@ -102,6 +104,16 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
     public function currentWorkspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class, 'current_workspace_id');
+    }
+
+    /**
+     * Get the user's inbox, newest first.
+     *
+     * @return MorphMany<InboxNotification, $this>
+     */
+    public function notifications(): MorphMany
+    {
+        return $this->morphMany(InboxNotification::class, 'notifiable')->latest('occurred_at')->latest('id');
     }
 
     /** Determine whether a super admin has suspended the account. */

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Actions\Notifications\SendNotification;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\CreditPackStatus;
 use App\Models\Billing\CreditPack;
+use App\Notifications\Billing\CreditPackPurchased;
 use App\Services\Billing\Credits\CreditWallet;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +17,7 @@ final readonly class ActivateCreditPack
 {
     public function __construct(
         private CreditWallet $wallet,
+        private SendNotification $sendNotification,
     ) {}
 
     /** Add the credits as a top-up that never expires; doing it twice adds them once. */
@@ -35,5 +38,7 @@ final readonly class ActivateCreditPack
 
             $pack->update(['status' => CreditPackStatus::Active, 'purchased_at' => now()]);
         });
+
+        $this->sendNotification->handle($pack->workspace->ownersAndAdmins(), new CreditPackPurchased($pack->workspace, $pack->credits_amount));
     }
 }
