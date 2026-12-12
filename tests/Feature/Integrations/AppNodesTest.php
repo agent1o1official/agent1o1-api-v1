@@ -193,3 +193,36 @@ it('checks a mailchimp key in its own data centre', function (): void {
         ->assertJsonPath('data.result.ok', true)
         ->assertJsonPath('data.connector_credential.account_label', 'Acme');
 });
+
+it('signs in to zoho in the account region and reads the current user', function (): void {
+    connectApp($this->workspace, 'zoho', ['region' => 'eu', 'client_id' => 'id_1', 'api_key' => 'secret_1', 'refresh_token' => 'refresh_1']);
+    Http::fake([
+        'accounts.zoho.eu/oauth/v2/token' => Http::response(['access_token' => 'zoho_token']),
+        'www.zohoapis.eu/crm/v7/users*' => Http::response(['users' => [['id' => '9', 'full_name' => 'Ada', 'email' => 'ada@example.com']]]),
+    ]);
+
+    $me = resolve(NodeRegistry::class)->resolve('zoho_get_me')->execute(new NodeContext($this->workspace->id), []);
+
+    expect($me)->toMatchArray(['id' => '9', 'email' => 'ada@example.com']);
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Zoho-oauthtoken zoho_token'));
+});
+
+it('refuses a salesforce instance address that is not salesforce', function (): void {
+    $credential = connectApp($this->workspace, 'salesforce', ['domain' => 'acme.my.salesforce.com', 'client_id' => 'id_1', 'api_key' => 'secret_1']);
+    Http::fake(['acme.my.salesforce.com/services/oauth2/token' => Http::response(['access_token' => 'sf_token', 'instance_url' => 'https://evil.example.com'])]);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', false)
+        ->assertJsonPath('data.result.message', 'Salesforce answered with an instance address that is not Salesforce.');
+});
+
+it('creates a pipedrive deal with the api token', function (): void {
+    connectApp($this->workspace, 'pipedrive', ['api_key' => 'pd_token']);
+    Http::fake(['api.pipedrive.com/v1/deals*' => Http::response(['success' => true, 'data' => ['id' => 31, 'title' => 'Big deal']])]);
+
+    $deal = resolve(NodeRegistry::class)->resolve('pipedrive_create_deal')->execute(new NodeContext($this->workspace->id), ['title' => 'Big deal']);
+
+    expect($deal['id'])->toBe(31)
+        ->and(data_get($deal, 'fields.title'))->toBe('Big deal');
+    Http::assertSent(fn (Request $request): bool => $request['title'] === 'Big deal');
+});
