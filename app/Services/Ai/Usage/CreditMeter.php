@@ -66,13 +66,13 @@ final readonly class CreditMeter
     /**
      * Price a workflow step: one credit, the step's own surcharge, and the model tokens it used.
      *
-     * Workflow steps carry no orchestration fee.
+     * Workflow steps carry no orchestration fee, and a step on the workspace's own key pays no model tokens.
      *
      * @param  ?array<string, mixed>  $usage
      */
     public function nodeRun(string $type, ?array $usage = null): int
     {
-        return self::CREDITS_PER_NODE_RUN + config()->integer("billing.node_costs.{$type}", 0) + ($usage === null ? 0 : $this->tokenCredits($usage));
+        return self::CREDITS_PER_NODE_RUN + config()->integer("billing.node_costs.{$type}", 0) + ($usage === null || ($usage['own_key'] ?? false) === true ? 0 : $this->tokenCredits($usage));
     }
 
     /**

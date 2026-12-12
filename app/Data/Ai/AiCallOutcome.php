@@ -7,7 +7,7 @@ namespace App\Data\Ai;
 /**
  * What an AI call returned, the tokens it used and the credits it was charged.
  *
- * @template TResult
+ * @template-covariant TResult
  */
 final readonly class AiCallOutcome
 {
@@ -20,5 +20,7 @@ final readonly class AiCallOutcome
         public int $credits,
         public string $callId,
         public bool $servedByOwnKey = false,
+        public ?string $provider = null,
+        public ?string $model = null,
     ) {}
 }
