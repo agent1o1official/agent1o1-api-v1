@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Billing\BillingController;
 use App\Http\Controllers\Api\Internal\V1\Billing\BillingPortalController;
+use App\Http\Controllers\Api\Internal\V1\Billing\CancellationController;
+use App\Http\Controllers\Api\Internal\V1\Billing\CancellationOfferController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CancelSubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CheckoutController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CreditController;
@@ -43,6 +45,8 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::get('invoices/upcoming', [UpcomingInvoiceController::class, 'show'])->name('invoices.upcoming');
         Route::get('invoices/{invoiceId}', [InvoiceController::class, 'show'])->name('invoices.show');
         Route::post('subscription/checkout', [CheckoutController::class, 'store'])->name('subscription.checkout');
+        Route::get('subscription/cancellation', [CancellationController::class, 'show'])->name('subscription.cancellation.show');
+        Route::post('subscription/cancellation/accept-offer', [CancellationOfferController::class, 'store'])->name('subscription.cancellation.accept');
         Route::post('subscription/cancel', [CancelSubscriptionController::class, 'store'])->name('subscription.cancel');
         Route::post('subscription/resume', [ResumeSubscriptionController::class, 'store'])->name('subscription.resume');
         Route::post('portal', [BillingPortalController::class, 'store'])->name('portal.store');

@@ -49,7 +49,7 @@ final readonly class StripeGateway implements PaymentDriver
     /** Get what Stripe can do: a billing portal and undoing a cancellation. */
     public function capabilities(): GatewayCapabilities
     {
-        return new GatewayCapabilities(billingPortal: true, resume: true);
+        return new GatewayCapabilities(billingPortal: true, resume: true, retentionDiscount: true);
     }
 
     /**
@@ -309,6 +309,38 @@ final readonly class StripeGateway implements PaymentDriver
         }
 
         return $invoice->id;
+    }
+
+    /**
+     * Add a repeating coupon to the subscription; Stripe replaces the whole discount list, so existing ones are sent back.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function applyRetentionDiscount(Subscription $subscription, int $percent, int $months): void
+    {
+        $couponId = "retention-{$percent}pct-{$months}mo";
+
+        $this->call(function () use ($subscription, $percent, $months, $couponId): void {
+            try {
+                $this->stripe->coupons->retrieve($couponId);
+            } catch (ApiErrorException) {
+                $this->stripe->coupons->create([
+                    'id' => $couponId,
+                    'name' => "Stay with us: {$percent}% off for {$months} months",
+                    'percent_off' => $percent,
+                    'duration' => 'repeating',
+                    'duration_in_months' => $months,
+                ], ['idempotency_key' => "coupon:{$couponId}"]);
+            }
+
+            $discounts = [];
+
+            foreach ($this->stripe->subscriptions->retrieve($subscription->gateway_id)->discounts ?? [] as $discount) {
+                $discounts[] = ['discount' => is_string($discount) ? $discount : $discount->id];
+            }
+
+            $this->stripe->subscriptions->update($subscription->gateway_id, ['discounts' => [...$discounts, ['coupon' => $couponId]]]);
+        });
     }
 
     /**

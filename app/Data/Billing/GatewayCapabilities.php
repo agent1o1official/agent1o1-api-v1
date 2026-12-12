@@ -10,15 +10,16 @@ final readonly class GatewayCapabilities
     public function __construct(
         public bool $billingPortal,
         public bool $resume,
+        public bool $retentionDiscount,
     ) {}
 
     /**
      * Get the capabilities for the API.
      *
-     * @return array{billing_portal: bool, resume: bool}
+     * @return array{billing_portal: bool, resume: bool, retention_discount: bool}
      */
     public function toArray(): array
     {
-        return ['billing_portal' => $this->billingPortal, 'resume' => $this->resume];
+        return ['billing_portal' => $this->billingPortal, 'resume' => $this->resume, 'retention_discount' => $this->retentionDiscount];
     }
 }

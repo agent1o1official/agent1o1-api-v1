@@ -19,6 +19,7 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Subscription;
+use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
@@ -95,6 +96,7 @@ class AppServiceProvider extends ServiceProvider
             'credit_pack' => CreditPack::class,
             'plan_grant' => PlanGrant::class,
             'overage_invoice' => OverageInvoice::class,
+            'subscription_cancellation' => SubscriptionCancellation::class,
         ]);
     }
 

@@ -61,6 +61,9 @@ interface PaymentDriver
     /** Charge the workspace a one-off amount for overage now, and get the invoice or add-on id. */
     public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string;
 
+    /** Give a live subscription a percent off for some months, keeping any discount it already has. */
+    public function applyRetentionDiscount(Subscription $subscription, int $percent, int $months): void;
+
     /** Get a one-time link to the gateway's self-service billing page. */
     public function billingPortalUrl(Workspace $workspace, string $returnUrl): string;
 }

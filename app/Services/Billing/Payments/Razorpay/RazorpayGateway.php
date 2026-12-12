@@ -49,7 +49,7 @@ final readonly class RazorpayGateway implements PaymentDriver
     /** Get what Razorpay can do beyond taking a payment: nothing. */
     public function capabilities(): GatewayCapabilities
     {
-        return new GatewayCapabilities(billingPortal: false, resume: false);
+        return new GatewayCapabilities(billingPortal: false, resume: false, retentionDiscount: false);
     }
 
     /**
@@ -296,6 +296,16 @@ final readonly class RazorpayGateway implements PaymentDriver
         ]);
 
         return is_string($addOn['id'] ?? null) ? $addOn['id'] : $reference;
+    }
+
+    /**
+     * Refuse: Razorpay can't discount a live subscription.
+     *
+     * @throws BillingRequestRejected
+     */
+    public function applyRetentionDiscount(Subscription $subscription, int $percent, int $months): void
+    {
+        throw new BillingRequestRejected('Razorpay does not support retention discounts.');
     }
 
     /**

@@ -69,6 +69,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Cancellation Offers
+    |--------------------------------------------------------------------------
+    |
+    | A monthly subscriber cancelling because of price is offered
+    | discount_percent off for discount_months, at most once per
+    | offer_cooldown_months. Set the percent to 0 to never offer it.
+    |
+    */
+
+    'cancellation' => [
+        'discount_percent' => (int) env('BILLING_CANCELLATION_DISCOUNT_PERCENT', 5),
+        'discount_months' => (int) env('BILLING_CANCELLATION_DISCOUNT_MONTHS', 3),
+        'offer_cooldown_months' => (int) env('BILLING_CANCELLATION_OFFER_COOLDOWN_MONTHS', 12),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Gateway Plan Ids
     |--------------------------------------------------------------------------
     |
