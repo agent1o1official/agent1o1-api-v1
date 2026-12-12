@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
@@ -69,6 +70,7 @@ class AppServiceProvider extends ServiceProvider
             'workspace_member' => WorkspaceMember::class,
             'workspace_invitation' => WorkspaceInvitation::class,
             'audit_log' => AuditLog::class,
+            'api_key' => ApiKey::class,
         ]);
     }
 
@@ -127,10 +129,16 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Limit how often sign-in endpoints can be called, per address and per email.
+     * Limit sign-in endpoints per address and per email, and the public API per key.
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('public-api', function (Request $request): Limit {
+            $apiKey = $request->attributes->get('api_key');
+
+            return Limit::perMinute(60)->by($apiKey instanceof ApiKey ? 'api-key:'.$apiKey->id : 'ip:'.$request->ip());
+        });
+
         RateLimiter::for('auth', fn (Request $request): array => array_filter([
             Limit::perMinute(10)->by('ip:'.$request->ip()),
             is_string($request->input('email'))

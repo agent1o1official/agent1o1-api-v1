@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Workspaces;
 
 use App\Enums\Workspaces\Role;
+use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -65,6 +66,16 @@ class Workspace extends Model
     public function invitations(): HasMany
     {
         return $this->hasMany(WorkspaceInvitation::class);
+    }
+
+    /**
+     * Get the workspace's public API keys.
+     *
+     * @return HasMany<ApiKey, $this>
+     */
+    public function apiKeys(): HasMany
+    {
+        return $this->hasMany(ApiKey::class);
     }
 
     /**

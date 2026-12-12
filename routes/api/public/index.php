@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\Route;
 |
 | The developer API. Each area adds one file here and requires it inside
 | this group. Controllers live in App\Http\Controllers\Api\Public\V1\<Area>.
-| Every route needs a token; workspace API keys replace this in Auth.
+| Every route needs a workspace API key, and the public API switched on.
 |
 */
 
-Route::prefix('public/v1')->as('public.')->middleware('auth:api')->group(function (): void {
-    //
+Route::prefix('public/v1')->as('public.')->middleware(['public-api.enabled', 'api-key', 'throttle:public-api'])->group(function (): void {
+    require __DIR__.'/auth.php';
 });

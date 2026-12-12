@@ -60,6 +60,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Public API
+    |--------------------------------------------------------------------------
+    |
+    | The public API (/api/public/v1) and the API key pages that open it.
+    | Set PUBLIC_API_ENABLED=false to hold them back: both then answer 404.
+    |
+    */
+
+    'public_api_enabled' => (bool) env('PUBLIC_API_ENABLED', true),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
