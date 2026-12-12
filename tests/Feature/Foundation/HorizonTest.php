@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Models\User;
+use App\Models\Auth\User;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Gate;
 
 it('lets listed emails view horizon', function (): void {
@@ -13,4 +15,12 @@ it('lets listed emails view horizon', function (): void {
 
     expect(Gate::forUser($admin)->allows('viewHorizon'))->toBeTrue()
         ->and(Gate::forUser($member)->allows('viewHorizon'))->toBeFalse();
+});
+
+it('records horizon metrics every five minutes', function (): void {
+    $snapshot = collect(resolve(Schedule::class)->events())
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'horizon:snapshot'));
+
+    expect($snapshot)->not->toBeNull()
+        ->and($snapshot?->expression)->toBe('*/5 * * * *');
 });

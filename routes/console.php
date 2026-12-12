@@ -11,3 +11,5 @@ Artisan::command('inspire', function (): void {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
+
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
