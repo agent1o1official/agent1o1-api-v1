@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Enums\Billing\PlanLimit;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
+use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Workspaces\InvitedToWorkspace;
+use App\Services\Billing\PlanLimits;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,12 +22,14 @@ final readonly class InviteMember
 {
     public function __construct(
         private RecordAuditEvent $recordAuditEvent,
+        private PlanLimits $planLimits,
     ) {}
 
     /**
      * Save the invitation and email its link; only the token's hash is kept.
      *
      * @throws ValidationException
+     * @throws PlanLimitExceeded
      */
     public function handle(Workspace $workspace, string $email, Role $role, User $inviter): WorkspaceInvitation
     {
@@ -33,6 +38,8 @@ final readonly class InviteMember
         if ($workspace->users()->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'This person is already a member of the workspace.']);
         }
+
+        $this->planLimits->assertCanCreate($workspace, PlanLimit::Members);
 
         $token = Str::random(64);
 

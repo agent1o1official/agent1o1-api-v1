@@ -8,6 +8,9 @@ use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
+use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\Plan;
+use App\Models\Billing\Subscription;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -71,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
             'workspace_invitation' => WorkspaceInvitation::class,
             'audit_log' => AuditLog::class,
             'api_key' => ApiKey::class,
+            'plan' => Plan::class,
+            'subscription' => Subscription::class,
+            'billing_customer' => BillingCustomer::class,
         ]);
     }
 

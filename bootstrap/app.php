@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\ApiException;
 use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\EnsurePublicApiEnabled;
 use App\Http\Middleware\EnsureWorkspaceMember;
@@ -58,6 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return match (true) {
+                $e instanceof ApiException => ApiResponse::error($e->getMessage(), $e->status(), $e->errors()),
                 $e instanceof ValidationException => ApiResponse::validationError($e->errors(), $e->getMessage()),
                 $e instanceof AuthenticationException => ApiResponse::unauthorized($e->getMessage()),
                 $e instanceof NotFoundHttpException => ApiResponse::notFound($e->getPrevious() instanceof ModelNotFoundException ? 'Resource not found' : 'Endpoint not found'),

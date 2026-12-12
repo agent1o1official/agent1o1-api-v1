@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Default Plan
+    |--------------------------------------------------------------------------
+    |
+    | The plan a workspace falls back to when it has no subscription that
+    | entitles it to one. A missing or inactive slug means no plan, which
+    | reads as unlimited, so a half-seeded install fails open.
+    |
+    */
+
+    'default_plan' => env('BILLING_DEFAULT_PLAN', 'free'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Billing Intervals
+    |--------------------------------------------------------------------------
+    |
+    | Switch a billing interval off for the whole catalogue without editing
+    | each plan's enabled_intervals.
+    |
+    */
+
+    'intervals' => [
+        'monthly' => (bool) env('BILLING_INTERVAL_MONTHLY_ENABLED', true),
+        'quarterly' => (bool) env('BILLING_INTERVAL_QUARTERLY_ENABLED', true),
+        'yearly' => (bool) env('BILLING_INTERVAL_YEARLY_ENABLED', true),
+        'lifetime' => (bool) env('BILLING_INTERVAL_LIFETIME_ENABLED', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Gateway Plan Ids
+    |--------------------------------------------------------------------------
+    |
+    | The Stripe prices and Razorpay plans behind each paid plan, read by
+    | PlanSeeder when it creates the plans. They live here because env()
+    | returns null once the config is cached.
+    |
+    */
+
+    'stripe_plan_ids' => [
+        'STRIPE_PLAN_BUSINESS_MONTHLY_PRICE_ID' => env('STRIPE_PLAN_BUSINESS_MONTHLY_PRICE_ID'),
+        'STRIPE_PLAN_BUSINESS_PRODUCT_ID' => env('STRIPE_PLAN_BUSINESS_PRODUCT_ID'),
+        'STRIPE_PLAN_BUSINESS_QUARTERLY_PRICE_ID' => env('STRIPE_PLAN_BUSINESS_QUARTERLY_PRICE_ID'),
+        'STRIPE_PLAN_BUSINESS_YEARLY_PRICE_ID' => env('STRIPE_PLAN_BUSINESS_YEARLY_PRICE_ID'),
+        'STRIPE_PLAN_PRO_LIFETIME_PRICE_ID' => env('STRIPE_PLAN_PRO_LIFETIME_PRICE_ID'),
+        'STRIPE_PLAN_PRO_MONTHLY_PRICE_ID' => env('STRIPE_PLAN_PRO_MONTHLY_PRICE_ID'),
+        'STRIPE_PLAN_PRO_PRODUCT_ID' => env('STRIPE_PLAN_PRO_PRODUCT_ID'),
+        'STRIPE_PLAN_PRO_QUARTERLY_PRICE_ID' => env('STRIPE_PLAN_PRO_QUARTERLY_PRICE_ID'),
+        'STRIPE_PLAN_PRO_YEARLY_PRICE_ID' => env('STRIPE_PLAN_PRO_YEARLY_PRICE_ID'),
+        'STRIPE_PLAN_STARTER_LIFETIME_PRICE_ID' => env('STRIPE_PLAN_STARTER_LIFETIME_PRICE_ID'),
+        'STRIPE_PLAN_STARTER_MONTHLY_PRICE_ID' => env('STRIPE_PLAN_STARTER_MONTHLY_PRICE_ID'),
+        'STRIPE_PLAN_STARTER_PRODUCT_ID' => env('STRIPE_PLAN_STARTER_PRODUCT_ID'),
+        'STRIPE_PLAN_STARTER_QUARTERLY_PRICE_ID' => env('STRIPE_PLAN_STARTER_QUARTERLY_PRICE_ID'),
+        'STRIPE_PLAN_STARTER_YEARLY_PRICE_ID' => env('STRIPE_PLAN_STARTER_YEARLY_PRICE_ID'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Razorpay Plan Ids
+    |--------------------------------------------------------------------------
+    |
+    | The Razorpay Plan (`plan_...`) behind each paid plan's recurring
+    | intervals, seeded into `plans.razorpay_plan_id_*` by `database/setup/
+    | plans.php`. Create each in the Razorpay dashboard (Subscriptions >
+    | Plans) with the same amount and currency as the plan's `price_*`. A
+    | lifetime purchase needs none: Razorpay charges it as a plain order.
+    |
+    */
+
+    'razorpay_plan_ids' => [
+        'RAZORPAY_PLAN_BUSINESS_MONTHLY_ID' => env('RAZORPAY_PLAN_BUSINESS_MONTHLY_ID'),
+        'RAZORPAY_PLAN_BUSINESS_QUARTERLY_ID' => env('RAZORPAY_PLAN_BUSINESS_QUARTERLY_ID'),
+        'RAZORPAY_PLAN_BUSINESS_YEARLY_ID' => env('RAZORPAY_PLAN_BUSINESS_YEARLY_ID'),
+        'RAZORPAY_PLAN_PRO_MONTHLY_ID' => env('RAZORPAY_PLAN_PRO_MONTHLY_ID'),
+        'RAZORPAY_PLAN_PRO_QUARTERLY_ID' => env('RAZORPAY_PLAN_PRO_QUARTERLY_ID'),
+        'RAZORPAY_PLAN_PRO_YEARLY_ID' => env('RAZORPAY_PLAN_PRO_YEARLY_ID'),
+        'RAZORPAY_PLAN_STARTER_MONTHLY_ID' => env('RAZORPAY_PLAN_STARTER_MONTHLY_ID'),
+        'RAZORPAY_PLAN_STARTER_QUARTERLY_ID' => env('RAZORPAY_PLAN_STARTER_QUARTERLY_ID'),
+        'RAZORPAY_PLAN_STARTER_YEARLY_ID' => env('RAZORPAY_PLAN_STARTER_YEARLY_ID'),
+    ],
+
+];

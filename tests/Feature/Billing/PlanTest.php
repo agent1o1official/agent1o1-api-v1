@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use App\Models\Billing\Plan;
+use App\Models\Billing\Subscription;
+use App\Models\Workspaces\Workspace;
+use Database\Seeders\PlanSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed(PlanSeeder::class);
+    Notification::fake();
+});
+
+it('lists the public plans in order with the intervals they offer', function (): void {
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing/plans")
+        ->assertOk()
+        ->assertJsonPath('data.plans.*.slug', ['free', 'starter', 'pro', 'business'])
+        ->assertJsonPath('data.plans.0.offered_intervals', [])
+        ->assertJsonPath('data.plans.1.offered_intervals', ['monthly', 'quarterly', 'yearly']);
+});
+
+it('falls back to the free plan without a subscription', function (): void {
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")
+        ->assertOk()
+        ->assertJsonPath('data.current_plan.slug', 'free')
+        ->assertJsonPath('data.subscription', null)
+        ->assertJsonPath('data.limits.members', ['max' => 2, 'used' => 1])
+        ->assertJsonPath('data.limits.workflows', ['max' => 3, 'used' => null]);
+});
+
+it('uses the subscribed plan only while the subscription entitles it', function (SubscriptionStatus $status, string $plan): void {
+    $workspace = Workspace::factory()->create();
+    Subscription::factory()->for($workspace)->create(['plan_id' => Plan::query()->where('slug', 'pro')->value('id'), 'status' => $status]);
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")->assertJsonPath('data.current_plan.slug', $plan);
+})->with([
+    'active' => [SubscriptionStatus::Active, 'pro'],
+    'trialing' => [SubscriptionStatus::Trialing, 'pro'],
+    'past due' => [SubscriptionStatus::PastDue, 'free'],
+    'canceled' => [SubscriptionStatus::Canceled, 'free'],
+]);
+
+it('stops invitations once the plan has no seats left', function (): void {
+    $workspace = Workspace::factory()->withMember(User::factory()->create(), Role::Member)->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => 'ada@example.com', 'role' => 'viewer'])
+        ->assertStatus(402)
+        ->assertJsonPath('errors', ['limit' => 'members', 'max' => 2]);
+});
+
+it('keeps billing away from people who are not members', function (): void {
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs(User::factory()->create());
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")->assertForbidden();
+});

@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Billing;
+
+use App\Enums\Billing\BillingInterval;
+use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
+use Database\Factories\Billing\SubscriptionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
+
+/**
+ * A workspace's recurring payment for a plan, mirrored from its gateway.
+ *
+ * @property PaymentGateway $gateway
+ * @property SubscriptionStatus $status
+ * @property ?BillingInterval $interval
+ * @property ?CarbonImmutable $trial_ends_at
+ * @property ?CarbonImmutable $ends_at
+ * @property ?CarbonImmutable $current_period_starts_at
+ * @property ?CarbonImmutable $current_period_ends_at
+ * @property-read ?Plan $plan
+ * @property-read Workspace $workspace
+ */
+#[Fillable([
+    'workspace_id', 'plan_id', 'gateway', 'gateway_id', 'gateway_customer_id', 'gateway_price', 'status', 'interval',
+    'trial_ends_at', 'ends_at', 'current_period_starts_at', 'current_period_ends_at',
+])]
+class Subscription extends Model
+{
+    /** @use HasFactory<SubscriptionFactory> */
+    use HasFactory, HasUuids;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'trial_ends_at' => null,
+        'ends_at' => null,
+    ];
+
+    /**
+     * Get the workspace that pays.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Get the plan paid for.
+     *
+     * @return BelongsTo<Plan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /** Determine whether the subscription entitles the workspace to its plan. */
+    public function isEntitling(): bool
+    {
+        return in_array($this->status, SubscriptionStatus::entitling(), true);
+    }
+
+    /** Determine whether it is canceled but paid up until its end date. */
+    public function onGracePeriod(): bool
+    {
+        return $this->ends_at?->isFuture() ?? false;
+    }
+
+    /**
+     * Keep only subscriptions that entitle their workspace to the plan.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function entitling(Builder $query): void
+    {
+        $query->whereIn('status', SubscriptionStatus::entitlingValues());
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'gateway' => PaymentGateway::class,
+            'status' => SubscriptionStatus::class,
+            'interval' => BillingInterval::class,
+            'trial_ends_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'current_period_starts_at' => 'datetime',
+            'current_period_ends_at' => 'datetime',
+        ];
+    }
+}

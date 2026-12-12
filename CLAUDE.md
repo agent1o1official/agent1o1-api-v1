@@ -49,7 +49,7 @@ For example: `app/Actions/Orb/`, `app/Models/Channels/`, `app/Services/Integrati
   - `routes/api/public/` → `/api/public/v1` (developer API), controllers in `Http/Controllers/Api/Public/V1/<Area>`.
   - `routes/api/super_admin/` → `/api/super-admin/v1`, controllers in `Http/Controllers/Api/SuperAdmin/V1/<Area>`.
   - `routes/webhooks.php` → `/api/hooks`, controllers in `Http/Controllers/Webhooks/<Provider>`.
-- Every JSON answer goes through `App\Http\Responses\ApiResponse` (success, statusCode, message, data), with Eloquent API Resources as the data. Errors get the same envelope from `bootstrap/app.php`; an area exception that needs its own status gives itself a `render()` method.
+- Every JSON answer goes through `App\Http\Responses\ApiResponse` (success, statusCode, message, data), with Eloquent API Resources as the data. Errors get the same envelope from `bootstrap/app.php`; an area exception that needs its own status extends `App\Exceptions\ApiException` and sets `status()` (and `errors()` for details).
 - The public API and MCP use Passport tokens with scopes.
 
 ## Tests

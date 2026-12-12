@@ -7,6 +7,8 @@ namespace App\Models\Workspaces;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
+use App\Models\Billing\Subscription;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -96,6 +98,28 @@ class Workspace extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'workspace_members')->withPivot('role')->withTimestamps();
+    }
+
+    /**
+     * Get the workspace's subscriptions.
+     *
+     * @return HasMany<Subscription, $this>
+     */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    /** Get the subscription that currently entitles the workspace to its plan. */
+    public function activeSubscription(): ?Subscription
+    {
+        return once(fn (): ?Subscription => $this->subscriptions()->entitling()->with('plan')->latest()->first());
+    }
+
+    /** Get the plan that applies now: the subscribed one, or the default plan. */
+    public function currentPlan(): ?Plan
+    {
+        return $this->activeSubscription()->plan ?? Plan::default();
     }
 
     /** Get the user's role here, or null when they are not a member. */
