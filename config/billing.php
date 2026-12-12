@@ -36,6 +36,39 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Overage
+    |--------------------------------------------------------------------------
+    |
+    | A workspace on a plan with credit overage can keep running past zero
+    | credits, up to its limit (never above default_limit), and is billed
+    | after the period ends at credit_value_usd per credit. Totals under
+    | minimum_invoice_cents wait for the next run.
+    |
+    */
+
+    'overage' => [
+        'default_limit' => is_numeric(env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000)) ? (int) env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000) : null,
+        'minimum_invoice_cents' => (int) env('BILLING_OVERAGE_MINIMUM_INVOICE_CENTS', 50),
+        'credit_value_usd' => (float) env('BILLING_OVERAGE_CREDIT_VALUE_USD', 0.0065),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Credit Notifications
+    |--------------------------------------------------------------------------
+    |
+    | Owners and admins are emailed when a period's allowance passes each
+    | threshold (in percent), and when the workspace runs out of credits.
+    |
+    */
+
+    'credit_notifications' => [
+        'default_thresholds' => [75, 90],
+        'maximum_thresholds' => (int) env('BILLING_CREDIT_NOTIFICATION_MAX_THRESHOLDS', 10),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Gateway Plan Ids
     |--------------------------------------------------------------------------
     |

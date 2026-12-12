@@ -19,9 +19,10 @@ use Override;
  *
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
+ * @property ?list<int> $notified_thresholds
  * @property-read Workspace $workspace
  */
-#[Fillable(['workspace_id', 'plan_id', 'subscription_id', 'starts_at', 'ends_at', 'credits_used', 'credits_limit'])]
+#[Fillable(['workspace_id', 'plan_id', 'subscription_id', 'starts_at', 'ends_at', 'credits_used', 'credits_limit', 'overage_credits_used', 'overage_credits_billed', 'notified_thresholds', 'out_of_credits_notified_at'])]
 class UsagePeriod extends Model
 {
     use HasUuids;
@@ -34,6 +35,10 @@ class UsagePeriod extends Model
     #[Override]
     protected $attributes = [
         'credits_used' => 0,
+        'overage_credits_used' => 0,
+        'overage_credits_billed' => 0,
+        'notified_thresholds' => null,
+        'out_of_credits_notified_at' => null,
     ];
 
     /**
@@ -68,6 +73,10 @@ class UsagePeriod extends Model
             'ends_at' => 'datetime',
             'credits_used' => 'integer',
             'credits_limit' => 'integer',
+            'overage_credits_used' => 'integer',
+            'overage_credits_billed' => 'integer',
+            'notified_thresholds' => 'array',
+            'out_of_credits_notified_at' => 'datetime',
         ];
     }
 }

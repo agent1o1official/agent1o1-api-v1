@@ -58,6 +58,9 @@ interface PaymentDriver
     /** Find one of the workspace's invoices; another customer's invoice is not found. */
     public function findInvoice(Workspace $workspace, string $invoiceId): ?InvoiceData;
 
+    /** Charge the workspace a one-off amount for overage now, and get the invoice or add-on id. */
+    public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string;
+
     /** Get a one-time link to the gateway's self-service billing page. */
     public function billingPortalUrl(Workspace $workspace, string $returnUrl): string;
 }

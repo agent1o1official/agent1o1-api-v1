@@ -272,6 +272,33 @@ final readonly class RazorpayGateway implements PaymentDriver
     }
 
     /**
+     * Add the overage to the live subscription's next charge: Razorpay can't charge a mandate outside its cycle.
+     *
+     * @throws PaymentGatewayFailed
+     * @throws BillingRequestRejected
+     */
+    public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string
+    {
+        $subscription = $workspace->liveSubscription();
+
+        if ($subscription?->gateway !== PaymentGateway::Razorpay) {
+            throw new BillingRequestRejected('This workspace has no Razorpay subscription to add overage to.');
+        }
+
+        $addOn = $this->client->post("subscriptions/{$subscription->gateway_id}/addons", [
+            'item' => [
+                'name' => 'Overage credits',
+                'amount' => $amountCents,
+                'currency' => strtoupper(config()->string('payments.currency')),
+                'description' => Str::limit($description, 200, ''),
+            ],
+            'quantity' => 1,
+        ]);
+
+        return is_string($addOn['id'] ?? null) ? $addOn['id'] : $reference;
+    }
+
+    /**
      * Read a Razorpay invoice.
      *
      * @param  array<array-key, mixed>  $invoice

@@ -16,6 +16,7 @@ use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Override;
 
-/** A team's shared space: its members, and everything they build. */
+/**
+ * A team's shared space: its members, and everything they build.
+ *
+ * @property ?list<int> $credit_usage_notification_thresholds
+ */
 #[Fillable(['name', 'slug', 'avatar', 'timezone', 'owner_id'])]
 class Workspace extends Model
 {
@@ -42,6 +47,10 @@ class Workspace extends Model
         'avatar' => null,
         'timezone' => 'UTC',
         'credit_debt' => 0,
+        'credit_overage_enabled' => false,
+        'credit_overage_limit' => null,
+        'credit_usage_notification_thresholds' => null,
+        'out_of_credits_notification_enabled' => true,
         'suspended_at' => null,
         'suspended_reason' => null,
     ];
@@ -184,6 +193,28 @@ class Workspace extends Model
         return $plans[0] ?? Plan::default();
     }
 
+    /**
+     * Get the allowance percentages owners and admins are emailed at.
+     *
+     * @return list<int>
+     */
+    public function creditUsageNotificationThresholds(): array
+    {
+        $thresholds = $this->credit_usage_notification_thresholds ?? config()->array('billing.credit_notifications.default_thresholds');
+
+        return array_values(array_filter(array_map(fn (mixed $value): int => is_numeric($value) ? (int) $value : 0, $thresholds), fn (int $value): bool => $value > 0 && $value <= 100));
+    }
+
+    /**
+     * Get the owner and admins, who hear about billing.
+     *
+     * @return Collection<int, User>
+     */
+    public function billingContacts(): Collection
+    {
+        return $this->users()->wherePivotIn('role', [Role::Owner->value, Role::Admin->value])->get();
+    }
+
     /** Get the user's role here, or null when they are not a member. */
     public function roleOf(User $user): ?Role
     {
@@ -210,6 +241,10 @@ class Workspace extends Model
         return [
             'suspended_at' => 'datetime',
             'credit_debt' => 'integer',
+            'credit_overage_enabled' => 'boolean',
+            'credit_overage_limit' => 'integer',
+            'credit_usage_notification_thresholds' => 'array',
+            'out_of_credits_notification_enabled' => 'boolean',
         ];
     }
 }

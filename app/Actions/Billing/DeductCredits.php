@@ -6,6 +6,7 @@ namespace App\Actions\Billing;
 
 use App\Models\Billing\CreditTransaction;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\CreditOverage;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  * Charge a workspace for something that used credits, such as a run.
  *
  * Charging the same thing twice returns the first charge. What no grant can
- * pay for is still charged, as debt: the work already happened. A workspace
+ * pay for runs into overage when the workspace has it on, billed later, and
+ * otherwise is charged as debt: the work already happened. A workspace
  * with no plan limit is only counted, not charged.
  */
 final readonly class DeductCredits
@@ -23,6 +25,8 @@ final readonly class DeductCredits
     public function __construct(
         private CreditWallet $wallet,
         private UsagePeriods $usagePeriods,
+        private CreditOverage $overage,
+        private NotifyCreditUsage $notifyCreditUsage,
     ) {}
 
     /** Spend the credits from the workspace's grants and record the charge. */
@@ -30,7 +34,7 @@ final readonly class DeductCredits
     {
         $period = $this->usagePeriods->current($workspace);
 
-        return DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason, $period): CreditTransaction {
+        $transaction = DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason, $period): CreditTransaction {
             $locked = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
 
             $existing = CreditTransaction::query()
@@ -44,7 +48,14 @@ final readonly class DeductCredits
 
             $spend = $period->credits_limit === null ? null : $this->wallet->spend($locked, $credits);
 
-            $debt = $spend->shortfall ?? 0;
+            $shortfall = $spend->shortfall ?? 0;
+            $overageLeft = $this->overage->remainingFor($locked, $period);
+            $overage = $overageLeft === null ? $shortfall : min($shortfall, $overageLeft);
+            $debt = $shortfall - $overage;
+
+            if ($overage > 0) {
+                $period->increment('overage_credits_used', $overage);
+            }
 
             if ($debt > 0) {
                 $locked->increment('credit_debt', $debt);
@@ -56,6 +67,7 @@ final readonly class DeductCredits
                 'source_type' => $chargedFor->getMorphClass(),
                 'source_id' => $chargedFor->getKey(),
                 'credits' => $credits,
+                'overage_credits' => $overage,
                 'debt_credits' => $debt,
                 'reason' => $reason,
             ]);
@@ -69,5 +81,9 @@ final readonly class DeductCredits
 
             return $transaction;
         });
+
+        $this->notifyCreditUsage->handle($workspace, $period->refresh());
+
+        return $transaction;
     }
 }

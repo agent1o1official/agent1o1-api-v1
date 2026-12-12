@@ -273,6 +273,45 @@ final readonly class StripeGateway implements PaymentDriver
     }
 
     /**
+     * Invoice the overage and pay it from the saved card at once; a declined charge voids the invoice.
+     *
+     * The reference is an idempotency key, so a retried attempt can't invoice twice.
+     *
+     * @throws PaymentGatewayFailed
+     * @throws BillingRequestRejected
+     */
+    public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Stripe)
+            ?? throw new BillingRequestRejected('This workspace has no Stripe customer to invoice.');
+        $metadata = ['type' => 'credit_overage', 'overage_invoice_id' => $reference];
+
+        $invoice = $this->call(function () use ($customerId, $description, $amountCents, $reference, $metadata): StripeInvoice {
+            $this->stripe->invoiceItems->create(
+                ['customer' => $customerId, 'amount' => $amountCents, 'currency' => config()->string('payments.currency'), 'description' => $description, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-item:{$reference}"],
+            );
+
+            $invoice = $this->stripe->invoices->create(
+                ['customer' => $customerId, 'pending_invoice_items_behavior' => 'include', 'auto_advance' => false, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-invoice:{$reference}"],
+            );
+
+            return $this->stripe->invoices->finalizeInvoice($invoice->id);
+        });
+
+        try {
+            $invoice = $this->stripe->invoices->pay($invoice->id);
+        } catch (ApiErrorException $exception) {
+            $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
+
+            throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+        }
+
+        return $invoice->id;
+    }
+
+    /**
      * Get the Stripe price for a plan and interval.
      *
      * @throws BillingRequestRejected

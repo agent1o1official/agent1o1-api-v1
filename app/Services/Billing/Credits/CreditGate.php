@@ -13,6 +13,7 @@ final readonly class CreditGate
     public function __construct(
         private CreditWallet $wallet,
         private UsagePeriods $usagePeriods,
+        private CreditOverage $overage,
     ) {}
 
     /** Get the credits available now, or null when the workspace's plan has no limit. */
@@ -26,7 +27,7 @@ final readonly class CreditGate
     }
 
     /**
-     * Stop here if the workspace can't cover the credits.
+     * Stop here if neither the workspace's credits nor its overage can cover the credits.
      *
      * @throws InsufficientCredits
      */
@@ -34,8 +35,16 @@ final readonly class CreditGate
     {
         $available = $this->available($workspace);
 
-        if ($available !== null && $available < $credits) {
-            throw new InsufficientCredits($credits, max(0, $available));
+        if ($available === null || $available >= $credits) {
+            return;
         }
+
+        $overageLeft = $this->overage->remainingFor($workspace, $this->usagePeriods->current($workspace));
+
+        if ($overageLeft === null || $overageLeft >= $credits - max(0, $available)) {
+            return;
+        }
+
+        throw new InsufficientCredits($credits, max(0, $available));
     }
 }

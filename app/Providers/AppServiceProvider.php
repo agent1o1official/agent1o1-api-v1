@@ -14,6 +14,7 @@ use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\CreditPackDefinition;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\ProcessedWebhookEvent;
@@ -93,6 +94,7 @@ class AppServiceProvider extends ServiceProvider
             'credit_pack_definition' => CreditPackDefinition::class,
             'credit_pack' => CreditPack::class,
             'plan_grant' => PlanGrant::class,
+            'overage_invoice' => OverageInvoice::class,
         ]);
     }
 
