@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Runs\NodeRunStatus;
+use App\Enums\Runs\RunStatus;
+use App\Events\Runs\NodeRunStateChanged;
+use App\Events\Runs\RunCancelled;
+use App\Events\Runs\RunStateChanged;
+use App\Exceptions\Runs\RunBudgetExceeded;
+use App\Models\Ai\AiCallEvent;
+use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\Plan;
+use App\Models\Runs\NodeRun;
+use App\Models\Runs\Run;
+use App\Models\Workspaces\Workspace;
+use App\Services\Runs\RunBudget;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    config()->set('billing.node_costs', ['ask_ai' => 0]);
+    config()->set('ai.pricing.price_enforcement', 'off');
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/runs";
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Start a workflow run in the workspace. */
+function workflowRun(Workspace $workspace, array $attributes = []): Run
+{
+    return Run::query()->create(['workspace_id' => $workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'status' => RunStatus::Running, 'started_at' => now(), ...$attributes]);
+}
+
+it('charges a step once when it first finishes, adding to the run total', function (): void {
+    $run = workflowRun($this->workspace);
+    $step = $run->nodeRuns()->create(['key' => 'ask', 'type' => 'ask_ai', 'status' => NodeRunStatus::Running, 'started_at' => now()]);
+
+    $step->update(['status' => NodeRunStatus::Completed, 'finished_at' => now(), 'usage' => ['input_tokens' => 4000, 'output_tokens' => 1000, 'provider' => 'anthropic', 'model' => 'claude-x', 'own_key' => false]]);
+    $step->update(['output' => ['text' => 'Again']]);
+    $own = $run->nodeRuns()->create(['key' => 'own', 'type' => 'ask_ai', 'status' => NodeRunStatus::Running, 'started_at' => now()]);
+    $own->update(['status' => NodeRunStatus::Completed, 'finished_at' => now(), 'usage' => ['input_tokens' => 4000, 'output_tokens' => 1000, 'provider' => 'anthropic', 'model' => 'claude-x', 'own_key' => true]]);
+
+    $charge = CreditTransaction::query()->where('source_id', $step->id)->sole();
+
+    expect($charge->credits)->toBeGreaterThan(1)
+        ->and($charge->reason)->toBe("Node 'ask' (ask_ai)")
+        ->and(CreditTransaction::query()->where('source_id', $own->id)->sole()->credits)->toBe(1)
+        ->and($run->refresh()->credits_accrued)->toBe($charge->credits + 1)
+        ->and($run->creditsCharged())->toBe($charge->credits + 1);
+});
+
+it('stops a run at its plan credits per run', function (): void {
+    config()->set('billing.guardrails.enabled', true);
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_run_credits' => 10]]);
+    $run = workflowRun($this->workspace);
+
+    resolve(RunBudget::class)->assertWithin($run);
+    Run::query()->whereKey($run->id)->update(['credits_accrued' => 10]);
+
+    expect(fn () => resolve(RunBudget::class)->assertWithin($run))->toThrow(RunBudgetExceeded::class, 'limit of 10 per run');
+});
+
+it('cancels a run from the top, with its steps and child runs, once', function (): void {
+    Event::fake([RunCancelled::class]);
+    $run = workflowRun($this->workspace);
+    $step = $run->nodeRuns()->create(['key' => 'loop', 'type' => 'loop', 'status' => NodeRunStatus::Running, 'started_at' => now()]);
+    $child = workflowRun($this->workspace, ['parent_run_id' => $run->id, 'parent_node_id' => $step->id]);
+    $childStep = $child->nodeRuns()->create(['key' => 'wait', 'type' => 'wait', 'status' => NodeRunStatus::AwaitingCallback, 'callback_token' => 'tok']);
+
+    $this->postJson("{$this->base}/{$child->id}/cancel")->assertOk()->assertJsonPath('data.run.status', 'cancelled');
+
+    expect($run->refresh()->status)->toBe(RunStatus::Cancelled)
+        ->and($step->refresh()->status)->toBe(NodeRunStatus::Cancelled)
+        ->and($childStep->refresh()->only(['callback_token']))->toBe(['callback_token' => null]);
+    Event::assertDispatchedTimes(RunCancelled::class, 2);
+
+    $this->postJson("{$this->base}/{$run->id}/cancel")->assertStatus(409);
+});
+
+it('lists runs with filters, shows one with its steps and cost, and broadcasts their changes', function (): void {
+    Event::fake([RunStateChanged::class, NodeRunStateChanged::class]);
+    $waiting = workflowRun($this->workspace, ['workflow_id' => (string) Str::uuid()]);
+    $waiting->nodeRuns()->create(['key' => 'approve', 'type' => 'human_approval', 'status' => NodeRunStatus::AwaitingApproval]);
+    $done = workflowRun($this->workspace, ['status' => RunStatus::Completed, 'finished_at' => now()]);
+    $step = $done->nodeRuns()->create(['key' => 'ask', 'type' => 'ask_ai', 'status' => NodeRunStatus::Running, 'started_at' => now()]);
+    $step->update(['status' => NodeRunStatus::Completed, 'finished_at' => now(), 'usage' => ['input_tokens' => 10, 'output_tokens' => 10, 'provider' => 'anthropic', 'model' => 'claude-x']]);
+    AiCallEvent::query()->create(['occurred_at' => now(), 'workspace_id' => $this->workspace->id, 'run_id' => $done->id, 'feature' => 'workflow_step', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude-x', 'status' => 'ok', 'input_tokens' => 10, 'output_tokens' => 10, 'price_status' => 'verified']);
+    workflowRun(Workspace::factory()->create());
+    $charged = CreditTransaction::query()->where('source_id', $step->id)->sole()->credits;
+
+    $this->getJson("{$this->base}?status=awaiting_approval")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $waiting->id);
+    $this->getJson("{$this->base}?workflow_id={$waiting->workflow_id}")->assertJsonCount(1, 'data');
+    $this->getJson($this->base)->assertJsonCount(2, 'data');
+    $this->getJson("{$this->base}/{$done->id}")->assertOk()->assertJsonPath('data.run.node_runs.0.key', 'ask')->assertJsonPath('data.run.total_credits_used', $charged);
+    $this->getJson("{$this->base}/{$done->id}/node-runs/{$step->id}")->assertOk()->assertJsonPath('data.node_run.usage.input_tokens', 10);
+    $this->getJson("{$this->base}/{$done->id}/cost")->assertOk()
+        ->assertJsonPath('data.charged_credits', $charged)
+        ->assertJsonPath('data.steps.0.charged', true)
+        ->assertJsonPath('data.models.0', ['provider' => 'anthropic', 'provider_label' => 'Anthropic', 'model' => 'claude-x', 'own_key' => false, 'calls' => 1, 'input_tokens' => 10, 'output_tokens' => 10]);
+
+    Event::assertDispatched(RunStateChanged::class, fn (RunStateChanged $event): bool => $event->run['id'] === $done->id && $event->broadcastOn()[1]->name === "private-workspaces.{$this->workspace->id}.runs.{$done->id}");
+    Event::assertDispatched(NodeRunStateChanged::class, fn (NodeRunStateChanged $event): bool => $event->nodeRun['status'] === 'completed');
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/runs/".NodeRun::query()->value('run_id').'/node-runs/'.Str::uuid())->assertNotFound();
+});

@@ -52,6 +52,8 @@ use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
+use App\Models\Runs\NodeRun;
+use App\Models\Runs\Run;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
@@ -167,6 +169,8 @@ class AppServiceProvider extends ServiceProvider
             'skill_reference' => SkillReference::class,
             'skill_script' => SkillScript::class,
             'skill_source' => SkillSource::class,
+            'run' => Run::class,
+            'node_run' => NodeRun::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,

@@ -25,4 +25,5 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/ai.php';
     require __DIR__.'/knowledge.php';
     require __DIR__.'/skills.php';
+    require __DIR__.'/runs.php';
 });
