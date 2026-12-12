@@ -111,3 +111,48 @@ it('tests a connected account and remembers who it signs in as', function (): vo
         ->assertJsonPath('data.result.ok', false)
         ->assertJsonPath('data.connector_credential.last_test_ok', false);
 });
+
+it('sends a discord message as the bot', function (): void {
+    connectApp($this->workspace, 'discord', ['api_key' => 'bot_token']);
+    Http::fake(['discord.com/api/v10/channels/123456789012345678/messages' => Http::response(['id' => '987', 'channel_id' => '123456789012345678', 'content' => 'Hi'])]);
+
+    resolve(NodeRegistry::class)->resolve('discord_send_message')->execute(new NodeContext($this->workspace->id), ['channel_id' => '123456789012345678', 'content' => 'Hi']);
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bot bot_token') && $request['content'] === 'Hi');
+});
+
+it('sends a telegram message with the bot token in the address', function (): void {
+    connectApp($this->workspace, 'telegram', ['api_key' => '123:abc']);
+    Http::fake(['api.telegram.org/bot123:abc/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 5, 'chat' => ['id' => 42]]])]);
+
+    resolve(NodeRegistry::class)->resolve('telegram_send_message')->execute(new NodeContext($this->workspace->id), ['chat_id' => '42', 'text' => 'Hello']);
+
+    Http::assertSent(fn (Request $request): bool => (string) $request['chat_id'] === '42' && $request['text'] === 'Hello');
+});
+
+it('creates a linear issue and fails on a graphql error', function (): void {
+    connectApp($this->workspace, 'linear');
+    $team = '9cfb482a-81e3-4154-b5b9-2c805e70a02d';
+    Http::fakeSequence('api.linear.app/graphql')
+        ->push(['data' => ['issueCreate' => ['success' => true, 'issue' => ['id' => 'i1', 'identifier' => 'ENG-1', 'title' => 'Bug']]]])
+        ->push(['errors' => [['message' => 'Entity not found']]]);
+    $node = resolve(NodeRegistry::class)->resolve('linear_create_issue');
+
+    expect($node->execute(new NodeContext($this->workspace->id), ['team' => $team, 'title' => 'Bug']))->toMatchArray(['id' => 'i1', 'identifier' => 'ENG-1']);
+    expect(fn () => $node->execute(new NodeContext($this->workspace->id), ['team' => $team, 'title' => 'Bug']))->toThrow(RuntimeException::class);
+});
+
+it('checks a trello account only with both the api key and the token', function (): void {
+    $credential = connectApp($this->workspace, 'trello', ['api_key' => 'token_1']);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', false)
+        ->assertJsonPath('data.result.message', 'Trello needs the API key as well as the token.');
+
+    $credential->update(['data' => ['app_key' => 'key_1', 'api_key' => 'token_1']]);
+    Http::fake(['api.trello.com/1/members/me*' => Http::response(['username' => 'ada'])]);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', true)
+        ->assertJsonPath('data.connector_credential.account_label', 'ada');
+});

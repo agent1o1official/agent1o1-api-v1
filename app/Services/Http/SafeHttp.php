@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Http;
 
 use Closure;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -60,6 +61,30 @@ final readonly class SafeHttp
      */
     public function postJson(string $url, array $payload, array $headers = [], int $timeoutSeconds = 10): Response
     {
+        return $this->pinned($url, $headers, $timeoutSeconds)->post($url, $payload);
+    }
+
+    /**
+     * GET a URL, such as a file to download.
+     *
+     * @param  array<string, string>  $headers
+     *
+     * @throws InvalidArgumentException
+     */
+    public function get(string $url, array $headers = [], int $timeoutSeconds = 10): Response
+    {
+        return $this->pinned($url, $headers, $timeoutSeconds)->get($url);
+    }
+
+    /**
+     * Start a request that can only reach the addresses checked for the URL, and never follows redirects.
+     *
+     * @param  array<string, string>  $headers
+     *
+     * @throws InvalidArgumentException
+     */
+    private function pinned(string $url, array $headers, int $timeoutSeconds): PendingRequest
+    {
         ['host' => $host, 'port' => $port, 'ips' => $ips] = $this->resolve($url);
 
         $pin = array_map(fn (string $ip): string => str_contains($ip, ':') ? "[{$ip}]" : $ip, $ips);
@@ -67,8 +92,7 @@ final readonly class SafeHttp
         return Http::withHeaders($headers)
             ->timeout($timeoutSeconds)
             ->connectTimeout(min($timeoutSeconds, 5))
-            ->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:".implode(',', $pin)]]])
-            ->post($url, $payload);
+            ->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:".implode(',', $pin)]]]);
     }
 
     /**

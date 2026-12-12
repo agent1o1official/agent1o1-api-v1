@@ -62,7 +62,7 @@ it('adds custom nodes with unique types, kept to their workspace', function (): 
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/nodes", $node)->assertCreated()->assertJsonPath('data.node.type', 'lead_score');
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/nodes", $node)->assertJsonPath('data.node.type', 'lead_score_2');
 
-    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/nodes?search=lead")->assertJsonCount(2, 'data.nodes');
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/nodes?category=custom&search=lead")->assertJsonCount(2, 'data.nodes');
 
     $elsewhere = CustomNode::query()->create([...$node, 'workspace_id' => Workspace::factory()->create()->id, 'type' => 'other']);
     $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/nodes/{$elsewhere->id}")->assertNotFound();
