@@ -46,6 +46,12 @@ final readonly class TokenUsage
         return max(0, $this->inputTokens - $this->cacheReadInputTokens - $this->cacheWriteInputTokens);
     }
 
+    /** Get the output tokens shown to the reader, without reasoning. */
+    public function visibleOutputTokens(): int
+    {
+        return max(0, $this->outputTokens - $this->reasoningTokens);
+    }
+
     /** Get every token, in and out. */
     public function totalTokens(): int
     {

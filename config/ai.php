@@ -221,12 +221,14 @@ return [
     |
     | Every AI call is logged with its tokens and its cost to the platform,
     | for billing, spend limits and reports. Calls older than retention_days
-    | are pruned, and never sooner than seven days.
+    | are pruned, and never sooner than seven days. Each hour the latest
+    | rollup_days are summed into daily usage per workspace and model.
     |
     */
 
     'calls' => [
         'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 180),
+        'rollup_days' => (int) env('AI_USAGE_ROLLUP_DAYS', 2),
     ],
 
 ];

@@ -21,6 +21,8 @@ Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverl
 
 Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
+Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
+
 Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->onOneServer()->withoutOverlapping();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

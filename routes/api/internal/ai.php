@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialDefaultController;
 use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialRestoreController;
 use App\Http\Controllers\Api\Internal\V1\Ai\ModelCatalogController;
+use App\Http\Controllers\Api\Internal\V1\Ai\ModelTrialController;
 use App\Http\Controllers\Api\Internal\V1\Ai\WorkspaceModelPreferenceController;
 use App\Http\Controllers\Api\Internal\V1\Ai\WorkspaceModelSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::put('model-settings', [WorkspaceModelSettingsController::class, 'update'])->name('model-settings.update');
     Route::put('model-preferences/{modelCatalogId}', [WorkspaceModelPreferenceController::class, 'update'])->whereUuid('modelCatalogId')->name('model-preferences.update');
     Route::delete('model-preferences/{modelCatalogId}', [WorkspaceModelPreferenceController::class, 'destroy'])->whereUuid('modelCatalogId')->name('model-preferences.destroy');
+    Route::post('model-catalog/{slug}/try', ModelTrialController::class)->middleware('throttle:model-trials')->name('model-catalog.try');
     Route::get('ai-providers', [AiProviderController::class, 'index'])->name('ai-providers.index');
     Route::post('ai-providers/{provider}/connect', [AiProviderConnectController::class, 'store'])->middleware('throttle:ai-credential-checks')->name('ai-providers.connect');
     Route::get('ai-key-policy', [AiKeyPolicyController::class, 'show'])->name('ai-key-policy.show');

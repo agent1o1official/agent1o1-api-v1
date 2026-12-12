@@ -14,6 +14,7 @@ use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelPriceVersion;
 use App\Models\Ai\ModelRoute;
+use App\Models\Ai\ModelUsageDaily;
 use App\Models\Ai\WorkspaceAiKeyPolicy;
 use App\Models\Ai\WorkspaceModelPreference;
 use App\Models\Ai\WorkspaceModelSettings;
@@ -153,6 +154,7 @@ class AppServiceProvider extends ServiceProvider
             'workspace_ai_key_policy' => WorkspaceAiKeyPolicy::class,
             'ai_provider_pause' => AiProviderPause::class,
             'ai_call_event' => AiCallEvent::class,
+            'model_usage_daily' => ModelUsageDaily::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,
@@ -218,6 +220,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 
         RateLimiter::for('connector-tests', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

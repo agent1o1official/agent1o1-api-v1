@@ -78,7 +78,7 @@ final readonly class AiCalls
             $this->deductCredits->handle($request->workspace, $credits, $chargedFor, $request->reason ?? Str::headline($request->feature));
         }
 
-        return new AiCallOutcome($result, $usage, $request->charge ? $credits : 0, $callId);
+        return new AiCallOutcome($result, $usage, $request->charge ? $credits : 0, $callId, $calls->last()->own_key ?? false);
     }
 
     /**

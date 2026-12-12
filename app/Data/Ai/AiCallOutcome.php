@@ -19,5 +19,6 @@ final readonly class AiCallOutcome
         public TokenUsage $usage,
         public int $credits,
         public string $callId,
+        public bool $servedByOwnKey = false,
     ) {}
 }
