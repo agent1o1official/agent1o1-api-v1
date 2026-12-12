@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Workspaces;
 
 use App\Enums\Workspaces\AuditAction;
+use App\Events\Workspaces\WorkspaceTimezoneChanged;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Support\Arr;
 
@@ -23,6 +24,10 @@ final readonly class UpdateWorkspace
     public function handle(Workspace $workspace, array $settings): Workspace
     {
         $workspace->update($settings);
+
+        if ($workspace->wasChanged('timezone')) {
+            event(new WorkspaceTimezoneChanged($workspace));
+        }
 
         if ($workspace->wasChanged()) {
             $this->recordAuditEvent->handle($workspace, AuditAction::WorkspaceUpdated, $workspace, ['changed' => array_keys(Arr::except($workspace->getChanges(), ['updated_at']))]);

@@ -74,6 +74,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Schedules and stuck events
+    |--------------------------------------------------------------------------
+    |
+    | triggers:run-due fires each schedule whose next run has arrived. A slot
+    | missed while the scheduler was down still fires once if it is recent
+    | enough; older ones are skipped. Events left queued or running past
+    | their grace period are put back on the queue by triggers:retry-stuck.
+    |
+    */
+
+    'schedule_catch_up_minutes' => (int) env('TRIGGERS_SCHEDULE_CATCH_UP_MINUTES', 10),
+
+    'stuck' => [
+        'queued_after_minutes' => (int) env('TRIGGERS_STUCK_QUEUED_AFTER_MINUTES', 10),
+        'running_after_minutes' => (int) env('TRIGGERS_STUCK_RUNNING_AFTER_MINUTES', 15),
+        'batch_size' => (int) env('TRIGGERS_STUCK_BATCH_SIZE', 100),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Firing
     |--------------------------------------------------------------------------
     |

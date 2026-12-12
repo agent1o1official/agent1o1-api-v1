@@ -7,6 +7,7 @@ namespace App\Rules\Triggers;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Triggers\WebhookAuthentication;
 use App\Rules\SafeOutboundUrl;
+use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Triggers\TriggerTargets;
 use Closure;
@@ -35,7 +36,11 @@ final class TriggerConfigRules
                 }
             }],
             'config.run_once_at' => ['nullable', 'date'],
-            'config.timezone' => ['nullable', 'string', 'timezone:all'],
+            'config.timezone' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                if (Timezones::canonical($value) === null) {
+                    $fail('The timezone is not valid.');
+                }
+            }],
             'config.url' => ['nullable', 'string', new SafeOutboundUrl],
             'config.method' => ['nullable', 'string', Rule::in(['get', 'post', 'GET', 'POST'])],
             'config.newest_first' => ['nullable', 'boolean'],

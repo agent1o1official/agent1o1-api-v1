@@ -10,8 +10,11 @@ use App\Enums\Triggers\TriggerType;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
+use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Cron\CronExpression;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -21,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Str;
 use Override;
+use Throwable;
 
 /**
  * Something that starts a workflow or an agent on its own: a webhook URL, a schedule, a poll, or "Run now".
@@ -57,6 +61,69 @@ class Trigger extends Model
         'consecutive_failure_count' => 0,
         'consecutive_skip_count' => 0,
     ];
+
+    /** Keep a schedule's next run current when its settings, type or on/off state change; other types have none. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saving(function (self $trigger): void {
+            if ($trigger->type !== TriggerType::Schedule) {
+                $trigger->next_run_at = null;
+
+                return;
+            }
+
+            $switchedOn = $trigger->isDirty('is_active') && $trigger->is_active;
+
+            if ($trigger->next_run_at === null || $trigger->isDirty(['config', 'type']) || $switchedOn) {
+                $trigger->next_run_at = $trigger->nextRun(now(), allowCurrentMinute: true);
+            }
+        });
+    }
+
+    /**
+     * Get when a schedule's settings are next due at or after a moment, in UTC, or null for none.
+     *
+     * A cron or date without a timezone of its own is read in the default one.
+     * Counting the current minute lets a schedule made at 09:00 for "0 9 * * *" fire now.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public static function nextRunFor(array $config, CarbonInterface $from, bool $allowCurrentMinute = false, string $defaultTimezone = Timezones::DEFAULT): ?CarbonImmutable
+    {
+        $timezone = Timezones::resolve($config['timezone'] ?? null, $defaultTimezone);
+        $floor = CarbonImmutable::instance($from)->utc()->startOfMinute();
+
+        if (is_string($config['run_once_at'] ?? null) && $config['run_once_at'] !== '') {
+            try {
+                $slot = CarbonImmutable::parse($config['run_once_at'], $timezone)->utc()->startOfMinute();
+            } catch (Throwable) {
+                return null;
+            }
+
+            return ($allowCurrentMinute ? $slot->gte($floor) : $slot->gt($floor)) ? $slot : null;
+        }
+
+        $cron = $config['cron'] ?? null;
+
+        if (! is_string($cron) || ! CronExpression::isValidExpression($cron)) {
+            return null;
+        }
+
+        return CarbonImmutable::instance(new CronExpression($cron)->getNextRunDate($from->toDateTimeImmutable(), 0, $allowCurrentMinute, $timezone))->utc()->startOfMinute();
+    }
+
+    /** Get when this schedule is next due at or after a moment, reading it in the workspace's timezone. */
+    public function nextRun(CarbonInterface $from, bool $allowCurrentMinute = false): ?CarbonImmutable
+    {
+        return self::nextRunFor($this->config ?? [], $from, $allowCurrentMinute, $this->workspace->timezone ?? Timezones::DEFAULT);
+    }
+
+    /** Determine whether it is a schedule that runs once, then switches itself off. */
+    public function isOneTimeSchedule(): bool
+    {
+        return $this->type === TriggerType::Schedule && is_string($this->config['run_once_at'] ?? null) && $this->config['run_once_at'] !== '';
+    }
 
     /** Make a fresh webhook URL token. */
     public static function generateToken(): string

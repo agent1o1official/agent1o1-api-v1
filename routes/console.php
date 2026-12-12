@@ -31,6 +31,10 @@ Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->
 
 Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
 
+Schedule::command('triggers:run-due')->everyMinute()->onOneServer()->withoutOverlapping();
+
+Schedule::command('triggers:retry-stuck')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->withoutOverlapping();
 
 Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->withoutOverlapping();
