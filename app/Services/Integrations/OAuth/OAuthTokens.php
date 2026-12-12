@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Integrations\Credentials;
+namespace App\Services\Integrations\OAuth;
 
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\Connector;

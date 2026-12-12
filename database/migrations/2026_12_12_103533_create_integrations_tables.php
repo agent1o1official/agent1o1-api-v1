@@ -65,6 +65,48 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        Schema::create('node_categories', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->string('slug')->unique();
+            $table->string('name');
+            $table->text('description')->nullable();
+            $table->string('kind')->default('core');
+            $table->string('icon')->nullable();
+            $table->string('color')->nullable();
+            $table->string('status')->default('operational');
+            $table->string('status_note', 300)->nullable();
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+
+        Schema::create('node_category_pins', function (Blueprint $table): void {
+            $table->foreignUuid('node_category_id')->constrained()->cascadeOnDelete();
+            $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
+            $table->timestamps();
+
+            $table->primary(['node_category_id', 'user_id']);
+        });
+
+        Schema::create('custom_nodes', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('workspace_id')->constrained()->cascadeOnDelete();
+            $table->foreignUuid('category_id')->constrained('node_categories');
+            $table->foreignUuid('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('type');
+            $table->string('name');
+            $table->text('description')->nullable();
+            $table->string('icon')->nullable();
+            $table->string('color')->nullable();
+            $table->json('config_schema');
+            $table->json('input_schema')->nullable();
+            $table->json('output_schema')->nullable();
+            $table->string('credential_type')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+
+            $table->unique(['workspace_id', 'type']);
+        });
+
         Schema::create('secrets', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('workspace_id')->constrained()->cascadeOnDelete();
@@ -86,6 +128,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('secrets');
+        Schema::dropIfExists('custom_nodes');
+        Schema::dropIfExists('node_category_pins');
+        Schema::dropIfExists('node_categories');
         Schema::dropIfExists('oauth_connector_states');
         Schema::dropIfExists('connector_credentials');
         Schema::dropIfExists('connectors');

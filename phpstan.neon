@@ -10,3 +10,4 @@ parameters:
         - database/factories
         - database/seeders
         - routes
+        - tests/Fakes

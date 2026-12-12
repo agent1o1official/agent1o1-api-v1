@@ -25,6 +25,8 @@ use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
+use App\Models\Integrations\CustomNode;
+use App\Models\Integrations\NodeCategory;
 use App\Models\Integrations\OAuthConnectorState;
 use App\Models\Integrations\Secret;
 use App\Models\Notifications\AccountNotificationPreference;
@@ -121,6 +123,8 @@ class AppServiceProvider extends ServiceProvider
             'connector_credential' => ConnectorCredential::class,
             'oauth_connector_state' => OAuthConnectorState::class,
             'secret' => Secret::class,
+            'node_category' => NodeCategory::class,
+            'custom_node' => CustomNode::class,
         ]);
     }
 

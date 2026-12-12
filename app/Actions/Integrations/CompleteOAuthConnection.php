@@ -11,7 +11,7 @@ use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\OAuthConnectorState;
-use App\Services\Integrations\Credentials\OAuthTokens;
+use App\Services\Integrations\OAuth\OAuthTokens;
 
 /**
  * Finish an OAuth connection with the code the app sent back.

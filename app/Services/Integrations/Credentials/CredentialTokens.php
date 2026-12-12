@@ -6,6 +6,7 @@ namespace App\Services\Integrations\Credentials;
 
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\ConnectorCredential;
+use App\Services\Integrations\OAuth\OAuthTokens;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
