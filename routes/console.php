@@ -12,4 +12,6 @@ Artisan::command('inspire', function (): void {
 
 Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
 
+Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

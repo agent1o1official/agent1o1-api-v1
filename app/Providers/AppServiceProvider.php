@@ -9,8 +9,12 @@ use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditGrantAllocation;
+use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -77,6 +81,10 @@ class AppServiceProvider extends ServiceProvider
             'plan' => Plan::class,
             'subscription' => Subscription::class,
             'billing_customer' => BillingCustomer::class,
+            'usage_period' => UsagePeriod::class,
+            'credit_grant' => CreditGrant::class,
+            'credit_transaction' => CreditTransaction::class,
+            'credit_grant_allocation' => CreditGrantAllocation::class,
         ]);
     }
 

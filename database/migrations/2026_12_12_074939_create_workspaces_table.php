@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('avatar')->nullable();
             $table->foreignUuid('owner_id')->constrained('users')->cascadeOnDelete();
             $table->string('timezone', 64)->default('UTC');
+            $table->unsignedInteger('credit_debt')->default(0);
             $table->timestamp('suspended_at')->nullable();
             $table->string('suspended_reason')->nullable();
             $table->timestamps();

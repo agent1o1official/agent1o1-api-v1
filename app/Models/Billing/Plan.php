@@ -85,6 +85,14 @@ class Plan extends Model
         return $value < 0 ? null : (int) $value;
     }
 
+    /** Get the credits a trial starts with: the plan's trial_credits limit, or its monthly credits. */
+    public function trialCredits(): int
+    {
+        $value = $this->limits['trial_credits'] ?? null;
+
+        return is_numeric($value) && $value >= 0 ? (int) $value : $this->credits_monthly;
+    }
+
     /** Determine whether the plan is at least as high as another, by tier. */
     public function reaches(self $minimum): bool
     {

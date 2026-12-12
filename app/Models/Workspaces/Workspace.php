@@ -36,6 +36,7 @@ class Workspace extends Model
     protected $attributes = [
         'avatar' => null,
         'timezone' => 'UTC',
+        'credit_debt' => 0,
         'suspended_at' => null,
         'suspended_reason' => null,
     ];
@@ -147,6 +148,7 @@ class Workspace extends Model
     {
         return [
             'suspended_at' => 'datetime',
+            'credit_debt' => 'integer',
         ];
     }
 }
