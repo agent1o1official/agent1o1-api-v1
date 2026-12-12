@@ -18,6 +18,7 @@ use App\Models\Ai\ModelUsageDaily;
 use App\Models\Ai\WorkspaceAiKeyPolicy;
 use App\Models\Ai\WorkspaceModelPreference;
 use App\Models\Ai\WorkspaceModelSettings;
+use App\Models\Approvals\Approval;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
@@ -173,6 +174,7 @@ class AppServiceProvider extends ServiceProvider
             'run' => Run::class,
             'node_run' => NodeRun::class,
             'run_share' => RunShare::class,
+            'approval' => Approval::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,

@@ -26,6 +26,8 @@ enum NotificationType: string
     case CreditsLow = 'billing.credits_low';
     case CreditsExhausted = 'billing.credits_exhausted';
     case ChannelDisabled = 'integration.channel_disabled';
+    case RunApprovalRequested = 'run.approval_requested';
+    case AgentActionApprovalRequested = 'agent.action_approval_requested';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
@@ -44,6 +46,8 @@ enum NotificationType: string
             self::CreditsLow => 'Credits running low',
             self::CreditsExhausted => 'Out of credits',
             self::ChannelDisabled => 'A notification channel was switched off',
+            self::RunApprovalRequested => 'Run approval requested',
+            self::AgentActionApprovalRequested => 'Agent action needs approval',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
@@ -87,6 +91,19 @@ enum NotificationType: string
                 defaultEmail: true,
                 needsAction: true,
                 actionLabel: 'Top up credits',
+            ),
+            self::RunApprovalRequested => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Warning,
+                needsAction: true,
+                actionLabel: 'Review approval',
+            ),
+            self::AgentActionApprovalRequested => new NotificationDefinition(
+                category: NotificationCategory::Agents,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Review actions',
             ),
             self::ChannelDisabled => new NotificationDefinition(
                 category: NotificationCategory::Connections,
@@ -148,6 +165,8 @@ enum NotificationType: string
             self::SubscriptionCanceled => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
+            self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
+            self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
         };
     }

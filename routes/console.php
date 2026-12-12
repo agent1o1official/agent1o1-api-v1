@@ -29,4 +29,6 @@ Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlap
 
 Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->onOneServer()->withoutOverlapping();
 
+Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

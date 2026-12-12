@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Runs\NodeRunController;
 use App\Http\Controllers\Api\Internal\V1\Runs\PublicRunShareController;
 use App\Http\Controllers\Api\Internal\V1\Runs\PublicRunShareMetaController;
+use App\Http\Controllers\Api\Internal\V1\Runs\RunApprovalDecisionController;
 use App\Http\Controllers\Api\Internal\V1\Runs\RunCancellationController;
 use App\Http\Controllers\Api\Internal\V1\Runs\RunController;
 use App\Http\Controllers\Api\Internal\V1\Runs\RunCostController;
@@ -16,6 +17,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('runs/{run}', [RunController::class, 'show'])->whereUuid('run')->name('show');
     Route::get('runs/{run}/cost', RunCostController::class)->whereUuid('run')->name('cost');
     Route::post('runs/{run}/cancel', [RunCancellationController::class, 'store'])->whereUuid('run')->name('cancel');
+    Route::post('runs/{run}/approvals/{approval}/decide', [RunApprovalDecisionController::class, 'store'])->whereUuid(['run', 'approval'])->name('approvals.decide');
     Route::get('runs/{run}/share', [RunShareController::class, 'show'])->whereUuid('run')->name('share.show');
     Route::put('runs/{run}/share', [RunShareController::class, 'update'])->whereUuid('run')->name('share.update');
     Route::delete('runs/{run}/share', [RunShareController::class, 'destroy'])->whereUuid('run')->name('share.destroy');
