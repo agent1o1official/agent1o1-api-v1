@@ -50,7 +50,7 @@ For example: `app/Actions/Orb/`, `app/Models/Channels/`, `app/Services/Integrati
 ## Tests
 
 - Pest. Feature tests for behaviour, `tests/Arch` for structure rules. When you add a layer rule from `PLAN.md` section 10, add it as an arch test.
-- Run `php artisan test --compact` and `vendor/bin/pint --dirty --format agent` before finishing.
+- Run `php artisan test --compact`, `vendor/bin/pint --dirty --format agent` and `composer analyse` (Larastan at max level, no baseline) before finishing. Fix the cause of every PHPStan error; never add ignores or a baseline.
 
 ## Code comments
 
