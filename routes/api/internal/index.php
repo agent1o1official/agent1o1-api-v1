@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Internal API: /api/v1
+|--------------------------------------------------------------------------
+|
+| Our own web, mobile and desktop apps. Each area adds one file here
+| (routes/api/internal/<area>.php) and requires it inside this group.
+| Controllers live in App\Http\Controllers\Api\Internal\V1\<Area>.
+|
+*/
+
+Route::prefix('v1')->as('internal.')->group(function (): void {
+    //
+});

@@ -26,13 +26,13 @@ For example: `app/Actions/Orb/`, `app/Models/Channels/`, `app/Services/Integrati
 
 ## How code is written
 
-- **One Action per operation**, in `app/Actions/<Area>/`, with a `handle()` method. Controllers, MCP tools, AI tools, jobs, listeners and commands contain no business logic: they validate, call an Action and return.
+- **One Action per operation**, in `app/Actions/<Area>/`, as a `final` class with one public `handle()` method. Controllers, MCP tools, AI tools, jobs, listeners and commands contain no business logic: they validate, call an Action and return.
 - Actions never touch `Illuminate\Http` (no `Request`, no responses). Pass data objects in.
 - **Data objects** live in `app/Data/<Area>/` as `final readonly` classes with typed constructor properties. Don't pass loose arrays between layers.
 - **Enums** for every status, kind and type, in `app/Enums/<Area>/`, cast on the model.
 - **External providers sit behind drivers** with a Manager, for example `ChannelManager`, `AiManager`, `SandboxManager` and `PaymentManager`. Only `Services/Channels` talks to messaging providers and only `Services/Ai` talks to model providers.
 - **Every model is in the morph map** in `AppServiceProvider`. Add new models when you create them.
-- Models use UUID keys (`HasUuids`, which generates ordered UUIDv7 values).
+- Models live in `app/Models/<Area>/` (the user is `App\Models\Auth\User`) and use UUID keys (`HasUuids`, which generates ordered UUIDv7 values). Migrations use `uuid('id')->primary()`, `foreignUuid()` and `uuidMorphs()`.
 
 ## One port in, one port out
 
@@ -41,12 +41,17 @@ For example: `app/Actions/Orb/`, `app/Models/Channels/`, `app/Services/Integrati
 
 ## API
 
-- Responses use Eloquent API Resources. Routes are split by audience: own apps, public API, admin and webhooks.
+- Routes are split by audience, each in its own folder with one file per area, required from that folder's `index.php`:
+  - `routes/api/internal/` → `/api/v1` (our web, mobile and desktop apps), controllers in `Http/Controllers/Api/Internal/V1/<Area>`.
+  - `routes/api/public/` → `/api/public/v1` (developer API), controllers in `Http/Controllers/Api/Public/V1/<Area>`.
+  - `routes/api/super_admin/` → `/api/super-admin/v1`, controllers in `Http/Controllers/Api/SuperAdmin/V1/<Area>`.
+  - `routes/webhooks.php` → `/api/hooks`, controllers in `Http/Controllers/Webhooks/<Provider>`.
+- Every JSON answer goes through `App\Http\Responses\ApiResponse` (success, statusCode, message, data), with Eloquent API Resources as the data. Errors get the same envelope from `bootstrap/app.php`; an area exception that needs its own status gives itself a `render()` method.
 - The public API and MCP use Passport tokens with scopes.
 
 ## Tests
 
-- Pest. Feature tests for behaviour, `tests/Arch` for structure rules. When you add a layer rule from `PLAN.md` section 10, add it as an arch test.
+- Pest. Feature tests in `tests/Feature/<Area>/` for behaviour, `tests/Arch` for structure rules: `ConventionsTest` (Actions, Data, enums, models) and `LayersTest` (which area may use which). A new area name goes in `LayersTest`; a new rule from `PLAN.md` section 10 becomes an arch test.
 - Before finishing, run `composer refactor` (Rector), `vendor/bin/pint --dirty --format agent`, `composer analyse` (Larastan at max level, no baseline), `composer test:types` (100% type coverage) and `php artisan test --compact`. `composer check` runs all of them without changing files. Fix the cause of every PHPStan error; never add ignores or a baseline.
 
 ## Code comments

@@ -9,7 +9,7 @@ This project starts from a fresh Laravel 13 app. Code is ported from `agent1o1-a
 ## 1. Principles
 
 1. **Plain Laravel 13.** Only the folders `php artisan make:*` creates, plus `app/Ai` (Laravel AI) and `app/Mcp` (Laravel MCP). No packages, no modules, no domain folders.
-2. **One list of area names**, used the same way inside every Laravel folder (`Models/Orb`, `Actions/Orb`, `Http/Controllers/App/Orb`...).
+2. **One list of area names**, used the same way inside every Laravel folder (`Models/Orb`, `Actions/Orb`, `Http/Controllers/Api/Internal/V1/Orb`...).
 3. **Shared things are their own areas.** Orb, agents and Playbooks use them; nothing is copied into a product.
 4. **One Action per operation.** The web app, mobile app, public API, MCP, Orb's tools, jobs and the admin panel all call the same Action.
 5. **One port in, one port out.** Every incoming message becomes an `IncomingMessage` and goes through `ReceiveMessage`. Everything sent to a user goes through `Delivery`.
@@ -115,9 +115,9 @@ app/
   Events/<Area>/
   Exceptions/<Area>/
   Http/
-    Controllers/App/<Area>/          web, mobile and desktop apps
-    Controllers/Api/V1/<Area>/       public developer API
-    Controllers/Admin/<Area>/        super admin panel
+    Controllers/Api/Internal/V1/<Area>/   web, mobile and desktop apps
+    Controllers/Api/Public/V1/<Area>/     public developer API
+    Controllers/Api/SuperAdmin/V1/<Area>/ super admin panel
     Controllers/Webhooks/<Provider>/ WhatsApp, Telegram, Slack, Stripe, Razorpay...
     Middleware/
     Requests/<Area>/
@@ -137,10 +137,11 @@ app/
 config/       <area>.php where an area has settings (orb.php, channels.php, ai.php, billing.php...)
 database/     migrations/, factories/<Area>/ (mirrors Models), seeders/
 routes/
-  web.php  console.php  channels.php  ai.php (MCP)  webhooks.php
-  api/app/<area>.php      → /api/app/v1/...
-  api/v1/<area>.php       → /api/v1/...
-  api/admin/<area>.php    → /api/admin/...
+  web.php  console.php  channels.php  ai.php (MCP)
+  api/internal/<area>.php     → /api/v1/...
+  api/public/<area>.php       → /api/public/v1/...
+  api/super_admin/<area>.php  → /api/super-admin/v1/...
+  webhooks.php                → /api/hooks/...
 tests/        Feature/<Area>/, Unit/<Area>/, Arch/
 ```
 
@@ -234,20 +235,20 @@ Back to you  → Reverb · push · channel
 
 ### Web app
 
-1. Login: `POST /api/app/v1/auth/login` → `Controllers/App/Auth/LoginController` → `Actions/Auth/LogIn` → Passport token.
-2. Send to Orb: `POST /api/app/v1/orb/messages` → `Controllers/App/Orb/MessageController` → `SendMessageRequest` → `ThreadPolicy` → builds `IncomingMessage` → `ReceiveMessage` → answers with the message id.
+1. Login: `POST /api/v1/auth/login` → `Controllers/Api/Internal/V1/Auth/LoginController` → `Actions/Auth/LogIn` → Passport token.
+2. Send to Orb: `POST /api/v1/orb/messages` → `Controllers/Api/Internal/V1/Orb/MessageController` → `SendMessageRequest` → `ThreadPolicy` → builds `IncomingMessage` → `ReceiveMessage` → answers with the message id.
 3. `Jobs/Orb/RunOrbTurn` → `Services/Runtime` turn loop → `Services/Ai` → tools in `Ai/Tools/Orb/*`, each calling a normal Action.
 4. Each step fires `Events/Orb/TurnDelta`, broadcast on `orb.{user}` through Reverb, so the reply streams.
 5. Each AI call fires `Events/Ai/ModelCalled` → `Listeners/Billing/RecordUsage`.
 6. A risky tool → `Actions/Approvals/RequestApproval` → `ApprovalRequested` → `Listeners/Orb/CreateDecisionCard` → card in chat.
-7. **Allow once** → `POST /api/app/v1/orb/decisions/{id}/allow` → `Actions/Approvals/ResolveApproval` → `ApprovalResolved` → the turn resumes.
+7. **Allow once** → `POST /api/v1/orb/decisions/{id}/allow` → `Actions/Approvals/ResolveApproval` → `ApprovalResolved` → the turn resumes.
 
 ### Mobile app
 
 Same API, same Actions, same Reverb channels as the web app. Only these differ:
 
 1. Token in secure storage, refreshed with Passport refresh tokens.
-2. `POST /api/app/v1/devices` → `Actions/Channels/RegisterDevice` → `Models/Channels/Device` (push token, platform, app version).
+2. `POST /api/v1/devices` → `Actions/Channels/RegisterDevice` → `Models/Channels/Device` (push token, platform, app version).
 3. When the app is closed, Delivery uses the `Push` driver (FCM for Android, APNs for iPhone) with a deep link (`agent1o1://orb/tasks/{id}`) and buttons.
 4. Buttons call the same decision endpoint as the web app.
 5. Old app versions keep calling `v1`; breaking changes go to `v2` next to it.
@@ -258,13 +259,13 @@ The web app in a window plus a local helper.
 
 1. Registers as a device (`kind = desktop`) and listens on the private channel `device.{id}`.
 2. Computer use (opt-in): `Ai/Tools/Orb/UseComputer` → `Services/Runtime/Devices/DeviceManager` → `Desktop` driver → `Events/Runtime/DeviceCommand` on `device.{id}`.
-3. The desktop app checks permission, acts locally, and posts the result to `POST /api/app/v1/devices/{id}/results` → `Actions/Runtime/ReceiveDeviceResult` → the turn continues.
+3. The desktop app checks permission, acts locally, and posts the result to `POST /api/v1/devices/{id}/results` → `Actions/Runtime/ReceiveDeviceResult` → the turn continues.
 4. Allowed folders: only the files you pick are uploaded as read-only Artifacts.
 5. Quick bar: the same `POST /orb/messages`.
 
 ### Public API
 
-1. `POST /api/v1/<area>/...` with a workspace API key → `Controllers/Api/V1/<Area>` → the same Actions.
+1. `POST /api/public/v1/<area>/...` with a workspace API key → `Controllers/Api/Public/V1/<Area>` → the same Actions.
 2. Resources here are a stable public shape; they never break within a version.
 3. Results also go out as your workspace webhooks.
 
@@ -279,7 +280,7 @@ The web app in a window plus a local helper.
 
 ### MCP client (Orb and agents use outside MCP servers)
 
-1. Settings → `POST /api/app/v1/connections/mcp` → `Actions/Integrations/AddMcpConnection`: SSRF check, the server's OAuth, save `Models/Integrations/McpConnection`, cache its tools.
+1. Settings → `POST /api/v1/connections/mcp` → `Actions/Integrations/AddMcpConnection`: SSRF check, the server's OAuth, save `Models/Integrations/McpConnection`, cache its tools.
 2. During a turn, `Services/Runtime/Tools/ToolRegistry` collects tools from built-in apps, Playbooks, skills and `McpToolSource`.
 3. A call goes through `Services/Integrations/Mcp/McpClient`. Results are marked untrusted.
 4. Tools marked write or destructive go through Approvals.
@@ -287,7 +288,7 @@ The web app in a window plus a local helper.
 
 ### WhatsApp and the other channels
 
-1. `POST /webhooks/whatsapp` → `routes/webhooks.php` → `Controllers/Webhooks/WhatsAppController` (verifies the signature).
+1. `POST /api/hooks/whatsapp` → `routes/webhooks.php` → `Controllers/Webhooks/WhatsAppController` (verifies the signature).
 2. `Services/Channels/Drivers/WhatsApp` parses it → `Services/Channels/Routing`:
    - linked identity of a user → `IncomingMessage` → `ReceiveMessage` (Orb);
    - number deployed for an agent → `ReceiveCustomerMessage` (that agent).
@@ -303,12 +304,12 @@ The web app in a window plus a local helper.
 
 | Door | Enters at | Identity | Code that receives it | Answer by |
 | --- | --- | --- | --- | --- |
-| Web app | `/api/app/v1/*` | Passport token | `Controllers/App/<Area>` | JSON + Reverb |
+| Web app | `/api/v1/*` | Passport token | `Controllers/Api/Internal/V1/<Area>` | JSON + Reverb |
 | Mobile app | same | Passport token | same | JSON + Reverb + push |
 | Desktop app | same + `device.{id}` | Passport token | same + `Devices` | JSON + Reverb + device commands |
-| Public API | `/api/v1/*` | API key | `Controllers/Api/V1/<Area>` | JSON + webhooks |
+| Public API | `/api/public/v1/*` | API key | `Controllers/Api/Public/V1/<Area>` | JSON + webhooks |
 | MCP server | `/mcp` | OAuth | `Mcp/Tools/<Area>` | Tool result |
-| Channels | `/webhooks/<channel>` | Linked identity | `Controllers/Webhooks` → `Channels` | The same channel |
+| Channels | `/api/hooks/<channel>` | Linked identity | `Controllers/Webhooks` → `Channels` | The same channel |
 | Schedules | Scheduler | System | `Jobs/<Area>` | Delivery |
 
 ---
@@ -362,9 +363,9 @@ A future feature is one driver class plus one line in config. A driver that is o
 | --- | --- |
 | MCP server | `app/Mcp`, `routes/ai.php` |
 | MCP client | `Integrations` + `Runtime` tools |
-| Mobile and desktop apps | `Controllers/App` + `Push` and `Desktop` drivers |
+| Mobile and desktop apps | `Controllers/Api/Internal` + `Push` and `Desktop` drivers |
 | Marketplace, plugins, creator payouts | `Templates` grows into it; plugins listen to events; payouts in `Billing` |
-| Public API v2 | `Controllers/Api/V2`, `routes/api/v2` |
+| Public API v2 | `Controllers/Api/Public/V2`, a `public/v2` group |
 | Agencies and white-label | `Workspaces` (parent workspaces) + Orb branding |
 | Payments, browser, desktop control | Drivers only |
 | A new product (Academy) | One new area name, same folders |
@@ -389,7 +390,7 @@ Each step is one pull request with tests. Code is ported from `agent1o1-api` whe
 
 ### Phase 0: foundation
 1. Install the stack: Passport, Reverb, Horizon, Pulse, Socialite, Laravel AI, Pest, Larastan, Pint. Stripe and Razorpay SDKs when Billing arrives.
-2. Arch tests, morph map, base Action, `Data` objects, API route groups (`app`, `v1`, `admin`, `webhooks`).
+2. Arch tests, morph map, Action and `Data` rules, UUIDv7 keys, API route groups (`internal`, `public`, `super_admin`, `webhooks`) and the JSON envelope.
 3. CI: Pint, PHPStan at the highest level with an empty baseline, Pest.
 
 ### Phase 1: platform
@@ -441,4 +442,5 @@ Each step is one pull request with tests. Code is ported from `agent1o1-api` whe
 - [ ] Each team member gets their own Orb (as in Duet), or one per workspace.
 - [ ] Which plans get Orb, how often it checks in, and which get model choice.
 - [ ] Data from `agent1o1-api` production: migrate it, or start users fresh.
-- [ ] API URL prefixes: `/api/app/v1` for first-party apps, `/api/v1` for public (confirm, since the old app used `/api/internal/v1` and `/api/public/v1`).
+- [x] API URL prefixes: kept from `agent1o1-api`: `/api/v1` (our apps), `/api/public/v1`, `/api/super-admin/v1`, `/api/hooks`.
+- [x] IDs: UUIDv7 (`HasUuids`) on every model.
