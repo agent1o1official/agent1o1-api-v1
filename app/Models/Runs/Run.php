@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Override;
 
@@ -44,6 +45,8 @@ class Run extends Model
     use HasUuids;
 
     public const string WORKFLOW_RUNNABLE = 'workflow';
+
+    public const string AGENT_RUNNABLE = 'agent_session';
 
     /**
      * The model's default values for attributes.
@@ -131,6 +134,16 @@ class Run extends Model
     public function nodeRuns(): HasMany
     {
         return $this->hasMany(NodeRun::class);
+    }
+
+    /**
+     * Get its public link.
+     *
+     * @return HasOne<RunShare, $this>
+     */
+    public function share(): HasOne
+    {
+        return $this->hasOne(RunShare::class);
     }
 
     /**

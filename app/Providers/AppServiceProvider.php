@@ -54,6 +54,7 @@ use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
+use App\Models\Runs\RunShare;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
@@ -171,6 +172,7 @@ class AppServiceProvider extends ServiceProvider
             'skill_source' => SkillSource::class,
             'run' => Run::class,
             'node_run' => NodeRun::class,
+            'run_share' => RunShare::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,
@@ -236,6 +238,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('page-read:'.$request->ip()));
         RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 
