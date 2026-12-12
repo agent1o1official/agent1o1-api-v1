@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Ai\Catalog;
 
 use App\Models\Ai\ModelCatalog;
+use App\Services\Ai\Routing\OperatorEndpoints;
+use App\Services\Ai\Routing\ProviderPauses;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
@@ -49,9 +51,18 @@ final class ModelCatalogResolver
         return Cache::remember('model-catalog-chain:'.(is_scalar($version) ? (string) $version : '0').':'.$slug, self::CACHE_TTL_SECONDS, fn (): array => $this->resolve($slug));
     }
 
-    /** Determine whether the platform has a key for a provider; Ollama runs without one. */
-    public static function providerIsConfigured(string $provider): bool
+    /**
+     * Determine whether the platform can call a provider now: it has a key (Ollama needs none), and it isn't paused.
+     *
+     * An admin's operator endpoint is registered on the way.
+     */
+    public static function providerIsConfigured(string $provider, bool $ignoringPause = false): bool
     {
+        if (! $ignoringPause && resolve(ProviderPauses::class)->isPaused($provider)) {
+            return false;
+        }
+
+        resolve(OperatorEndpoints::class)->ensureRegistered($provider);
         $config = config("ai.providers.{$provider}");
 
         return is_array($config) && (filled($config['key'] ?? null) || ($config['driver'] ?? null) === 'ollama');

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderConnectState;
 use App\Models\Ai\AiProviderCredential;
+use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\AiProviderSetting;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelPriceVersion;
 use App\Models\Ai\ModelRoute;
 use App\Models\Ai\WorkspaceAiKeyPolicy;
+use App\Models\Ai\WorkspaceModelPreference;
+use App\Models\Ai\WorkspaceModelSettings;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
@@ -143,6 +147,10 @@ class AppServiceProvider extends ServiceProvider
             'ai_provider_setting' => AiProviderSetting::class,
             'ai_provider_connect_state' => AiProviderConnectState::class,
             'workspace_ai_key_policy' => WorkspaceAiKeyPolicy::class,
+            'ai_provider_pause' => AiProviderPause::class,
+            'ai_endpoint' => AiEndpoint::class,
+            'workspace_model_settings' => WorkspaceModelSettings::class,
+            'workspace_model_preference' => WorkspaceModelPreference::class,
         ]);
     }
 

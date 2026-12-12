@@ -227,4 +227,21 @@ return [
         'google_maps_geocode' => (int) env('BILLING_NODE_COST_MAPS', 1),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Model Access
+    |--------------------------------------------------------------------------
+    |
+    | The cheapest plan that may use a model of each cost tier, unless the
+    | model names its own minimum plan. Tiers not listed are open to every plan.
+    |
+    */
+
+    'model_access' => [
+        'min_plan_by_cost_tier' => [
+            2 => env('BILLING_MIN_PLAN_COST_TIER_2', 'starter'),
+            3 => env('BILLING_MIN_PLAN_COST_TIER_3', 'pro'),
+        ],
+    ],
+
 ];

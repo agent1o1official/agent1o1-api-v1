@@ -6,6 +6,7 @@ namespace App\Models\Ai;
 
 use App\Enums\Ai\PlatformKeyUsage;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\Routing\SeatContextRepository;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,18 @@ use Override;
 class WorkspaceAiKeyPolicy extends Model
 {
     use HasUuids;
+
+    /** Forget the workspace's cached routing whenever it changes. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saved(function (self $policy): void {
+            SeatContextRepository::bump($policy->workspace_id);
+        });
+        static::deleted(function (self $policy): void {
+            SeatContextRepository::bump($policy->workspace_id);
+        });
+    }
 
     /**
      * The model's default values for attributes.

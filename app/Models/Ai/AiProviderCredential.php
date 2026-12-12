@@ -9,6 +9,7 @@ use App\Enums\Ai\AiProviderCredentialStatus;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\Routing\SeatContextRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -42,6 +43,18 @@ use Override;
 class AiProviderCredential extends Model
 {
     use HasUuids, SoftDeletes;
+
+    /** Forget the workspace's cached routing whenever it changes. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saved(function (self $credential): void {
+            SeatContextRepository::bump($credential->workspace_id);
+        });
+        static::deleted(function (self $credential): void {
+            SeatContextRepository::bump($credential->workspace_id);
+        });
+    }
 
     /**
      * The model's default values for attributes.
