@@ -45,6 +45,7 @@ use App\Models\Integrations\OAuthConnectorState;
 use App\Models\Integrations\Secret;
 use App\Models\Integrations\WorkspaceDataEntry;
 use App\Models\Knowledge\DocumentEmbedding;
+use App\Models\Knowledge\KnowledgeSource;
 use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
@@ -157,6 +158,7 @@ class AppServiceProvider extends ServiceProvider
             'ai_call_event' => AiCallEvent::class,
             'model_usage_daily' => ModelUsageDaily::class,
             'document_embedding' => DocumentEmbedding::class,
+            'knowledge_source' => KnowledgeSource::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,

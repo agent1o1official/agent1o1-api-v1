@@ -21,4 +21,22 @@ return [
 
     'allowed_extensions' => ['txt', 'md', 'markdown', 'csv', 'json', 'xml', 'yaml', 'yml', 'html', 'htm'],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Synced Sources
+    |--------------------------------------------------------------------------
+    |
+    | Web pages and connected apps the knowledge base keeps in sync. Each
+    | sync reads up to max_documents_per_sync documents, the rest come on the
+    | next one, and sources are synced again every sync_every_minutes.
+    |
+    */
+
+    'sources' => [
+        'max_per_workspace' => 200,
+        'max_documents_per_sync' => 50,
+        'max_document_characters' => 100000,
+        'sync_every_minutes' => 60,
+    ],
+
 ];

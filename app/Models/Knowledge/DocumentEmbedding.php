@@ -59,6 +59,16 @@ class DocumentEmbedding extends Model
     }
 
     /**
+     * Get the synced source it came from, if any.
+     *
+     * @return BelongsTo<KnowledgeSource, $this>
+     */
+    public function knowledgeSource(): BelongsTo
+    {
+        return $this->belongsTo(KnowledgeSource::class);
+    }
+
+    /**
      * Keep the chunks shared with the workspace.
      *
      * @param  Builder<static>  $query

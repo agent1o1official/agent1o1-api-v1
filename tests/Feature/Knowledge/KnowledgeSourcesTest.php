@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Ai\AiCallEvent;
+use App\Models\Auth\User;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Knowledge\DocumentEmbedding;
+use App\Models\Knowledge\KnowledgeSource;
+use App\Models\Workspaces\Workspace;
+use App\Services\Http\SafeHttp;
+use Database\Seeders\ConnectorSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    $this->seed(ConnectorSeeder::class);
+    $this->app->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => ['93.184.216.34']));
+    config()->set('ai.providers.openai', ['driver' => 'openai', 'key' => 'platform-openai']);
+    config()->set('ai.default_for_embeddings', 'openai');
+    config()->set('ai.pricing.price_enforcement', 'off');
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/knowledge-base/sources";
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Fake the embeddings endpoint with a fixed vector per text. */
+function fakeEmbeddings(): array
+{
+    return ['api.openai.com/v1/embeddings' => fn (Request $request) => Http::response([
+        'object' => 'list',
+        'data' => array_map(fn (int $index): array => ['object' => 'embedding', 'index' => $index, 'embedding' => [0.1, 0.2, 0.3]], array_keys((array) $request['input'])),
+        'model' => 'text-embedding-3-small',
+        'usage' => ['prompt_tokens' => 10, 'total_tokens' => 10],
+    ])];
+}
+
+it('syncs a web page, skips it while unchanged, and replaces it when it changes', function (): void {
+    Http::fake([...fakeEmbeddings(), 'docs.example.com/*' => Http::sequence()
+        ->push('<html><head><title>Refunds</title></head><body><nav>Menu</nav><p>Refunds take 14 days.</p></body></html>', 200, ['Content-Type' => 'text/html'])
+        ->push('<html><head><title>Refunds</title></head><body><p>Refunds take 14 days.</p></body></html>', 200, ['Content-Type' => 'text/html'])
+        ->push('<html><head><title>Refunds</title></head><body><p>Refunds take 30 days.</p></body></html>', 200, ['Content-Type' => 'text/html'])]);
+
+    $id = $this->postJson($this->base, ['type' => 'url', 'name' => 'Refund page', 'config' => ['url' => 'https://docs.example.com/refunds']])
+        ->assertCreated()
+        ->json('data.source.id');
+
+    $source = KnowledgeSource::query()->findOrFail($id);
+    $chunk = DocumentEmbedding::query()->sole();
+
+    expect($source->only(['status', 'documents_count', 'chunks_count']))->toMatchArray(['documents_count' => 1, 'chunks_count' => 1])
+        ->and($source->status->value)->toBe('ready')
+        ->and($chunk->only(['source', 'chunk_text', 'knowledge_source_id', 'external_id']))->toBe(['source' => 'Refunds', 'chunk_text' => 'Refunds take 14 days.', 'knowledge_source_id' => $id, 'external_id' => 'page'])
+        ->and($chunk->metadata['url'])->toBe('https://docs.example.com/refunds');
+
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+    expect(AiCallEvent::query()->count())->toBe(1);
+
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+    expect(DocumentEmbedding::query()->sole()->chunk_text)->toBe('Refunds take 30 days.')
+        ->and(AiCallEvent::query()->count())->toBe(2);
+
+    $this->deleteJson("{$this->base}/{$id}")->assertNoContent();
+    expect(DocumentEmbedding::query()->count())->toBe(0);
+});
+
+it('syncs a slack channel as one document per day on the connected account', function (): void {
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'slack')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'xoxb-1']]);
+    Http::fake([...fakeEmbeddings(), 'slack.com/api/conversations.history*' => Http::response(['ok' => true, 'messages' => [
+        ['ts' => (string) now()->subDay()->setTime(9, 0)->getTimestamp(), 'user' => 'U1', 'text' => 'Deploy is done'],
+        ['ts' => (string) now()->subDay()->setTime(10, 0)->getTimestamp(), 'user' => 'U2', 'text' => 'Thanks'],
+        ['ts' => (string) now()->setTime(8, 0)->getTimestamp(), 'user' => 'U1', 'text' => 'Standup moved', 'subtype' => 'channel_topic'],
+        ['ts' => (string) now()->setTime(9, 0)->getTimestamp(), 'user' => 'U1', 'text' => 'Release at 5'],
+    ]])]);
+
+    $id = $this->postJson($this->base, ['type' => 'slack', 'name' => 'Engineering', 'config' => ['channel' => 'C123', 'channel_name' => 'eng']])->assertCreated()->json('data.source.id');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'conversations.history') && $request->hasHeader('Authorization', 'Bearer xoxb-1'));
+    expect(KnowledgeSource::query()->findOrFail($id)->documents_count)->toBe(2)
+        ->and(DocumentEmbedding::query()->where('external_id', 'C123:'.now()->subDay()->toDateString())->sole()->chunk_text)->toBe("09:00 U1: Deploy is done\n10:00 U2: Thanks");
+    $this->getJson("{$this->base}/{$id}/documents")->assertOk()->assertJsonCount(2, 'data.documents');
+});
+
+it('checks a source settings and account, and keeps private sources to their owner', function (): void {
+    $this->postJson($this->base, ['type' => 'github', 'name' => 'Repo', 'config' => ['repo' => 'not a repo']])->assertJsonValidationErrors('config.repo');
+    $this->postJson($this->base, ['type' => 'github', 'name' => 'Repo', 'config' => ['repo' => 'acme/app']])->assertJsonValidationErrors('credential_id');
+    $this->postJson($this->base, ['type' => 'fax', 'name' => 'Fax'])->assertJsonValidationErrors('type');
+
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
+    Passport::actingAs($member);
+    Http::fake([...fakeEmbeddings(), 'docs.example.com/*' => Http::response('Plain notes.', 200, ['Content-Type' => 'text/plain'])]);
+
+    $this->postJson($this->base, ['type' => 'url', 'name' => 'Shared', 'config' => ['url' => 'https://docs.example.com/a']])->assertForbidden();
+    $id = $this->postJson($this->base, ['type' => 'url', 'name' => 'Mine', 'private' => true, 'config' => ['url' => 'https://docs.example.com/a']])->assertCreated()->assertJsonPath('data.source.collection', 'personal')->json('data.source.id');
+
+    Passport::actingAs($this->workspace->owner);
+    $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data.sources');
+    $this->getJson("{$this->base}/{$id}/documents")->assertNotFound();
+});
+
+it('keeps a failed sync on the source with a reason the member can read', function (): void {
+    Http::fake(['docs.example.com/*' => Http::response('Gone', 500)]);
+
+    $id = $this->postJson($this->base, ['type' => 'url', 'name' => 'Broken', 'config' => ['url' => 'https://docs.example.com/x']])->assertCreated()->json('data.source.id');
+
+    expect(KnowledgeSource::query()->findOrFail($id)->only(['last_error']))->toBe(['last_error' => 'The page answered with HTTP 500.'])
+        ->and(KnowledgeSource::query()->findOrFail($id)->status->value)->toBe('failed');
+});
