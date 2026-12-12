@@ -134,6 +134,16 @@ final readonly class StripeGateway implements PaymentDriver
     }
 
     /**
+     * End the trial now.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function endTrial(Subscription $subscription): void
+    {
+        $this->mirror($subscription, $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->update($subscription->gateway_id, ['trial_end' => 'now'])));
+    }
+
+    /**
      * Undo the scheduled cancellation.
      *
      * @throws PaymentGatewayFailed

@@ -14,12 +14,14 @@ use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\CreditPackDefinition;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
+use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
@@ -97,6 +99,8 @@ class AppServiceProvider extends ServiceProvider
             'plan_grant' => PlanGrant::class,
             'overage_invoice' => OverageInvoice::class,
             'subscription_cancellation' => SubscriptionCancellation::class,
+            'free_credit_claim' => FreeCreditClaim::class,
+            'trial_claim' => TrialClaim::class,
         ]);
     }
 

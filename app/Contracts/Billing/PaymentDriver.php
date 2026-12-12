@@ -34,6 +34,9 @@ interface PaymentDriver
     /** Start a checkout for one payment. */
     public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession;
 
+    /** End a trial now so the first full charge is taken: used when a trial's card fails the checks. */
+    public function endTrial(Subscription $subscription): void;
+
     /** Schedule the subscription to end with its paid period. */
     public function cancel(Subscription $subscription): Subscription;
 

@@ -49,6 +49,7 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'suspended_at' => null,
         'suspended_reason' => null,
         'current_workspace_id' => null,
+        'free_workspace_id' => null,
     ];
 
     /** Store and match emails in one spelling. */

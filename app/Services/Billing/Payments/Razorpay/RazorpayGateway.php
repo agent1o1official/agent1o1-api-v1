@@ -138,6 +138,16 @@ final readonly class RazorpayGateway implements PaymentDriver
     }
 
     /**
+     * Cancel the trial instead: Razorpay can't bring a charge forward, so the customer subscribes again, paid.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function endTrial(Subscription $subscription): void
+    {
+        $this->cancel($subscription);
+    }
+
+    /**
      * Refuse: Razorpay can't undo a cancellation.
      *
      * @throws BillingRequestRejected

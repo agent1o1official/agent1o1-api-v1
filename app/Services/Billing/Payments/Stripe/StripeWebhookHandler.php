@@ -19,6 +19,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
 {
     public function __construct(
         private StripeSubscriptionMapper $mapper,
+        private StripeCardLookup $cards,
     ) {}
 
     /** Determine whether the webhook signing secret is set. */
@@ -86,7 +87,12 @@ final readonly class StripeWebhookHandler implements WebhookHandler
 
         return match ($delivery->type) {
             'customer.subscription.created', 'customer.subscription.updated' => [
-                new SubscriptionUpdate(PaymentGateway::Stripe, $this->mapper->attributes($object), $workspaceId),
+                new SubscriptionUpdate(
+                    PaymentGateway::Stripe,
+                    $this->mapper->attributes($object),
+                    $workspaceId,
+                    card: data_get($object, 'status') === 'trialing' ? $this->cards->forSubscription($object) : null,
+                ),
             ],
             'customer.subscription.deleted' => [
                 new SubscriptionUpdate(PaymentGateway::Stripe, $this->mapper->attributes([...$object, 'status' => 'canceled']), $workspaceId, ended: true),

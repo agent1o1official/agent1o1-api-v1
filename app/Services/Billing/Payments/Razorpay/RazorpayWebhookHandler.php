@@ -6,6 +6,7 @@ namespace App\Services\Billing\Payments\Razorpay;
 
 use App\Contracts\Billing\WebhookHandler;
 use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentCard;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
@@ -95,7 +96,15 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
 
         $workspaceId = data_get($entity, 'notes.workspace_id');
 
-        return [new SubscriptionUpdate(PaymentGateway::Razorpay, $this->mapper->attributes($entity), is_string($workspaceId) ? $workspaceId : null, $ended)];
+        $cardType = data_get($payload, 'payload.payment.entity.card.type');
+
+        return [new SubscriptionUpdate(
+            PaymentGateway::Razorpay,
+            $this->mapper->attributes($entity),
+            is_string($workspaceId) ? $workspaceId : null,
+            $ended,
+            is_string($cardType) ? new PaymentCard(null, $cardType) : null,
+        )];
     }
 
     /**

@@ -19,6 +19,38 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Free Credits, Trials and Abuse Checks
+    |--------------------------------------------------------------------------
+    |
+    | Who receives free and trial credits. abuse.enforcement is "enforce" to
+    | apply the checks, "shadow" to record what they would deny without
+    | denying it, or "off". disposable_domains lists throwaway email domains.
+    |
+    */
+
+    'free_credits' => [
+        'one_per_owner' => (bool) env('BILLING_FREE_CREDITS_ONE_PER_OWNER', true),
+        'require_verified_email' => (bool) env('BILLING_FREE_CREDITS_REQUIRE_VERIFIED_EMAIL', true),
+    ],
+
+    'trials' => [
+        'one_per_user' => (bool) env('BILLING_TRIALS_ONE_PER_USER', true),
+        'one_per_card' => (bool) env('BILLING_TRIALS_ONE_PER_CARD', true),
+        'block_prepaid_cards' => (bool) env('BILLING_TRIALS_BLOCK_PREPAID_CARDS', true),
+    ],
+
+    'abuse' => [
+        'enforcement' => env('FREE_CREDIT_ENFORCEMENT', 'enforce'),
+        'max_free_claims_per_network_per_day' => (int) env('BILLING_MAX_FREE_CLAIMS_PER_NETWORK_PER_DAY', 3),
+        'block_disposable_email' => (bool) env('BILLING_BLOCK_DISPOSABLE_EMAIL', true),
+        'disposable_domains' => [
+            'mailinator.com', 'guerrillamail.com', '10minutemail.com', 'tempmail.com', 'temp-mail.org',
+            'yopmail.com', 'trashmail.com', 'getnada.com', 'sharklasers.com', 'dispostable.com', 'maildrop.cc',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Billing Intervals
     |--------------------------------------------------------------------------
     |

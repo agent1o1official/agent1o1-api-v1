@@ -16,17 +16,19 @@ use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Payments\PaymentManager;
 
 /**
  * Start paying for a plan.
  *
- * The plan's trial is given only to a workspace that has never subscribed.
+ * The plan's trial is given only when the trial checks allow: one per workspace and per person.
  */
 final readonly class CheckoutSubscription
 {
     public function __construct(
         private PaymentManager $payments,
+        private TrialCreditPolicy $trials,
     ) {}
 
     /**
@@ -61,7 +63,7 @@ final readonly class CheckoutSubscription
             plan: $plan,
             interval: $interval,
             buyer: $buyer,
-            trialDays: $workspace->subscriptions()->where('status', '!=', SubscriptionStatus::Incomplete)->exists() ? 0 : $plan->trial_days,
+            trialDays: $this->trials->trialDeniedReason($workspace, $buyer) === null ? $plan->trial_days : 0,
             successUrl: $billingUrl.'?checkout=success',
             cancelUrl: $billingUrl.'?checkout=cancel',
         ));

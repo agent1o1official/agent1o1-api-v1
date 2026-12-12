@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Data\Billing\PaymentCard;
 use App\Data\Billing\SubscriptionUpdate;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\UsagePeriods;
+use App\Services\Billing\Payments\PaymentManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/** Mirror a gateway's news about a subscription, and keep the workspace's credits on its plan and cycle. */
+/** Mirror a gateway's news about a subscription, check a starting trial's card, and keep the workspace's credits on its plan and cycle. */
 final readonly class ApplySubscriptionUpdate
 {
     public function __construct(
         private UsagePeriods $usagePeriods,
+        private TrialCreditPolicy $trials,
+        private PaymentManager $payments,
     ) {}
 
     /** Save the subscription as the gateway sees it; an update for an unknown workspace is logged and skipped. */
@@ -52,6 +58,12 @@ final readonly class ApplySubscriptionUpdate
             return $subscription;
         });
 
+        $trialStarting = $existing?->status !== SubscriptionStatus::Trialing && $subscription->status === SubscriptionStatus::Trialing;
+
+        if ($trialStarting && $update->card instanceof PaymentCard) {
+            $this->checkTrialCard($workspace, $subscription, $update->card);
+        }
+
         $this->usagePeriods->sync(Workspace::query()->findOrFail($workspace->id));
 
         return $subscription;
@@ -68,5 +80,19 @@ final readonly class ApplySubscriptionUpdate
         }
 
         return BillingCustomer::query()->where('gateway', $update->gateway)->where('gateway_customer_id', $customerId)->first()?->workspace;
+    }
+
+    /** Check the card a trial started with; a refused card ends the trial now, or cancels it where the gateway can't. */
+    private function checkTrialCard(Workspace $workspace, Subscription $subscription, PaymentCard $card): void
+    {
+        $reason = $this->trials->checkCard($workspace, $subscription, $card);
+
+        if ($reason === null) {
+            return;
+        }
+
+        $this->payments->driver($subscription->gateway)->endTrial($subscription);
+
+        Log::info('Trial ended at start', ['workspace_id' => $workspace->id, 'gateway' => $subscription->gateway->value, 'reason' => $reason]);
     }
 }

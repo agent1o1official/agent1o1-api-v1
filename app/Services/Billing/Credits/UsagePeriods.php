@@ -11,6 +11,7 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Abuse\FreeCreditPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ final readonly class UsagePeriods
 {
     public function __construct(
         private CreditWallet $wallet,
+        private FreeCreditPolicy $freeCredits,
     ) {}
 
     /** Get the period covering now, opening one if none does. */
@@ -105,7 +107,7 @@ final readonly class UsagePeriods
     }
 
     /**
-     * Decide the allowance: trial credits while trialing, free credits on a free plan, else the plan's monthly credits.
+     * Decide the allowance: trial credits while trialing, free credits on a free plan when the abuse checks allow, else the plan's monthly credits.
      *
      * @return array{?Plan, CreditGrantSource, ?int}
      */
@@ -119,7 +121,13 @@ final readonly class UsagePeriods
             default => CreditGrantSource::Plan,
         };
 
-        return [$plan, $source, $source === CreditGrantSource::Trial ? $plan?->trialCredits() : $plan?->credits_monthly];
+        $credits = match ($source) {
+            CreditGrantSource::Trial => $plan?->trialCredits(),
+            CreditGrantSource::Free => $this->freeCredits->reasonDenied($workspace) === null ? $plan->credits_monthly : 0,
+            default => $plan?->credits_monthly,
+        };
+
+        return [$plan, $source, $credits];
     }
 
     /** Make the period's allowance grant match its limit, counting what the old grant already spent. */

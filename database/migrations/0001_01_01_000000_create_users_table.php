@@ -27,6 +27,7 @@ return new class extends Migration
             $table->timestamp('suspended_at')->nullable();
             $table->string('suspended_reason')->nullable();
             $table->uuid('current_workspace_id')->nullable();
+            $table->uuid('free_workspace_id')->nullable()->index();
             $table->rememberToken();
             $table->timestamps();
         });
