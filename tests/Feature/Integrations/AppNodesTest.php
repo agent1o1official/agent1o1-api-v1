@@ -156,3 +156,40 @@ it('checks a trello account only with both the api key and the token', function 
         ->assertJsonPath('data.result.ok', true)
         ->assertJsonPath('data.connector_credential.account_label', 'ada');
 });
+
+it('sends a sendgrid email to every recipient', function (): void {
+    connectApp($this->workspace, 'sendgrid', ['api_key' => 'SG.key']);
+    Http::fake(['api.sendgrid.com/v3/mail/send' => Http::response(null, 202, ['X-Message-Id' => 'msg_1'])]);
+
+    resolve(NodeRegistry::class)->resolve('sendgrid_send_email')->execute(new NodeContext($this->workspace->id), [
+        'sender_email' => 'team@example.com', 'to' => 'ana@example.com, bo@example.com', 'subject' => 'Hello', 'text' => 'Hi there',
+    ]);
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer SG.key')
+        && data_get($request->data(), 'from.email') === 'team@example.com'
+        && count((array) data_get($request->data(), 'personalizations.0.to')) === 2);
+});
+
+it('reads brevo campaign statistics by name', function (): void {
+    connectApp($this->workspace, 'brevo', ['api_key' => 'xkeysib']);
+    Http::fake(['api.brevo.com/v3/emailCampaigns/7*' => Http::response(['id' => 7, 'name' => 'Launch', 'statistics' => ['globalStats' => ['delivered' => 90, 'uniqueViews' => 40, 'uniqueClicks' => 12, 'unsubscriptions' => 1]]])]);
+
+    $campaign = resolve(NodeRegistry::class)->resolve('brevo_get_campaign')->execute(new NodeContext($this->workspace->id), ['campaign_id' => '7']);
+
+    expect($campaign)->toMatchArray(['delivered' => 90, 'opens' => 40, 'clicks' => 12, 'unsubscribed' => 1]);
+});
+
+it('checks a mailchimp key in its own data centre', function (): void {
+    $credential = connectApp($this->workspace, 'mailchimp', ['api_key' => 'abc123']);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', false)
+        ->assertJsonPath('data.result.message', 'A Mailchimp API key ends with its data center, like -us21. Copy the whole key.');
+
+    $credential->update(['data' => ['api_key' => 'abc123-us21']]);
+    Http::fake(['us21.api.mailchimp.com/3.0/' => Http::response(['account_name' => 'Acme'])]);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', true)
+        ->assertJsonPath('data.connector_credential.account_label', 'Acme');
+});

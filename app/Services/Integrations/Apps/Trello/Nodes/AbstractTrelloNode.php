@@ -81,7 +81,7 @@ abstract class AbstractTrelloNode implements DeclaresEffect, Node
     protected function login(NodeContext $context, array $config): array
     {
         $data = $this->accountData($context, $config);
-        $token = trim(Cast::string($config['access_token'] ?? $data['api_key'] ?? ''));
+        $token = trim(Cast::string($data['api_key'] ?? ''));
         $appKey = trim(Cast::string($data['app_key'] ?? ''));
 
         return $token !== '' && $appKey !== '' ? [$appKey, $token] : throw new InvalidArgumentException('Connect Trello: both its API key and its token are needed.');
