@@ -19,7 +19,9 @@
         "deploying-to-cloud",
         "laravel-best-practices",
         "testing-best-practices",
+        "configuring-horizon",
         "passport-development",
+        "pulse-development",
         "socialite-development",
         "tailwindcss-development"
     ]
