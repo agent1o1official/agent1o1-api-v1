@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Ai\ModelCatalog;
+use App\Models\Ai\ModelPrice;
+use App\Models\Ai\ModelPriceVersion;
+use App\Models\Ai\ModelRoute;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
@@ -127,6 +131,10 @@ class AppServiceProvider extends ServiceProvider
             'node_category' => NodeCategory::class,
             'custom_node' => CustomNode::class,
             'workspace_data_entry' => WorkspaceDataEntry::class,
+            'model_catalog' => ModelCatalog::class,
+            'model_route' => ModelRoute::class,
+            'model_price' => ModelPrice::class,
+            'model_price_version' => ModelPriceVersion::class,
         ]);
     }
 

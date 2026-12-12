@@ -193,4 +193,38 @@ return [
         'RAZORPAY_PLAN_STARTER_YEARLY_ID' => env('RAZORPAY_PLAN_STARTER_YEARLY_ID'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Node Costs
+    |--------------------------------------------------------------------------
+    |
+    | Credits a workflow step costs on top of any model it calls, for steps
+    | with a real cost of their own: sandboxes, image generation, search and
+    | enrichment APIs.
+    |
+    */
+
+    'node_costs' => [
+        'run_code' => (int) env('BILLING_NODE_COST_RUN_CODE', 3),
+        'agent' => (int) env('BILLING_NODE_COST_AGENT', 3),
+        'ai_image' => (int) env('BILLING_NODE_COST_AI_IMAGE', 10),
+        'ai_speech' => (int) env('BILLING_NODE_COST_AI_SPEECH', 3),
+        'ai_transcribe' => (int) env('BILLING_NODE_COST_AI_TRANSCRIBE', 3),
+        'web_scrape' => (int) env('BILLING_NODE_COST_WEB_SCRAPE', 1),
+        'page_to_markdown' => (int) env('BILLING_NODE_COST_PAGE_TO_MARKDOWN', 1),
+        'brave_search_web' => (int) env('BILLING_NODE_COST_SEARCH', 1),
+        'brave_search_news' => (int) env('BILLING_NODE_COST_SEARCH', 1),
+        'tavily_search' => (int) env('BILLING_NODE_COST_SEARCH', 1),
+        'tavily_extract' => (int) env('BILLING_NODE_COST_SEARCH_EXTRACT', 2),
+        'hunter_domain_search' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'hunter_find_email' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'hunter_verify_email' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'hunter_find_company' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'apollo_enrich_person' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'apollo_enrich_company' => (int) env('BILLING_NODE_COST_ENRICHMENT', 2),
+        'google_maps_search_places' => (int) env('BILLING_NODE_COST_MAPS', 1),
+        'google_maps_get_place' => (int) env('BILLING_NODE_COST_MAPS', 1),
+        'google_maps_geocode' => (int) env('BILLING_NODE_COST_MAPS', 1),
+    ],
+
 ];

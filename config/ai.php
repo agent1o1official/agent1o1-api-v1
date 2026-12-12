@@ -179,4 +179,39 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Pricing
+    |--------------------------------------------------------------------------
+    |
+    | How a model call becomes credits. A call is billed at its real dollar
+    | cost from the model_prices table (credit_value_usd in billing.php),
+    | plus compute time and a fee for running it. A call on the workspace's
+    | own key pays no model cost, only compute and its own fee rate.
+    |
+    | price_enforcement decides what a call on the platform's key does when
+    | its price isn't verified: off, warn (runs and is counted) or enforce
+    | (refused). A model with no price is billed at the dearest price of its
+    | cost tier, or unpriced_fallback per million tokens, so a missing price
+    | overcharges instead of losing money. Cached tokens without their own
+    | price are billed at the input price times cache_price_fallback.
+    |
+    */
+
+    'pricing' => [
+        'orchestration_fee_rate' => (float) env('AI_ORCHESTRATION_FEE_RATE', 0.08),
+        'own_key_fee_rate' => (float) env('AI_OWN_KEY_FEE_RATE', 0.16),
+        'compute_credits_per_minute' => (int) env('AI_COMPUTE_CREDITS_PER_MINUTE', 5),
+        'credits_per_tool_call' => (int) env('AI_CREDITS_PER_TOOL_CALL', 1),
+        'price_enforcement' => env('AI_PRICE_ENFORCEMENT', 'warn'),
+        'unpriced_fallback' => [
+            'input' => (float) env('AI_UNPRICED_INPUT_PER_MTOK', 15.0),
+            'output' => (float) env('AI_UNPRICED_OUTPUT_PER_MTOK', 75.0),
+        ],
+        'cache_price_fallback' => [
+            'read' => (float) env('AI_CACHE_READ_MULTIPLIER', 1.0),
+            'write' => (float) env('AI_CACHE_WRITE_MULTIPLIER', 1.0),
+        ],
+    ],
+
 ];
