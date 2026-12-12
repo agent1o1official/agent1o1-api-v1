@@ -20,4 +20,5 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/workspaces.php';
     require __DIR__.'/billing.php';
     require __DIR__.'/notifications.php';
+    require __DIR__.'/integrations.php';
 });

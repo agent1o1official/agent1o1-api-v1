@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorCredentialController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\DefaultCredentialController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\OAuthConnectionController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\SecretController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth:api')->group(function (): void {
+    Route::get('connectors', [ConnectorController::class, 'index'])->name('connectors.index');
+    Route::get('connectors/{connector}', [ConnectorController::class, 'show'])->whereUuid('connector')->name('connectors.show');
+    Route::post('connector-credentials/oauth/complete', [OAuthConnectionController::class, 'update'])->middleware('throttle:60,1')->name('connector-credentials.oauth.complete');
+});
+
+Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
+    Route::prefix('connector-credentials')->as('connector-credentials.')->group(function (): void {
+        Route::post('oauth/initiate', [OAuthConnectionController::class, 'store'])->name('oauth.initiate');
+        Route::get('/', [ConnectorCredentialController::class, 'index'])->name('index');
+        Route::post('/', [ConnectorCredentialController::class, 'store'])->name('store');
+        Route::get('{connectorCredential}', [ConnectorCredentialController::class, 'show'])->whereUuid('connectorCredential')->name('show');
+        Route::patch('{connectorCredential}', [ConnectorCredentialController::class, 'update'])->whereUuid('connectorCredential')->name('update');
+        Route::delete('{connectorCredential}', [ConnectorCredentialController::class, 'destroy'])->whereUuid('connectorCredential')->name('destroy');
+        Route::post('{connectorCredential}/default', [DefaultCredentialController::class, 'store'])->whereUuid('connectorCredential')->name('set-default');
+    });
+
+    Route::prefix('secrets')->as('secrets.')->group(function (): void {
+        Route::get('/', [SecretController::class, 'index'])->name('index');
+        Route::post('/', [SecretController::class, 'store'])->name('store');
+        Route::get('{secret}', [SecretController::class, 'show'])->whereUuid('secret')->name('show');
+        Route::patch('{secret}', [SecretController::class, 'update'])->whereUuid('secret')->name('update');
+        Route::delete('{secret}', [SecretController::class, 'destroy'])->whereUuid('secret')->name('destroy');
+    });
+});

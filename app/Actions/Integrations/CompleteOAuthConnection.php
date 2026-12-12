@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Integrations;
+
+use App\Actions\Workspaces\RecordAuditEvent;
+use App\Enums\Workspaces\AuditAction;
+use App\Enums\Workspaces\Permission;
+use App\Exceptions\Integrations\ConnectorFailed;
+use App\Models\Auth\User;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Integrations\OAuthConnectorState;
+use App\Services\Integrations\Credentials\OAuthTokens;
+
+/**
+ * Finish an OAuth connection with the code the app sent back.
+ *
+ * Only the person who started it can finish it, the state works once, and
+ * they must still be allowed to connect apps in the workspace.
+ */
+final readonly class CompleteOAuthConnection
+{
+    public function __construct(
+        private OAuthTokens $oauth,
+        private RecordAuditEvent $recordAuditEvent,
+    ) {}
+
+    /**
+     * Exchange the code and save the account, or renew the one being reconnected.
+     *
+     * @throws ConnectorFailed
+     */
+    public function handle(User $user, string $state, string $code): ConnectorCredential
+    {
+        $pending = OAuthConnectorState::query()->where('state_hash', hash('sha256', $state))->first();
+
+        if ($pending === null || $pending->expires_at->isPast() || OAuthConnectorState::query()->whereKey($pending->id)->delete() === 0) {
+            throw new ConnectorFailed('This connection link has expired. Please start connecting again.');
+        }
+
+        if ($pending->user_id !== $user->id) {
+            throw new ConnectorFailed('This connection was started from a different account. Sign in as that account, or start again.');
+        }
+
+        if (! ($pending->workspace->roleOf($user)?->has(Permission::ConnectorManage) ?? false)) {
+            throw new ConnectorFailed("You can't connect apps in this workspace any more. Ask an admin.");
+        }
+
+        $body = $this->oauth->exchange($pending->connector, $code, $pending->redirect_uri);
+        $data = $this->oauth->tokenData($body);
+
+        $reconnecting = $pending->connector_credential_id === null ? null : ConnectorCredential::query()
+            ->where('workspace_id', $pending->workspace_id)
+            ->where('connector_id', $pending->connector_id)
+            ->find($pending->connector_credential_id);
+
+        if ($reconnecting !== null) {
+            $previousRefresh = $reconnecting->data['refresh_token'] ?? null;
+            $reconnecting->update([
+                'data' => [...$data, ...(! isset($data['refresh_token']) && is_string($previousRefresh) ? ['refresh_token' => $previousRefresh] : [])],
+                'expires_at' => $this->oauth->expiresAt($body),
+            ]);
+
+            return $reconnecting;
+        }
+
+        $credential = ConnectorCredential::query()->create([
+            'workspace_id' => $pending->workspace_id,
+            'connector_id' => $pending->connector_id,
+            'created_by' => $user->id,
+            'name' => $pending->name,
+            'scope' => $pending->scope,
+            'data' => $data,
+            'expires_at' => $this->oauth->expiresAt($body),
+        ]);
+
+        $this->recordAuditEvent->handle($pending->workspace, AuditAction::ConnectorCredentialCreated, $credential, ['connector' => $pending->connector->key, 'name' => $credential->name]);
+
+        return $credential;
+    }
+}

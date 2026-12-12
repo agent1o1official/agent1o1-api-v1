@@ -23,6 +23,10 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Integrations\OAuthConnectorState;
+use App\Models\Integrations\Secret;
 use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
@@ -113,6 +117,10 @@ class AppServiceProvider extends ServiceProvider
             'notification_channel' => NotificationChannel::class,
             'notification_route' => NotificationRoute::class,
             'notification_delivery' => NotificationDelivery::class,
+            'connector' => Connector::class,
+            'connector_credential' => ConnectorCredential::class,
+            'oauth_connector_state' => OAuthConnectorState::class,
+            'secret' => Secret::class,
         ]);
     }
 
