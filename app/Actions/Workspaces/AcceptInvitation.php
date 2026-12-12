@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Enums\Workspaces\AuditAction;
 use App\Models\Auth\User;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
@@ -13,6 +14,10 @@ use Illuminate\Validation\ValidationException;
 /** Join a workspace from an invitation. */
 final readonly class AcceptInvitation
 {
+    public function __construct(
+        private RecordAuditEvent $recordAuditEvent,
+    ) {}
+
     /**
      * Add the user with the invited role; the invitation must be theirs, unused and unexpired.
      *
@@ -34,12 +39,16 @@ final readonly class AcceptInvitation
         return DB::transaction(function () use ($invitation, $user): WorkspaceMember {
             $invitation->update(['accepted_at' => now()]);
 
-            return $invitation->workspace->members()->create([
+            $member = $invitation->workspace->members()->create([
                 'user_id' => $user->id,
                 'role' => $invitation->role,
                 'invited_by' => $invitation->invited_by,
                 'joined_at' => now(),
             ]);
+
+            $this->recordAuditEvent->handle($invitation->workspace, AuditAction::MemberAdded, $member, ['email' => $user->email, 'role' => $invitation->role->value]);
+
+            return $member;
         });
     }
 }

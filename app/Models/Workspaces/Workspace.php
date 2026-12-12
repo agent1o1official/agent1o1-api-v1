@@ -68,6 +68,16 @@ class Workspace extends Model
     }
 
     /**
+     * Get the workspace's audit trail.
+     *
+     * @return HasMany<AuditLog, $this>
+     */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
+    }
+
+    /**
      * Get the workspace's members as users.
      *
      * @return BelongsToMany<User, $this>

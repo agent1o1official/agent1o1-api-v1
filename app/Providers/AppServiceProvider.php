@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
+use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
@@ -67,6 +68,7 @@ class AppServiceProvider extends ServiceProvider
             'workspace' => Workspace::class,
             'workspace_member' => WorkspaceMember::class,
             'workspace_invitation' => WorkspaceInvitation::class,
+            'audit_log' => AuditLog::class,
         ]);
     }
 

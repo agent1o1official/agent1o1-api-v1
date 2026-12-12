@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Workspaces\AcceptInvitationController;
+use App\Http\Controllers\Api\Internal\V1\Workspaces\AuditLogController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\CurrentWorkspaceController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\InvitationController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\LeaveWorkspaceController;
@@ -27,6 +28,8 @@ Route::middleware('auth:api')->group(function (): void {
             Route::patch('members/{member}', [MemberController::class, 'update'])->whereUuid('member')->name('members.update');
             Route::delete('members/{member}', [MemberController::class, 'destroy'])->whereUuid('member')->name('members.destroy');
             Route::post('leave', [LeaveWorkspaceController::class, 'store'])->name('leave');
+
+            Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
             Route::get('invitations', [InvitationController::class, 'index'])->name('invitations.index');
             Route::post('invitations', [InvitationController::class, 'store'])->name('invitations.store');

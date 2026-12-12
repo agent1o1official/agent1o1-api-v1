@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
+use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
@@ -16,6 +17,10 @@ use Illuminate\Validation\ValidationException;
 /** Invite someone to a workspace by email. */
 final readonly class InviteMember
 {
+    public function __construct(
+        private RecordAuditEvent $recordAuditEvent,
+    ) {}
+
     /**
      * Save the invitation and email its link; only the token's hash is kept.
      *
@@ -38,6 +43,8 @@ final readonly class InviteMember
             'invited_by' => $inviter->id,
             'expires_at' => now()->addDays(7),
         ]);
+
+        $this->recordAuditEvent->handle($workspace, AuditAction::InvitationCreated, $invitation, ['email' => $email, 'role' => $role->value]);
 
         Notification::route('mail', $email)->notify(new InvitedToWorkspace(
             $workspace->name,

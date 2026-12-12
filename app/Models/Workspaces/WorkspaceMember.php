@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A user's place in a workspace, with their role.
  *
  * @property Role $role
+ * @property-read Workspace $workspace
  */
 #[Fillable(['workspace_id', 'user_id', 'role', 'invited_by', 'joined_at'])]
 class WorkspaceMember extends Model
