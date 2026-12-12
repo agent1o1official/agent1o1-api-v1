@@ -77,6 +77,16 @@ final readonly class SafeHttp
     }
 
     /**
+     * Download a URL into a file, such as a video to upload elsewhere.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function download(string $url, string $path, int $timeoutSeconds = 60): Response
+    {
+        return $this->pinned($url, [], $timeoutSeconds)->sink($path)->get($url);
+    }
+
+    /**
      * Start a request that can only reach the addresses checked for the URL, and never follows redirects.
      *
      * @param  array<string, string>  $headers

@@ -226,3 +226,35 @@ it('creates a pipedrive deal with the api token', function (): void {
         ->and(data_get($deal, 'fields.title'))->toBe('Big deal');
     Http::assertSent(fn (Request $request): bool => $request['title'] === 'Big deal');
 });
+
+it('reads the text of a google doc, tables included', function (): void {
+    connectApp($this->workspace, 'google_docs');
+    Http::fake(['docs.googleapis.com/v1/documents/doc_1*' => Http::response(['title' => 'Plan', 'body' => ['content' => [
+        ['paragraph' => ['elements' => [['textRun' => ['content' => "Hello\n"]]]]],
+        ['table' => ['tableRows' => [['tableCells' => [['content' => [['paragraph' => ['elements' => [['textRun' => ['content' => 'A']]]]]]], ['content' => [['paragraph' => ['elements' => [['textRun' => ['content' => 'B']]]]]]]]]]]],
+    ]]])]);
+
+    $doc = resolve(NodeRegistry::class)->resolve('google_docs_read_text')->execute(new NodeContext($this->workspace->id), ['document_id' => 'doc_1']);
+
+    expect($doc['text'])->toContain('Hello')->toContain("A\tB");
+});
+
+it('geocodes an address with the maps api key', function (): void {
+    connectApp($this->workspace, 'maps_platform', ['api_key' => 'maps_key']);
+    Http::fake(['maps.googleapis.com/maps/api/geocode/json*' => Http::response(['status' => 'OK', 'results' => [[
+        'formatted_address' => '1 Main St, Springfield', 'geometry' => ['location' => ['lat' => 1.5, 'lng' => 2.5]],
+        'address_components' => [['long_name' => 'Springfield', 'short_name' => 'SPR', 'types' => ['locality', 'political']]],
+    ]]])]);
+
+    $place = resolve(NodeRegistry::class)->resolve('google_maps_geocode')->execute(new NodeContext($this->workspace->id), ['address' => '1 Main St']);
+
+    expect($place['found'])->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'key=maps_key'));
+});
+
+it('refuses to download a youtube upload from a private address', function (): void {
+    connectApp($this->workspace, 'google_youtube');
+
+    expect(fn () => resolve(NodeRegistry::class)->resolve('google_youtube_upload_video')->execute(new NodeContext($this->workspace->id), ['video_url' => 'http://127.0.0.1/video.mp4', 'title' => 'Demo']))
+        ->toThrow(InvalidArgumentException::class, 'private or reserved address');
+});

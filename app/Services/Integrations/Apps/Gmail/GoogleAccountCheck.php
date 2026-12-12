@@ -19,7 +19,7 @@ final class GoogleAccountCheck implements ChecksAccount
      */
     public function connectors(): array
     {
-        return ['gmail', 'google_drive', 'google_sheets', 'google_calendar'];
+        return ['gmail', 'google_drive', 'google_sheets', 'google_calendar', 'google_docs', 'google_slides', 'google_forms', 'google_tasks', 'google_contacts', 'google_analytics', 'google_search_console', 'google_youtube'];
     }
 
     /** Check the account, naming it by email. */
