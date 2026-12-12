@@ -214,4 +214,19 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Call Log
+    |--------------------------------------------------------------------------
+    |
+    | Every AI call is logged with its tokens and its cost to the platform,
+    | for billing, spend limits and reports. Calls older than retention_days
+    | are pruned, and never sooner than seven days.
+    |
+    */
+
+    'calls' => [
+        'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 180),
+    ],
+
 ];

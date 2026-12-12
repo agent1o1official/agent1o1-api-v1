@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Ai\AiCallEvent;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -19,5 +20,7 @@ Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping
 Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->onOneServer()->withoutOverlapping();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

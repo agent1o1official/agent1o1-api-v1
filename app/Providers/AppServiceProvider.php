@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderConnectState;
 use App\Models\Ai\AiProviderCredential;
@@ -53,7 +54,9 @@ use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
+use App\Services\Billing\Guardrails\CostGuard;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Auth\Notifications\VerifyEmail as VerifyEmailNotification;
@@ -93,6 +96,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePassport();
         $this->configureRateLimits();
         $this->configurePasswords();
+        $this->configureSpendLimits();
     }
 
     /**
@@ -148,6 +152,7 @@ class AppServiceProvider extends ServiceProvider
             'ai_provider_connect_state' => AiProviderConnectState::class,
             'workspace_ai_key_policy' => WorkspaceAiKeyPolicy::class,
             'ai_provider_pause' => AiProviderPause::class,
+            'ai_call_event' => AiCallEvent::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,
@@ -229,5 +234,18 @@ class AppServiceProvider extends ServiceProvider
                 ? Limit::perMinute(5)->by('email:'.User::normalizeEmail($request->input('email')))
                 : null,
         ]));
+    }
+
+    /**
+     * Measure platform spend for the spend limits by what AI calls on the platform's keys cost, or the credits spent when more.
+     */
+    private function configureSpendLimits(): void
+    {
+        $this->app->afterResolving(CostGuard::class, function (CostGuard $guard): void {
+            $guard->measurePlatformSpendUsing(fn (CarbonInterface $since): float => max(
+                (float) AiCallEvent::query()->where('occurred_at', '>=', $since)->where('own_key', false)->sum('provider_cost_usd'),
+                (int) CreditTransaction::query()->where('created_at', '>=', $since)->sum('credits') * config()->float('billing.credit_value_usd'),
+            ));
+        });
     }
 }
