@@ -49,6 +49,50 @@ For example: `app/Actions/Orb/`, `app/Models/Channels/`, `app/Services/Integrati
 - Pest. Feature tests for behaviour, `tests/Arch` for structure rules. When you add a layer rule from `PLAN.md` section 10, add it as an arch test.
 - Run `php artisan test --compact` and `vendor/bin/pint --dirty --format agent` before finishing.
 
+## Code comments
+
+Comments follow Laravel's own style, so the code reads like the framework. Pint enforces the formatting (see `pint.json`).
+
+- **Every class and every method has a one-line summary docblock** in Laravel's voice, as a full sentence ending with a full stop: "Handle the incoming message.", "Get the open tasks for the workspace.", "Create a new action instance.", "Determine if the run can be retried."
+- **Tags only when they add something the native types can't say:** generics (`@return Collection<int, Task>`), array shapes (`@param array{provider: string, model: string} $options`), `list<...>`, and `@throws` for exceptions the caller should handle. Never repeat a native type with `@param` or `@return`, and never write a bare `array` in PHPDoc.
+- **Short class names in docblocks**, imported with `use`, never fully qualified. Two spaces between tag parts: `@param  array<string, mixed>  $data`.
+- **Inline comments are rare** and explain why, never what: provider quirks, workarounds and business rules, as full sentences. Prefer extracting a well-named method over a comment.
+- **Follow-ups use one of three tags with an area scope:** `TODO(area): ...`, `FIXME(area): ...` or `NOTE(area): ...`, for example `TODO(orb): move to a queued job once replies stream`.
+- **Never:** commented-out code, author names or dates, ticket numbers without context, section banners like `// ===== Helpers =====`, or comments that will go stale.
+
+```php
+/**
+ * Receive a message from any door and start an Orb turn.
+ */
+final class ReceiveMessage
+{
+    /**
+     * Create a new action instance.
+     */
+    public function __construct(private Delivery $delivery) {}
+
+    /**
+     * Handle the incoming message.
+     *
+     * @throws WorkspacePausedException
+     */
+    public function handle(IncomingMessage $message): Turn
+    {
+        //
+    }
+
+    /**
+     * Get the open tasks for the message's workspace.
+     *
+     * @return Collection<int, Task>
+     */
+    private function openTasks(IncomingMessage $message): Collection
+    {
+        //
+    }
+}
+```
+
 ## Commits
 
 - Every commit message is exactly one line in Conventional Commits format: `type(scope): what changed`. No body, no footer, no `Co-Authored-By` or session lines.
