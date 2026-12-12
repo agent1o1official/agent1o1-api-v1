@@ -9,6 +9,7 @@ use App\Models\Auth\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
+use Illuminate\Auth\Notifications\VerifyEmail as VerifyEmailNotification;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Passport\Passport;
@@ -85,7 +87,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Ask for strong passwords, and send reset links to the frontend.
+     * Ask for strong passwords, send reset links to the frontend, and sign verification links.
      */
     private function configurePasswords(): void
     {
@@ -96,6 +98,11 @@ class AppServiceProvider extends ServiceProvider
                 'token' => $token,
                 'email' => $user instanceof CanResetPassword ? $user->getEmailForPasswordReset() : null,
             ]));
+
+        VerifyEmailNotification::createUrlUsing(fn (mixed $user): string => URL::temporarySignedRoute('internal.auth.verify-email', now()->addMinutes(60), [
+            'id' => $user instanceof User ? $user->getKey() : null,
+            'hash' => $user instanceof User ? hash('sha256', $user->getEmailForVerification()) : null,
+        ]));
     }
 
     /**
