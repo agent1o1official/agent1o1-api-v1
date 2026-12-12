@@ -7,14 +7,19 @@ namespace App\Services\Billing\Payments\Razorpay;
 use App\Contracts\Billing\PaymentDriver;
 use App\Data\Billing\CheckoutSession;
 use App\Data\Billing\GatewayCapabilities;
+use App\Data\Billing\InvoiceData;
+use App\Data\Billing\InvoicePage;
 use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
+use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
+use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -160,6 +165,140 @@ final readonly class RazorpayGateway implements PaymentDriver
     public function billingPortalUrl(Workspace $workspace, string $returnUrl): string
     {
         throw new BillingRequestRejected('Razorpay does not have a billing portal.');
+    }
+
+    /**
+     * Apply the new plan now; Razorpay bills the difference on the next charge, and only for card mandates.
+     *
+     * @throws PaymentGatewayFailed
+     * @throws BillingRequestRejected
+     */
+    public function swap(Subscription $subscription, Plan $plan, BillingInterval $interval): Subscription
+    {
+        $razorpayPlanId = $plan->gatewayPriceId(PaymentGateway::Razorpay, $interval)
+            ?? throw new BillingRequestRejected("Plan [{$plan->slug}] has no Razorpay plan for [{$interval->value}].");
+
+        $entity = $this->client->patch("subscriptions/{$subscription->gateway_id}", [
+            'plan_id' => $razorpayPlanId,
+            'quantity' => 1,
+            'schedule_change_to' => 'now',
+        ]);
+
+        $this->mirror($subscription, $entity, false);
+        $subscription->forceFill(['plan_id' => $plan->id, 'interval' => $interval])->save();
+
+        return $subscription;
+    }
+
+    /** Get nothing: Razorpay can't preview a swap. */
+    public function previewSwap(Subscription $subscription, Plan $plan, BillingInterval $interval): ?InvoiceData
+    {
+        return null;
+    }
+
+    /**
+     * Get a page of invoices; Razorpay pages by offset, so the cursor is the next offset.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function invoices(Workspace $workspace, int $perPage, ?string $cursor): InvoicePage
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Razorpay);
+
+        if ($customerId === null) {
+            return new InvoicePage([], null);
+        }
+
+        $skip = is_numeric($cursor) ? (int) $cursor : 0;
+        $items = data_get($this->client->list('invoices', ['customer_id' => $customerId, 'skip' => $skip, 'count' => $perPage + 1]), 'items', []);
+        $items = is_array($items) ? array_values(array_filter($items, is_array(...))) : [];
+
+        return new InvoicePage(
+            array_map($this->invoiceData(...), array_slice($items, 0, $perPage)),
+            count($items) > $perPage ? (string) ($skip + $perPage) : null,
+        );
+    }
+
+    /** Project the next charge from the subscription, since Razorpay has no invoice preview. */
+    public function upcomingInvoice(Workspace $workspace): ?InvoiceData
+    {
+        $subscription = $workspace->activeSubscription();
+
+        if ($subscription?->gateway !== PaymentGateway::Razorpay || $subscription->onGracePeriod() || $subscription->interval === null) {
+            return null;
+        }
+
+        $amount = $subscription->plan?->priceFor($subscription->interval) ?? 0;
+        $due = $subscription->onTrial() ? $subscription->trial_ends_at : $subscription->current_period_ends_at;
+
+        if ($amount <= 0 || $due === null) {
+            return null;
+        }
+
+        return new InvoiceData(
+            gateway: PaymentGateway::Razorpay,
+            id: 'upcoming',
+            number: null,
+            status: 'draft',
+            currency: config()->string('payments.currency'),
+            description: trim(($subscription->plan->name ?? 'Subscription').' '.$subscription->interval->label()),
+            total: $amount,
+            subtotal: $amount,
+            tax: 0,
+            amountDue: $amount,
+            date: $due,
+            dueDate: $due,
+            hostedUrl: null,
+            pdfUrl: null,
+        );
+    }
+
+    /** Find one of the workspace's invoices; another customer's invoice is not found. */
+    public function findInvoice(Workspace $workspace, string $invoiceId): ?InvoiceData
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Razorpay);
+
+        if ($customerId === null) {
+            return null;
+        }
+
+        try {
+            $invoice = $this->client->get('invoices/'.rawurlencode($invoiceId));
+        } catch (PaymentGatewayFailed) {
+            return null;
+        }
+
+        return ($invoice['customer_id'] ?? null) === $customerId ? $this->invoiceData($invoice) : null;
+    }
+
+    /**
+     * Read a Razorpay invoice.
+     *
+     * @param  array<array-key, mixed>  $invoice
+     */
+    private function invoiceData(array $invoice): InvoiceData
+    {
+        $total = is_numeric($invoice['amount'] ?? null) ? (int) $invoice['amount'] : 0;
+        $tax = is_numeric($invoice['tax_amount'] ?? null) ? (int) $invoice['tax_amount'] : 0;
+        $issued = $invoice['issued_at'] ?? $invoice['date'] ?? $invoice['created_at'] ?? null;
+        $string = fn (string $key): ?string => is_string($invoice[$key] ?? null) && $invoice[$key] !== '' ? $invoice[$key] : null;
+
+        return new InvoiceData(
+            gateway: PaymentGateway::Razorpay,
+            id: $string('id') ?? '',
+            number: $string('invoice_number'),
+            status: $string('status') ?? 'issued',
+            currency: strtolower($string('currency') ?? config()->string('payments.currency')),
+            description: $string('description'),
+            total: $total,
+            subtotal: $total - $tax,
+            tax: $tax,
+            amountDue: is_numeric($invoice['amount_due'] ?? null) ? (int) $invoice['amount_due'] : $total,
+            date: CarbonImmutable::createFromTimestampUTC(is_numeric($issued) ? (int) $issued : 0),
+            dueDate: is_numeric($invoice['expire_by'] ?? null) ? CarbonImmutable::createFromTimestampUTC((int) $invoice['expire_by']) : null,
+            hostedUrl: $string('short_url'),
+            pdfUrl: null,
+        );
     }
 
     /**

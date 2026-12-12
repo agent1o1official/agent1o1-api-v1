@@ -9,11 +9,14 @@ use App\Http\Controllers\Api\Internal\V1\Billing\CheckoutController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CreditController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CreditPackCheckoutController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CreditPackController;
+use App\Http\Controllers\Api\Internal\V1\Billing\InvoiceController;
+use App\Http\Controllers\Api\Internal\V1\Billing\PlanChangePreviewController;
 use App\Http\Controllers\Api\Internal\V1\Billing\PlanController;
 use App\Http\Controllers\Api\Internal\V1\Billing\PurchasedCreditPackController;
 use App\Http\Controllers\Api\Internal\V1\Billing\RazorpayConfirmationController;
 use App\Http\Controllers\Api\Internal\V1\Billing\ResumeSubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\SubscriptionController;
+use App\Http\Controllers\Api\Internal\V1\Billing\UpcomingInvoiceController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}/billing')
@@ -29,6 +32,10 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::get('credit-packs/purchased', [PurchasedCreditPackController::class, 'index'])->name('credit-packs.purchased');
         Route::post('credit-packs/checkout', [CreditPackCheckoutController::class, 'store'])->name('credit-packs.checkout');
         Route::get('subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
+        Route::get('subscription/preview', [PlanChangePreviewController::class, 'show'])->name('subscription.preview');
+        Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+        Route::get('invoices/upcoming', [UpcomingInvoiceController::class, 'show'])->name('invoices.upcoming');
+        Route::get('invoices/{invoiceId}', [InvoiceController::class, 'show'])->name('invoices.show');
         Route::post('subscription/checkout', [CheckoutController::class, 'store'])->name('subscription.checkout');
         Route::post('subscription/cancel', [CancelSubscriptionController::class, 'store'])->name('subscription.cancel');
         Route::post('subscription/resume', [ResumeSubscriptionController::class, 'store'])->name('subscription.resume');

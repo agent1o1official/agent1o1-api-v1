@@ -1,7 +1,13 @@
 <?php
 
 declare(strict_types=1);
+use App\Enums\Billing\BillingInterval;
+use App\Enums\Billing\PaymentGateway;
+use App\Models\Billing\Plan;
+use Illuminate\Support\Facades\Http;
 use Laravel\Passport\ClientRepository;
+use Stripe\ApiRequestor;
+use Tests\Fakes\FakeStripeHttpClient;
 use Tests\TestCase;
 
 /*
@@ -50,4 +56,28 @@ function createPasswordClient(): void
 
     config()->set('passport.password_client_id', $client->getKey());
     config()->set('passport.password_client_secret', $client->plainSecret);
+}
+
+/**
+ * Turn Stripe and Razorpay on with test keys, clear every gateway price, and answer Stripe from canned JSON.
+ *
+ * Any call a test hasn't set up fails, so no test reaches a real gateway.
+ *
+ * @param  array<string, array<string, mixed>>  $stripeResponses  Keyed by "METHOD path".
+ */
+function fakePayments(array $stripeResponses = []): FakeStripeHttpClient
+{
+    Plan::query()->update(collect(BillingInterval::cases())
+        ->flatMap(fn (BillingInterval $interval): array => array_filter([$interval->gatewayPriceColumn(PaymentGateway::Stripe), $interval->gatewayPriceColumn(PaymentGateway::Razorpay)]))
+        ->mapWithKeys(fn (string $column): array => [$column => null])
+        ->all());
+
+    config()->set('payments.gateways.stripe.secret', 'sk_test_123');
+    config()->set('payments.gateways.razorpay', [...config()->array('payments.gateways.razorpay'), 'enabled' => true, 'key_id' => 'rzp_test', 'key_secret' => 'rzp_secret']);
+
+    $stripe = new FakeStripeHttpClient($stripeResponses);
+    ApiRequestor::setHttpClient($stripe);
+    Http::preventStrayRequests();
+
+    return $stripe;
 }

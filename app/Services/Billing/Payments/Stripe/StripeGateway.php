@@ -7,15 +7,21 @@ namespace App\Services\Billing\Payments\Stripe;
 use App\Contracts\Billing\PaymentDriver;
 use App\Data\Billing\CheckoutSession;
 use App\Data\Billing\GatewayCapabilities;
+use App\Data\Billing\InvoiceData;
+use App\Data\Billing\InvoicePage;
 use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
+use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
+use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 use Closure;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Invoice as StripeInvoice;
 use Stripe\StripeClient;
 use Stripe\Subscription as StripeSubscription;
 
@@ -163,6 +169,154 @@ final readonly class StripeGateway implements PaymentDriver
         ]));
 
         return (string) $session->url;
+    }
+
+    /**
+     * Swap the subscription's price in place, keeping a running trial and prorating the difference.
+     *
+     * @throws PaymentGatewayFailed
+     * @throws BillingRequestRejected
+     */
+    public function swap(Subscription $subscription, Plan $plan, BillingInterval $interval): Subscription
+    {
+        $updated = $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->update($subscription->gateway_id, [
+            'items' => [['id' => $this->itemId($subscription), 'price' => $this->priceFor($plan, $interval)]],
+            'proration_behavior' => 'create_prorations',
+            'payment_behavior' => 'allow_incomplete',
+            'cancel_at_period_end' => false,
+            'metadata' => ['plan_id' => $plan->id, 'interval' => $interval->value],
+        ]));
+
+        $this->mirror($subscription, $updated);
+        $subscription->forceFill(['plan_id' => $plan->id, 'interval' => $interval])->save();
+
+        return $subscription;
+    }
+
+    /**
+     * Get Stripe's own preview of the invoice a swap would produce.
+     *
+     * @throws PaymentGatewayFailed
+     * @throws BillingRequestRejected
+     */
+    public function previewSwap(Subscription $subscription, Plan $plan, BillingInterval $interval): InvoiceData
+    {
+        return $this->invoiceData($this->call(fn (): StripeInvoice => $this->stripe->invoices->createPreview([
+            'customer' => $this->customers->createOrGet($subscription->workspace),
+            'subscription' => $subscription->gateway_id,
+            'subscription_details' => [
+                'items' => [['id' => $this->itemId($subscription), 'price' => $this->priceFor($plan, $interval)]],
+                'proration_behavior' => 'create_prorations',
+            ],
+        ])));
+    }
+
+    /**
+     * Get a page of invoices, walking Stripe's list by invoice id.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function invoices(Workspace $workspace, int $perPage, ?string $cursor): InvoicePage
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Stripe);
+
+        if ($customerId === null) {
+            return new InvoicePage([], null);
+        }
+
+        $list = $this->call(fn () => $this->stripe->invoices->all(array_filter([
+            'customer' => $customerId,
+            'limit' => $perPage,
+            'starting_after' => $cursor,
+        ])));
+
+        $invoices = array_values(array_map($this->invoiceData(...), $list->data));
+        $last = end($invoices);
+
+        return new InvoicePage($invoices, $list->has_more && $last !== false ? $last->id : null);
+    }
+
+    /** Get Stripe's preview of the next charge, or null when nothing will be billed again. */
+    public function upcomingInvoice(Workspace $workspace): ?InvoiceData
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Stripe);
+
+        if ($customerId === null) {
+            return null;
+        }
+
+        try {
+            return $this->invoiceData($this->stripe->invoices->createPreview(['customer' => $customerId]));
+        } catch (ApiErrorException) {
+            return null;
+        }
+    }
+
+    /** Find one of the workspace's invoices; another customer's invoice is not found. */
+    public function findInvoice(Workspace $workspace, string $invoiceId): ?InvoiceData
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Stripe);
+
+        if ($customerId === null) {
+            return null;
+        }
+
+        try {
+            $invoice = $this->stripe->invoices->retrieve($invoiceId);
+        } catch (ApiErrorException) {
+            return null;
+        }
+
+        $owner = is_string($invoice->customer) ? $invoice->customer : $invoice->customer?->id;
+
+        return $owner === $customerId ? $this->invoiceData($invoice) : null;
+    }
+
+    /**
+     * Get the Stripe price for a plan and interval.
+     *
+     * @throws BillingRequestRejected
+     */
+    private function priceFor(Plan $plan, BillingInterval $interval): string
+    {
+        return $plan->gatewayPriceId(PaymentGateway::Stripe, $interval)
+            ?? throw new BillingRequestRejected("Plan [{$plan->slug}] has no Stripe price for [{$interval->value}].");
+    }
+
+    /**
+     * Get the id of the subscription's one item, which a swap replaces.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    private function itemId(Subscription $subscription): string
+    {
+        $remote = $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->retrieve($subscription->gateway_id));
+
+        return $remote->items->data[0]->id;
+    }
+
+    /** Read a Stripe invoice. */
+    private function invoiceData(StripeInvoice $invoice): InvoiceData
+    {
+        $total = $invoice->total;
+        $line = $invoice->lines->data[0] ?? null;
+
+        return new InvoiceData(
+            gateway: PaymentGateway::Stripe,
+            id: $invoice->id ?? 'upcoming',
+            number: $invoice->number ?? null,
+            status: $invoice->status ?? 'draft',
+            currency: $invoice->currency,
+            description: ($invoice->description ?? null) ?? $line?->description,
+            total: $total,
+            subtotal: $invoice->subtotal,
+            tax: max(0, $total - ($invoice->total_excluding_tax ?? $total)),
+            amountDue: $invoice->amount_due,
+            date: CarbonImmutable::createFromTimestampUTC($invoice->created),
+            dueDate: isset($invoice->due_date) ? CarbonImmutable::createFromTimestampUTC($invoice->due_date) : null,
+            hostedUrl: $invoice->hosted_invoice_url ?? null,
+            pdfUrl: $invoice->invoice_pdf ?? null,
+        );
     }
 
     /** Copy Stripe's view of the subscription onto the local row, keeping what the answer left out. */

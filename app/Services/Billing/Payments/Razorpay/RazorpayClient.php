@@ -42,6 +42,34 @@ final class RazorpayClient
     }
 
     /**
+     * Send a PATCH request.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function patch(string $path, array $payload = []): array
+    {
+        return $this->send(fn (PendingRequest $request): Response => $request->patch($path, $payload));
+    }
+
+    /**
+     * Send a GET request with a query.
+     *
+     * @param  array<string, mixed>  $query
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function list(string $path, array $query): array
+    {
+        return $this->send(fn (PendingRequest $request): Response => $request->get($path, $query));
+    }
+
+    /**
      * Send a request and get its decoded JSON, with Razorpay's own error message on failure.
      *
      * @param  Closure(PendingRequest): Response  $call

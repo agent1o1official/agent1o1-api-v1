@@ -45,7 +45,7 @@ final readonly class CheckoutSubscription
         $live = $workspace->liveSubscription();
 
         if ($live instanceof Subscription && $live->status !== SubscriptionStatus::Incomplete) {
-            throw new BillingRequestRejected('This workspace already has a subscription. Cancel it before choosing another plan.', 409);
+            throw new BillingRequestRejected('This workspace already has a subscription; change its plan instead.', 409);
         }
 
         $gateway = $this->payments->forPurchase($gateway);
