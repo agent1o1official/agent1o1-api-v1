@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Ai\AiProviderConnectState;
+use App\Models\Ai\AiProviderCredential;
+use App\Models\Ai\AiProviderSetting;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelPriceVersion;
 use App\Models\Ai\ModelRoute;
+use App\Models\Ai\WorkspaceAiKeyPolicy;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
@@ -135,6 +139,10 @@ class AppServiceProvider extends ServiceProvider
             'model_route' => ModelRoute::class,
             'model_price' => ModelPrice::class,
             'model_price_version' => ModelPriceVersion::class,
+            'ai_provider_credential' => AiProviderCredential::class,
+            'ai_provider_setting' => AiProviderSetting::class,
+            'ai_provider_connect_state' => AiProviderConnectState::class,
+            'workspace_ai_key_policy' => WorkspaceAiKeyPolicy::class,
         ]);
     }
 
@@ -197,6 +205,8 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
         RateLimiter::for('connector-tests', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 
         RateLimiter::for('public-api', function (Request $request): Limit {

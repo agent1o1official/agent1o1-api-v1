@@ -26,6 +26,7 @@ enum NotificationType: string
     case CreditsLow = 'billing.credits_low';
     case CreditsExhausted = 'billing.credits_exhausted';
     case ChannelDisabled = 'integration.channel_disabled';
+    case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
 
@@ -43,6 +44,7 @@ enum NotificationType: string
             self::CreditsLow => 'Credits running low',
             self::CreditsExhausted => 'Out of credits',
             self::ChannelDisabled => 'A notification channel was switched off',
+            self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
         };
@@ -93,6 +95,14 @@ enum NotificationType: string
                 needsAction: true,
                 actionLabel: 'Open notification channels',
             ),
+            self::AiProviderCredentialInvalid => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                needsAction: true,
+                grouping: new NotificationGrouping(by: 'ai_provider_credential_id', windowMinutes: 24 * 60),
+                actionLabel: 'Open AI providers',
+            ),
             self::SecurityAlert => new NotificationDefinition(
                 category: NotificationCategory::Security,
                 severity: NotificationSeverity::Warning,
@@ -138,6 +148,7 @@ enum NotificationType: string
             self::SubscriptionCanceled => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
+            self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
         };
     }
 

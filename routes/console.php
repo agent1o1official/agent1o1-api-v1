@@ -16,4 +16,8 @@ Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->with
 
 Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverlapping();
+
+Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

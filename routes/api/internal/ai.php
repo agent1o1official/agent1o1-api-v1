@@ -2,9 +2,36 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Ai\AiKeyPolicyController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiKeyPolicyPreviewController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderConnectController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialCheckController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialDefaultController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialRestoreController;
 use App\Http\Controllers\Api\Internal\V1\Ai\ModelCatalogController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:api')->group(function (): void {
     Route::get('model-catalog', [ModelCatalogController::class, 'index'])->name('model-catalog.index');
+    Route::post('ai-providers/connect/complete', [AiProviderConnectController::class, 'update'])->middleware('throttle:ai-credential-checks')->name('ai-providers.connect.complete');
+});
+
+Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
+    Route::get('ai-providers', [AiProviderController::class, 'index'])->name('ai-providers.index');
+    Route::post('ai-providers/{provider}/connect', [AiProviderConnectController::class, 'store'])->middleware('throttle:ai-credential-checks')->name('ai-providers.connect');
+    Route::get('ai-key-policy', [AiKeyPolicyController::class, 'show'])->name('ai-key-policy.show');
+    Route::put('ai-key-policy', [AiKeyPolicyController::class, 'update'])->name('ai-key-policy.update');
+    Route::post('ai-key-policy/preview', [AiKeyPolicyPreviewController::class, 'store'])->name('ai-key-policy.preview');
+
+    Route::prefix('ai-provider-credentials')->as('ai-provider-credentials.')->group(function (): void {
+        Route::get('/', [AiProviderCredentialController::class, 'index'])->name('index');
+        Route::post('/', [AiProviderCredentialController::class, 'store'])->middleware('throttle:ai-credential-checks')->name('store');
+        Route::patch('{aiProviderCredential}', [AiProviderCredentialController::class, 'update'])->whereUuid('aiProviderCredential')->middleware('throttle:ai-credential-checks')->name('update');
+        Route::delete('{aiProviderCredential}', [AiProviderCredentialController::class, 'destroy'])->whereUuid('aiProviderCredential')->name('destroy');
+        Route::post('{aiProviderCredential}/restore', [AiProviderCredentialRestoreController::class, 'store'])->whereUuid('aiProviderCredential')->withTrashed()->name('restore');
+        Route::post('{aiProviderCredential}/default', [AiProviderCredentialDefaultController::class, 'store'])->whereUuid('aiProviderCredential')->name('set-default');
+        Route::post('{aiProviderCredential}/validate', [AiProviderCredentialCheckController::class, 'store'])->whereUuid('aiProviderCredential')->middleware('throttle:ai-credential-checks')->name('validate');
+    });
 });
