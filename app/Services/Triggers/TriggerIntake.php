@@ -91,6 +91,16 @@ final readonly class TriggerIntake
         return $event;
     }
 
+    /**
+     * Record an item a polling trigger's first poll found already there, so later polls treat it as seen.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function recordBaseline(Trigger $trigger, array $payload, string $deliveryId): TriggerEvent
+    {
+        return $this->settle($trigger, new IncomingEvent(TriggerType::Polling, $payload, $deliveryId), TriggerEventStatus::Ignored, 'Existed before the trigger was turned on.');
+    }
+
     /** Record a request that failed authentication, without its delivery id so a forged copy can't block the genuine one. */
     public function reject(Trigger $trigger, IncomingEvent $incoming, string $reason): TriggerEvent
     {

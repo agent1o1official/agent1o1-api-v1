@@ -94,6 +94,37 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Polling
+    |--------------------------------------------------------------------------
+    |
+    | Plain URLs and app readers switched on as triggers. No trigger polls more
+    | often than the minimum or its plan allows; one poll looks at a capped
+    | number of items. A quiet trigger waits one more interval for every few
+    | empty polls, up to a multiple. A temporary error (a rate limit, a 5xx)
+    | only counts toward the breaker after many in a row.
+    |
+    */
+
+    'poll_every_minutes' => (int) env('TRIGGERS_POLL_EVERY_MINUTES', 15),
+
+    'min_poll_interval_minutes' => (int) env('TRIGGERS_MIN_POLL_INTERVAL_MINUTES', 1),
+
+    'poll_max_items' => (int) env('TRIGGERS_POLL_MAX_ITEMS', 100),
+
+    'poll_lock_seconds' => (int) env('TRIGGERS_POLL_LOCK_SECONDS', 600),
+
+    'poll_timeout_seconds' => (int) env('TRIGGERS_POLL_TIMEOUT_SECONDS', 55),
+
+    'adaptive_poll' => [
+        'enabled' => (bool) env('TRIGGERS_ADAPTIVE_POLL', true),
+        'after_empty_polls' => (int) env('TRIGGERS_ADAPTIVE_POLL_AFTER', 6),
+        'max_multiplier' => (int) env('TRIGGERS_ADAPTIVE_POLL_MAX', 4),
+    ],
+
+    'poll_transient_failures_before_count' => (int) env('TRIGGERS_POLL_TRANSIENT_FAILURES_BEFORE_COUNT', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Firing
     |--------------------------------------------------------------------------
     |

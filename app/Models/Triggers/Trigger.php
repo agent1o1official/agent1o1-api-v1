@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Triggers;
 
+use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Triggers\TriggerPreset;
 use App\Enums\Triggers\TriggerDisabledReason;
 use App\Enums\Triggers\TriggerType;
@@ -12,6 +13,7 @@ use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
 use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Registry\NodeRegistry;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Cron\CronExpression;
@@ -123,6 +125,41 @@ class Trigger extends Model
     public function isOneTimeSchedule(): bool
     {
         return $this->type === TriggerType::Schedule && is_string($this->config['run_once_at'] ?? null) && $this->config['run_once_at'] !== '';
+    }
+
+    /** Get the minutes between polls: its own interval, the app reader's default, or the platform's, never below the minimum or its plan's. */
+    public function pollIntervalMinutes(): int
+    {
+        $own = $this->config['poll_interval_minutes'] ?? null;
+        $nodeType = $this->config['node_type'] ?? null;
+        $node = is_string($nodeType) && resolve(NodeRegistry::class)->has($nodeType) ? resolve(NodeRegistry::class)->resolve($nodeType) : null;
+        $default = $node instanceof SupportsTriggerMode ? $node->triggerPollMinutes() : config()->integer('triggers.poll_every_minutes');
+
+        return max(
+            config()->integer('triggers.min_poll_interval_minutes'),
+            is_numeric($own) ? (int) $own : $default,
+            Cast::int($this->workspace->currentPlan()?->limits['min_poll_interval_minutes'] ?? 1),
+        );
+    }
+
+    /** Get when the next poll is due: one interval, longer for a quiet trigger, spread by up to a tenth so polls set up together don't land together. */
+    public function nextPollTime(int $idlePolls = 0): CarbonImmutable
+    {
+        $seconds = $this->pollIntervalMinutes() * 60 * $this->backoffMultiplier($idlePolls);
+
+        return now()->addSeconds($seconds + random_int(0, intdiv($seconds, 10)));
+    }
+
+    /** Get how many intervals a quiet trigger waits: one more for every few empty polls, up to the cap. */
+    public function backoffMultiplier(int $idlePolls): int
+    {
+        if (! config()->boolean('triggers.adaptive_poll.enabled')) {
+            return 1;
+        }
+
+        $perStep = max(1, config()->integer('triggers.adaptive_poll.after_empty_polls'));
+
+        return min(max(1, config()->integer('triggers.adaptive_poll.max_multiplier')), 1 + intdiv(max(0, $idlePolls), $perStep));
     }
 
     /** Make a fresh webhook URL token. */

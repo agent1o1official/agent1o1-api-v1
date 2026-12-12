@@ -6,6 +6,7 @@ namespace App\Console\Commands\Triggers;
 
 use App\Data\Triggers\IncomingEvent;
 use App\Enums\Triggers\TriggerType;
+use App\Jobs\Triggers\PollTriggerJob;
 use App\Models\Triggers\Trigger;
 use App\Services\Triggers\TriggerIntake;
 use Carbon\CarbonInterface;
@@ -17,13 +18,13 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Queue an event for every schedule that is due; the every-minute tick.
+ * Queue an event for every schedule that is due and a poll for every polling trigger; the every-minute tick.
  *
  * It starts no runs itself, so the tick costs about the same whether one
  * trigger is due or a thousand.
  */
 #[Signature('triggers:run-due')]
-#[Description('Queue an event for every due schedule trigger')]
+#[Description('Queue an event for every due schedule trigger and a poll for every due polling trigger')]
 final class RunDueTriggersCommand extends Command
 {
     /** Execute the console command. */
@@ -60,9 +61,32 @@ final class RunDueTriggersCommand extends Command
             }
         }
 
-        $this->components->info("{$queued} schedule events queued.");
+        $polls = $this->queueDuePolls();
+
+        $this->components->info("{$queued} schedule events and {$polls} polls queued.");
 
         return self::SUCCESS;
+    }
+
+    /** Queue a poll for each polling trigger whose interval has passed, claiming it first so a slow poll isn't queued again next tick. */
+    private function queueDuePolls(): int
+    {
+        $queued = 0;
+
+        $due = Trigger::query()
+            ->where('type', TriggerType::Polling)
+            ->where('is_active', true)
+            ->where(fn (Builder $query): Builder => $query->whereNull('next_poll_at')->orWhere('next_poll_at', '<=', now()))
+            ->whereHas('workspace', fn (Builder $workspaces): Builder => $workspaces->whereNull('suspended_at'))
+            ->with('workspace');
+
+        foreach ($due->lazyById(100) as $trigger) {
+            $trigger->forceFill(['next_poll_at' => $trigger->nextPollTime()])->saveQuietly();
+            dispatch(new PollTriggerJob($trigger));
+            $queued++;
+        }
+
+        return $queued;
     }
 
     /** Hand one due slot to intake, unless it was missed by more than the catch-up window; the slot names the delivery, so a second tick can't fire it twice. */

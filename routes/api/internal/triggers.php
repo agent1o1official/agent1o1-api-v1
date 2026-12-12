@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerEventController;
 use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerEventReplayController;
 use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerPresetController;
 use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerRunController;
+use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerSampleController;
 use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerTokenController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,7 @@ Route::prefix('workspaces/{workspace}/triggers')->whereUuid('workspace')->middle
     Route::delete('{trigger}', [TriggerController::class, 'destroy'])->whereUuid('trigger')->name('destroy');
     Route::post('{trigger}/run', [TriggerRunController::class, 'store'])->whereUuid('trigger')->name('run');
     Route::post('{trigger}/rotate-token', [TriggerTokenController::class, 'store'])->whereUuid('trigger')->name('rotate-token');
+    Route::get('{trigger}/sample', [TriggerSampleController::class, 'show'])->whereUuid('trigger')->name('sample');
     Route::get('{trigger}/events', [TriggerEventController::class, 'index'])->whereUuid('trigger')->name('events.index');
     Route::post('{trigger}/events/{event}/replay', [TriggerEventReplayController::class, 'store'])->whereUuid(['trigger', 'event'])->name('events.replay');
 });

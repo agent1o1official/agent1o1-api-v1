@@ -6,6 +6,7 @@ namespace App\Http\Resources\Triggers;
 
 use App\Models\Triggers\Trigger;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Triggers\TriggerStatus;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -49,6 +50,7 @@ final class TriggerResource extends JsonResource
             'last_run_at' => $this->last_run_at,
             'next_run_at' => $this->next_run_at,
             'next_poll_at' => $this->next_poll_at,
+            'status' => resolve(TriggerStatus::class)->for($trigger),
             'last_event_at' => $this->when(array_key_exists('last_event_at', $trigger->getAttributes()), fn (): mixed => $trigger->getAttribute('last_event_at')),
             'stats_24h' => $this->when(array_key_exists('fired_24h_count', $trigger->getAttributes()), fn (): array => [
                 'fired' => Cast::int($trigger->getAttribute('fired_24h_count')),
