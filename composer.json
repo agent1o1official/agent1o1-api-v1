@@ -10,8 +10,10 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
+        "laravel/ai": "^1.6",
         "laravel/framework": "^13.17",
         "laravel/horizon": "^5.52",
+        "laravel/mcp": "^1.4",
         "laravel/passport": "^13.0",
         "laravel/pulse": "^1.12",
         "laravel/reverb": "^1.0",
