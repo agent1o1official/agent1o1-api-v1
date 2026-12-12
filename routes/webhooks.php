@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Webhooks\Billing\PaymentWebhookController;
+use App\Http\Controllers\Webhooks\Triggers\TriggerWebhookController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('hooks')->as('hooks.')->group(function (): void {
-    //
+    Route::match(['get', 'post'], '{token}', TriggerWebhookController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('trigger');
 });
 
 Route::post('{gateway}/webhook', PaymentWebhookController::class)->whereIn('gateway', ['stripe', 'razorpay'])->name('billing.webhooks');

@@ -31,4 +31,8 @@ Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->
 
 Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
 
+Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->withoutOverlapping();
+
+Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

@@ -28,6 +28,7 @@ enum NotificationType: string
     case ChannelDisabled = 'integration.channel_disabled';
     case RunApprovalRequested = 'run.approval_requested';
     case AgentActionApprovalRequested = 'agent.action_approval_requested';
+    case TriggerDisabled = 'trigger.disabled';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
@@ -48,6 +49,7 @@ enum NotificationType: string
             self::ChannelDisabled => 'A notification channel was switched off',
             self::RunApprovalRequested => 'Run approval requested',
             self::AgentActionApprovalRequested => 'Agent action needs approval',
+            self::TriggerDisabled => 'Trigger switched off',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
@@ -104,6 +106,13 @@ enum NotificationType: string
                 defaultEmail: true,
                 needsAction: true,
                 actionLabel: 'Review actions',
+            ),
+            self::TriggerDisabled => new NotificationDefinition(
+                category: NotificationCategory::Triggers,
+                severity: NotificationSeverity::Critical,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Open triggers',
             ),
             self::ChannelDisabled => new NotificationDefinition(
                 category: NotificationCategory::Connections,
@@ -167,6 +176,7 @@ enum NotificationType: string
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
+            self::TriggerDisabled => "{$workspace}/settings/triggers",
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
         };
     }

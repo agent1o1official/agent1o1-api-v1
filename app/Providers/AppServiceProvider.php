@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Enums\Billing\PlanLimit;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderConnectState;
@@ -60,12 +61,16 @@ use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
 use App\Models\Skills\SkillSource;
+use App\Models\Triggers\Trigger;
+use App\Models\Triggers\TriggerEvent;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use App\Services\Billing\Guardrails\CostGuard;
+use App\Services\Billing\PlanLimits;
+use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
@@ -108,6 +113,15 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimits();
         $this->configurePasswords();
         $this->configureSpendLimits();
+        $this->configurePlanLimits();
+    }
+
+    /**
+     * Count the limited things the areas below Billing's reach own.
+     */
+    private function configurePlanLimits(): void
+    {
+        $this->app->make(PlanLimits::class)->countUsing(PlanLimit::ActiveTriggers, fn (Workspace $workspace): int => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count());
     }
 
     /**
@@ -175,6 +189,8 @@ class AppServiceProvider extends ServiceProvider
             'node_run' => NodeRun::class,
             'run_share' => RunShare::class,
             'approval' => Approval::class,
+            'trigger' => Trigger::class,
+            'trigger_event' => TriggerEvent::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,
@@ -240,6 +256,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('trigger-hooks', fn (Request $request): Limit => Limit::perMinute(config()->integer('triggers.hook_rate_limit_per_minute'))->by(Cast::string($request->route('token')) ?: $request->ip()));
         RateLimiter::for('page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('page-read:'.$request->ip()));
         RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
