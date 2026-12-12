@@ -52,6 +52,9 @@ use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
+use App\Models\Skills\Skill;
+use App\Models\Skills\SkillReference;
+use App\Models\Skills\SkillScript;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -159,6 +162,9 @@ class AppServiceProvider extends ServiceProvider
             'model_usage_daily' => ModelUsageDaily::class,
             'document_embedding' => DocumentEmbedding::class,
             'knowledge_source' => KnowledgeSource::class,
+            'skill' => Skill::class,
+            'skill_reference' => SkillReference::class,
+            'skill_script' => SkillScript::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,
