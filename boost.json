@@ -19,6 +19,7 @@
         "deploying-to-cloud",
         "laravel-best-practices",
         "testing-best-practices",
+        "passport-development",
         "tailwindcss-development"
     ]
 }
