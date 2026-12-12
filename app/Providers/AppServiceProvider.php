@@ -29,6 +29,7 @@ use App\Models\Integrations\CustomNode;
 use App\Models\Integrations\NodeCategory;
 use App\Models\Integrations\OAuthConnectorState;
 use App\Models\Integrations\Secret;
+use App\Models\Integrations\WorkspaceDataEntry;
 use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
@@ -125,6 +126,7 @@ class AppServiceProvider extends ServiceProvider
             'secret' => Secret::class,
             'node_category' => NodeCategory::class,
             'custom_node' => CustomNode::class,
+            'workspace_data_entry' => WorkspaceDataEntry::class,
         ]);
     }
 

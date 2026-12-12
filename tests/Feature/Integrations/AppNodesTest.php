@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Data\Integrations\NodeContext;
+use App\Enums\Integrations\CoreCategory;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
@@ -35,7 +36,7 @@ function connectApp(Workspace $workspace, string $key, array $data = ['access_to
 
 it('describes every node with an object schema, under an app in the catalogue', function (): void {
     $registry = resolve(NodeRegistry::class);
-    $apps = Connector::query()->pluck('key')->all();
+    $apps = [...Connector::query()->pluck('key')->all(), ...array_column(CoreCategory::cases(), 'value')];
 
     foreach ($registry->descriptors() as $node) {
         expect($node->configSchema['type'] ?? null)->toBe('object', $node->type)
