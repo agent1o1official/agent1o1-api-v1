@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Internal\V1\Integrations\NodeCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\NodeCategoryController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\NodeCategoryPinController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\NodeController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\NodeOptionsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:api')->group(function (): void {
@@ -18,6 +19,7 @@ Route::middleware('auth:api')->group(function (): void {
 
 Route::prefix('workspaces/{workspace}/nodes')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('nodes.')->group(function (): void {
     Route::get('custom', [CustomNodeController::class, 'index'])->name('custom');
+    Route::post('options', NodeOptionsController::class)->middleware('throttle:120,1')->name('options');
     Route::get('/', [NodeController::class, 'index'])->name('index');
     Route::post('/', [CustomNodeController::class, 'store'])->name('store');
     Route::get('{node}', [CustomNodeController::class, 'show'])->whereUuid('node')->name('show');

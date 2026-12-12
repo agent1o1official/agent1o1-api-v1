@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Integrations\Registry\NodeDiscovery;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Illuminate\Support\ServiceProvider;
 
@@ -13,6 +14,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
     /** Register any application services. */
     public function register(): void
     {
+        $this->app->singleton(NodeDiscovery::class);
         $this->app->singleton(NodeRegistry::class);
     }
 

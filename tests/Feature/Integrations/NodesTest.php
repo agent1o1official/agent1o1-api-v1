@@ -42,7 +42,7 @@ it('lists the nodes with their category and the account picker', function (): vo
         ->assertJsonPath('data.nodes.0.requires_connector', true)
         ->assertJsonPath('data.nodes.0.config_schema.properties.credential_id.x-connector', 'acme');
 
-    $this->getJson('/api/v1/nodes?category=slack')->assertJsonCount(0, 'data.nodes');
+    $this->getJson('/api/v1/nodes?category=zoom')->assertJsonCount(0, 'data.nodes');
 });
 
 it('lets people pin apps but not built-in categories', function (): void {

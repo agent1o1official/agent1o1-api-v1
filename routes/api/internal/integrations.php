@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorCredentialController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\CredentialTestController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\DefaultCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\OAuthConnectionController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\SecretController;
@@ -24,6 +25,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::patch('{connectorCredential}', [ConnectorCredentialController::class, 'update'])->whereUuid('connectorCredential')->name('update');
         Route::delete('{connectorCredential}', [ConnectorCredentialController::class, 'destroy'])->whereUuid('connectorCredential')->name('destroy');
         Route::post('{connectorCredential}/default', [DefaultCredentialController::class, 'store'])->whereUuid('connectorCredential')->name('set-default');
+        Route::post('{connectorCredential}/test', [CredentialTestController::class, 'store'])->whereUuid('connectorCredential')->middleware('throttle:connector-tests')->name('test');
     });
 
     Route::prefix('secrets')->as('secrets.')->group(function (): void {

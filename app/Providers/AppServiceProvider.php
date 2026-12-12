@@ -187,6 +187,8 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimits(): void
     {
+        RateLimiter::for('connector-tests', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
         RateLimiter::for('public-api', function (Request $request): Limit {
             $apiKey = $request->attributes->get('api_key');
 

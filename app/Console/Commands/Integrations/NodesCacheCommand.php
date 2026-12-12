@@ -18,11 +18,11 @@ final class NodesCacheCommand extends Command
     /** Execute the console command. */
     public function handle(NodeDiscovery $discovery, Filesystem $files): int
     {
-        $nodes = $discovery->discover();
+        $manifest = $discovery->discover();
 
-        $files->put(NodeDiscovery::cachePath(), json_encode($nodes, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $files->put(NodeDiscovery::cachePath(), json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
-        $this->components->info(count($nodes).' nodes cached.');
+        $this->components->info(count($manifest['nodes']).' nodes and '.count($manifest['options']).' option lists cached.');
 
         return self::SUCCESS;
     }

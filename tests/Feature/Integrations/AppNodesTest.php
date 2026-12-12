@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Data\Integrations\NodeContext;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Registry\NodeRegistry;
+use Database\Seeders\ConnectorSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    $this->seed(ConnectorSeeder::class);
+    $this->workspace = Workspace::factory()->create();
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Connect an account for an app in the workspace. */
+function connectApp(Workspace $workspace, string $key, array $data = ['access_token' => 'token_1']): ConnectorCredential
+{
+    return ConnectorCredential::query()->create([
+        'workspace_id' => $workspace->id,
+        'connector_id' => Connector::query()->where('key', $key)->sole()->id,
+        'name' => 'Main',
+        'data' => $data,
+    ]);
+}
+
+it('describes every node with an object schema, under an app in the catalogue', function (): void {
+    $registry = resolve(NodeRegistry::class);
+    $apps = Connector::query()->pluck('key')->all();
+
+    foreach ($registry->descriptors() as $node) {
+        expect($node->configSchema['type'] ?? null)->toBe('object', $node->type)
+            ->and($node->name)->not->toBe('')
+            ->and($apps)->toContain($node->category);
+    }
+
+    expect(count($registry->descriptors()))->toBeGreaterThanOrEqual(215);
+});
+
+it('posts a slack message with the connected account, and reports slack errors', function (): void {
+    connectApp($this->workspace, 'slack');
+    Http::fakeSequence('slack.com/api/chat.postMessage')
+        ->push(['ok' => true, 'ts' => '1700000000.000100'])
+        ->push(['ok' => false, 'error' => 'channel_not_found']);
+    $node = resolve(NodeRegistry::class)->resolve('slack_post_message');
+
+    expect($node->execute(new NodeContext($this->workspace->id), ['channel' => 'C1', 'text' => 'Hi'])['ts'])->toBe('1700000000.000100');
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token_1') && $request['channel'] === 'C1' && $request['text'] === 'Hi');
+
+    expect(fn () => $node->execute(new NodeContext($this->workspace->id), ['channel' => 'C1', 'text' => 'Hi']))->toThrow(RuntimeException::class, 'channel_not_found');
+});
+
+it('creates a github issue', function (): void {
+    connectApp($this->workspace, 'github');
+    Http::fake(['api.github.com/repos/acme/app/issues' => Http::response(['id' => 7, 'number' => 12, 'title' => 'Bug', 'html_url' => 'https://github.com/acme/app/issues/12'])]);
+
+    $output = resolve(NodeRegistry::class)->resolve('github_create_issue')->execute(new NodeContext($this->workspace->id), ['repo' => 'acme/app', 'title' => 'Bug']);
+
+    expect($output)->toBe(['id' => 7, 'number' => 12, 'title' => 'Bug', 'url' => 'https://github.com/acme/app/issues/12']);
+});
+
+it('sends a gmail message as a raw mime message', function (): void {
+    connectApp($this->workspace, 'gmail');
+    Http::fake(['gmail.googleapis.com/*' => Http::response(['id' => 'm1', 'threadId' => 't1'])]);
+
+    resolve(NodeRegistry::class)->resolve('gmail_send_email')->execute(new NodeContext($this->workspace->id), ['to' => 'ana@example.com', 'subject' => 'Hello', 'body' => 'Hi Ana']);
+
+    Http::assertSent(function (Request $request): bool {
+        $mime = base64_decode(strtr((string) $request['raw'], '-_', '+/'), true);
+
+        return str_contains((string) $mime, 'To: ana@example.com') && str_contains((string) $mime, 'Subject: Hello');
+    });
+});
+
+it('loads slack channels as choices, and asks for an account first', function (): void {
+    $request = ['type' => 'slack_post_message', 'field' => 'channel', 'config' => []];
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/nodes/options", $request)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Connect a Slack account (or choose one in Account) to load this list.');
+
+    connectApp($this->workspace, 'slack');
+    Http::fake(['slack.com/api/conversations.list*' => Http::response(['ok' => true, 'channels' => [['id' => 'C1', 'name' => 'general'], ['id' => 'C2', 'name' => 'secret', 'is_private' => true]], 'response_metadata' => ['next_cursor' => '']])]);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/nodes/options", $request)
+        ->assertOk()
+        ->assertJsonPath('data.options.0', ['value' => 'C1', 'label' => '#general'])
+        ->assertJsonPath('data.options.1.description', 'Private channel')
+        ->assertJsonPath('data.next_cursor', null);
+});
+
+it('tests a connected account and remembers who it signs in as', function (): void {
+    $credential = connectApp($this->workspace, 'github');
+    Http::fakeSequence('api.github.com/user')->push(['login' => 'octocat'])->push([], 401);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertOk()
+        ->assertJsonPath('data.result.ok', true)
+        ->assertJsonPath('data.connector_credential.account_label', 'octocat');
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$credential->id}/test")
+        ->assertJsonPath('data.result.ok', false)
+        ->assertJsonPath('data.connector_credential.last_test_ok', false);
+});
