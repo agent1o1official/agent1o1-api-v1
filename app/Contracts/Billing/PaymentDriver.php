@@ -6,6 +6,7 @@ namespace App\Contracts\Billing;
 
 use App\Data\Billing\CheckoutSession;
 use App\Data\Billing\GatewayCapabilities;
+use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
 use App\Enums\Billing\PaymentGateway;
 use App\Models\Billing\Subscription;
@@ -25,6 +26,9 @@ interface PaymentDriver
 
     /** Start a subscription checkout. */
     public function checkoutSubscription(SubscriptionCheckout $checkout): CheckoutSession;
+
+    /** Start a checkout for one payment. */
+    public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession;
 
     /** Schedule the subscription to end with its paid period. */
     public function cancel(Subscription $subscription): Subscription;

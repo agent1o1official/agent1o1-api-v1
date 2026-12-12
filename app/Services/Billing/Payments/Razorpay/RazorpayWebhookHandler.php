@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Services\Billing\Payments\Razorpay;
 
 use App\Contracts\Billing\WebhookHandler;
+use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
+use App\Enums\Billing\OneTimePurchase;
 use App\Enums\Billing\PaymentGateway;
 
-/** Read Razorpay's subscription webhooks. */
+/** Read Razorpay's subscription, order, refund and dispute webhooks. */
 final readonly class RazorpayWebhookHandler implements WebhookHandler
 {
     public function __construct(
@@ -56,31 +59,83 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Get the subscription changes a subscription event reports.
+     * Get what a subscription, order, refund or dispute event reports.
+     *
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed>
+     */
+    public function events(WebhookDelivery $delivery): array
+    {
+        $payload = $delivery->payload;
+
+        return match ($delivery->type) {
+            'subscription.authenticated', 'subscription.activated', 'subscription.charged', 'subscription.pending',
+            'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
+            'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
+            'order.paid' => $this->orderPaid($payload),
+            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded'),
+            'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed'),
+            default => [],
+        };
+    }
+
+    /**
+     * Read the subscription a subscription event carries.
+     *
+     * @param  array<string, mixed>  $payload
      *
      * @return list<SubscriptionUpdate>
      */
-    public function updates(WebhookDelivery $delivery): array
+    private function subscription(array $payload, bool $ended): array
     {
-        $entity = data_get($delivery->payload, 'payload.subscription.entity');
+        $entity = data_get($payload, 'payload.subscription.entity');
 
         if (! is_array($entity)) {
             return [];
         }
 
-        /** @var array<string, mixed> $entity */
         $workspaceId = data_get($entity, 'notes.workspace_id');
-        $workspaceId = is_string($workspaceId) ? $workspaceId : null;
 
-        return match ($delivery->type) {
-            'subscription.authenticated', 'subscription.activated', 'subscription.charged', 'subscription.pending',
-            'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => [
-                new SubscriptionUpdate(PaymentGateway::Razorpay, $this->mapper->attributes($entity), $workspaceId),
-            ],
-            'subscription.cancelled', 'subscription.completed' => [
-                new SubscriptionUpdate(PaymentGateway::Razorpay, $this->mapper->attributes($entity), $workspaceId, ended: true),
-            ],
-            default => [],
-        };
+        return [new SubscriptionUpdate(PaymentGateway::Razorpay, $this->mapper->attributes($entity), is_string($workspaceId) ? $workspaceId : null, $ended)];
+    }
+
+    /**
+     * Read a paid order that our checkout made for a purchase.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @return list<OneTimePayment>
+     */
+    private function orderPaid(array $payload): array
+    {
+        $type = data_get($payload, 'payload.order.entity.notes.type');
+        $purchaseId = data_get($payload, 'payload.order.entity.notes.purchase_id');
+        $purchase = OneTimePurchase::tryFrom(is_string($type) ? $type : '');
+
+        if ($purchase === null || ! is_string($purchaseId)) {
+            return [];
+        }
+
+        $paymentId = data_get($payload, 'payload.payment.entity.id');
+        $orderId = data_get($payload, 'payload.order.entity.id');
+        $customerId = data_get($payload, 'payload.payment.entity.customer_id');
+
+        return [new OneTimePayment(
+            gateway: PaymentGateway::Razorpay,
+            purchase: $purchase,
+            purchaseId: $purchaseId,
+            paymentReference: is_string($paymentId) ? $paymentId : null,
+            checkoutReference: is_string($orderId) ? $orderId : null,
+            customerId: is_string($customerId) ? $customerId : null,
+        )];
+    }
+
+    /**
+     * Read a refunded or disputed payment.
+     *
+     * @return list<PaymentReversed>
+     */
+    private function reversal(mixed $paymentId, string $reason): array
+    {
+        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason)] : [];
     }
 }

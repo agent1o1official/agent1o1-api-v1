@@ -7,6 +7,12 @@ namespace App\Services\Billing\Payments\Razorpay;
 /** Check the HMAC signatures Razorpay puts on payments and webhooks. */
 final class RazorpaySignature
 {
+    /** Determine whether an order payment reported by the checkout modal is genuine. */
+    public function validOrderPayment(string $orderId, string $paymentId, string $signature): bool
+    {
+        return $this->matches("{$orderId}|{$paymentId}", $signature, config()->string('payments.gateways.razorpay.key_secret', ''));
+    }
+
     /** Determine whether a subscription payment reported by the checkout modal is genuine. */
     public function validSubscriptionPayment(string $subscriptionId, string $paymentId, string $signature): bool
     {

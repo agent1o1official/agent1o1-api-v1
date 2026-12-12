@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Services\Billing\Payments\Stripe;
 
 use App\Contracts\Billing\WebhookHandler;
+use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
+use App\Enums\Billing\OneTimePurchase;
 use App\Enums\Billing\PaymentGateway;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\WebhookSignature;
 
-/** Read Stripe's subscription webhooks. */
+/** Read Stripe's subscription, checkout, refund and dispute webhooks. */
 final readonly class StripeWebhookHandler implements WebhookHandler
 {
     public function __construct(
@@ -66,11 +69,11 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Get the subscription changes a subscription event reports.
+     * Get what a subscription, checkout, refund or dispute event reports.
      *
-     * @return list<SubscriptionUpdate>
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed>
      */
-    public function updates(WebhookDelivery $delivery): array
+    public function events(WebhookDelivery $delivery): array
     {
         $object = data_get($delivery->payload, 'data.object');
 
@@ -78,7 +81,6 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             return [];
         }
 
-        /** @var array<string, mixed> $object */
         $workspaceId = data_get($object, 'metadata.workspace_id');
         $workspaceId = is_string($workspaceId) ? $workspaceId : null;
 
@@ -89,7 +91,59 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             'customer.subscription.deleted' => [
                 new SubscriptionUpdate(PaymentGateway::Stripe, $this->mapper->attributes([...$object, 'status' => 'canceled']), $workspaceId, ended: true),
             ],
+            'checkout.session.completed' => data_get($object, 'payment_status') === 'unpaid' ? [] : $this->checkoutPaid($object),
+            'checkout.session.async_payment_succeeded' => $this->checkoutPaid($object),
+            'charge.refunded' => $this->reversal($object, 'Payment refunded'),
+            'charge.dispute.created' => $this->reversal($object, 'Payment disputed'),
             default => [],
         };
+    }
+
+    /**
+     * Read a paid one-off checkout; a subscription checkout carries no purchase and is left to its subscription events.
+     *
+     * @param  array<array-key, mixed>  $session
+     *
+     * @return list<OneTimePayment>
+     */
+    private function checkoutPaid(array $session): array
+    {
+        $purchase = OneTimePurchase::tryFrom($this->id(data_get($session, 'metadata.type')) ?? '');
+        $purchaseId = $this->id(data_get($session, 'metadata.purchase_id'));
+
+        if ($purchase === null || $purchaseId === null) {
+            return [];
+        }
+
+        return [new OneTimePayment(
+            gateway: PaymentGateway::Stripe,
+            purchase: $purchase,
+            purchaseId: $purchaseId,
+            paymentReference: $this->id($session['payment_intent'] ?? null),
+            checkoutReference: $this->id($session['id'] ?? null),
+            customerId: $this->id($session['customer'] ?? null),
+        )];
+    }
+
+    /**
+     * Read a refunded or disputed charge, by its payment intent.
+     *
+     * @param  array<array-key, mixed>  $charge
+     *
+     * @return list<PaymentReversed>
+     */
+    private function reversal(array $charge, string $reason): array
+    {
+        $paymentIntent = $this->id($charge['payment_intent'] ?? null);
+
+        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason)];
+    }
+
+    /** Read an id Stripe sends either as a string or as an expanded object. */
+    private function id(mixed $value): ?string
+    {
+        $value = is_array($value) ? ($value['id'] ?? null) : $value;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 }

@@ -7,6 +7,7 @@ namespace App\Services\Billing\Payments\Razorpay;
 use App\Contracts\Billing\PaymentDriver;
 use App\Data\Billing\CheckoutSession;
 use App\Data\Billing\GatewayCapabilities;
+use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
@@ -14,6 +15,7 @@ use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Support\Str;
 
 /**
  * Take payments through Razorpay's checkout modal: cards, UPI, netbanking and wallets.
@@ -93,6 +95,31 @@ final readonly class RazorpayGateway implements PaymentDriver
     }
 
     /**
+     * Create a Razorpay order for one payment, and give the modal its options.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession
+    {
+        $currency = strtoupper(config()->string('payments.currency'));
+        $order = $this->client->post('orders', [
+            'amount' => $checkout->amountCents,
+            'currency' => $currency,
+            'receipt' => Str::limit("{$checkout->purchase->value}:{$checkout->purchaseId}", 40, ''),
+            'notes' => $checkout->metadata(),
+        ]);
+        $orderId = is_string($order['id'] ?? null) ? $order['id'] : '';
+
+        return CheckoutSession::modal(PaymentGateway::Razorpay, $orderId, [
+            ...$this->baseOptions($checkout->buyer?->name, $checkout->buyer->email ?? $checkout->workspace->owner?->email, $checkout->description),
+            'order_id' => $orderId,
+            'amount' => $checkout->amountCents,
+            'currency' => $currency,
+            'notes' => $checkout->metadata(),
+        ]);
+    }
+
+    /**
      * Cancel a paid subscription at its cycle end, and one still on trial at once, since it took no money.
      *
      * @throws PaymentGatewayFailed
@@ -155,17 +182,29 @@ final readonly class RazorpayGateway implements PaymentDriver
         return $subscription;
     }
 
-    /** Get the options Razorpay's checkout modal opens with. */
+    /** Get the options Razorpay's checkout modal opens with for a subscription. */
     private function modal(string $subscriptionId, SubscriptionCheckout $checkout): CheckoutSession
     {
-        return CheckoutSession::modal(PaymentGateway::Razorpay, $subscriptionId, array_filter([
+        return CheckoutSession::modal(PaymentGateway::Razorpay, $subscriptionId, [
+            ...$this->baseOptions($checkout->buyer?->name, $checkout->buyer->email ?? $checkout->workspace->owner?->email, "{$checkout->plan->name} ({$checkout->interval->label()})"),
+            'subscription_id' => $subscriptionId,
+            'notes' => ['workspace_id' => $checkout->workspace->id, 'plan_id' => $checkout->plan->id],
+        ]);
+    }
+
+    /**
+     * Get the options every Razorpay checkout modal opens with.
+     *
+     * @return array<string, mixed>
+     */
+    private function baseOptions(?string $name, ?string $email, string $description): array
+    {
+        return array_filter([
             'key' => config()->string('payments.gateways.razorpay.key_id', ''),
             'name' => config()->string('payments.gateways.razorpay.checkout.name', ''),
-            'description' => "{$checkout->plan->name} ({$checkout->interval->label()})",
-            'subscription_id' => $subscriptionId,
-            'prefill' => array_filter(['name' => $checkout->buyer?->name, 'email' => $checkout->buyer->email ?? $checkout->workspace->owner?->email]),
+            'description' => $description,
+            'prefill' => array_filter(['name' => $name, 'email' => $email]),
             'theme' => array_filter(['color' => config('payments.gateways.razorpay.checkout.theme_color')]),
-            'notes' => ['workspace_id' => $checkout->workspace->id, 'plan_id' => $checkout->plan->id],
-        ], fn (mixed $value): bool => ! in_array($value, [[], null, ''], true)));
+        ], fn (mixed $value): bool => ! in_array($value, [[], null, ''], true));
     }
 }

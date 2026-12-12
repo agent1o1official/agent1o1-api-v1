@@ -10,7 +10,9 @@ use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\CreditPack;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -144,10 +146,42 @@ class Workspace extends Model
         return once(fn (): ?Subscription => $this->subscriptions()->entitling()->with('plan')->latest()->first());
     }
 
-    /** Get the plan that applies now: the subscribed one, or the default plan. */
+    /**
+     * Get the workspace's plan grants: lifetime purchases and given plans.
+     *
+     * @return HasMany<PlanGrant, $this>
+     */
+    public function planGrants(): HasMany
+    {
+        return $this->hasMany(PlanGrant::class);
+    }
+
+    /**
+     * Get the workspace's credit pack purchases.
+     *
+     * @return HasMany<CreditPack, $this>
+     */
+    public function creditPacks(): HasMany
+    {
+        return $this->hasMany(CreditPack::class);
+    }
+
+    /** Get the highest plan the workspace holds through a grant. */
+    public function activePlanGrant(): ?PlanGrant
+    {
+        return once(fn (): ?PlanGrant => $this->planGrants()->active()->with('plan')->latest('granted_at')->get()
+            ->sortByDesc(fn (PlanGrant $grant): int => $grant->plan->tier ?? 0)
+            ->first());
+    }
+
+    /** Get the plan that applies now: the higher of the subscribed and granted plans, or the default plan. */
     public function currentPlan(): ?Plan
     {
-        return $this->activeSubscription()->plan ?? Plan::default();
+        $plans = array_filter([$this->activePlanGrant()?->plan, $this->activeSubscription()?->plan]);
+
+        usort($plans, fn (Plan $first, Plan $second): int => ($second->tier ?? 0) <=> ($first->tier ?? 0));
+
+        return $plans[0] ?? Plan::default();
     }
 
     /** Get the user's role here, or null when they are not a member. */

@@ -11,8 +11,11 @@ use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\CreditGrantAllocation;
+use App\Models\Billing\CreditPack;
+use App\Models\Billing\CreditPackDefinition;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\UsagePeriod;
@@ -87,6 +90,9 @@ class AppServiceProvider extends ServiceProvider
             'credit_transaction' => CreditTransaction::class,
             'credit_grant_allocation' => CreditGrantAllocation::class,
             'processed_webhook_event' => ProcessedWebhookEvent::class,
+            'credit_pack_definition' => CreditPackDefinition::class,
+            'credit_pack' => CreditPack::class,
+            'plan_grant' => PlanGrant::class,
         ]);
     }
 

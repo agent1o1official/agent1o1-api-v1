@@ -23,7 +23,7 @@ final class RazorpaySubscriptionMapper
     /**
      * Map a Razorpay subscription entity.
      *
-     * @param  array<string, mixed>  $entity
+     * @param  array<array-key, mixed>  $entity
      *
      * @return SubscriptionAttributes
      */
@@ -73,7 +73,7 @@ final class RazorpaySubscriptionMapper
     /**
      * Get the plan paid for: whichever sells the Razorpay plan, else the one our checkout noted.
      *
-     * @param  array<string, mixed>  $entity
+     * @param  array<array-key, mixed>  $entity
      */
     private function plan(array $entity, ?string $razorpayPlanId): ?Plan
     {

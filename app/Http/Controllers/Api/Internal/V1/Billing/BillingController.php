@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Api\Internal\V1\Billing;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Billing\CreditGrantResource;
+use App\Http\Resources\Billing\PlanGrantResource;
 use App\Http\Resources\Billing\PlanResource;
 use App\Http\Resources\Billing\SubscriptionResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
@@ -35,10 +37,12 @@ final class BillingController extends Controller
 
         $plan = $workspace->currentPlan();
         $subscription = $workspace->activeSubscription();
+        $planGrant = $workspace->activePlanGrant();
 
         return ApiResponse::success([
             'current_plan' => $plan instanceof Plan ? PlanResource::make($plan) : null,
             'subscription' => $subscription instanceof Subscription ? SubscriptionResource::make($subscription) : null,
+            'plan_grant' => $planGrant instanceof PlanGrant ? PlanGrantResource::make($planGrant) : null,
             'limits' => $planLimits->summary($workspace),
             'credits' => [
                 'available' => $creditGate->available($workspace),

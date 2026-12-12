@@ -7,7 +7,7 @@ namespace App\Http\Requests\Billing;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Validate what Razorpay's checkout modal reported on success. */
+/** Validate what Razorpay's checkout modal reported on success: a subscription or an order payment. */
 final class ConfirmRazorpayRequest extends FormRequest
 {
     /**
@@ -18,7 +18,8 @@ final class ConfirmRazorpayRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'razorpay_subscription_id' => ['required', 'string'],
+            'razorpay_subscription_id' => ['required_without:razorpay_order_id', 'prohibits:razorpay_order_id', 'string'],
+            'razorpay_order_id' => ['required_without:razorpay_subscription_id', 'string'],
             'razorpay_payment_id' => ['required', 'string'],
             'razorpay_signature' => ['required', 'string'],
         ];

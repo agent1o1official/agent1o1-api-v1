@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentReversed;
+use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Services\Billing\Payments\PaymentManager;
@@ -22,6 +25,8 @@ final readonly class IngestBillingWebhook
     public function __construct(
         private PaymentManager $payments,
         private ApplySubscriptionUpdate $applySubscriptionUpdate,
+        private FulfilOneTimePayment $fulfilOneTimePayment,
+        private ReversePayment $reversePayment,
     ) {}
 
     /**
@@ -43,8 +48,12 @@ final readonly class IngestBillingWebhook
         }
 
         try {
-            foreach ($this->payments->webhooks($delivery->gateway)->updates($delivery) as $update) {
-                $this->applySubscriptionUpdate->handle($update);
+            foreach ($this->payments->webhooks($delivery->gateway)->events($delivery) as $event) {
+                match (true) {
+                    $event instanceof SubscriptionUpdate => $this->applySubscriptionUpdate->handle($event),
+                    $event instanceof OneTimePayment => $this->fulfilOneTimePayment->handle($event),
+                    $event instanceof PaymentReversed => $this->reversePayment->handle($event),
+                };
             }
         } catch (Throwable $exception) {
             $claim->delete();

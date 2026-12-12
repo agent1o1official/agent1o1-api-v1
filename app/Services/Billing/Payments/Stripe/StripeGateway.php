@@ -7,6 +7,7 @@ namespace App\Services\Billing\Payments\Stripe;
 use App\Contracts\Billing\PaymentDriver;
 use App\Data\Billing\CheckoutSession;
 use App\Data\Billing\GatewayCapabilities;
+use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
 use App\Enums\Billing\PaymentGateway;
 use App\Exceptions\Billing\BillingRequestRejected;
@@ -72,6 +73,38 @@ final readonly class StripeGateway implements PaymentDriver
                 'metadata' => $metadata,
                 'trial_period_days' => $checkout->trialDays > 0 ? $checkout->trialDays : null,
             ]),
+            'metadata' => $metadata,
+            'client_reference_id' => $checkout->workspace->id,
+            'success_url' => $checkout->successUrl,
+            'cancel_url' => $checkout->cancelUrl,
+        ]));
+
+        return CheckoutSession::redirect(PaymentGateway::Stripe, $session->id, (string) $session->url);
+    }
+
+    /**
+     * Start a Stripe Checkout session for one payment; its invoice carries the same metadata.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession
+    {
+        $metadata = $checkout->metadata();
+
+        $lineItem = $checkout->gatewayPriceId !== null
+            ? ['price' => $checkout->gatewayPriceId, 'quantity' => 1]
+            : ['quantity' => 1, 'price_data' => [
+                'currency' => config()->string('payments.currency'),
+                'unit_amount' => $checkout->amountCents,
+                'product_data' => ['name' => $checkout->description],
+            ]];
+
+        $session = $this->call(fn () => $this->stripe->checkout->sessions->create([
+            'mode' => 'payment',
+            'customer' => $this->customers->createOrGet($checkout->workspace),
+            'line_items' => [$lineItem],
+            'invoice_creation' => ['enabled' => true, 'invoice_data' => ['metadata' => $metadata]],
+            'payment_intent_data' => ['metadata' => $metadata],
             'metadata' => $metadata,
             'client_reference_id' => $checkout->workspace->id,
             'success_url' => $checkout->successUrl,
