@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Internal\V1\Auth\RecoveryCodeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RefreshTokenController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ResetPasswordController;
+use App\Http\Controllers\Api\Internal\V1\Auth\SessionController;
 use App\Http\Controllers\Api\Internal\V1\Auth\SocialExchangeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\SocialLoginController;
 use App\Http\Controllers\Api\Internal\V1\Auth\TwoFactorChallengeController;
@@ -43,6 +44,8 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
         Route::post('change-password', [ChangePasswordController::class, 'store'])->name('change-password');
         Route::post('resend-verification', [VerificationEmailController::class, 'store'])->name('resend-verification');
         Route::get('events', [AuthEventController::class, 'index'])->name('events.index');
+        Route::get('sessions', [SessionController::class, 'index'])->name('sessions.index');
+        Route::delete('sessions/{tokenId}', [SessionController::class, 'destroy'])->name('sessions.destroy');
 
         Route::prefix('2fa')->as('2fa.')->group(function (): void {
             Route::post('enable', [TwoFactorController::class, 'store'])->name('enable');

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\ShareRequestContext;
+use App\Http\Middleware\TouchAccessTokenUsage;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -33,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         attributes: ['prefix' => 'api', 'middleware' => ['auth:api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->api(append: [ShareRequestContext::class]);
+        $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class]);
 
         $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/');
     })

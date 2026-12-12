@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth\Tokens;
 
+use App\Data\Auth\Caller;
 use App\Data\Auth\IssuedTokens;
 use App\Models\Auth\User;
 use GuzzleHttp\Psr7\Response;
@@ -11,6 +12,7 @@ use GuzzleHttp\Psr7\ServerRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Passport\Passport;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
@@ -111,11 +113,36 @@ final readonly class TokenIssuer
         /** @var array{access_token: string, refresh_token: string, expires_in: int, token_type: string} $payload */
         $payload = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
 
+        $this->stampDevice($payload['access_token']);
+
         return new IssuedTokens(
             accessToken: $payload['access_token'],
             refreshToken: $payload['refresh_token'],
             expiresIn: $payload['expires_in'],
             tokenType: $payload['token_type'],
         );
+    }
+
+    /**
+     * Note which address and device the new session belongs to, for the sessions list.
+     *
+     * The token's id is read from the JWT's own jti claim, so a concurrent sign-in can't be labelled by mistake.
+     */
+    private function stampDevice(string $accessToken): void
+    {
+        $segments = explode('.', $accessToken);
+        $claims = count($segments) === 3 ? json_decode((string) base64_decode(strtr($segments[1], '-_', '+/'), true), true) : null;
+
+        if (! is_array($claims) || ! is_string($claims['jti'] ?? null)) {
+            return;
+        }
+
+        $caller = Caller::current();
+
+        Passport::token()->newQuery()->whereKey($claims['jti'])->update([
+            'ip_address' => $caller->ipAddress,
+            'user_agent' => $caller->userAgent,
+            'last_used_at' => now(),
+        ]);
     }
 }
