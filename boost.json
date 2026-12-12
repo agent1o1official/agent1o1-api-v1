@@ -20,6 +20,7 @@
         "laravel-best-practices",
         "testing-best-practices",
         "passport-development",
+        "socialite-development",
         "tailwindcss-development"
     ]
 }

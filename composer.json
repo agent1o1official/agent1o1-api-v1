@@ -12,6 +12,7 @@
         "php": "^8.5",
         "laravel/framework": "^13.17",
         "laravel/passport": "^13.0",
+        "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0"
     },
     "require-dev": {
