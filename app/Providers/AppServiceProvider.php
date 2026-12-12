@@ -8,7 +8,9 @@ use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
+use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -83,11 +85,17 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Ask for strong passwords: eight characters with mixed case, numbers and symbols.
+     * Ask for strong passwords, and send reset links to the frontend.
      */
     private function configurePasswords(): void
     {
         Password::defaults(fn (): Password => Password::min(8)->mixedCase()->numbers()->symbols());
+
+        ResetPasswordNotification::createUrlUsing(fn (mixed $user, string $token): string => config()->string('app.frontend_url')
+            .'/reset-password?'.http_build_query([
+                'token' => $token,
+                'email' => $user instanceof CanResetPassword ? $user->getEmailForPasswordReset() : null,
+            ]));
     }
 
     /**
