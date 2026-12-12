@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Workspaces;
+
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceInvitation;
+use App\Notifications\Workspaces\InvitedToWorkspace;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/** Invite someone to a workspace by email. */
+final readonly class InviteMember
+{
+    /**
+     * Save the invitation and email its link; only the token's hash is kept.
+     *
+     * @throws ValidationException
+     */
+    public function handle(Workspace $workspace, string $email, Role $role, User $inviter): WorkspaceInvitation
+    {
+        $email = User::normalizeEmail($email);
+
+        if ($workspace->users()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'This person is already a member of the workspace.']);
+        }
+
+        $token = Str::random(64);
+
+        $invitation = $workspace->invitations()->create([
+            'email' => $email,
+            'role' => $role,
+            'token_hash' => WorkspaceInvitation::hashToken($token),
+            'invited_by' => $inviter->id,
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        Notification::route('mail', $email)->notify(new InvitedToWorkspace(
+            $workspace->name,
+            $inviter->name,
+            config()->string('app.frontend_url').'/invitations/accept?'.http_build_query(['token' => $token]),
+        ));
+
+        return $invitation;
+    }
+}

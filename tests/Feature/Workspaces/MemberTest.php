@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceInvitation;
+use App\Notifications\Workspaces\InvitedToWorkspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(fn () => Notification::fake());
+
+/** Invite an email as the workspace owner and get the token from the emailed link. */
+function inviteAndGetToken(Workspace $workspace, string $email, string $role = 'editor'): string
+{
+    Passport::actingAs($workspace->owner);
+    test()->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => $email, 'role' => $role])->assertCreated();
+
+    $token = '';
+
+    Notification::assertSentOnDemand(InvitedToWorkspace::class, function (InvitedToWorkspace $notification, array $channels, AnonymousNotifiable $notifiable) use ($email, &$token): bool {
+        parse_str((string) parse_url($notification->acceptUrl, PHP_URL_QUERY), $query);
+        $token = is_string($query['token'] ?? null) ? $query['token'] : '';
+
+        return $notifiable->routes['mail'] === $email;
+    });
+
+    resolve('auth')->forgetGuards();
+
+    return $token;
+}
+
+it('invites by email and lets the invited person join with the role', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])
+        ->assertOk()
+        ->assertJsonPath('data.workspace.role', 'editor');
+
+    expect($workspace->roleOf($ada))->toBe(Role::Editor);
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertUnprocessable();
+});
+
+it('stores only a hash of the invitation token', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+
+    expect(WorkspaceInvitation::query()->sole()->token_hash)->toBe(hash('sha256', $token))->not->toBe($token);
+});
+
+it('refuses an invitation meant for someone else or past its date', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+
+    Passport::actingAs(User::factory()->create(['email' => 'eve@example.com']));
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertJsonValidationErrors('email');
+
+    $this->travel(8)->days();
+    Passport::actingAs(User::factory()->create(['email' => 'ada@example.com']));
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])
+        ->assertJsonPath('errors.token.0', 'This invitation has expired.');
+});
+
+it('refuses to invite someone as owner or who is already a member', function (): void {
+    $member = User::factory()->create(['email' => 'ada@example.com']);
+    $workspace = Workspace::factory()->withMember($member, Role::Viewer)->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => 'new@example.com', 'role' => 'owner'])->assertJsonValidationErrors('role');
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => 'Ada@Example.com', 'role' => 'admin'])->assertJsonValidationErrors('email');
+});
+
+it('lets only admins invite, change roles and remove members', function (): void {
+    $editor = User::factory()->create();
+    $viewer = User::factory()->create();
+    $workspace = Workspace::factory()->withMember($editor, Role::Editor)->withMember($viewer, Role::Viewer)->create();
+    Passport::actingAs($editor);
+
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => 'x@example.com', 'role' => 'viewer'])->assertForbidden();
+    $this->patchJson("/api/v1/workspaces/{$workspace->id}/members/{$viewer->id}", ['role' => 'admin'])->assertForbidden();
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/members/{$viewer->id}")->assertForbidden();
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/members")->assertOk()->assertJsonCount(3, 'data.members');
+});
+
+it('changes roles and removes members, never the owner', function (): void {
+    $viewer = User::factory()->create();
+    $workspace = Workspace::factory()->withMember($viewer, Role::Viewer)->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->patchJson("/api/v1/workspaces/{$workspace->id}/members/{$viewer->id}", ['role' => 'admin'])->assertNoContent();
+    expect($workspace->roleOf($viewer))->toBe(Role::Admin);
+
+    $this->patchJson("/api/v1/workspaces/{$workspace->id}/members/{$workspace->owner_id}", ['role' => 'viewer'])->assertForbidden();
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/members/{$workspace->owner_id}")->assertForbidden();
+
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/members/{$viewer->id}")->assertNoContent();
+    expect($workspace->members()->where('user_id', $viewer->id)->exists())->toBeFalse();
+});
+
+it('lets members leave but not the owner', function (): void {
+    $member = User::factory()->create();
+    $workspace = Workspace::factory()->withMember($member, Role::Member)->create();
+
+    Passport::actingAs($member);
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/leave")->assertNoContent();
+
+    resolve('auth')->forgetGuards();
+    Passport::actingAs($workspace->owner);
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/leave")
+        ->assertForbidden()
+        ->assertJsonPath('message', 'Transfer ownership before leaving this workspace.');
+});
+
+it("can't withdraw another workspace's invitation", function (): void {
+    $workspace = Workspace::factory()->create();
+    $other = Workspace::factory()->create();
+    inviteAndGetToken($other, 'ada@example.com');
+    Passport::actingAs($workspace->owner);
+
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/".WorkspaceInvitation::query()->sole()->id)->assertNotFound();
+});

@@ -8,6 +8,7 @@ use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use Carbon\CarbonImmutable;
@@ -65,6 +66,7 @@ class AppServiceProvider extends ServiceProvider
             'social_account' => SocialAccount::class,
             'workspace' => Workspace::class,
             'workspace_member' => WorkspaceMember::class,
+            'workspace_invitation' => WorkspaceInvitation::class,
         ]);
     }
 
