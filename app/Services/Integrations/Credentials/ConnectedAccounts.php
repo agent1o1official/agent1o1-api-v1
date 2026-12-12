@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Knowledge\Sources;
+namespace App\Services\Integrations\Credentials;
 
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Auth\User;
@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
-/** Find the connected accounts a member can sync knowledge from: the team's and their own. */
-final class KnowledgeAccounts
+/** Find the connected accounts of an app a member can use: the team's and their own. */
+final class ConnectedAccounts
 {
     /**
      * Pick an account for an app: the one asked for, else the member's own, the default and the newest first.

@@ -10,7 +10,7 @@ use App\Jobs\Knowledge\SyncKnowledgeSourceJob;
 use App\Models\Auth\User;
 use App\Models\Knowledge\KnowledgeSource;
 use App\Models\Workspaces\Workspace;
-use App\Services\Knowledge\Sources\KnowledgeAccounts;
+use App\Services\Integrations\Credentials\ConnectedAccounts;
 use App\Services\Knowledge\Sources\KnowledgeReaders;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +20,7 @@ final readonly class CreateKnowledgeSource
 {
     public function __construct(
         private KnowledgeReaders $readers,
-        private KnowledgeAccounts $accounts,
+        private ConnectedAccounts $accounts,
     ) {}
 
     /**

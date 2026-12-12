@@ -10,7 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
-use App\Services\Knowledge\Sources\KnowledgeAccounts;
+use App\Services\Integrations\Credentials\ConnectedAccounts;
 use App\Services\Knowledge\Sources\KnowledgeSourceOptions;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +24,7 @@ use Throwable;
 final class KnowledgeSourceOptionController extends Controller
 {
     /** List the folders, labels, repositories or channels on the chosen account. */
-    public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user, KnowledgeAccounts $accounts, KnowledgeSourceOptions $options): JsonResponse
+    public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user, ConnectedAccounts $accounts, KnowledgeSourceOptions $options): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 

@@ -55,6 +55,7 @@ use App\Models\Notifications\NotificationRoute;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
+use App\Models\Skills\SkillSource;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -165,6 +166,7 @@ class AppServiceProvider extends ServiceProvider
             'skill' => Skill::class,
             'skill_reference' => SkillReference::class,
             'skill_script' => SkillScript::class,
+            'skill_source' => SkillSource::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,

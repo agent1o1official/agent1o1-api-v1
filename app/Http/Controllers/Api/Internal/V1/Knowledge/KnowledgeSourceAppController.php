@@ -12,7 +12,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
-use App\Services\Knowledge\Sources\KnowledgeAccounts;
+use App\Services\Integrations\Credentials\ConnectedAccounts;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
 final class KnowledgeSourceAppController extends Controller
 {
     /** List each app, its working accounts, and whether one needs reconnecting. */
-    public function index(Workspace $workspace, #[CurrentUser] User $user, KnowledgeAccounts $accounts): JsonResponse
+    public function index(Workspace $workspace, #[CurrentUser] User $user, ConnectedAccounts $accounts): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 

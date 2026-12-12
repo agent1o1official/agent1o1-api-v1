@@ -23,6 +23,8 @@ Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneSer
 
 Schedule::command('knowledge:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
 
+Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
 
 Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->onOneServer()->withoutOverlapping();

@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Skills\Skill;
+use App\Models\Skills\SkillSource;
+use App\Models\Workspaces\Workspace;
+use App\Services\Skills\Sources\SkillSync;
+use Database\Seeders\ConnectorSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    $this->seed(ConnectorSeeder::class);
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/skill-sources";
+    $this->github = ['head' => 'sha1', 'trees' => [], 'push' => true];
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Pack files into a GitHub-style tarball, under a top folder. */
+function skillTarball(array $files): string
+{
+    $path = sys_get_temp_dir().'/skills-test-'.Str::random(12).'.tar';
+    $tar = new PharData($path);
+
+    foreach ($files as $file => $content) {
+        $tar->addFromString("acme-skills-abc/{$file}", $content);
+    }
+
+    $tar->compress(Phar::GZ);
+    $body = (string) file_get_contents($path.'.gz');
+    unset($tar);
+    File::delete($path);
+    File::delete($path.'.gz');
+
+    return $body;
+}
+
+/** Answer GitHub's API for one repository, with a tarball per commit, recording commits made. */
+function fakeGitHub(object $test, array $tarballs): void
+{
+    Http::fake(function (Request $request) use ($test, $tarballs) {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+        return match (true) {
+            $path === '/repos/acme/skills' => Http::response(['default_branch' => 'main', 'private' => false, 'permissions' => ['push' => $test->github['push']]]),
+            $path === '/repos/acme/skills/branches/main' => Http::response(['commit' => ['sha' => $test->github['head']], 'protected' => false]),
+            str_starts_with($path, '/repos/acme/skills/tarball/') => Http::response($tarballs[basename($path)] ?? '', isset($tarballs[basename($path)]) ? 200 : 404),
+            str_starts_with($path, '/repos/acme/skills/git/commits/') && $request->method() === 'GET' => Http::response(['tree' => ['sha' => 'tree-base']]),
+            $path === '/repos/acme/skills/git/trees' => (function () use ($test, $request) {
+                $test->github['trees'][] = $request['tree'];
+
+                return Http::response(['sha' => 'tree-new']);
+            })(),
+            $path === '/repos/acme/skills/git/commits' => Http::response(['sha' => 'sha-pushed']),
+            str_starts_with($path, '/repos/acme/skills/git/refs/heads/') => Http::response(['object' => ['sha' => 'sha-pushed']]),
+            default => Http::response(['message' => 'Not Found'], 404),
+        };
+    });
+}
+
+$skillMd = fn (string $name, string $body): string => "---\nname: {$name}\ndescription: >\n  Handles {$name}\n  requests.\n---\n{$body}\n";
+
+it('previews a pasted repository link, and imports its skills one way', function () use ($skillMd): void {
+    fakeGitHub($this, ['sha1' => skillTarball([
+        'skills/triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.'),
+        'skills/triage/levels.md' => 'P1, P2',
+        'skills/triage/score.py' => 'print(1)',
+        'skills/triage/image.png' => "\x89PNG",
+        'README.md' => 'Not a skill',
+    ])]);
+
+    $this->postJson("{$this->base}/preview", ['repo' => 'https://github.com/acme/skills/tree/main/skills'])
+        ->assertOk()
+        ->assertJsonPath('data.preview.branch', 'main')
+        ->assertJsonPath('data.preview.path', 'skills')
+        ->assertJsonPath('data.preview.skills.0', ['path' => 'skills/triage', 'name' => 'Triage', 'description' => 'Handles Triage requests.']);
+
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills', 'path' => 'skills'])->assertCreated()->json('data.source.id');
+    $skill = Skill::query()->sole();
+
+    expect(SkillSource::query()->findOrFail($id)->only(['last_commit_sha', 'skills_count']))->toBe(['last_commit_sha' => 'sha1', 'skills_count' => 1])
+        ->and($skill->only(['name', 'description', 'instructions', 'source_path']))->toBe(['name' => 'Triage', 'description' => 'Handles Triage requests.', 'instructions' => 'Sort tickets.', 'source_path' => 'skills/triage'])
+        ->and($skill->references()->pluck('title')->all())->toBe(['levels.md'])
+        ->and($skill->scripts()->sole()->only(['name', 'language']))->toBe(['name' => 'score.py', 'language' => 'python']);
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/skills/{$skill->id}", ['instructions' => 'Changed'])->assertUnprocessable();
+    $this->postJson($this->base, ['repo' => 'acme/skills', 'path' => 'skills'])->assertJsonValidationErrors('repo');
+});
+
+it('removes skills the repository dropped, and leaves an unmoved branch alone', function () use ($skillMd): void {
+    fakeGitHub($this, [
+        'sha1' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One.'), 'b/SKILL.md' => $skillMd('B', 'Two.')]),
+        'sha2' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One, revised.')]),
+    ]);
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills'])->assertCreated()->json('data.source.id');
+    $a = Skill::query()->where('name', 'A')->sole();
+
+    resolve(SkillSync::class)->sync(SkillSource::query()->findOrFail($id));
+    expect(Skill::query()->count())->toBe(2);
+
+    $this->github['head'] = 'sha2';
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+
+    expect(Skill::query()->pluck('name')->all())->toBe(['A'])
+        ->and($a->refresh()->only(['instructions', 'version']))->toBe(['instructions' => 'One, revised.', 'version' => 2]);
+});
+
+it('publishes edits made here to a two-way repository, and stops for a conflict until it is resolved', function () use ($skillMd): void {
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    fakeGitHub($this, [
+        'sha1' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')]),
+        'sha2' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets on GitHub.')]),
+    ]);
+
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills', 'two_way' => true])->assertCreated()->json('data.source.id');
+    $skill = Skill::query()->sole();
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer gho_1'));
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/skills/{$skill->id}", ['instructions' => 'Sort tickets by urgency.'])->assertOk();
+    $this->getJson($this->base)->assertJsonPath('data.sources.0.pending_changes', ['triage']);
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+
+    expect($this->github['trees'][0][0])->toMatchArray(['path' => 'triage/SKILL.md'])
+        ->and($this->github['trees'][0][0]['content'])->toContain('Sort tickets by urgency.')
+        ->and(SkillSource::query()->findOrFail($id)->last_commit_sha)->toBe('sha-pushed');
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/skills/{$skill->id}", ['instructions' => 'Sort tickets here again.'])->assertOk();
+    $this->github['head'] = 'sha2';
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+    $source = SkillSource::query()->findOrFail($id);
+
+    expect($source->status->value)->toBe('conflict');
+
+    $this->postJson("{$this->base}/{$id}/resolve", ['path' => 'triage', 'resolution' => 'local', 'commit_sha' => 'sha2'])->assertOk();
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+
+    expect(SkillSource::query()->findOrFail($id)->status->value)->toBe('ready')
+        ->and($this->github['trees'][1][0]['content'])->toContain('Sort tickets here again.');
+});
+
+it('refuses changes while the repository syncs, and keeps skills as ordinary ones on disconnect', function () use ($skillMd): void {
+    fakeGitHub($this, ['sha1' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')])]);
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills'])->assertCreated()->json('data.source.id');
+    $skill = Skill::query()->sole();
+
+    $lock = Cache::lock(SkillSync::lockName($id), 60);
+    $lock->get();
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/skills/{$skill->id}", ['color' => '#EF4444'])->assertStatus(409);
+    $lock->release();
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/skills/{$skill->id}/copy")->assertCreated()->assertJsonPath('data.skill.name', 'Triage (copy)')->assertJsonPath('data.skill.origin_url', 'https://github.com/acme/skills/tree/HEAD/triage');
+
+    $this->deleteJson("{$this->base}/{$id}?keep_skills=1")->assertNoContent();
+
+    expect($skill->refresh()->only(['skill_source_id', 'source_path', 'origin_url']))->toBe(['skill_source_id' => null, 'source_path' => null, 'origin_url' => 'https://github.com/acme/skills/tree/HEAD/triage']);
+});

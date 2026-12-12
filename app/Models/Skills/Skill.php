@@ -17,7 +17,7 @@ use Override;
 /**
  * A reusable playbook an agent loads when a task calls for it: instructions, reference material and helper scripts.
  *
- * A skill synced from a repository is changed there, not here. Its version
+ * A skill synced one way from a repository is changed there, not here. Its version
  * goes up whenever what an agent reads of it changes.
  *
  * @property ?list<string> $tags
@@ -87,6 +87,16 @@ class Skill extends Model
         return $this->hasMany(SkillScript::class);
     }
 
+    /**
+     * Get the repository it is synced from.
+     *
+     * @return BelongsTo<SkillSource, $this>
+     */
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(SkillSource::class, 'skill_source_id');
+    }
+
     /** Determine whether it is synced from a repository. */
     public function isSynced(): bool
     {
@@ -94,13 +104,15 @@ class Skill extends Model
     }
 
     /**
-     * Refuse a change to what the skill says while it is synced from a repository.
+     * Refuse a change to what the skill says while it is synced one way from a repository.
+     *
+     * A skill of a two-way source is edited here and published on the next sync.
      *
      * @throws SkillIsSynced
      */
     public function ensureEditable(): void
     {
-        if ($this->isSynced()) {
+        if ($this->isSynced() && $this->source?->two_way !== true) {
             throw new SkillIsSynced;
         }
     }
