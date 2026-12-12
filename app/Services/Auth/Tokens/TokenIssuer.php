@@ -41,20 +41,36 @@ final readonly class TokenIssuer
     }
 
     /**
-     * Issue tokens for a user who has already proven who they are, such as by 2FA or a social provider.
+     * Issue tokens for a user who has already proven who they are, such as by 2FA.
      *
      * @throws ValidationException
      */
     public function forUser(User $user): IssuedTokens
     {
+        return $this->forCode($this->mintCode($user));
+    }
+
+    /** Make a code that signs the user in once, within a minute. */
+    public function mintCode(User $user): string
+    {
         $code = Str::random(64);
 
         Cache::put(OneTimeCodeGrant::cacheKey($code), $user->getKey(), now()->addMinute());
 
+        return $code;
+    }
+
+    /**
+     * Swap a one-time code for tokens.
+     *
+     * @throws ValidationException
+     */
+    public function forCode(string $code): IssuedTokens
+    {
         return $this->issue([
             'grant_type' => 'one_time_code',
             'code' => $code,
-        ], 'email', 'These credentials do not match our records.');
+        ], 'code', 'This sign-in link has expired. Please try again.');
     }
 
     /**

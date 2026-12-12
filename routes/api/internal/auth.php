@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\Internal\V1\Auth\RecoveryCodeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RefreshTokenController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ResetPasswordController;
+use App\Http\Controllers\Api\Internal\V1\Auth\SocialExchangeController;
+use App\Http\Controllers\Api\Internal\V1\Auth\SocialLoginController;
 use App\Http\Controllers\Api\Internal\V1\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\TwoFactorController;
 use App\Http\Controllers\Api\Internal\V1\Auth\VerificationEmailController;
@@ -27,6 +29,9 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
     Route::post('refresh', [RefreshTokenController::class, 'store'])->name('refresh');
     Route::post('forgot-password', [ForgotPasswordController::class, 'store'])->name('forgot-password');
     Route::post('reset-password', [ResetPasswordController::class, 'store'])->name('reset-password');
+    Route::get('social/{provider}/redirect', [SocialLoginController::class, 'create'])->whereIn('provider', ['google', 'github'])->name('social.redirect');
+    Route::match(['GET', 'POST'], 'social/{provider}/callback', [SocialLoginController::class, 'store'])->whereIn('provider', ['google', 'github'])->name('social.callback');
+    Route::post('social/exchange', [SocialExchangeController::class, 'store'])->name('social.exchange');
     Route::post('2fa/verify', [TwoFactorChallengeController::class, 'store'])->name('2fa.verify');
 
     Route::get('verify-email/{id}/{hash}', [VerifyEmailController::class, 'show'])->whereUuid('id')->name('verify-email');

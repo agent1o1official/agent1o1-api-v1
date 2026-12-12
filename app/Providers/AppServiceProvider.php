@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Models\Auth\AuthEventLog;
+use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'user' => User::class,
             'auth_event' => AuthEventLog::class,
+            'social_account' => SocialAccount::class,
         ]);
     }
 

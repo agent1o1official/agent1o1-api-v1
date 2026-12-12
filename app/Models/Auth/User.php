@@ -69,6 +69,16 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         return $this->hasMany(AuthEventLog::class);
     }
 
+    /**
+     * Get the Google and GitHub accounts the user signs in with.
+     *
+     * @return HasMany<SocialAccount, $this>
+     */
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
+    }
+
     /** Determine whether a super admin has suspended the account. */
     public function isSuspended(): bool
     {
