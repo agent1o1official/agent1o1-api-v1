@@ -8,8 +8,9 @@ use App\Enums\Billing\PlanLimit;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\PlanLimits;
 use Illuminate\Support\ServiceProvider;
+use Stripe\StripeClient;
 
-/** Set up billing: plan limits and what counts against them. */
+/** Set up billing: plan limits, what counts against them, and the Stripe client. */
 class BillingServiceProvider extends ServiceProvider
 {
     /**
@@ -18,6 +19,8 @@ class BillingServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(PlanLimits::class);
+
+        $this->app->singleton(StripeClient::class, fn (): StripeClient => new StripeClient(['api_key' => config()->string('payments.gateways.stripe.secret', '') ?: null]));
     }
 
     /**

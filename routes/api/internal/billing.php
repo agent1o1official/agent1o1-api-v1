@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Billing\BillingController;
+use App\Http\Controllers\Api\Internal\V1\Billing\BillingPortalController;
+use App\Http\Controllers\Api\Internal\V1\Billing\CancelSubscriptionController;
+use App\Http\Controllers\Api\Internal\V1\Billing\CheckoutController;
 use App\Http\Controllers\Api\Internal\V1\Billing\CreditController;
 use App\Http\Controllers\Api\Internal\V1\Billing\PlanController;
+use App\Http\Controllers\Api\Internal\V1\Billing\RazorpayConfirmationController;
+use App\Http\Controllers\Api\Internal\V1\Billing\ResumeSubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,4 +23,9 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
         Route::get('credits', [CreditController::class, 'index'])->name('credits.index');
         Route::get('subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
+        Route::post('subscription/checkout', [CheckoutController::class, 'store'])->name('subscription.checkout');
+        Route::post('subscription/cancel', [CancelSubscriptionController::class, 'store'])->name('subscription.cancel');
+        Route::post('subscription/resume', [ResumeSubscriptionController::class, 'store'])->name('subscription.resume');
+        Route::post('portal', [BillingPortalController::class, 'store'])->name('portal.store');
+        Route::post('razorpay/confirm', [RazorpayConfirmationController::class, 'store'])->name('razorpay.confirm');
     });

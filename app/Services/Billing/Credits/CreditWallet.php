@@ -26,7 +26,7 @@ final class CreditWallet
     /**
      * Give a workspace credits; a second call with the same idempotency key returns the first grant.
      *
-     * @param  array{idempotency_key?: string, usage_period_id?: ?string, starts_at?: CarbonInterface, expires_at?: ?CarbonInterface, reference?: ?Model, payment_reference?: ?string, granted_by?: ?string, reason?: ?string, settle_debt?: bool}  $options
+     * @param  array{idempotency_key?: string, usage_period_id?: ?string, starts_at?: CarbonInterface, expires_at?: ?CarbonInterface, remaining?: int, reference?: ?Model, payment_reference?: ?string, granted_by?: ?string, reason?: ?string, settle_debt?: bool}  $options
      */
     public function grant(Workspace $workspace, CreditGrantSource $source, int $amount, array $options = []): CreditGrant
     {
@@ -46,7 +46,8 @@ final class CreditWallet
                 $locked = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
                 $startsAt = $options['starts_at'] ?? now();
                 $reference = $options['reference'] ?? null;
-                $settled = ($options['settle_debt'] ?? true) && $startsAt->lte(now()) ? min($locked->credit_debt, $amount) : 0;
+                $remaining = min($amount, max(0, $options['remaining'] ?? $amount));
+                $settled = ($options['settle_debt'] ?? true) && $startsAt->lte(now()) ? min($locked->credit_debt, $remaining) : 0;
 
                 if ($settled > 0) {
                     $locked->decrement('credit_debt', $settled);
@@ -58,7 +59,7 @@ final class CreditWallet
                     'usage_period_id' => $options['usage_period_id'] ?? null,
                     'source' => $source,
                     'amount' => $amount,
-                    'remaining' => $amount - $settled,
+                    'remaining' => $remaining - $settled,
                     'priority' => $source->defaultPriority(),
                     'starts_at' => $startsAt,
                     'expires_at' => $options['expires_at'] ?? null,

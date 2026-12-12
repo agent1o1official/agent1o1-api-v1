@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Billing;
+
+use App\Data\Billing\WebhookDelivery;
+use App\Models\Billing\ProcessedWebhookEvent;
+use App\Services\Billing\Payments\PaymentManager;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Throwable;
+
+/**
+ * Handle one gateway webhook exactly once.
+ *
+ * The event is claimed before it is handled, so a redelivery running at the
+ * same time is skipped; a failure releases the claim so the gateway's retry
+ * can still succeed.
+ */
+final readonly class IngestBillingWebhook
+{
+    public function __construct(
+        private PaymentManager $payments,
+        private ApplySubscriptionUpdate $applySubscriptionUpdate,
+    ) {}
+
+    /**
+     * Apply what the delivery reports, and get false when it was already handled.
+     *
+     * @throws Throwable
+     */
+    public function handle(WebhookDelivery $delivery): bool
+    {
+        try {
+            $claim = ProcessedWebhookEvent::query()->create([
+                'gateway' => $delivery->gateway,
+                'event_id' => $delivery->eventId,
+                'type' => $delivery->type,
+                'processed_at' => now(),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        try {
+            foreach ($this->payments->webhooks($delivery->gateway)->updates($delivery) as $update) {
+                $this->applySubscriptionUpdate->handle($update);
+            }
+        } catch (Throwable $exception) {
+            $claim->delete();
+
+            throw $exception;
+        }
+
+        return true;
+    }
+}

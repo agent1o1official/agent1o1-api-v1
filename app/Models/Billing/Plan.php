@@ -149,6 +149,24 @@ class Plan extends Model
         ));
     }
 
+    /** Get the interval a gateway price or plan id sells, if this plan has it. */
+    public function intervalForGatewayPrice(PaymentGateway $gateway, string $priceId): ?BillingInterval
+    {
+        foreach (BillingInterval::cases() as $interval) {
+            if ($this->gatewayPriceId($gateway, $interval) === $priceId) {
+                return $interval;
+            }
+        }
+
+        return null;
+    }
+
+    /** Determine whether the plan is on sale on an interval through a gateway. */
+    public function isSoldOn(BillingInterval $interval, PaymentGateway $gateway): bool
+    {
+        return in_array($interval, $this->offeredIntervals(), true) && $this->hasPriceOn($gateway, $interval);
+    }
+
     /** Find the plan a gateway price or plan id belongs to. */
     public static function findByGatewayPrice(PaymentGateway $gateway, string $priceId): ?self
     {

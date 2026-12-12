@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing\Payments\Stripe;
+
+use App\Contracts\Billing\WebhookHandler;
+use App\Data\Billing\SubscriptionUpdate;
+use App\Data\Billing\WebhookDelivery;
+use App\Enums\Billing\PaymentGateway;
+use Stripe\Exception\SignatureVerificationException;
+use Stripe\WebhookSignature;
+
+/** Read Stripe's subscription webhooks. */
+final readonly class StripeWebhookHandler implements WebhookHandler
+{
+    public function __construct(
+        private StripeSubscriptionMapper $mapper,
+    ) {}
+
+    /** Determine whether the webhook signing secret is set. */
+    public function isConfigured(): bool
+    {
+        return filled(config('payments.gateways.stripe.webhook.secret'));
+    }
+
+    /** Get the header Stripe signs with. */
+    public function signatureHeader(): string
+    {
+        return 'Stripe-Signature';
+    }
+
+    /** Determine whether Stripe signed the body, within the timestamp tolerance. */
+    public function hasValidSignature(string $rawBody, string $signature): bool
+    {
+        try {
+            return WebhookSignature::verifyHeader(
+                $rawBody,
+                $signature,
+                config()->string('payments.gateways.stripe.webhook.secret'),
+                config()->integer('payments.gateways.stripe.webhook.tolerance', 300),
+            );
+        } catch (SignatureVerificationException) {
+            return false;
+        }
+    }
+
+    /**
+     * Get the delivery, keyed by Stripe's event id.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function delivery(string $rawBody, array $headers): ?WebhookDelivery
+    {
+        $payload = json_decode($rawBody, true);
+
+        $eventId = is_array($payload) ? ($payload['id'] ?? null) : null;
+
+        if (! is_array($payload) || ! is_string($eventId)) {
+            return null;
+        }
+
+        $type = $payload['type'] ?? null;
+
+        return new WebhookDelivery(PaymentGateway::Stripe, $eventId, is_string($type) ? $type : 'unknown', array_combine(array_map(strval(...), array_keys($payload)), $payload));
+    }
+
+    /**
+     * Get the subscription changes a subscription event reports.
+     *
+     * @return list<SubscriptionUpdate>
+     */
+    public function updates(WebhookDelivery $delivery): array
+    {
+        $object = data_get($delivery->payload, 'data.object');
+
+        if (! is_array($object)) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $object */
+        $workspaceId = data_get($object, 'metadata.workspace_id');
+        $workspaceId = is_string($workspaceId) ? $workspaceId : null;
+
+        return match ($delivery->type) {
+            'customer.subscription.created', 'customer.subscription.updated' => [
+                new SubscriptionUpdate(PaymentGateway::Stripe, $this->mapper->attributes($object), $workspaceId),
+            ],
+            'customer.subscription.deleted' => [
+                new SubscriptionUpdate(PaymentGateway::Stripe, $this->mapper->attributes([...$object, 'status' => 'canceled']), $workspaceId, ended: true),
+            ],
+            default => [],
+        };
+    }
+}

@@ -78,6 +78,18 @@ class Subscription extends Model
         return in_array($this->status, SubscriptionStatus::entitling(), true);
     }
 
+    /** Determine whether it is still in its free trial. */
+    public function onTrial(): bool
+    {
+        return $this->status === SubscriptionStatus::Trialing && ($this->trial_ends_at?->isFuture() ?? false);
+    }
+
+    /** Determine whether it still exists at the gateway and may bill again. */
+    public function isLive(): bool
+    {
+        return in_array($this->status, SubscriptionStatus::live(), true);
+    }
+
     /** Determine whether it is canceled but paid up until its end date. */
     public function onGracePeriod(): bool
     {

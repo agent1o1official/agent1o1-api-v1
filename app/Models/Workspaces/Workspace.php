@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models\Workspaces;
 
+use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
+use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use Database\Factories\Workspaces\WorkspaceFactory;
@@ -109,6 +112,30 @@ class Workspace extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    /**
+     * Get the workspace's customer records at the gateways.
+     *
+     * @return HasMany<BillingCustomer, $this>
+     */
+    public function billingCustomers(): HasMany
+    {
+        return $this->hasMany(BillingCustomer::class);
+    }
+
+    /** Get the workspace's customer id at a gateway, if it has one. */
+    public function billingCustomerId(PaymentGateway $gateway): ?string
+    {
+        $customerId = $this->billingCustomers()->where('gateway', $gateway)->value('gateway_customer_id');
+
+        return is_string($customerId) ? $customerId : null;
+    }
+
+    /** Get the workspace's newest subscription that may still bill again. */
+    public function liveSubscription(): ?Subscription
+    {
+        return $this->subscriptions()->whereIn('status', SubscriptionStatus::liveValues())->latest()->first();
     }
 
     /** Get the subscription that currently entitles the workspace to its plan. */
