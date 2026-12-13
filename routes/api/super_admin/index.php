@@ -42,4 +42,5 @@ $group->group(function () use ($authenticated, $full): void {
     require __DIR__.'/alerts.php';
     require __DIR__.'/operations.php';
     require __DIR__.'/growth.php';
+    require __DIR__.'/intelligence.php';
 });

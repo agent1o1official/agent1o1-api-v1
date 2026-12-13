@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Models\Admin\AdminRecommendation;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
 use App\Models\Admin\Backup;
@@ -339,6 +340,7 @@ class AppServiceProvider extends ServiceProvider
             'announcement_dismissal' => AnnouncementDismissal::class,
             'changelog_entry' => ChangelogEntry::class,
             'changelog_read' => ChangelogRead::class,
+            'admin_recommendation' => AdminRecommendation::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
