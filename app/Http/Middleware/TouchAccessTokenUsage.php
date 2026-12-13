@@ -28,7 +28,7 @@ final class TouchAccessTokenUsage
     {
         $response = $next($request);
 
-        if ($request->bearerToken() === null) {
+        if ($request->bearerToken() === null || $request->routeIs('super-admin.*')) {
             return $response;
         }
 

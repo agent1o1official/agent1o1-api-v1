@@ -10,7 +10,7 @@ use Illuminate\Validation\Validator;
 use Override;
 
 /** A sensitive change: it needs a written reason, kept in the audit log, and a fresh authenticator code, so a stolen session alone can't make it. */
-class StepUpRequest extends AdminRequest
+class StepUpRequest extends ReasonRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -20,10 +20,7 @@ class StepUpRequest extends AdminRequest
     #[Override]
     public function rules(): array
     {
-        return [
-            'reason' => ['required', 'string', 'min:'.config()->integer('super_admin_security.step_up.reason_min_length'), 'max:500'],
-            'totp_code' => ['required', 'string'],
-        ];
+        return [...parent::rules(), 'totp_code' => ['required', 'string']];
     }
 
     /**
@@ -44,11 +41,5 @@ class StepUpRequest extends AdminRequest
                 $validator->errors()->add('totp_code', 'The two-factor code is invalid.');
             }
         }];
-    }
-
-    /** Get the reason given. */
-    public function reason(): string
-    {
-        return $this->string('reason')->toString();
     }
 }

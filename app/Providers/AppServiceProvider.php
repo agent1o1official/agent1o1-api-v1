@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
 use App\Models\Admin\SuperAdmin;
+use App\Models\Admin\SuperAdminAccountNote;
+use App\Models\Admin\SuperAdminAccountTag;
 use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Admin\SuperAdminLoginEvent;
 use App\Models\Admin\SuperAdminToken;
@@ -305,6 +307,8 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_token' => SuperAdminToken::class,
             'super_admin_audit_log' => SuperAdminAuditLog::class,
             'super_admin_login_event' => SuperAdminLoginEvent::class,
+            'super_admin_account_note' => SuperAdminAccountNote::class,
+            'super_admin_account_tag' => SuperAdminAccountTag::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
