@@ -179,6 +179,26 @@ class Page extends Model
     }
 
     /**
+     * Get its builder comments.
+     *
+     * @return HasMany<PageComment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(PageComment::class);
+    }
+
+    /**
+     * Get the AI designs asked for it.
+     *
+     * @return HasMany<PageGeneration, $this>
+     */
+    public function generations(): HasMany
+    {
+        return $this->hasMany(PageGeneration::class);
+    }
+
+    /**
      * Get its saved versions.
      *
      * @return HasMany<PageVersion, $this>

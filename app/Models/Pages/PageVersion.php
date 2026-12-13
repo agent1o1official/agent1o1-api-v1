@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A saved copy of a page's draft: on each publish, when a member saves one, and before a restore.
+ * A saved copy of a page's draft: on each publish, when a member saves one, before a restore, and before an AI design is applied.
  *
  * @property int $number
  * @property array<string, mixed> $content
@@ -29,6 +29,8 @@ class PageVersion extends Model
     public const string SAVED = 'saved';
 
     public const string BEFORE_RESTORE = 'before_restore';
+
+    public const string BEFORE_GENERATION = 'before_generation';
 
     public const ?string UPDATED_AT = null;
 

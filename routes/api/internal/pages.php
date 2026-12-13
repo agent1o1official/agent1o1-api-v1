@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Pages\PageCommentController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageDuplicateController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationApplyController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageInsightsController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageLinkController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PagePublicationController;
@@ -39,6 +42,13 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('pages/{page}/submissions', [PageSubmissionController::class, 'index'])->whereUuid('page')->name('submissions.index');
     Route::post('pages/{page}/submissions', [PageSubmissionController::class, 'store'])->whereUuid('page')->middleware('throttle:60,1')->name('submissions.store');
     Route::get('pages/{page}/submissions/{submission}', [PageSubmissionController::class, 'show'])->whereUuid(['page', 'submission'])->name('submissions.show');
+    Route::get('pages/{page}/comments', [PageCommentController::class, 'index'])->whereUuid('page')->name('comments.index');
+    Route::post('pages/{page}/comments', [PageCommentController::class, 'store'])->whereUuid('page')->name('comments.store');
+    Route::patch('pages/{page}/comments/{comment}', [PageCommentController::class, 'update'])->whereUuid(['page', 'comment'])->name('comments.update');
+    Route::delete('pages/{page}/comments/{comment}', [PageCommentController::class, 'destroy'])->whereUuid(['page', 'comment'])->name('comments.destroy');
+    Route::post('pages/{page}/generations', [PageGenerationController::class, 'store'])->whereUuid('page')->middleware('throttle:10,1')->name('generations.store');
+    Route::get('pages/{page}/generations/{generation}', [PageGenerationController::class, 'show'])->whereUuid(['page', 'generation'])->name('generations.show');
+    Route::post('pages/{page}/generations/{generation}/apply', [PageGenerationApplyController::class, 'store'])->whereUuid(['page', 'generation'])->name('generations.apply');
     Route::get('page-sections', [PageSectionController::class, 'index'])->name('sections.index');
     Route::post('page-sections', [PageSectionController::class, 'store'])->name('sections.store');
     Route::patch('page-sections/{section}', [PageSectionController::class, 'update'])->whereUuid('section')->name('sections.update');

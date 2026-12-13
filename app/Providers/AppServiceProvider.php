@@ -81,7 +81,9 @@ use App\Models\Orb\Task as OrbTask;
 use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
 use App\Models\Pages\Page;
+use App\Models\Pages\PageComment;
 use App\Models\Pages\PageEvent;
+use App\Models\Pages\PageGeneration;
 use App\Models\Pages\PageSection;
 use App\Models\Pages\PageSubmission;
 use App\Models\Pages\PageVersion;
@@ -287,6 +289,8 @@ class AppServiceProvider extends ServiceProvider
             'page_section' => PageSection::class,
             'page_submission' => PageSubmission::class,
             'page_event' => PageEvent::class,
+            'page_comment' => PageComment::class,
+            'page_generation' => PageGeneration::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
