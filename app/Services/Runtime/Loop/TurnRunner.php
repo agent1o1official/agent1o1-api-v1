@@ -19,6 +19,7 @@ use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Runtime\Context\TurnContext;
 use App\Services\Runtime\Hosts\SessionHosts;
+use App\Services\Runtime\SubAgents\SubagentTasks;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\Error as StreamError;
 use Laravel\Ai\Streaming\Events\TextDelta;
@@ -44,6 +45,7 @@ final readonly class TurnRunner
         private AiCalls $calls,
         private CreditGate $creditGate,
         private TurnLoop $loop,
+        private SubagentTasks $subagents,
     ) {}
 
     /** Run the turn. */
@@ -184,6 +186,7 @@ final readonly class TurnRunner
         $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => $status === TurnStatus::AwaitingApproval ? null : now()])->save();
         $turn->session->forceFill(['last_activity_at' => now()])->save();
         $this->loop->changed($turn);
+        $this->subagents->track($turn);
         $this->loop->startNext($turn->session);
     }
 
@@ -205,6 +208,7 @@ final readonly class TurnRunner
             'finished_at' => now(),
         ])->save();
         $this->loop->changed($turn);
+        $this->subagents->track($turn);
         $this->loop->startNext($turn->session);
     }
 }

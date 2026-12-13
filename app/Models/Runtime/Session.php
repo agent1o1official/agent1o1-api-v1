@@ -20,11 +20,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property string $host
  * @property ?string $host_id
+ * @property ?string $parent_session_id
  * @property ?CarbonImmutable $last_activity_at
  * @property-read Workspace $workspace
  * @property-read ?User $user
  */
-#[Fillable(['workspace_id', 'user_id', 'host', 'host_id', 'title', 'last_activity_at'])]
+#[Fillable(['workspace_id', 'user_id', 'host', 'host_id', 'title', 'last_activity_at', 'parent_session_id'])]
 #[Table(name: 'runtime_sessions')]
 class Session extends Model
 {

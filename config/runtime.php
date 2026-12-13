@@ -27,6 +27,12 @@ return [
         'keep_recent_messages' => 20,
     ],
 
+    'subagents' => [
+        'max_running' => 10,
+        'wait_seconds' => 60,
+        'poll_milliseconds' => 1000,
+    ],
+
     'memory' => [
         'max_memories' => 200,
         'injected_memories' => 30,

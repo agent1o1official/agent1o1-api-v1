@@ -6,6 +6,7 @@ namespace Tests\Fakes;
 
 use App\Contracts\Runtime\SessionHost;
 use App\Data\Runtime\NodeBinding;
+use App\Data\Runtime\SubagentTarget;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Auth\User;
@@ -29,6 +30,9 @@ final class FakeSessionHost implements SessionHost
 
     /** @var list<NodeBinding> */
     public array $nodes = [];
+
+    /** @var list<SubagentTarget> */
+    public array $subagents = [];
 
     public function key(): string
     {
@@ -99,6 +103,11 @@ final class FakeSessionHost implements SessionHost
     public function nodeBindings(Session $session): array
     {
         return $this->nodes;
+    }
+
+    public function subagents(Session $session): array
+    {
+        return $this->subagents;
     }
 
     public function chargeReason(): string

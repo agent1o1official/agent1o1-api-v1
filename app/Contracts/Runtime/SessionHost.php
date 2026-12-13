@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Contracts\Runtime;
 
 use App\Data\Runtime\NodeBinding;
+use App\Data\Runtime\SubagentTarget;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Auth\User;
@@ -62,6 +63,13 @@ interface SessionHost
      * @return list<NodeBinding>
      */
     public function nodeBindings(Session $session): array;
+
+    /**
+     * Get who a session may hand tasks to; a sub-agent's own session hands out none.
+     *
+     * @return list<SubagentTarget>
+     */
+    public function subagents(Session $session): array;
 
     /** Get the label a turn's credit charge carries. */
     public function chargeReason(): string;

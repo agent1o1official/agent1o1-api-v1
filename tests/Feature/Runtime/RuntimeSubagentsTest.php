@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Data\Runtime\SubagentTarget;
+use App\Enums\Runtime\SubagentTaskStatus;
+use App\Enums\Runtime\TurnStatus;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Runtime\Session;
+use App\Models\Runtime\SubagentTask;
+use App\Models\Runtime\ToolCall;
+use App\Models\Workspaces\Workspace;
+use App\Services\Runtime\Hosts\SessionHosts;
+use App\Services\Runtime\Loop\TurnLoop;
+use App\Services\Runtime\Tools\ToolRegistry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
+use Tests\Fakes\FakeSessionHost;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
+    config()->set('ai.pricing.price_enforcement', 'off');
+    config()->set('runtime.subagents.poll_milliseconds', 1);
+    config()->set('runtime.subagents.wait_seconds', 0);
+    $model = ModelCatalog::query()->create(['slug' => 'runtime-test-model', 'display_name' => 'Test', 'brand' => 'anthropic', 'is_active' => true]);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+
+    $this->host = new FakeSessionHost;
+    $this->host->subagents = [new SubagentTarget('Researcher', 'Looks things up.', 'fake_host', 'researcher')];
+    resolve(SessionHosts::class)->register($this->host);
+    $this->workspace = Workspace::factory()->create();
+    $this->session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host']);
+});
+
+it('hands a task to a sub-agent in its own session and collects its answer', function (): void {
+    RuntimeAgent::fake([
+        new ToolCallData('call_1', 'invoke_subagent', ['agent' => 'researcher', 'task' => 'Find the capital of France']),
+        'Paris.',
+        new ToolCallData('call_2', 'wait_for_subagents', []),
+        'The researcher says Paris.',
+    ]);
+
+    $turn = resolve(TurnLoop::class)->send($this->session, 'What is the capital of France? Delegate it.');
+
+    $task = SubagentTask::query()->sole();
+    expect($turn->status)->toBe(TurnStatus::Completed)
+        ->and($task->status)->toBe(SubagentTaskStatus::Completed)
+        ->and($task->result)->toBe('Paris.')
+        ->and($task->collected_at)->not->toBeNull()
+        ->and($task->session->parent_session_id)->toBe($this->session->id)
+        ->and($task->session->host_id)->toBe('researcher')
+        ->and(ToolCall::query()->where('tool', 'wait_for_subagents')->value('result'))->toContain('Paris.')
+        ->and($turn->replyMessage->content)->toBe('The researcher says Paris.');
+});
+
+it('reports a sub-agent still waiting on approval, and refuses past the running limit or an unknown name', function (): void {
+    config()->set('runtime.subagents.max_running', 1);
+    RuntimeAgent::fake([
+        new ToolCallData('call_1', 'invoke_subagent', ['agent' => 'Researcher', 'task' => 'Send Sam a note']),
+        new ToolCallData('child_1', 'send_note', ['to' => 'sam@example.com']),
+        'Waiting for approval.',
+        new ToolCallData('call_2', 'invoke_subagent', ['agent' => 'Researcher', 'task' => 'Another']),
+        new ToolCallData('call_3', 'invoke_subagent', ['agent' => 'Nobody', 'task' => 'x']),
+        new ToolCallData('call_4', 'wait_for_subagents', []),
+        'Still waiting.',
+    ]);
+
+    resolve(TurnLoop::class)->send($this->session, 'Delegate sending Sam a note');
+
+    expect(SubagentTask::query()->sole()->status)->toBe(SubagentTaskStatus::AwaitingApproval)
+        ->and(ToolCall::query()->where('tool_call_id', 'call_2')->value('result'))->toContain('Subagent limit reached')
+        ->and(ToolCall::query()->where('tool_call_id', 'call_3')->value('result'))->toContain('No subagent named "Nobody"')
+        ->and(ToolCall::query()->where('tool_call_id', 'call_4')->value('result'))->toContain('waiting for the person to approve');
+});
+
+it('gives the sub-agent tools only to top-level sessions whose host names sub-agents', function (): void {
+    $names = function (Session $session): array {
+        $turn = $session->turns()->create(['user_message_id' => $session->messages()->create(['role' => 'user', 'content' => 'x'])->id, 'status' => TurnStatus::Running]);
+
+        return array_map(fn (object $tool): string => $tool->name(), resolve(ToolRegistry::class)->forTurn($turn, $this->host));
+    };
+    $child = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host', 'parent_session_id' => $this->session->id]);
+
+    expect($names($this->session))->toContain('invoke_subagent', 'wait_for_subagents')
+        ->and($names($child))->not->toContain('invoke_subagent');
+});
