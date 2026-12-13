@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs\Agents;
+
+use App\Models\Runtime\Turn;
+use App\Services\Agents\Evaluations\EvalRuns;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Timeout;
+use Illuminate\Queue\Attributes\Tries;
+
+/** Grade an eval case once the agent's turn answering it finished; a rubric asks a judge model, so it runs off the request. */
+#[Timeout(120)]
+#[Tries(1)]
+final class GradeEvalCaseJob implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(public string $turnId)
+    {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
+
+    /** Grade it. */
+    public function handle(EvalRuns $runs): void
+    {
+        $turn = Turn::query()->with('session')->find($this->turnId);
+
+        if ($turn instanceof Turn) {
+            $runs->gradeTurn($turn);
+        }
+    }
+}

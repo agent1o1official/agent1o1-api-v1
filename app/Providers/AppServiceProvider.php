@@ -7,6 +7,10 @@ namespace App\Providers;
 use App\Enums\Billing\PlanLimit;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentEvalCase;
+use App\Models\Agents\AgentEvalResult;
+use App\Models\Agents\AgentEvalRun;
+use App\Models\Agents\AgentEvalSuite;
 use App\Models\Agents\AgentTool;
 use App\Models\Agents\AgentVersion;
 use App\Models\Ai\AiCallEvent;
@@ -260,6 +264,10 @@ class AppServiceProvider extends ServiceProvider
             'agent_tool' => AgentTool::class,
             'agent_version' => AgentVersion::class,
             'agent_conversation' => AgentConversation::class,
+            'agent_eval_suite' => AgentEvalSuite::class,
+            'agent_eval_case' => AgentEvalCase::class,
+            'agent_eval_run' => AgentEvalRun::class,
+            'agent_eval_result' => AgentEvalResult::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

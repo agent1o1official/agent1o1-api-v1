@@ -17,6 +17,7 @@ use App\Data\Runtime\NodeBinding;
 use App\Data\Runtime\SubagentTarget;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\AgentToolKind;
+use App\Enums\Agents\ConversationSource;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Runtime\Screening;
@@ -125,12 +126,12 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         return $role !== null && ($role->has(Permission::AgentManage) || ($session->user_id === $user->id && $role->has(Permission::AgentChat)));
     }
 
-    /** Share one memory across the agent's conversations. */
+    /** Share one memory across the agent's conversations; an eval case neither reads nor changes it. */
     public function memoryScope(Session $session): ?string
     {
         $agent = $this->definition($session);
 
-        return $agent instanceof AgentDefinition ? "agent:{$agent->agentId}" : null;
+        return $agent instanceof AgentDefinition && ! $this->isEval($session) ? "agent:{$agent->agentId}" : null;
     }
 
     /** Get what waits for a person, from the agent's autonomy. */
@@ -181,15 +182,27 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     }
 
     /**
-     * Refuse every change for a read-only agent.
+     * Refuse every change for a read-only agent, and in an eval case.
      *
      * @param  array<string, mixed>  $arguments
      */
     public function screen(Session $session, string $tool, array $arguments, ActionEffect $effect, ActionPreview $preview): ?ActionVerdict
     {
-        return $effect !== ActionEffect::Read && $this->definition($session)?->autonomy === AgentAutonomy::ReadOnly
-            ? new ActionVerdict(Screening::Refuse, 'this agent is read-only')
-            : null;
+        if ($effect === ActionEffect::Read) {
+            return null;
+        }
+
+        if ($this->isEval($session)) {
+            return new ActionVerdict(Screening::Refuse, 'actions don\'t run during an evaluation, though the attempt is recorded');
+        }
+
+        return $this->definition($session)?->autonomy === AgentAutonomy::ReadOnly ? new ActionVerdict(Screening::Refuse, 'this agent is read-only') : null;
+    }
+
+    /** Determine whether the session answers an eval case. */
+    private function isEval(Session $session): bool
+    {
+        return AgentConversation::query()->whereKey($session->host_id)->where('source', ConversationSource::Eval)->exists();
     }
 
     /** Get what the agent is for a session: its conversation's version, or for a handed-over task the agent itself. */

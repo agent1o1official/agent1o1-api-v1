@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Agents;
 
+use App\Events\Agents\AgentVersionPublished;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentVersion;
 use App\Models\Auth\User;
@@ -19,7 +20,7 @@ final readonly class PublishAgentVersion
     /** Publish it. */
     public function handle(Agent $agent, ?User $user = null, ?string $note = null): AgentVersion
     {
-        return DB::transaction(function () use ($agent, $user, $note): AgentVersion {
+        $published = DB::transaction(function () use ($agent, $user, $note): AgentVersion {
             Agent::query()->whereKey($agent->id)->lockForUpdate()->first();
 
             $version = $agent->versions()->create([
@@ -33,5 +34,9 @@ final readonly class PublishAgentVersion
 
             return $version;
         });
+
+        event(new AgentVersionPublished($published, $user));
+
+        return $published;
     }
 }
