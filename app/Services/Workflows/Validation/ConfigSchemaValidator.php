@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Workflows\Validation;
 
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Templates\SafePattern;
 
 /**
  * Check a step's settings against its node's schema: the object, array, string, integer, boolean, required and enum shapes nodes use.

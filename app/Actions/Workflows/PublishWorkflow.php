@@ -47,7 +47,7 @@ final readonly class PublishWorkflow
      */
     public function publishGraph(Workflow $workflow, array $graph, array $editorGraph, ?string $notes = null, ?User $publisher = null): WorkflowVersion
     {
-        $issues = $this->validator->issues($graph['nodes'], $graph['edges']);
+        $issues = $this->validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id);
 
         if ($issues !== []) {
             throw new WorkflowInvalid($issues);

@@ -4,10 +4,24 @@ declare(strict_types=1);
 
 namespace App\Services\Workflows\Validation;
 
+use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Workflows\ValidationIssue;
+use App\Enums\Workflows\TriggerNodeType;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
+use App\Rules\SafeOutboundUrl;
+use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Auth\Timezones;
+use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Nodes\ConditionEvaluator;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Integrations\Secrets\SecretResolver;
+use App\Services\Workflows\Templates\EditorMetadata;
+use Carbon\CarbonImmutable;
+use Cron\CronExpression;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * Find what is wrong with a workflow graph: what makes it impossible to store, and what keeps it from publishing.
@@ -20,17 +34,21 @@ final readonly class GraphValidator
     public function __construct(
         private NodeRegistry $nodes,
         private ConfigSchemaValidator $configValidator,
+        private SecretResolver $secrets,
+        private WorkspaceModels $workspaceModels,
     ) {}
 
     /**
-     * Get everything that keeps a graph from publishing: its structure, a cycle, an unreachable step, an unknown type, or a step's settings.
+     * Get everything that keeps a graph from publishing, later checks skipped once an earlier one fails.
+     *
+     * Given a workspace, secrets and AI models are checked against what it has and may use.
      *
      * @param  list<GraphNode>  $nodes
      * @param  list<GraphEdge>  $edges
      *
      * @return list<ValidationIssue>
      */
-    public function issues(array $nodes, array $edges): array
+    public function issues(array $nodes, array $edges, ?string $workspaceId = null): array
     {
         if ($nodes === []) {
             return [new ValidationIssue('Add at least one step before publishing.', detail: 'The graph has no nodes.')];
@@ -43,24 +61,36 @@ final readonly class GraphValidator
         }
 
         $keys = array_column($nodes, 'key');
-        $adjacency = $this->adjacency($edges);
+        $adjacency = self::adjacency($edges);
         $cycle = $this->cycleIssues($keys, $adjacency);
 
         if ($cycle !== []) {
             return $cycle;
         }
 
+        if (self::entryKeys($keys, $adjacency) === []) {
+            return [new ValidationIssue('Every step has a connection coming into it, so the workflow has nowhere to start.', detail: 'The graph has no entry node; every node has an incoming edge.')];
+        }
+
+        $unreachable = $this->unreachableIssues($keys, $adjacency);
+
+        if ($unreachable !== []) {
+            return $unreachable;
+        }
+
         return [
-            ...$this->unreachableIssues($keys, $adjacency),
             ...$this->unknownTypeIssues($nodes),
             ...$this->configIssues($nodes, requireFields: true),
+            ...$this->triggerConfigIssues($nodes),
+            ...($workspaceId === null ? [] : $this->unknownSecretIssues($nodes, $workspaceId)),
+            ...($workspaceId === null ? [] : $this->unavailableModelIssues($nodes, $workspaceId)),
         ];
     }
 
     /**
      * Get what makes a graph impossible to store, which every save checks: a repeated step key, or a connection to a step that isn't there.
      *
-     * @param  list<array{key: string}>  $nodes
+     * @param  list<array{key: string, type: string, config: array<string, mixed>}>  $nodes
      * @param  list<GraphEdge>  $edges
      *
      * @return list<ValidationIssue>
@@ -82,7 +112,19 @@ final readonly class GraphValidator
             return $issues;
         }
 
+        $triggers = [];
+
+        foreach ($nodes as $node) {
+            if ($this->isTriggerEntry($node)) {
+                $triggers[$node['key']] = true;
+            }
+        }
+
         foreach ($edges as $edge) {
+            if (isset($triggers[$edge['to']])) {
+                $issues[] = new ValidationIssue('A trigger must be the first step: remove the connection leading into it.', $edge['to'], detail: "Trigger node '{$edge['to']}' has an incoming edge.");
+            }
+
             if (! isset($seen[$edge['from']])) {
                 $issues[] = new ValidationIssue('A connection starts from a step that no longer exists.', detail: "Edge references unknown source node '{$edge['from']}'.");
             }
@@ -122,6 +164,61 @@ final readonly class GraphValidator
     }
 
     /**
+     * Determine whether a step starts runs: a trigger step, or an app reader switched on as one.
+     *
+     * @param  array{type: string, config: array<string, mixed>}  $node
+     */
+    public function isTriggerEntry(array $node): bool
+    {
+        if (TriggerNodeType::isTriggerNode($node['type'])) {
+            return true;
+        }
+
+        return ($node['config']['activate'] ?? false) === true && $this->nodes->has($node['type']) && $this->nodes->resolve($node['type']) instanceof SupportsTriggerMode;
+    }
+
+    /**
+     * Get the steps a run starts at: those no healthy-path connection leads into.
+     *
+     * @param  list<string>  $keys
+     * @param  array<string, list<string>>  $adjacency
+     *
+     * @return list<string>
+     */
+    public static function entryKeys(array $keys, array $adjacency): array
+    {
+        $targets = [];
+
+        foreach ($adjacency as $next) {
+            foreach ($next as $key) {
+                $targets[$key] = true;
+            }
+        }
+
+        return array_values(array_filter($keys, fn (string $key): bool => ! isset($targets[$key])));
+    }
+
+    /**
+     * Map each step to the steps a healthy run moves on to, leaving out failure-only connections.
+     *
+     * @param  list<GraphEdge>  $edges
+     *
+     * @return array<string, list<string>>
+     */
+    public static function adjacency(array $edges): array
+    {
+        $adjacency = [];
+
+        foreach ($edges as $edge) {
+            if ($edge['condition'] !== WorkflowEdge::ERROR_CONDITION) {
+                $adjacency[$edge['from']][] = $edge['to'];
+            }
+        }
+
+        return $adjacency;
+    }
+
+    /**
      * Drop exact repeats of a connection, which change nothing and sit invisibly on top of their twin.
      *
      * @param  list<GraphEdge>  $edges
@@ -149,26 +246,6 @@ final readonly class GraphValidator
     public static function texts(array $issues): array
     {
         return array_map(fn (ValidationIssue $issue): string => $issue->text(), $issues);
-    }
-
-    /**
-     * Map each step to the steps a healthy run moves on to, leaving out failure-only connections.
-     *
-     * @param  list<GraphEdge>  $edges
-     *
-     * @return array<string, list<string>>
-     */
-    private function adjacency(array $edges): array
-    {
-        $adjacency = [];
-
-        foreach ($edges as $edge) {
-            if ($edge['condition'] !== WorkflowEdge::ERROR_CONDITION) {
-                $adjacency[$edge['from']][] = $edge['to'];
-            }
-        }
-
-        return $adjacency;
     }
 
     /**
@@ -223,15 +300,7 @@ final readonly class GraphValidator
      */
     private function unreachableIssues(array $keys, array $adjacency): array
     {
-        $targets = [];
-
-        foreach ($adjacency as $next) {
-            foreach ($next as $key) {
-                $targets[$key] = true;
-            }
-        }
-
-        $queue = array_values(array_filter($keys, fn (string $key): bool => ! isset($targets[$key])));
+        $queue = self::entryKeys($keys, $adjacency);
         $visited = array_fill_keys($queue, true);
 
         while ($queue !== []) {
@@ -270,6 +339,190 @@ final readonly class GraphValidator
         foreach ($nodes as $node) {
             if (! $this->nodes->has($node['type'])) {
                 $issues[] = new ValidationIssue("This step's type no longer exists. Replace or remove it.", $node['key'], detail: "Node '{$node['key']}': there is no node type [{$node['type']}].");
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Check what a trigger step's schema can't: publishing turns it into a trigger the scheduler and poller use.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function triggerConfigIssues(array $nodes): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            $config = $node['config'];
+            $key = $node['key'];
+            $filled = fn (string $field): bool => ! in_array($config[$field] ?? null, [null, '', []], true);
+
+            if ($filled('batch_seconds') && $filled('debounce_seconds')) {
+                $issues[] = new ValidationIssue('Use either "Group events" or "Wait for quiet", not both.', $key, 'debounce_seconds');
+            }
+
+            $type = TriggerNodeType::tryFrom($node['type']);
+
+            if ($type === TriggerNodeType::Schedule) {
+                array_push($issues, ...$this->scheduleIssues($key, $config));
+            }
+
+            if (in_array($type, [TriggerNodeType::Webhook, TriggerNodeType::Polling], true)) {
+                array_push($issues, ...$this->triggerFilterIssues($key, $config['filters'] ?? null));
+            }
+
+            if ($type === TriggerNodeType::Webhook) {
+                $headerName = Cast::string($config['header_name'] ?? '');
+
+                if ($headerName !== '' && preg_match('/^[A-Za-z0-9-]{1,64}$/', $headerName) !== 1) {
+                    $issues[] = new ValidationIssue('A header name can only use letters, numbers and dashes.', $key, 'header_name');
+                }
+
+                foreach (Cast::strings($config['pass_headers'] ?? []) as $name) {
+                    if (preg_match('/^[A-Za-z0-9-]{1,64}$/', trim($name)) !== 1) {
+                        $issues[] = new ValidationIssue('A header name can only use letters, numbers and dashes.', $key, 'pass_headers');
+
+                        break;
+                    }
+                }
+            }
+
+            if ($type === TriggerNodeType::Polling && $filled('url') && Validator::make(['url' => $config['url']], ['url' => [new SafeOutboundUrl]])->fails()) {
+                $issues[] = new ValidationIssue('The polling URL must be a public http(s) address.', $key, 'url');
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Check a schedule: a valid cron or a future one-time run, not both, in a known timezone.
+     *
+     * @param  array<string, mixed>  $config
+     *
+     * @return list<ValidationIssue>
+     */
+    private function scheduleIssues(string $key, array $config): array
+    {
+        $issues = [];
+        $cron = Cast::string($config['cron'] ?? '');
+        $once = Cast::string($config['run_once_at'] ?? '');
+
+        if ($cron !== '' && ! CronExpression::isValidExpression($cron)) {
+            $issues[] = new ValidationIssue('This schedule is not a valid cron expression.', $key, 'cron');
+        }
+
+        if ($cron === '' && $once === '') {
+            $issues[] = new ValidationIssue('Set a repeating schedule or a one-time run.', $key, 'cron');
+        }
+
+        if ($cron !== '' && $once !== '') {
+            $issues[] = new ValidationIssue('Use either a repeating schedule or a one-time run, not both.', $key, 'run_once_at');
+        }
+
+        if ($once !== '' && ! Trigger::nextRunFor($config, now(), true) instanceof CarbonImmutable) {
+            $issues[] = new ValidationIssue('The one-time run must be a valid date and time in the future.', $key, 'run_once_at');
+        }
+
+        if (Cast::string($config['timezone'] ?? '') !== '' && Timezones::canonical($config['timezone']) === null) {
+            $issues[] = new ValidationIssue('Pick a timezone from the list.', $key, 'timezone');
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Check a trigger's "Only run when" conditions, so a mistake shows in the editor rather than as events that never run.
+     *
+     * @return list<ValidationIssue>
+     */
+    private function triggerFilterIssues(string $key, mixed $filters): array
+    {
+        if ($filters === null || $filters === []) {
+            return [];
+        }
+
+        if (! is_array($filters) || ! array_is_list($filters)) {
+            return [new ValidationIssue('"Only run when" must be a list of conditions.', $key, 'filters')];
+        }
+
+        foreach ($filters as $filter) {
+            if (! is_array($filter) || Cast::string($filter['path'] ?? '') === '') {
+                return [new ValidationIssue('Each "Only run when" condition needs a path.', $key, 'filters')];
+            }
+
+            $operator = Cast::string($filter['operator'] ?? 'equals');
+
+            if (! ConditionEvaluator::isKnown($operator)) {
+                return [new ValidationIssue("\"{$operator}\" is not a condition this trigger understands.", $key, 'filters')];
+            }
+
+            if ($operator === 'matches_regex' && ! ConditionEvaluator::isValidPattern($filter['value'] ?? null)) {
+                return [new ValidationIssue('A "Matches pattern" condition needs a valid pattern of at most 200 characters.', $key, 'filters')];
+            }
+
+            if (! in_array($filter['source'] ?? 'payload', ['payload', 'header'], true)) {
+                return [new ValidationIssue('A condition checks either the "payload" or a "header".', $key, 'filters')];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Find {{ secrets.X }} references the workspace has no secret for, which would fail the step at run time.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function unknownSecretIssues(array $nodes, string $workspaceId): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            foreach ($this->secrets->missingByField($workspaceId, EditorMetadata::strip($node['config'])) as $field => $keys) {
+                $names = implode(', ', $keys);
+                $issues[] = new ValidationIssue(count($keys) === 1 ? "No secret named {$names}. Add it or pick another." : "No secrets named {$names}. Add them or pick others.", $node['key'], $field, "Node '{$node['key']}': config.{$field} references unknown secret(s) {$names}.");
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Find AI steps naming a model the workspace's members couldn't pick, since the API and the builder can name any.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function unavailableModelIssues(array $nodes, string $workspaceId): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            $slug = Cast::string($node['config']['model_catalog_slug'] ?? '');
+
+            if ($slug === '') {
+                continue;
+            }
+
+            $model = ModelCatalog::query()->where('slug', $slug)->first();
+
+            $message = match (true) {
+                $model === null => "There is no model named {$slug}. Pick another model.",
+                $model->is_internal || ! $model->is_active && ! $model->hasHandedOver() => "This model isn't available. Pick another model.",
+                ! $this->workspaceModels->allows($workspaceId, $model->id) => "This model isn't allowed in this workspace. Ask an admin, or pick another model.",
+                default => null,
+            };
+
+            if ($message !== null) {
+                $issues[] = new ValidationIssue($message, $node['key'], 'model_catalog_slug', "Node '{$node['key']}': config.model_catalog_slug [{$slug}] is not a model this workspace may use.");
             }
         }
 

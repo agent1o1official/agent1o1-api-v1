@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Workflows\Validation;
+namespace App\Services\Integrations\Templates;
 
 /**
  * The only template syntax there is: a path into the run's data between double braces, never code.
