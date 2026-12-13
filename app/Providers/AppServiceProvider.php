@@ -66,6 +66,12 @@ use App\Models\Triggers\ProviderWatch;
 use App\Models\Triggers\Trigger;
 use App\Models\Triggers\TriggerEvent;
 use App\Models\Triggers\TriggerSubscription;
+use App\Models\Workflows\Folder;
+use App\Models\Workflows\Tag;
+use App\Models\Workflows\Workflow;
+use App\Models\Workflows\WorkflowEdge;
+use App\Models\Workflows\WorkflowNode;
+use App\Models\Workflows\WorkflowVersion;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -124,6 +130,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurePlanLimits(): void
     {
+        $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Workflows, fn (Workspace $workspace): int => Workflow::query()->where('workspace_id', $workspace->id)->visible()->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::ActiveTriggers, fn (Workspace $workspace): int => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count());
     }
 
@@ -193,6 +200,12 @@ class AppServiceProvider extends ServiceProvider
             'run_share' => RunShare::class,
             'approval' => Approval::class,
             'trigger' => Trigger::class,
+            'workflow' => Workflow::class,
+            'workflow_version' => WorkflowVersion::class,
+            'workflow_node' => WorkflowNode::class,
+            'workflow_edge' => WorkflowEdge::class,
+            'folder' => Folder::class,
+            'tag' => Tag::class,
             'trigger_event' => TriggerEvent::class,
             'trigger_subscription' => TriggerSubscription::class,
             'provider_watch' => ProviderWatch::class,

@@ -40,7 +40,7 @@ it('falls back to the free plan without a subscription', function (): void {
         ->assertJsonPath('data.current_plan.slug', 'free')
         ->assertJsonPath('data.subscription', null)
         ->assertJsonPath('data.limits.members', ['max' => 2, 'used' => 1])
-        ->assertJsonPath('data.limits.workflows', ['max' => 3, 'used' => null]);
+        ->assertJsonPath('data.limits.workflows', ['max' => 3, 'used' => 0]);
 });
 
 it('uses the subscribed plan only while the subscription entitles it', function (SubscriptionStatus $status, string $plan): void {

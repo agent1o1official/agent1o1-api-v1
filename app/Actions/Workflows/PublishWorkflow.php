@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Workflows;
+
+use App\Enums\Workflows\WorkflowStatus;
+use App\Events\Workflows\WorkflowPublished;
+use App\Exceptions\Workflows\WorkflowInvalid;
+use App\Models\Auth\User;
+use App\Models\Workflows\Workflow;
+use App\Models\Workflows\WorkflowVersion;
+use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Validation\GraphValidator;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Snapshot a workflow's graph as its next version and make it live, after the full validation.
+ *
+ * @phpstan-import-type Graph from Workflow
+ */
+final readonly class PublishWorkflow
+{
+    public function __construct(private GraphValidator $validator) {}
+
+    /**
+     * Publish the draft.
+     *
+     * @throws WorkflowInvalid
+     */
+    public function handle(Workflow $workflow, ?string $notes = null, ?User $publisher = null): WorkflowVersion
+    {
+        return $this->publishGraph($workflow, $workflow->draftGraph(), $workflow->editorGraph(), $notes, $publisher);
+    }
+
+    /**
+     * Publish a given graph, such as the copy a reviewer approved.
+     *
+     * Two publishes at once can't both take the same version number: the read
+     * is locked, and a clash on the first publish is retried once.
+     *
+     * @param  Graph  $graph
+     * @param  Graph  $editorGraph
+     *
+     * @throws WorkflowInvalid
+     */
+    public function publishGraph(Workflow $workflow, array $graph, array $editorGraph, ?string $notes = null, ?User $publisher = null): WorkflowVersion
+    {
+        $issues = $this->validator->issues($graph['nodes'], $graph['edges']);
+
+        if ($issues !== []) {
+            throw new WorkflowInvalid($issues);
+        }
+
+        $runnable = ['nodes' => array_map(fn (array $node): array => array_diff_key($node, ['position' => true]), $graph['nodes']), 'edges' => $graph['edges']];
+        $previousNodes = Cast::rows($workflow->currentVersion->graph['nodes'] ?? []);
+
+        return DB::transaction(function () use ($workflow, $runnable, $editorGraph, $notes, $publisher, $previousNodes): WorkflowVersion {
+            $create = fn (int $number): WorkflowVersion => $workflow->versions()->create([
+                'version' => $number,
+                'graph' => $runnable,
+                'editor_graph' => $editorGraph,
+                'notes' => $notes,
+                'published_by' => $publisher?->id,
+            ]);
+
+            try {
+                $version = DB::transaction(fn (): WorkflowVersion => $create(Cast::int($workflow->versions()->lockForUpdate()->max('version')) + 1));
+            } catch (UniqueConstraintViolationException) {
+                $version = $create(Cast::int($workflow->versions()->max('version')) + 1);
+            }
+
+            $workflow->forceFill(['current_version_id' => $version->id, 'has_unpublished_changes' => false, 'status' => WorkflowStatus::Published])->save();
+
+            event(new WorkflowPublished($workflow, $version, $publisher, $previousNodes));
+
+            return $version;
+        });
+    }
+}

@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\FolderWorkflowController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\TagController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowDuplicateController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowFavoriteController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowGraphController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodePinController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowSummaryController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowTagController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowTrashController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowVersionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowVersionRestoreController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
+    Route::prefix('workflows')->as('workflows.')->group(function (): void {
+        Route::get('/', [WorkflowController::class, 'index'])->name('index');
+        Route::post('/', [WorkflowController::class, 'store'])->name('store');
+        Route::get('summary', [WorkflowSummaryController::class, 'show'])->name('summary');
+        Route::get('trash', [WorkflowTrashController::class, 'index'])->name('trash');
+        Route::get('{workflow}', [WorkflowController::class, 'show'])->whereUuid('workflow')->name('show');
+        Route::patch('{workflow}', [WorkflowController::class, 'update'])->whereUuid('workflow')->name('update');
+        Route::delete('{workflow}', [WorkflowController::class, 'destroy'])->whereUuid('workflow')->name('destroy');
+        Route::post('{workflow}/restore', [WorkflowTrashController::class, 'update'])->whereUuid('workflow')->name('restore');
+        Route::delete('{workflow}/force', [WorkflowTrashController::class, 'destroy'])->whereUuid('workflow')->name('force-destroy');
+        Route::post('{workflow}/duplicate', [WorkflowDuplicateController::class, 'store'])->whereUuid('workflow')->name('duplicate');
+        Route::put('{workflow}/graph', [WorkflowGraphController::class, 'update'])->whereUuid('workflow')->name('graph');
+        Route::get('{workflow}/versions', [WorkflowVersionController::class, 'index'])->whereUuid('workflow')->name('versions.index');
+        Route::post('{workflow}/versions', [WorkflowVersionController::class, 'store'])->whereUuid('workflow')->name('versions.store');
+        Route::get('{workflow}/versions/{version}', [WorkflowVersionController::class, 'show'])->whereUuid(['workflow', 'version'])->name('versions.show');
+        Route::post('{workflow}/versions/{version}/restore', [WorkflowVersionRestoreController::class, 'store'])->whereUuid(['workflow', 'version'])->name('versions.restore');
+        Route::put('{workflow}/tags', [WorkflowTagController::class, 'update'])->whereUuid('workflow')->name('tags.sync');
+        Route::post('{workflow}/nodes/{node}/pin', [WorkflowNodePinController::class, 'store'])->whereUuid(['workflow', 'node'])->name('nodes.pin');
+        Route::delete('{workflow}/nodes/{node}/pin', [WorkflowNodePinController::class, 'destroy'])->whereUuid(['workflow', 'node'])->name('nodes.unpin');
+        Route::patch('{workflow}/favorite', [WorkflowFavoriteController::class, 'update'])->whereUuid('workflow')->name('favorite.update');
+    });
+
+    Route::prefix('folders')->as('folders.')->group(function (): void {
+        Route::get('/', [FolderController::class, 'index'])->name('index');
+        Route::post('/', [FolderController::class, 'store'])->name('store');
+        Route::post('move-workflows', [FolderWorkflowController::class, 'store'])->name('move-workflows');
+        Route::patch('{folder}', [FolderController::class, 'update'])->whereUuid('folder')->name('update');
+        Route::delete('{folder}', [FolderController::class, 'destroy'])->whereUuid('folder')->name('destroy');
+    });
+
+    Route::prefix('tags')->as('tags.')->group(function (): void {
+        Route::get('/', [TagController::class, 'index'])->name('index');
+        Route::post('/', [TagController::class, 'store'])->name('store');
+        Route::patch('{tag}', [TagController::class, 'update'])->whereUuid('tag')->name('update');
+        Route::delete('{tag}', [TagController::class, 'destroy'])->whereUuid('tag')->name('destroy');
+    });
+});
