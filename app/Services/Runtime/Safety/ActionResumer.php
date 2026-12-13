@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Safety;
 
+use App\Contracts\Runtime\DecidesInBackground;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
+use App\Jobs\Runtime\RunDecidedCallJob;
 use App\Models\Approvals\Approval;
 use App\Models\Runtime\ToolCall;
 use App\Models\Runtime\Turn;
@@ -22,6 +24,8 @@ use Throwable;
 
 /**
  * Settle the calls a paused turn was waiting on: record each decision, and once none is left, run the approved calls once and tell the model the outcomes in a new turn.
+ *
+ * For a host that decides in the background, each call is run and reported on its own as soon as it is decided.
  */
 final readonly class ActionResumer
 {
@@ -55,7 +59,35 @@ final readonly class ActionResumer
 
         $turn = $call->turn;
 
+        if ($turn->status !== TurnStatus::AwaitingApproval && $this->hosts->for($turn->session) instanceof DecidesInBackground) {
+            dispatch(new RunDecidedCallJob($call->id));
+
+            return null;
+        }
+
         return $turn->status === TurnStatus::AwaitingApproval && ! $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists() ? $turn : null;
+    }
+
+    /** Run or close one decided call of a turn that already finished, and report it to the model in a new turn. */
+    public function runDecided(ToolCall $call): void
+    {
+        if (! in_array($call->status, [ToolCallStatus::Approved, ToolCallStatus::Rejected, ToolCallStatus::Expired], true) || $call->finished_at !== null) {
+            return;
+        }
+
+        $turn = $call->turn;
+        $host = $this->hosts->for($turn->session);
+        $tool = null;
+
+        foreach ($this->tools->forTurn($turn, $host) as $candidate) {
+            if (ToolNameResolver::resolve($candidate) === $call->tool) {
+                $tool = $candidate;
+            }
+        }
+
+        $line = $this->settle($call, $tool);
+
+        $this->loop->sendDecisions($turn->session, "A decision came in on an action you asked to take earlier:\n{$line}\nTell the person briefly what happened and carry on.", $turn->run_id);
     }
 
     /** Run the approved calls of a paused turn and continue the conversation with the outcomes. */

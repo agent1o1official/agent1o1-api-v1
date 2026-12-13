@@ -7,6 +7,7 @@ namespace App\Services\Orb;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Orb\MessageRole;
 use App\Events\Orb\MessageCreated;
+use App\Events\Orb\MessageUpdated;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Orb\Message;
 use App\Services\Channels\ChannelOutbox;
@@ -17,6 +18,12 @@ use App\Services\Channels\ChannelOutbox;
 final readonly class Delivery
 {
     public function __construct(private ChannelOutbox $outbox) {}
+
+    /** Show a changed message, such as a decided card, in the member's apps. */
+    public function update(Message $message): void
+    {
+        event(new MessageUpdated($message));
+    }
 
     /** Deliver a message. */
     public function send(Message $message): void

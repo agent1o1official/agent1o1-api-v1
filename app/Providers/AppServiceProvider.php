@@ -64,6 +64,7 @@ use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
 use App\Models\Orb\Message as OrbMessage;
 use App\Models\Orb\OrbSettings;
+use App\Models\Orb\Rule as OrbRule;
 use App\Models\Orb\Task as OrbTask;
 use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
@@ -250,6 +251,7 @@ class AppServiceProvider extends ServiceProvider
             'orb_task' => OrbTask::class,
             'orb_task_step' => OrbTaskStep::class,
             'orb_settings' => OrbSettings::class,
+            'orb_rule' => OrbRule::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

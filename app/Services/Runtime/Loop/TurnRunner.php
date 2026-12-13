@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Loop;
 
+use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\SessionHost;
 use App\Data\Ai\AiCallRequest;
 use App\Enums\Runtime\MessageRole;
@@ -180,7 +181,7 @@ final readonly class TurnRunner
             'usage' => $turn->usage,
         ]);
 
-        if ($status === TurnStatus::Completed && $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
+        if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
             $status = TurnStatus::AwaitingApproval;
         }
 

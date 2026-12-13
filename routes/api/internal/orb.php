@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
+use App\Http\Controllers\Api\Internal\V1\Orb\DecisionController;
+use App\Http\Controllers\Api\Internal\V1\Orb\DecisionDeclineController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
+use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
 use App\Http\Controllers\Api\Internal\V1\Orb\TaskController;
 use App\Http\Controllers\Api\Internal\V1\Orb\TaskRunController;
@@ -23,6 +27,10 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::patch('tasks/{task}/steps/{step}', [TaskStepController::class, 'update'])->whereUuid(['task', 'step'])->name('tasks.steps.update');
     Route::delete('tasks/{task}/steps/{step}', [TaskStepController::class, 'destroy'])->whereUuid(['task', 'step'])->name('tasks.steps.destroy');
     Route::post('tasks/{task}/runs', [TaskRunController::class, 'store'])->whereUuid('task')->middleware('throttle:20,1')->name('tasks.runs.store');
+    Route::get('decisions', [DecisionController::class, 'index'])->name('decisions.index');
+    Route::post('decisions/{approval}/allow', [DecisionAllowController::class, 'store'])->whereUuid('approval')->name('decisions.allow');
+    Route::post('decisions/{approval}/decline', [DecisionDeclineController::class, 'store'])->whereUuid('approval')->name('decisions.decline');
+    Route::apiResource('rules', RuleController::class)->except('show')->whereUuid('rule');
     Route::post('schedules/pause', [ScheduledTasksPauseController::class, 'store'])->name('schedules.pause');
     Route::delete('schedules/pause', [ScheduledTasksPauseController::class, 'destroy'])->name('schedules.resume');
 });

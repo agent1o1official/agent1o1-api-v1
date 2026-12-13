@@ -127,13 +127,18 @@ final readonly class TurnLoop
             return null;
         }
 
-        $session = $paused->session;
         $this->changed($paused->refresh());
 
-        $turn = DB::transaction(function () use ($session, $outcomes, $paused): Turn {
-            $busy = $session->inFlightTurn() instanceof Turn;
+        return $this->sendDecisions($paused->session, $outcomes, $paused->run_id);
+    }
+
+    /** Tell the model the outcomes of decisions in a turn of their own, queued behind any turn in flight. */
+    public function sendDecisions(Session $session, string $outcomes, ?string $runId = null): Turn
+    {
+        $turn = DB::transaction(function () use ($session, $outcomes, $runId): Turn {
+            $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->where('status', TurnStatus::Waiting)->exists();
             $message = $session->messages()->create(['role' => MessageRole::Decision, 'content' => $outcomes]);
-            $turn = $session->turns()->create(['run_id' => $paused->run_id, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
+            $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
 
             return $turn;
