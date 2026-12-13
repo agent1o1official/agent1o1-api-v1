@@ -6,14 +6,12 @@ namespace App\Actions\Workflows\Builder;
 
 use App\Ai\Agents\Workflows\WorkflowBuilderAgent;
 use App\Ai\Agents\Workflows\WorkflowTitleAgent;
-use App\Data\Ai\AiCallRequest;
 use App\Enums\Workflows\BuilderMessageStatus;
 use App\Events\Workflows\BuilderActivity;
 use App\Exceptions\Ai\ModelUnavailable;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
-use App\Services\Ai\Calls\AiCalls;
 use App\Services\Workflows\Builder\BuilderModels;
 use App\Services\Workflows\Builder\DraftDiff;
 use App\Services\Workflows\Builder\MessageReferences;
@@ -42,7 +40,6 @@ final readonly class RunBuilderTurn
     private const int CHUNK_BYTES = 400;
 
     public function __construct(
-        private AiCalls $calls,
         private BuilderModels $models,
         private MessageReferences $references,
     ) {}
@@ -108,23 +105,7 @@ final readonly class RunBuilderTurn
      */
     private function runOnModel(WorkflowBuilderSession $session, WorkflowBuilderMessage $userMessage, WorkflowBuilderMessage $reply): array
     {
-        $slugs = $this->models->slugsFor($userMessage->modelCatalog, $session->workspace_id);
-        $unavailable = null;
-
-        foreach ($slugs as $slug) {
-            try {
-                $outcome = $this->calls->run(
-                    new AiCallRequest($session->workspace, 'workflow_builder', userId: $userMessage->user_id, model: $slug, chargedFor: $reply, reason: 'Workflow builder'),
-                    fn (array $providers): array => $this->stream($session, $userMessage, $reply, $providers),
-                );
-
-                return [$outcome->result, $slug];
-            } catch (ModelUnavailable $exception) {
-                $unavailable = $exception;
-            }
-        }
-
-        throw $unavailable ?? new RuntimeException('No model can run the builder turn.');
+        return $this->models->call($session, $userMessage->user_id, $userMessage->modelCatalog, $reply, 'Workflow builder', fn (array $providers): array => $this->stream($session, $userMessage, $reply, $providers));
     }
 
     /**

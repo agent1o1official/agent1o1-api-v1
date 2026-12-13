@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Workflows\WorkflowBuilderAgent;
+use App\Ai\Agents\Workflows\WorkflowExplanationAgent;
+use App\Ai\Agents\Workflows\WorkflowImprovementAgent;
+use App\Ai\Agents\Workflows\WorkflowNodeConfigAgent;
+use App\Ai\Agents\Workflows\WorkflowNodeSuggestionAgent;
 use App\Enums\Workflows\BuilderSessionStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Workflows\BuilderActivity;
@@ -116,4 +120,34 @@ it('refuses a second message while a reply is still being written', function ():
     WorkflowBuilderSession::query()->findOrFail($id)->messages()->create(['role' => 'assistant', 'content' => '', 'processing_status' => 'processing']);
 
     $this->postJson("{$this->base}/{$id}/messages", ['message' => 'Hello'])->assertConflict();
+});
+
+it('suggests, configures, explains and reviews a draft, keeping only real steps and types', function (): void {
+    $id = $this->postJson($this->base, ['title' => 'Assist'])->json('data.session.id');
+    $this->postJson("{$this->base}/{$id}/assist/explain")->assertUnprocessable();
+    $this->patchJson("{$this->base}/{$id}/draft", ['draft_lock_version' => 0, 'nodes' => [feedStep()], 'edges' => []])->assertOk();
+
+    WorkflowNodeSuggestionAgent::fake([['suggestions' => [
+        ['type' => 'rss_read', 'reason' => 'Read another feed.', 'connect_from' => 'read'],
+        ['type' => 'rss_read', 'reason' => 'Duplicate.'],
+        ['type' => 'made_up', 'reason' => 'Not a node.'],
+    ]]]);
+    $this->postJson("{$this->base}/{$id}/assist/suggest-nodes", ['note' => 'more feeds'])->assertOk()
+        ->assertJsonCount(1, 'data.suggestions')->assertJsonPath('data.suggestions.0.connect_from', 'read');
+
+    WorkflowNodeConfigAgent::fake([['config_json' => '{"url":"not a url"}', 'explanation' => 'Reads it.', 'needs_from_user' => ['The feed address']]]);
+    $this->postJson("{$this->base}/{$id}/assist/configure-node", ['key' => 'read', 'instruction' => 'Read the blog'])->assertOk()
+        ->assertJsonPath('data.proposal.type', 'rss_read')->assertJsonPath('data.proposal.needs_from_user', ['The feed address']);
+    $this->postJson("{$this->base}/{$id}/assist/configure-node", ['key' => 'missing', 'instruction' => 'x'])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$id}/assist/configure-node", ['instruction' => 'x'])->assertJsonValidationErrors(['type', 'key']);
+
+    WorkflowExplanationAgent::fake([['summary' => 'Reads a feed.', 'steps' => [['key' => 'read', 'description' => 'Reads it.'], ['key' => 'ghost', 'description' => 'x']]]]);
+    $this->postJson("{$this->base}/{$id}/assist/explain")->assertOk()->assertJsonCount(1, 'data.explanation.steps');
+
+    WorkflowImprovementAgent::fake([['improvements' => [['title' => 'Handle failures', 'description' => 'Add an error path.', 'priority' => 'urgent', 'node_keys' => ['read', 'ghost'], 'suggested_type' => 'made_up'], ['title' => '', 'description' => 'dropped', 'priority' => 'low']]]]);
+    $this->postJson("{$this->base}/{$id}/assist/suggest-improvements")->assertOk()
+        ->assertJsonCount(1, 'data.improvements')
+        ->assertJsonPath('data.improvements.0.priority', 'medium')
+        ->assertJsonPath('data.improvements.0.node_keys', ['read'])
+        ->assertJsonPath('data.improvements.0.suggested_type', null);
 });

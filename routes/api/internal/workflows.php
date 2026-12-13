@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftVersionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderExplanationController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderImprovementController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderMessageController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderModelAvailabilityController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeConfigController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeSuggestionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderPromotionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderSessionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
@@ -93,6 +97,12 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::get('{session}/messages/{message}', [BuilderMessageController::class, 'show'])->whereUuid(['session', 'message'])->name('messages.show');
         Route::get('{session}/versions', [BuilderDraftVersionController::class, 'index'])->whereUuid('session')->name('versions.index');
         Route::post('{session}/versions/{version}/restore', [BuilderDraftVersionController::class, 'store'])->whereUuid(['session', 'version'])->name('versions.restore');
+        Route::prefix('{session}/assist')->whereUuid('session')->as('assist.')->middleware('throttle:workflow-builder-assist')->group(function (): void {
+            Route::post('suggest-nodes', BuilderNodeSuggestionController::class)->name('suggest-nodes');
+            Route::post('configure-node', BuilderNodeConfigController::class)->name('configure-node');
+            Route::post('explain', BuilderExplanationController::class)->name('explain');
+            Route::post('suggest-improvements', BuilderImprovementController::class)->name('suggest-improvements');
+        });
     });
 
     Route::prefix('folders')->as('folders.')->group(function (): void {
