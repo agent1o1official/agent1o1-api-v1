@@ -14,12 +14,14 @@ use App\Ai\Tools\Orb\ReadTopicTool;
 use App\Ai\Tools\Orb\ReplyToCustomerTool;
 use App\Ai\Tools\Orb\RunPlaybookTool;
 use App\Ai\Tools\Orb\SaveToKnowledgeTool;
+use App\Ai\Tools\Orb\SearchChatsTool;
 use App\Ai\Tools\Orb\UpdateTaskTool;
 use App\Ai\Tools\Runtime\ReadKnowledgeTool;
 use App\Ai\Tools\Runtime\SearchKnowledgeTool;
 use App\Ai\Tools\Runtime\UseSkillTool;
 use App\Enums\Orb\TaskOrigin;
 use App\Enums\Orb\ThreadKind;
+use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
@@ -49,9 +51,11 @@ final readonly class OrbToolbox
         $task = Task::query()->where('thread_id', $session->host_id)->first();
         $taskId = $task?->id;
         $handoff = $task instanceof Task && $task->origin === TaskOrigin::Handoff ? [new ReplyToCustomerTool($task)] : [];
+        $search = $session->user_id !== null && OrbSettings::for($session->workspace_id, $session->user_id)->chat_search_enabled ? [new SearchChatsTool($session)] : [];
 
         return [
             ...$handoff,
+            ...$search,
             new CreateTaskTool($session),
             new UpdateTaskTool($session, is_string($taskId) ? $taskId : null),
             new ListTasksTool($session),

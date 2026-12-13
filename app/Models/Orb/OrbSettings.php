@@ -11,16 +11,24 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A member's Orb settings in a workspace: whether all their scheduled tasks are paused, and which messaging service each kind of message goes to.
+ * A member's Orb settings in a workspace: whether all their scheduled tasks are paused, which messaging service each kind of message goes to, whether Orb may search their past chats, and whether they agreed to Orb learning their writing style.
  *
  * @property ?CarbonImmutable $schedules_paused_at
  * @property ?array<string, string> $delivery_routes
+ * @property bool $chat_search_enabled
+ * @property ?bool $style_learning
  */
-#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes'])]
+#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes', 'chat_search_enabled', 'style_learning'])]
 #[Table(name: 'orb_settings')]
 class OrbSettings extends Model
 {
     use HasUuids;
+
+    /** Get a member's settings, as saved or the defaults. */
+    public static function for(string $workspaceId, string $userId): self
+    {
+        return self::query()->firstOrNew(['workspace_id' => $workspaceId, 'user_id' => $userId], ['chat_search_enabled' => true]);
+    }
 
     /** Determine whether the member has paused all their scheduled tasks. */
     public static function schedulesPaused(string $workspaceId, string $userId): bool
@@ -38,6 +46,8 @@ class OrbSettings extends Model
         return [
             'schedules_paused_at' => 'datetime',
             'delivery_routes' => 'array',
+            'chat_search_enabled' => 'boolean',
+            'style_learning' => 'boolean',
         ];
     }
 }

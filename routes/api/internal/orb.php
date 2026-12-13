@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Orb\ChatHistoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionDeclineController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DeliverySettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\HandoffHandBackController;
 use App\Http\Controllers\Api\Internal\V1\Orb\HandoffReplyController;
+use App\Http\Controllers\Api\Internal\V1\Orb\MemoryController;
+use App\Http\Controllers\Api\Internal\V1\Orb\MemoryResetController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
+use App\Http\Controllers\Api\Internal\V1\Orb\PrivacySettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
 use App\Http\Controllers\Api\Internal\V1\Orb\TaskController;
@@ -38,6 +42,12 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::apiResource('rules', RuleController::class)->except('show')->whereUuid('rule');
     Route::get('settings/delivery', [DeliverySettingsController::class, 'show'])->name('settings.delivery.show');
     Route::put('settings/delivery', [DeliverySettingsController::class, 'update'])->name('settings.delivery.update');
+    Route::get('settings/privacy', [PrivacySettingsController::class, 'show'])->name('settings.privacy.show');
+    Route::patch('settings/privacy', [PrivacySettingsController::class, 'update'])->name('settings.privacy.update');
+    Route::delete('history', [ChatHistoryController::class, 'destroy'])->name('history.destroy');
+    Route::get('memories', [MemoryController::class, 'index'])->name('memories.index');
+    Route::delete('memories', [MemoryResetController::class, 'destroy'])->name('memories.reset');
+    Route::delete('memories/{memory}', [MemoryController::class, 'destroy'])->whereUuid('memory')->name('memories.destroy');
     Route::post('schedules/pause', [ScheduledTasksPauseController::class, 'store'])->name('schedules.pause');
     Route::delete('schedules/pause', [ScheduledTasksPauseController::class, 'destroy'])->name('schedules.resume');
 });
