@@ -103,7 +103,8 @@
             "pint --test",
             "@composer analyse",
             "@composer test:types",
-            "@php artisan test --compact"
+            "@php artisan test --compact --testsuite=Unit,Arch",
+            "@php artisan test --compact --testsuite=Feature"
         ]
     },
     "extra": {
