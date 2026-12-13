@@ -8,4 +8,10 @@ return [
 
     'name' => env('ORB_NAME', 'Orb'),
 
+    'quiet_reply' => 'NOTHING_TO_REPORT',
+
+    'chat_pause_minutes' => (int) env('ORB_CHAT_PAUSE_MINUTES', 5),
+
+    'max_announce_waits' => (int) env('ORB_MAX_ANNOUNCE_WAITS', 6),
+
 ];

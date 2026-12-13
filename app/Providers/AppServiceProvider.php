@@ -63,6 +63,9 @@ use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
 use App\Models\Orb\Message as OrbMessage;
+use App\Models\Orb\OrbSettings;
+use App\Models\Orb\Task as OrbTask;
+use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
@@ -244,6 +247,9 @@ class AppServiceProvider extends ServiceProvider
             'artifact_share' => ArtifactShare::class,
             'orb_thread' => OrbThread::class,
             'orb_message' => OrbMessage::class,
+            'orb_task' => OrbTask::class,
+            'orb_task_step' => OrbTaskStep::class,
+            'orb_settings' => OrbSettings::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

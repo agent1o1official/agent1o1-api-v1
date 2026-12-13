@@ -40,21 +40,21 @@ final readonly class TurnLoop
     ) {}
 
     /**
-     * Send a member's message, getting its turn.
+     * Send a member's message, getting its turn; a turn made for a run settles that run when it finishes.
      *
      * @throws InsufficientCredits
      */
-    public function send(Session $session, string $content): Turn
+    public function send(Session $session, string $content, ?string $runId = null): Turn
     {
         $this->creditGate->assertCanSpend($session->workspace);
 
         $this->abandonPaused($session);
 
         /** @var Turn $turn */
-        $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content): Turn {
+        $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content, $runId): Turn {
             $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->where('status', TurnStatus::Waiting)->exists();
             $message = $session->messages()->create(['role' => MessageRole::User, 'content' => $content]);
-            $turn = $session->turns()->create(['user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
+            $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
             $session->forceFill(['title' => $session->title ?? Str::limit(Str::squish($content), self::TITLE_LENGTH), 'last_activity_at' => now()])->save();
 
@@ -130,10 +130,10 @@ final readonly class TurnLoop
         $session = $paused->session;
         $this->changed($paused->refresh());
 
-        $turn = DB::transaction(function () use ($session, $outcomes): Turn {
+        $turn = DB::transaction(function () use ($session, $outcomes, $paused): Turn {
             $busy = $session->inFlightTurn() instanceof Turn;
             $message = $session->messages()->create(['role' => MessageRole::Decision, 'content' => $outcomes]);
-            $turn = $session->turns()->create(['user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
+            $turn = $session->turns()->create(['run_id' => $paused->run_id, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
 
             return $turn;

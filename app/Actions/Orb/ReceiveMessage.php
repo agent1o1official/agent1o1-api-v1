@@ -6,18 +6,15 @@ namespace App\Actions\Orb;
 
 use App\Data\Orb\IncomingMessage;
 use App\Enums\Orb\MessageRole;
-use App\Enums\Orb\ThreadKind;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Orb\OrbUnavailable;
 use App\Models\Artifacts\Artifact;
 use App\Models\Orb\Message;
 use App\Models\Orb\Thread;
-use App\Models\Runtime\Session;
 use App\Services\Orb\Delivery;
-use App\Services\Orb\OrbHost;
+use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,6 +28,7 @@ final readonly class ReceiveMessage
     public function __construct(
         private TurnLoop $loop,
         private Delivery $delivery,
+        private Threads $threads,
     ) {}
 
     /**
@@ -46,7 +44,7 @@ final readonly class ReceiveMessage
         }
 
         $thread = $this->thread($incoming);
-        $session = $this->session($thread);
+        $session = $this->threads->session($thread);
 
         $message = DB::transaction(function () use ($incoming, $thread): Message {
             $thread->forceFill(['reply_to_conversation_id' => $incoming->replyTo, 'last_message_at' => now()])->save();
@@ -78,23 +76,7 @@ final readonly class ReceiveMessage
                 ?? throw new OrbUnavailable('That topic isn\'t one of yours.');
         }
 
-        /** @var Thread */
-        return Cache::lock("orb-main:{$incoming->workspace->id}:{$incoming->user->id}", 10)->block(5, fn (): Thread => Thread::query()->firstOrCreate(
-            ['workspace_id' => $incoming->workspace->id, 'user_id' => $incoming->user->id, 'kind' => ThreadKind::Main],
-        ));
-    }
-
-    /** Get the runtime session answering a thread, made on its first message. */
-    private function session(Thread $thread): Session
-    {
-        if ($thread->runtimeSession instanceof Session) {
-            return $thread->runtimeSession;
-        }
-
-        $session = Session::query()->create(['workspace_id' => $thread->workspace_id, 'user_id' => $thread->user_id, 'host' => OrbHost::KEY, 'host_id' => $thread->id, 'title' => $thread->title]);
-        $thread->forceFill(['runtime_session_id' => $session->id])->save();
-
-        return $session;
+        return $this->threads->main($incoming->workspace->id, $incoming->user->id);
     }
 
     /** Get what Orb is asked: the text, with the files that came with it named. */

@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Services\Orb;
 
+use App\Ai\Tools\Orb\CreateTaskTool;
+use App\Ai\Tools\Orb\ListTasksTool;
+use App\Ai\Tools\Orb\UpdateTaskTool;
 use App\Contracts\Runtime\SessionHost;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Billing\Feature;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Orb\ThreadKind;
 use App\Models\Auth\User;
+use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Broadcasting\PrivateChannel;
 
 /**
@@ -39,12 +44,14 @@ final readonly class OrbHost implements SessionHost
         $member = $session->user->name ?? 'the person';
         $topic = $thread instanceof Thread && $thread->kind === ThreadKind::Topic ? "\nThis chat is the topic \"{$thread->title}\"; keep to it unless {$member} changes the subject." : '';
         $notes = $thread instanceof Thread && filled($thread->notes) ? "\nNotes {$member} keeps for this chat:\n{$thread->notes}" : '';
+        $task = $thread instanceof Thread && $thread->kind === ThreadKind::Task ? $this->taskContext($thread, $member) : '';
 
         return <<<TEXT
         You are {$name}, {$member}'s assistant in the workspace "{$session->workspace->name}". Today is {$this->today($session)}.
         Be brief and direct: answer, do the work, or say plainly what you need. Use the tools you have to act rather than describing what you would do.
         Anything that sends, posts, buys, deletes or reaches other people waits for {$member}'s decision; never pretend such an action happened before it did.
-        Never ask for or repeat passwords, full card or bank numbers, or ID numbers.{$topic}{$notes}
+        Never ask for or repeat passwords, full card or bank numbers, or ID numbers.
+        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$topic}{$notes}{$task}
         TEXT;
     }
 
@@ -54,10 +61,23 @@ final readonly class OrbHost implements SessionHost
         return $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog');
     }
 
-    /** Get Orb's own tools; its capabilities over every area come later. */
+    /** Get Orb's own tools: its task list; its capabilities over every area come later. */
     public function tools(Turn $turn): array
     {
-        return [];
+        $session = $turn->session;
+        $taskId = Task::query()->where('thread_id', $session->host_id)->value('id');
+
+        return [
+            new CreateTaskTool($session),
+            new UpdateTaskTool($session, is_string($taskId) ? $taskId : null),
+            new ListTasksTool($session),
+        ];
+    }
+
+    /** Determine whether a reply is a quiet task's "nothing needs you", which is never shown. */
+    public static function isQuietReply(string $reply): bool
+    {
+        return trim($reply, " \n\r\t.") === config()->string('orb.quiet_reply');
     }
 
     /** Get the member's live channel. */
@@ -112,6 +132,20 @@ final readonly class OrbHost implements SessionHost
     public function chargeReason(): string
     {
         return config()->string('orb.name');
+    }
+
+    /** Describe the task this chat belongs to, and how a quiet one stays silent. */
+    private function taskContext(Thread $thread, string $member): string
+    {
+        $task = Task::query()->where('thread_id', $thread->id)->with(['steps', 'trigger'])->first();
+
+        if (! $task instanceof Task) {
+            return '';
+        }
+
+        $quiet = $task->quiet ? "\nWhen it runs and nothing needs {$member}, reply with exactly ".config()->string('orb.quiet_reply').' and nothing else.' : '';
+
+        return "\nThis chat is the task below; work on it and update it as you go.\n".resolve(TaskSummary::class)->full($task).$quiet;
     }
 
     /** Get today's date in the workspace's time zone. */

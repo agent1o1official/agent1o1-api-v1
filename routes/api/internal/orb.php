@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
+use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
+use App\Http\Controllers\Api\Internal\V1\Orb\TaskController;
+use App\Http\Controllers\Api\Internal\V1\Orb\TaskRunController;
+use App\Http\Controllers\Api\Internal\V1\Orb\TaskStepController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ThreadController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ThreadMessageController;
 use Illuminate\Support\Facades\Route;
@@ -14,4 +18,11 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::patch('threads/{thread}', [ThreadController::class, 'update'])->whereUuid('thread')->name('threads.update');
     Route::delete('threads/{thread}', [ThreadController::class, 'destroy'])->whereUuid('thread')->name('threads.destroy');
     Route::get('threads/{thread}/messages', [ThreadMessageController::class, 'index'])->whereUuid('thread')->name('threads.messages');
+    Route::apiResource('tasks', TaskController::class)->whereUuid('task');
+    Route::post('tasks/{task}/steps', [TaskStepController::class, 'store'])->whereUuid('task')->name('tasks.steps.store');
+    Route::patch('tasks/{task}/steps/{step}', [TaskStepController::class, 'update'])->whereUuid(['task', 'step'])->name('tasks.steps.update');
+    Route::delete('tasks/{task}/steps/{step}', [TaskStepController::class, 'destroy'])->whereUuid(['task', 'step'])->name('tasks.steps.destroy');
+    Route::post('tasks/{task}/runs', [TaskRunController::class, 'store'])->whereUuid('task')->middleware('throttle:20,1')->name('tasks.runs.store');
+    Route::post('schedules/pause', [ScheduledTasksPauseController::class, 'store'])->name('schedules.pause');
+    Route::delete('schedules/pause', [ScheduledTasksPauseController::class, 'destroy'])->name('schedules.resume');
 });

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One answer to one member message: queued, run with tools, then settled.
  *
  * @property TurnStatus $status
+ * @property ?string $run_id
  * @property int $credits
  * @property ?array<string, mixed> $usage
  * @property ?TurnErrorCode $error_code
@@ -28,7 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Message $userMessage
  * @property-read ?Message $replyMessage
  */
-#[Fillable(['session_id', 'user_message_id', 'reply_message_id', 'status', 'model', 'credits', 'usage', 'error_code', 'error', 'cancel_requested_at', 'started_at', 'finished_at'])]
+#[Fillable(['session_id', 'run_id', 'user_message_id', 'reply_message_id', 'status', 'model', 'credits', 'usage', 'error_code', 'error', 'cancel_requested_at', 'started_at', 'finished_at'])]
 #[Table(name: 'runtime_turns')]
 class Turn extends Model
 {

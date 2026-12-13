@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
 /** List a member's main thread and topics, start a topic, change one, and delete a topic. */
 final class ThreadController extends Controller
 {
-    /** List them: the main thread first, then topics by latest activity; archived ones only when asked. */
+    /** List them: the main thread first, then topics by latest activity; archived ones only when asked, and tasks' chats live on their task. */
     public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
@@ -32,6 +32,7 @@ final class ThreadController extends Controller
         $threads = Thread::query()
             ->whereBelongsTo($workspace)
             ->whereBelongsTo($user)
+            ->where('kind', '!=', ThreadKind::Task)
             ->unless($request->boolean('archived'), fn (Builder $query): Builder => $query->whereNull('archived_at'))
             ->orderByRaw("case when kind = 'main' then 0 else 1 end")
             ->latest('last_message_at')
@@ -93,5 +94,6 @@ final class ThreadController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
         abort_if($thread->workspace_id !== $workspace->id || $thread->user_id !== $user->id, 404);
+        abort_if($thread->kind === ThreadKind::Task, 422, 'A task\'s chat changes with the task.');
     }
 }

@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data\Orb;
+
+use App\Enums\Orb\TaskOrigin;
+use App\Enums\Orb\TaskPreset;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+
+/** A task to make for a member: what it is, its steps, and when it repeats; a preset fills in whatever is left out. */
+final readonly class NewTask
+{
+    /**
+     * @param  list<string>  $steps
+     * @param  ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}  $schedule
+     */
+    public function __construct(
+        public User $user,
+        public Workspace $workspace,
+        public ?string $title = null,
+        public ?string $instructions = null,
+        public array $steps = [],
+        public ?TaskPreset $preset = null,
+        public ?array $schedule = null,
+        public ?bool $quiet = null,
+        public ?TaskOrigin $origin = null,
+        public bool $needsInput = false,
+    ) {}
+}

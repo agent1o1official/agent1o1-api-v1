@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A member's chat with Orb in a workspace: the one main thread, or a topic; all share Orb's memory of the member.
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read User $user
  * @property-read ?Session $runtimeSession
  * @property-read ?ChannelConversation $replyTo
+ * @property-read ?Task $task
  */
 #[Fillable(['workspace_id', 'user_id', 'kind', 'title', 'notes', 'runtime_session_id', 'reply_to_conversation_id', 'archived_at', 'last_message_at'])]
 #[Table(name: 'orb_threads')]
@@ -74,6 +76,16 @@ class Thread extends Model
     public function replyTo(): BelongsTo
     {
         return $this->belongsTo(ChannelConversation::class, 'reply_to_conversation_id');
+    }
+
+    /**
+     * Get the task whose chat it is.
+     *
+     * @return HasOne<Task, $this>
+     */
+    public function task(): HasOne
+    {
+        return $this->hasOne(Task::class);
     }
 
     /**

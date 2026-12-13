@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Orb;
+
+use App\Enums\Orb\TaskPreset;
+use App\Rules\Triggers\ValidCron;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/** Validate adding a task, from scratch or from a preset such as the morning brief. */
+final class StoreTaskRequest extends FormRequest
+{
+    /**
+     * Get the rules for a task's schedule.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function scheduleRules(): array
+    {
+        return [
+            'schedule' => ['nullable', 'array'],
+            'schedule.cron' => ['nullable', 'string', new ValidCron],
+            'schedule.run_once_at' => ['nullable', 'date', 'after:now'],
+            'schedule.timezone' => ['nullable', 'timezone:all'],
+        ];
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'title' => ['required_without:preset', 'nullable', 'string', 'max:255'],
+            'instructions' => ['nullable', 'string', 'max:10000'],
+            'steps' => ['nullable', 'array', 'max:50'],
+            'steps.*' => ['string', 'max:255'],
+            'preset' => ['nullable', Rule::enum(TaskPreset::class)],
+            'quiet' => ['nullable', 'boolean'],
+            ...self::scheduleRules(),
+        ];
+    }
+
+    /**
+     * Get the schedule asked for, or null for none.
+     *
+     * @return ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}
+     */
+    public function schedule(): ?array
+    {
+        if (! $this->filled('schedule')) {
+            return null;
+        }
+
+        /** @var array{cron?: ?string, run_once_at?: ?string, timezone?: ?string} */
+        return $this->safe()->array('schedule');
+    }
+}
