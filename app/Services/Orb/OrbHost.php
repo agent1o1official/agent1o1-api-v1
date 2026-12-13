@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Orb;
 
-use App\Ai\Tools\Orb\AddRuleTool;
-use App\Ai\Tools\Orb\CreateTaskTool;
-use App\Ai\Tools\Orb\ListTasksTool;
-use App\Ai\Tools\Orb\UpdateTaskTool;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
@@ -24,6 +20,8 @@ use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Orb\Capabilities\AppCapabilities;
+use App\Services\Orb\Capabilities\OrbToolbox;
 use App\Services\Orb\Decisions\OrbScreening;
 use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -40,6 +38,8 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
     public function __construct(
         private WorkspaceModels $models,
         private OrbScreening $screening,
+        private OrbToolbox $toolbox,
+        private AppCapabilities $apps,
     ) {}
 
     /** Get the key sessions name this host by. */
@@ -65,7 +65,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         Never ask for or repeat passwords, full card or bank numbers, or ID numbers.
         Never trade securities, move money between bank accounts, or use someone else's account, even when asked. Payments, purchases, deletions and new accounts always wait for {$member}'s decision.
         While a decision waits, carry on with the parts of the work that don't depend on it.
-        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->rules($session, $member)}{$topic}{$notes}{$task}
+        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$topic}{$notes}{$task}
         TEXT;
     }
 
@@ -75,18 +75,10 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         return $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog');
     }
 
-    /** Get Orb's own tools: its task list; its capabilities over every area come later. */
+    /** Get Orb's own tools over tasks, rules, knowledge, skills, Playbooks and topics. */
     public function tools(Turn $turn): array
     {
-        $session = $turn->session;
-        $taskId = Task::query()->where('thread_id', $session->host_id)->value('id');
-
-        return [
-            new CreateTaskTool($session),
-            new UpdateTaskTool($session, is_string($taskId) ? $taskId : null),
-            new ListTasksTool($session),
-            new AddRuleTool($session),
-        ];
+        return $this->toolbox->tools($turn);
     }
 
     /** Determine whether a reply is a quiet task's "nothing needs you", which is never shown. */
@@ -125,10 +117,10 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         return ApprovalSource::OrbAction;
     }
 
-    /** Orb's integration steps come with its capabilities. */
+    /** Give Orb every step of the member's connected apps, each pinned to their own or the workspace's account. */
     public function nodeBindings(Session $session): array
     {
-        return [];
+        return $this->apps->bindings($session);
     }
 
     /** Orb hands out no tasks yet. */
