@@ -46,7 +46,7 @@ it('creates triggers only for targets in the workspace, within the plan', functi
     $this->target->workspaces[$other] = Workspace::factory()->create()->id;
 
     $this->postJson($this->base, ['target_type' => 'fake_target', 'target_id' => $other, 'type' => 'webhook'])->assertUnprocessable()->assertJsonValidationErrors('target_id');
-    $this->postJson($this->base, ['target_type' => 'agent', 'target_id' => $this->targetId, 'type' => 'webhook'])->assertJsonValidationErrors('target_type');
+    $this->postJson($this->base, ['target_type' => 'no_such_target', 'target_id' => $this->targetId, 'type' => 'webhook'])->assertJsonValidationErrors('target_type');
     $this->postJson($this->base, ['target_type' => 'fake_target', 'target_id' => $this->targetId, 'type' => 'schedule', 'config' => ['cron' => 'nope', 'message' => str_repeat('x', 101)]])->assertJsonValidationErrors(['config.cron', 'config.message']);
 
     $this->postJson($this->base, ['target_type' => 'fake_target', 'target_id' => $this->targetId, 'type' => 'webhook', 'preset' => 'github.push'])

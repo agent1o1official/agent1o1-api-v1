@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Ai\Tools\Orb;
+namespace App\Ai\Tools\Runtime;
 
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
@@ -17,7 +17,13 @@ final readonly class ReadKnowledgeTool implements Tool
 {
     public const string NAME = 'read_knowledge';
 
-    public function __construct(private Session $session) {}
+    /**
+     * @param  ?list<string>  $collections  null for every collection the member can see
+     */
+    public function __construct(
+        private Session $session,
+        private ?array $collections = null,
+    ) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -36,7 +42,7 @@ final readonly class ReadKnowledgeTool implements Tool
     {
         $session = $this->session->loadMissing(['workspace', 'user']);
         $source = $request->string('source')->toString();
-        $text = resolve(KnowledgeBase::class)->readDocument($session->workspace, $source, viewer: $session->user instanceof User ? $session->user : null);
+        $text = resolve(KnowledgeBase::class)->readDocument($session->workspace, $source, $this->collections, $this->collections === null && $session->user instanceof User ? $session->user : null);
 
         return $text === null ? "There is no document called \"{$source}\"." : UntrustedContent::wrap("knowledge:{$source}", $text);
     }

@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Agents;
+
+use App\Models\Agents\Agent;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Support\Str;
+
+/** Make an agent with a short, unique slug that other agents and the model call it by. */
+final readonly class CreateAgent
+{
+    /**
+     * Make it.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function handle(Workspace $workspace, ?User $user, string $name, array $attributes = []): Agent
+    {
+        return Agent::query()->create([
+            ...$attributes,
+            'workspace_id' => $workspace->id,
+            'name' => $name,
+            'slug' => $this->slug($workspace, $name),
+            'created_by' => $user?->id,
+        ]);
+    }
+
+    /** Get a slug from the name, numbered when taken. */
+    public function slug(Workspace $workspace, string $name): string
+    {
+        $base = Str::slug($name) ?: 'agent';
+        $taken = Agent::withTrashed()->where('workspace_id', $workspace->id)->where(fn (Builder $query) => $query->where('slug', $base)->orWhere('slug', 'like', "{$base}-%"))->pluck('slug')->all();
+
+        if (! in_array($base, $taken, true)) {
+            return $base;
+        }
+
+        $number = 2;
+
+        while (in_array("{$base}-{$number}", $taken, true)) {
+            $number++;
+        }
+
+        return "{$base}-{$number}";
+    }
+}

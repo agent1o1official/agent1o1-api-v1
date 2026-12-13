@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Ai\Tools\Orb;
+namespace App\Ai\Tools\Runtime;
 
 use App\Models\Runtime\Session;
 use App\Models\Skills\Skill;
@@ -11,12 +11,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
-/** Load a skill's instructions, from the workspace's shared skills or the member's own. */
+/** Load a skill's instructions: for a member, the workspace's shared skills or their own; for an agent, only the skills it was given. */
 final readonly class UseSkillTool implements Tool
 {
     public const string NAME = 'use_skill';
 
-    public function __construct(private Session $session) {}
+    /**
+     * @param  ?list<string>  $skillIds  null for every skill the member may use
+     */
+    public function __construct(
+        private Session $session,
+        private ?array $skillIds = null,
+    ) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -33,21 +39,24 @@ final readonly class UseSkillTool implements Tool
     /** Execute the tool. */
     public function handle(Request $request): string
     {
-        $skill = self::visible($this->session)->where('slug', $request->string('slug')->toString())->first();
+        $skill = self::visible($this->session, $this->skillIds)->where('slug', $request->string('slug')->toString())->first();
 
         return $skill instanceof Skill ? "Skill \"{$skill->name}\":\n{$skill->instructions}" : 'No such skill.';
     }
 
     /**
-     * Get the skills a session's member may use: the workspace's shared ones and their own.
+     * Get the skills a session may use: the ones given, else the workspace's shared ones and the member's own.
+     *
+     * @param  ?list<string>  $skillIds
      *
      * @return Builder<Skill>
      */
-    public static function visible(Session $session): Builder
+    public static function visible(Session $session, ?array $skillIds = null): Builder
     {
         return Skill::query()
             ->where('workspace_id', $session->workspace_id)
-            ->where(fn (Builder $query): Builder => $query->where('is_shared', true)->orWhere('created_by', $session->user_id));
+            ->when($skillIds !== null, fn (Builder $query): Builder => $query->whereKey($skillIds ?? []))
+            ->when($skillIds === null, fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->where('is_shared', true)->orWhere('created_by', $session->user_id)));
     }
 
     /**

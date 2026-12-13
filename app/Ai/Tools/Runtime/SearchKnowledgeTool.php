@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Ai\Tools\Orb;
+namespace App\Ai\Tools\Runtime;
 
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
@@ -12,14 +12,20 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
-/** Search the workspace's knowledge and the member's own notes. */
+/** Search the knowledge a session may read: for a member, the workspace's and their own notes; for an agent, only its collections. */
 final readonly class SearchKnowledgeTool implements Tool
 {
     public const string NAME = 'search_knowledge';
 
     private const int RESULTS = 6;
 
-    public function __construct(private Session $session) {}
+    /**
+     * @param  ?list<string>  $collections  null for every collection the member can see
+     */
+    public function __construct(
+        private Session $session,
+        private ?array $collections = null,
+    ) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -30,15 +36,15 @@ final readonly class SearchKnowledgeTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Searches the workspace\'s knowledge base and the person\'s own saved notes. Use it before answering questions about their work, documents or past decisions.';
+        return 'Searches the knowledge base you have access to. Use it before answering questions it may cover, and don\'t guess when it has nothing.';
     }
 
     /** Execute the tool. */
     public function handle(Request $request): string
     {
         $session = $this->session->loadMissing(['workspace', 'user']);
-        $viewer = $session->user instanceof User ? $session->user : null;
-        $hits = resolve(KnowledgeBase::class)->search($session->workspace, $request->string('query')->toString(), topN: self::RESULTS, viewer: $viewer);
+        $viewer = $this->collections === null && $session->user instanceof User ? $session->user : null;
+        $hits = resolve(KnowledgeBase::class)->search($session->workspace, $request->string('query')->toString(), $this->collections, self::RESULTS, $viewer);
 
         if ($hits->isEmpty()) {
             return 'Nothing in the knowledge base matches. Try other words, or say it isn\'t covered: don\'t guess.';

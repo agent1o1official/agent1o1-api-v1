@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Agents;
+
+use App\Enums\Agents\ConversationSource;
+use App\Models\Auth\User;
+use App\Models\Runtime\Session;
+use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One conversation with an agent, on the version it started with (or the draft, for a test), answered by a runtime session.
+ *
+ * @property ConversationSource $source
+ * @property ?CarbonImmutable $last_message_at
+ * @property-read Workspace $workspace
+ * @property-read Agent $agent
+ * @property-read ?AgentVersion $version
+ * @property-read ?User $user
+ * @property-read ?Session $runtimeSession
+ */
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'source', 'title', 'last_message_at'])]
+#[Table(name: 'agent_threads')]
+class AgentConversation extends Model
+{
+    use HasUuids;
+
+    /**
+     * Get the workspace.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Get the agent, even when it has since been deleted.
+     *
+     * @return BelongsTo<Agent, $this>
+     */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class)->withTrashed();
+    }
+
+    /**
+     * Get the version it runs, or none for the draft.
+     *
+     * @return BelongsTo<AgentVersion, $this>
+     */
+    public function version(): BelongsTo
+    {
+        return $this->belongsTo(AgentVersion::class, 'agent_version_id');
+    }
+
+    /**
+     * Get the member it is with, when there is one.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Get the runtime session answering it.
+     *
+     * @return BelongsTo<Session, $this>
+     */
+    public function runtimeSession(): BelongsTo
+    {
+        return $this->belongsTo(Session::class, 'runtime_session_id');
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'source' => ConversationSource::class,
+            'last_message_at' => 'datetime',
+        ];
+    }
+}

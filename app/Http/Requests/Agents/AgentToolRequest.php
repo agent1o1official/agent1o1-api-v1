@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Agents;
+
+use App\Enums\Agents\AgentToolKind;
+use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Models\Agents\Agent;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Skills\Skill;
+use App\Models\Workflows\Workflow;
+use App\Services\Integrations\Registry\NodeRegistry;
+use Closure;
+use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/** Validate a tool on an agent's draft: what it names must exist in the workspace, and an app step's account must be the team's or the editor's own. */
+final class AgentToolRequest extends FormRequest
+{
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        $creating = $this->isMethod('POST');
+
+        return [
+            'kind' => [$creating ? 'required' : 'prohibited', Rule::enum(AgentToolKind::class)],
+            'ref' => [$creating ? 'required' : 'prohibited', 'string', 'max:255', $this->refExists(...)],
+            'config' => ['sometimes', 'nullable', 'array'],
+            'config.credential_id' => ['sometimes', 'nullable', 'uuid', $this->ownAccount(...)],
+            'exposed_fields' => ['sometimes', 'nullable', 'array'],
+            'exposed_fields.*' => ['string', 'max:255'],
+        ];
+    }
+
+    /** Check what the tool names exists in the workspace. */
+    private function refExists(string $attribute, mixed $value, Closure $fail): void
+    {
+        /** @var Agent $agent */
+        $agent = $this->route('agent');
+        $ref = is_string($value) ? $value : '';
+
+        $exists = match (AgentToolKind::tryFrom($this->string('kind')->toString())) {
+            AgentToolKind::Node => resolve(NodeRegistry::class)->has($ref),
+            AgentToolKind::Playbook => Workflow::query()->where('workspace_id', $agent->workspace_id)->whereKey($ref)->exists(),
+            AgentToolKind::Skill => Skill::query()->where('workspace_id', $agent->workspace_id)->whereKey($ref)->exists(),
+            AgentToolKind::Subagent => $ref !== $agent->id && Agent::query()->where('workspace_id', $agent->workspace_id)->whereKey($ref)->exists(),
+            AgentToolKind::Knowledge => $ref !== '',
+            null => true,
+        };
+
+        if (! $exists) {
+            $fail('That isn\'t something this agent can use.');
+        }
+    }
+
+    /** Check an app step's account is the team's or the editor's own. */
+    private function ownAccount(string $attribute, mixed $value, Closure $fail): void
+    {
+        /** @var Agent $agent */
+        $agent = $this->route('agent');
+        $userId = $this->user()?->getAuthIdentifier();
+
+        $usable = ConnectorCredential::query()->where('workspace_id', $agent->workspace_id)->whereKey(is_string($value) ? $value : '')
+            ->where(fn (Builder $query) => $query->where('scope', ConnectorCredentialScope::Team)->orWhere('created_by', $userId))
+            ->exists();
+
+        if (! $usable) {
+            $fail('Pick a team account or one of your own.');
+        }
+    }
+}

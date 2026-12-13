@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Workflows\PublishWorkflow;
+use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Contracts\Runtime\ToolSource;
+use App\Data\Triggers\IncomingEvent;
+use App\Enums\Agents\ConversationSource;
+use App\Enums\Integrations\ActionEffect;
+use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Enums\Runs\RunStatus;
+use App\Enums\Triggers\TriggerEventStatus;
+use App\Enums\Triggers\TriggerType;
+use App\Enums\Workspaces\Role;
+use App\Models\Agents\Agent;
+use App\Models\Agents\AgentConversation;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Approvals\Approval;
+use App\Models\Auth\User;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Runs\Run;
+use App\Models\Runtime\Session;
+use App\Models\Runtime\Turn;
+use App\Models\Skills\Skill;
+use App\Models\Triggers\Trigger;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AgentHost;
+use App\Services\Runtime\Tools\ToolRegistry;
+use App\Services\Triggers\TriggerIntake;
+use Database\Seeders\ConnectorSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Passport\Passport;
+use Tests\Fakes\FakeActionTool;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
+    config()->set('ai.pricing.price_enforcement', 'off');
+    $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    FakeActionTool::$ran = [];
+    resolve(ToolRegistry::class)->register(new class implements ToolSource
+    {
+        public function tools(Turn $turn): array
+        {
+            return [new FakeActionTool('send_note'), new FakeActionTool('wipe_records', ActionEffect::Destructive)];
+        }
+    });
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/agents";
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Make an agent through the API. */
+function makeAgent(object $test, array $attributes = []): Agent
+{
+    return Agent::query()->findOrFail($test->postJson($test->base, ['name' => 'Support Bot', 'instructions' => 'Answer support questions.', ...$attributes])->assertCreated()->json('data.agent.id'));
+}
+
+it('makes, changes, copies, trashes and restores agents, with slugs that stay unique', function (): void {
+    $agent = makeAgent($this, ['description' => 'Helps customers']);
+    $second = makeAgent($this);
+    expect($agent->slug)->toBe('support-bot')->and($second->slug)->toBe('support-bot-2');
+
+    $this->patchJson("{$this->base}/{$agent->id}", ['autonomy' => 'autopilot', 'instructions' => 'Be kind.'])->assertOk()->assertJsonPath('data.agent.autonomy', 'autopilot');
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'knowledge', 'ref' => 'faq'])->assertCreated();
+
+    $copy = $this->postJson("{$this->base}/{$agent->id}/duplicate")->assertCreated()->assertJsonPath('data.agent.name', 'Support Bot (copy)')->assertJsonPath('data.agent.tools.0.ref', 'faq');
+    expect($copy->json('data.agent.slug'))->toBe('support-bot-copy');
+
+    $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
+    $this->getJson("{$this->base}?trashed=1")->assertOk()->assertJsonCount(1, 'data');
+    $this->postJson("{$this->base}/{$agent->id}/restore")->assertOk();
+    $this->getJson($this->base)->assertJsonCount(3, 'data');
+
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
+    Passport::actingAs($viewer);
+    $this->getJson("{$this->base}/{$agent->id}")->assertOk();
+    $this->patchJson("{$this->base}/{$agent->id}", ['name' => 'Mine'])->assertForbidden();
+});
+
+it('only adds tools that exist in the workspace, and app steps only on the team\'s or the editor\'s own account', function (): void {
+    $this->seed(ConnectorSeeder::class);
+    $agent = makeAgent($this);
+    $teammate = User::factory()->create();
+    $theirs = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'gmail')->sole()->id, 'created_by' => $teammate->id, 'scope' => ConnectorCredentialScope::Personal, 'name' => 'Theirs', 'data' => ['access_token' => 'x']]);
+    $team = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'gmail')->sole()->id, 'scope' => ConnectorCredentialScope::Team, 'name' => 'Team', 'data' => ['access_token' => 'y']]);
+    $elsewhere = Workflow::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'name' => 'Other', 'slug' => 'other']);
+
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'no_such_step'])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $elsewhere->id])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'subagent', 'ref' => $agent->id])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email', 'config' => ['credential_id' => $theirs->id]])->assertUnprocessable()->assertJsonValidationErrors('config.credential_id');
+    $tool = $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email', 'config' => ['credential_id' => $team->id], 'exposed_fields' => ['to', 'subject', 'body']])->assertCreated()->json('data.tool.id');
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email'])->assertUnprocessable();
+
+    $this->patchJson("{$this->base}/{$agent->id}/tools/{$tool}", ['exposed_fields' => ['to']])->assertOk()->assertJsonPath('data.tool.exposed_fields', ['to']);
+    $this->deleteJson("{$this->base}/{$agent->id}/tools/{$tool}")->assertNoContent();
+});
+
+it('runs conversations on the version they started with, tests the draft, and restores an old version into the draft', function (): void {
+    $agent = makeAgent($this, ['instructions' => 'Version one rules.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'hi'])->assertStatus(409);
+
+    $this->postJson("{$this->base}/{$agent->id}/versions", ['note' => 'First'])->assertCreated()->assertJsonPath('data.version.version', 1);
+    $this->patchJson("{$this->base}/{$agent->id}", ['instructions' => 'Draft rules.'])->assertOk();
+
+    RuntimeAgent::fake(['From version one.', 'From the draft.']);
+    $live = $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'hi'])->assertCreated()->assertJsonPath('data.conversation.version', 1)->json('data.conversation');
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'Version one rules.'));
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'hi', 'draft' => true])->assertCreated()->assertJsonPath('data.conversation.version', null);
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'Draft rules.'));
+
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/runtime/sessions/{$live['runtime_session_id']}")->assertOk()->assertJsonPath('data.session.messages.1.content', 'From version one.');
+    $this->getJson("{$this->base}/{$agent->id}/versions/1")->assertOk()->assertJsonPath('data.version.snapshot.instructions', 'Version one rules.');
+
+    $this->postJson("{$this->base}/{$agent->id}/versions/1/restore")->assertOk()->assertJsonPath('data.agent.instructions', 'Version one rules.')->assertJsonPath('data.agent.published_version', 1);
+});
+
+it('lets autonomy decide what waits: ask holds changes, autopilot acts but holds the irreversible, read-only refuses changes', function (): void {
+    $agent = makeAgent($this);
+
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@acme.com']), 'Waiting for approval.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Email Sam', 'draft' => true])->assertCreated();
+    expect(FakeActionTool::$ran)->toBe([])->and(Approval::query()->sole()->source->value)->toBe('agent_action');
+
+    $agent->update(['autonomy' => 'autopilot']);
+    RuntimeAgent::fake([new ToolCall('c2', 'send_note', ['to' => 'sam@acme.com']), new ToolCall('c3', 'wipe_records', []), 'Sent; the wipe waits.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Email Sam and wipe', 'draft' => true])->assertCreated();
+    expect(FakeActionTool::$ran)->toBe(['send_note'])->and(Approval::query()->count())->toBe(2);
+
+    $agent->update(['autonomy' => 'read_only']);
+    RuntimeAgent::fake([new ToolCall('c4', 'send_note', ['to' => 'sam@acme.com']), 'I can only read.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Email Sam', 'draft' => true])->assertCreated();
+    expect(FakeActionTool::$ran)->toBe(['send_note'])->and(Approval::query()->count())->toBe(2);
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'You are read-only'));
+});
+
+it('gives the agent its Playbooks, skills and sub-agents, and keeps memory per agent', function (): void {
+    $agent = makeAgent($this);
+    $helper = makeAgent($this, ['name' => 'Researcher', 'description' => 'Finds facts']);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refund order', 'slug' => 'refund-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Tone', 'slug' => 'tone', 'description' => 'House tone', 'instructions' => 'Warm and short.']);
+    foreach ([['playbook', $workflow->id], ['skill', $skill->id], ['subagent', $helper->id]] as [$kind, $ref]) {
+        $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => $kind, 'ref' => $ref])->assertCreated();
+    }
+
+    RuntimeAgent::fake([new ToolCall('c1', 'use_skill', ['slug' => 'tone']), new ToolCall('c2', 'playbook_refund_order', ['input_json' => '{"order": "A1"}']), 'The refund waits for approval.']);
+    $conversation = AgentConversation::query()->findOrFail($this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->json('data.conversation.id'));
+
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), '- tone: Tone (House tone)'));
+    expect(Approval::query()->sole()->title)->toBe('Run the Playbook "Refund order"');
+
+    $host = resolve(AgentHost::class);
+    $session = Session::query()->findOrFail($conversation->runtime_session_id);
+    expect($host->subagents($session)[0]->name)->toBe('researcher')
+        ->and($host->memoryScope($session))->toBe("agent:{$agent->id}");
+});
+
+it('starts a published agent from a trigger, recording a run that settles with its answer', function (): void {
+    $agent = makeAgent($this);
+    $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'agent', 'target_id' => $agent->id, 'type' => TriggerType::Webhook, 'config' => ['prompt' => 'A new order arrived. Thank the customer.'], 'created_by' => $this->workspace->owner_id]);
+
+    expect(resolve(TriggerIntake::class)->receive($trigger, new IncomingEvent(TriggerType::Webhook, ['order' => 'A1'], 'd1'))->status)->toBe(TriggerEventStatus::Skipped);
+
+    $this->postJson("{$this->base}/{$agent->id}/versions")->assertCreated();
+    RuntimeAgent::fake(['Thanked the customer for order A1.']);
+    resolve(TriggerIntake::class)->receive($trigger->refresh(), new IncomingEvent(TriggerType::Webhook, ['order' => 'A1'], 'd2'));
+
+    $run = Run::query()->sole();
+    expect($run->status)->toBe(RunStatus::Completed)
+        ->and($run->output['reply'] ?? null)->toBe('Thanked the customer for order A1.')
+        ->and(AgentConversation::query()->sole()->source)->toBe(ConversationSource::Trigger);
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'A new order arrived.') && str_contains($prompt->prompt, '"order": "A1"'));
+});

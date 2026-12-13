@@ -33,4 +33,5 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/orb.php';
     require __DIR__.'/runtime.php';
     require __DIR__.'/workflows.php';
+    require __DIR__.'/agents.php';
 });

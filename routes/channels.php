@@ -6,8 +6,11 @@ use App\Enums\Workspaces\Permission;
 use App\Models\Auth\User;
 use App\Models\Channels\Device;
 use App\Models\Runs\Run;
+use App\Models\Runtime\Session;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AgentHost;
+use App\Services\Runtime\Hosts\SessionHosts;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('App.Models.User.{id}', fn (User $user, string $id): bool => (string) $user->id === $id);
@@ -21,3 +24,5 @@ Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}',
 Broadcast::channel('device.{device}', fn (User $user, string $device): bool => Device::query()->whereKey($device)->where('user_id', $user->id)->exists());
 
 Broadcast::channel('orb.{user}', fn (User $user, string $id): bool => $user->id === $id);
+
+Broadcast::channel('agent-sessions.{session}', fn (User $user, string $session): bool => ($found = Session::query()->with('workspace')->find($session)) instanceof Session && $found->host === AgentHost::KEY && resolve(SessionHosts::class)->for($found)->canAccess($user, $found));

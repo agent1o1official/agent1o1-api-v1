@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Providers\AgentsServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\ChannelsServiceProvider;
@@ -21,5 +22,6 @@ return [
     RuntimeServiceProvider::class,
     WorkflowsServiceProvider::class,
     OrbServiceProvider::class,
+    AgentsServiceProvider::class,
     HorizonServiceProvider::class,
 ];

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Models\Agents\Agent;
+use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentTool;
+use App\Models\Agents\AgentVersion;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderConnectState;
@@ -252,6 +256,10 @@ class AppServiceProvider extends ServiceProvider
             'orb_task_step' => OrbTaskStep::class,
             'orb_settings' => OrbSettings::class,
             'orb_rule' => OrbRule::class,
+            'agent' => Agent::class,
+            'agent_tool' => AgentTool::class,
+            'agent_version' => AgentVersion::class,
+            'agent_conversation' => AgentConversation::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
