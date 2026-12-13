@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Webhooks\Channels;
 
 use App\Actions\Channels\ReceiveChannelMessages;
+use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Enums\Channels\ChannelKind;
 use App\Http\Controllers\Controller;
@@ -31,11 +32,13 @@ final class ChannelPlatformWebhookController extends Controller
         }
 
         $account = $driver->accountFor($request);
+        $messages = [];
 
         if ($account instanceof ChannelAccount) {
-            $receive->handle($account, $driver->parse($request, $account));
+            $messages = $driver->parse($request, $account);
+            $receive->handle($account, $messages);
         }
 
-        return new JsonResponse(['ok' => true]);
+        return $driver instanceof AcknowledgesEvents ? $driver->acknowledge($request, $messages) : new JsonResponse(['ok' => true]);
     }
 }

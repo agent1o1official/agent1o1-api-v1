@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Channels\Drivers;
+
+use App\Contracts\Channels\AcknowledgesEvents;
+use App\Contracts\Channels\ChannelDriver;
+use App\Data\Channels\Button;
+use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ConnectedAccount;
+use App\Data\Channels\InboundMessage;
+use App\Data\Channels\OutgoingMessage;
+use App\Enums\Channels\ChannelKind;
+use App\Exceptions\Channels\ChannelConnectFailed;
+use App\Exceptions\Channels\InvalidChannelSignature;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * SMS on a Twilio number: connecting points the number's incoming messages at the account's URL; each text must carry Twilio's signature, and replies go out from the same number.
+ *
+ * Buttons are written as options the person can text back.
+ */
+final class SmsDriver implements AcknowledgesEvents, ChannelDriver
+{
+    private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
+
+    private const int MAX_TEXT = 1600;
+
+    /** Get the service it talks to. */
+    public function kind(): ChannelKind
+    {
+        return ChannelKind::Sms;
+    }
+
+    /**
+     * Get the validation rules for the Twilio credentials.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function credentialRules(): array
+    {
+        return [
+            'account_sid' => ['required', 'string', 'regex:/^AC[0-9a-fA-F]{32}$/'],
+            'auth_token' => ['required', 'string', 'min:16'],
+            'phone_number' => ['required', 'string', 'regex:/^\+[1-9]\d{6,14}$/'],
+        ];
+    }
+
+    /** Check the number belongs to the Twilio account and point its incoming texts here. */
+    public function connect(ChannelAccount $account, string $webhookUrl): ConnectedAccount
+    {
+        $number = $account->credential('phone_number') ?? '';
+        $found = $this->api($account)->get($this->base($account).'IncomingPhoneNumbers.json', ['PhoneNumber' => $number]);
+        $sid = Cast::string(Cast::array(Cast::rows($found->json('incoming_phone_numbers', []))[0] ?? [])['sid'] ?? null);
+
+        if ($found->failed() || $sid === '') {
+            throw new ChannelConnectFailed('Twilio refused the credentials, or the number is not on that account.');
+        }
+
+        $updated = $this->api($account)->asForm()->post($this->base($account)."IncomingPhoneNumbers/{$sid}.json", ['SmsUrl' => $webhookUrl, 'SmsMethod' => 'POST']);
+
+        if ($updated->failed()) {
+            throw new ChannelConnectFailed("Twilio wouldn't point the number's messages here.");
+        }
+
+        $account->settings = [...$account->settings ?? [], 'number_sid' => $sid];
+
+        return new ConnectedAccount($number, $number);
+    }
+
+    /** Stop the number sending here; best effort. */
+    public function disconnect(ChannelAccount $account): void
+    {
+        $sid = Cast::string($account->settings['number_sid'] ?? null);
+
+        if ($sid !== '') {
+            $this->api($account)->asForm()->post($this->base($account)."IncomingPhoneNumbers/{$sid}.json", ['SmsUrl' => '']);
+        }
+    }
+
+    /** Twilio makes no verification call. */
+    public function handshake(Request $request, ChannelAccount $account): ?Response
+    {
+        return null;
+    }
+
+    /**
+     * Read a text, checking Twilio's signature over the URL and the posted fields.
+     *
+     * @return list<InboundMessage>
+     */
+    public function parse(Request $request, ChannelAccount $account): array
+    {
+        $fields = $request->post();
+        ksort($fields);
+        $signed = $request->fullUrl();
+
+        foreach ($fields as $key => $value) {
+            $signed .= $key.Cast::string($value);
+        }
+
+        $expected = base64_encode(hash_hmac('sha1', $signed, $account->credential('auth_token') ?? '', true));
+
+        if (! hash_equals($expected, Cast::string($request->header('X-Twilio-Signature')))) {
+            throw new InvalidChannelSignature;
+        }
+
+        $from = Cast::string($request->input('From'));
+        $text = trim(Cast::string($request->input('Body')));
+
+        if ($from === '' || $text === '') {
+            return [];
+        }
+
+        return [new InboundMessage(
+            eventId: Cast::string($request->input('MessageSid')),
+            externalUserId: $from,
+            threadKey: $from,
+            text: $text,
+            phone: $from,
+            externalMessageId: Cast::string($request->input('MessageSid')),
+            context: ['to' => $from],
+        )];
+    }
+
+    /** Answer Twilio with an empty TwiML reply; the real answer is sent later. */
+    public function acknowledge(Request $request, array $messages): Response
+    {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', 200, ['Content-Type' => 'text/xml']);
+    }
+
+    /** Send a text from the account's number. */
+    public function send(ChannelConversation $conversation, OutgoingMessage $message): string
+    {
+        $account = $conversation->account;
+        $body = $message->text.($message->buttons === [] ? '' : "\n\nReply: ".implode(' / ', array_map(fn (Button $button): string => $button->label, $message->buttons)));
+        $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
+            'From' => $account->credential('phone_number'),
+            'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
+            'Body' => mb_substr($body, 0, self::MAX_TEXT),
+        ]);
+
+        if ($response->failed()) {
+            throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
+        }
+
+        return Cast::string($response->json('sid'));
+    }
+
+    /** Get what SMS can show. */
+    public function capabilities(): ChannelCapabilities
+    {
+        return new ChannelCapabilities(buttons: false, maxTextLength: self::MAX_TEXT, maxButtons: 0);
+    }
+
+    /** Get the Twilio client for an account. */
+    private function api(ChannelAccount $account): PendingRequest
+    {
+        return Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(15)->acceptJson();
+    }
+
+    /** Get the account's API base. */
+    private function base(ChannelAccount $account): string
+    {
+        return self::API.($account->credential('account_sid') ?? '').'/';
+    }
+}

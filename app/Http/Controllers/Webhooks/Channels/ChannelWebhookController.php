@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Webhooks\Channels;
 
 use App\Actions\Channels\ReceiveChannelMessages;
+use App\Contracts\Channels\AcknowledgesEvents;
 use App\Http\Controllers\Controller;
 use App\Models\Channels\ChannelAccount;
 use App\Services\Channels\ChannelManager;
@@ -29,8 +30,9 @@ final class ChannelWebhookController extends Controller
             return $handshake;
         }
 
-        $receive->handle($found, $driver->parse($request, $found));
+        $messages = $driver->parse($request, $found);
+        $receive->handle($found, $messages);
 
-        return new JsonResponse(['ok' => true]);
+        return $driver instanceof AcknowledgesEvents ? $driver->acknowledge($request, $messages) : new JsonResponse(['ok' => true]);
     }
 }
