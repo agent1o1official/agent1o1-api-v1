@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Contracts\Runtime;
 
+use App\Data\Runtime\NodeBinding;
+use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Integrations\ActionEffect;
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
@@ -46,6 +49,19 @@ interface SessionHost
 
     /** Get the memory a session's turns share, as a scope key such as `agent:{id}`, or null for none. */
     public function memoryScope(Session $session): ?string;
+
+    /** Get the least effect a tool call needs approval for, or null when this host's calls never wait. */
+    public function approvalThreshold(Session $session): ?ActionEffect;
+
+    /** Get what an approval this host asks for is recorded as coming from. */
+    public function approvalSource(): ApprovalSource;
+
+    /**
+     * Get the integration steps a session's turns may use as tools.
+     *
+     * @return list<NodeBinding>
+     */
+    public function nodeBindings(Session $session): array;
 
     /** Get the label a turn's credit charge carries. */
     public function chargeReason(): string;

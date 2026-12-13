@@ -8,6 +8,10 @@ namespace App\Enums\Runtime;
 enum ToolCallStatus: string
 {
     case Running = 'running';
+    case AwaitingApproval = 'awaiting_approval';
+    case Approved = 'approved';
+    case Rejected = 'rejected';
+    case Expired = 'expired';
     case Succeeded = 'succeeded';
     case Failed = 'failed';
 }

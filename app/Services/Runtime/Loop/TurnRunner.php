@@ -129,7 +129,7 @@ final readonly class TurnRunner
             } elseif ($event instanceof ToolResultEvent && ! $event->preliminary) {
                 $results[] = $event->toolResult->toArray();
                 $output = $event->error ?? (is_scalar($event->toolResult->result) ? (string) $event->toolResult->result : json_encode($event->toolResult->result));
-                $turn->toolCalls()->where('tool_call_id', $event->toolResult->id)->update(['result' => $output, 'status' => $event->successful ? ToolCallStatus::Succeeded : ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
+                $turn->toolCalls()->where('tool_call_id', $event->toolResult->id)->where('status', ToolCallStatus::Running)->update(['result' => $output, 'status' => $event->successful ? ToolCallStatus::Succeeded : ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
                 event(new TurnActivity($turn, $host, 'tool-finished', ['tool_call_id' => $event->toolResult->id, 'name' => $event->toolResult->name, 'successful' => $event->successful]));
             } elseif ($event instanceof StreamError && ! $event->recoverable) {
                 throw new RuntimeException("Provider stream error: {$event->message}");
@@ -177,7 +177,11 @@ final readonly class TurnRunner
             'usage' => $turn->usage,
         ]);
 
-        $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => now()])->save();
+        if ($status === TurnStatus::Completed && $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
+            $status = TurnStatus::AwaitingApproval;
+        }
+
+        $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => $status === TurnStatus::AwaitingApproval ? null : now()])->save();
         $turn->session->forceFill(['last_activity_at' => now()])->save();
         $this->loop->changed($turn);
         $this->loop->startNext($turn->session);

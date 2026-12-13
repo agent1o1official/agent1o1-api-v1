@@ -61,7 +61,7 @@ it('gives memory tools only to hosts that keep memory, and recall only past what
     $turn = $this->session->turns()->create(['user_message_id' => $this->session->messages()->create(['role' => 'user', 'content' => 'x'])->id, 'status' => TurnStatus::Queued]);
     $names = fn (): array => array_map(fn (object $tool): string => $tool->name(), resolve(ToolRegistry::class)->forTurn($turn, $this->host));
 
-    expect($names())->toBe(['echo', 'read_tool_result', 'remember', 'forget']);
+    expect($names())->toBe(['send_note', 'echo', 'read_tool_result', 'remember', 'forget']);
 
     foreach (['a', 'b'] as $key) {
         Memory::query()->create(['workspace_id' => $this->workspace->id, 'scope' => 'fake:memory', 'user_id' => $this->workspace->owner_id, 'key' => $key, 'value' => 'v']);
@@ -70,7 +70,7 @@ it('gives memory tools only to hosts that keep memory, and recall only past what
     expect($names())->toContain('recall_memories');
 
     $this->host->memoryScope = null;
-    expect($names())->toBe(['echo', 'read_tool_result']);
+    expect($names())->toBe(['send_note', 'echo', 'read_tool_result']);
 });
 
 it('replays earlier tool calls, cuts long results short with a pointer, and drops questions nobody answered', function (): void {
@@ -88,7 +88,7 @@ it('replays earlier tool calls, cuts long results short with a pointer, and drop
     $turn = $this->session->turns()->create(['user_message_id' => $this->session->messages()->create(['role' => 'user', 'content' => 'x'])->id, 'status' => TurnStatus::Completed]);
     $turn->toolCalls()->create(['session_id' => $this->session->id, 'tool_call_id' => 'call_9', 'tool' => 'echo', 'result' => $long, 'status' => 'succeeded']);
 
-    expect((string) new ReadToolResultTool($this->session)->handle(new Request(['tool_call_id' => 'call_9'])))->toContain($long);
+    expect(new ReadToolResultTool($this->session)->handle(new Request(['tool_call_id' => 'call_9'])))->toContain($long);
 });
 
 it('keeps only the newest history that fits the token budget', function (): void {

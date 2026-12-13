@@ -36,7 +36,7 @@ final class Transcript
     public function for(Session $session, int $budgetTokens, ?string $excludeMessageId = null): array
     {
         $recent = $session->messages()
-            ->whereIn('role', [MessageRole::User, MessageRole::Assistant])
+            ->whereIn('role', [MessageRole::User, MessageRole::Assistant, MessageRole::Decision])
             ->whereNull('compacted_into_id')
             ->when($excludeMessageId !== null, fn (Builder $query): Builder => $query->whereKeyNot($excludeMessageId))
             ->latest()
@@ -64,8 +64,8 @@ final class Transcript
         foreach ($window as $index => $message) {
             $next = $window[$index + 1] ?? null;
 
-            if ($message->role === MessageRole::User) {
-                if ($next === null || $next->role === MessageRole::User) {
+            if ($message->role !== MessageRole::Assistant) {
+                if ($next === null || $next->role !== MessageRole::Assistant) {
                     continue;
                 }
 

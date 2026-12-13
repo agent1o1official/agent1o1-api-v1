@@ -82,7 +82,7 @@ final readonly class Compactor
      */
     private function live(Session $session): Collection
     {
-        return $session->messages()->whereIn('role', [MessageRole::User, MessageRole::Assistant])->whereNull('compacted_into_id')->oldest()->oldest('id')->get();
+        return $session->messages()->whereIn('role', [MessageRole::User, MessageRole::Assistant, MessageRole::Decision])->whereNull('compacted_into_id')->oldest()->oldest('id')->get();
     }
 
     /**

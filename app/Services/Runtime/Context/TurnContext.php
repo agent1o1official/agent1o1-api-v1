@@ -8,7 +8,9 @@ use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\SessionHost;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Runtime\Turn;
+use App\Services\Ai\UntrustedContent;
 use App\Services\Runtime\Memory\MemoryStore;
+use App\Services\Runtime\Safety\ToolGate;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Throwable;
 
@@ -24,6 +26,7 @@ final readonly class TurnContext
         private Transcript $transcript,
         private Compactor $compactor,
         private MemoryStore $memories,
+        private ToolGate $gate,
     ) {}
 
     /** Build the agent for a turn on a model. */
@@ -43,10 +46,11 @@ final readonly class TurnContext
         $recap = $this->compactor->latestRecap($session);
         $instructions = implode("\n\n", array_filter([
             $host->instructions($session),
+            UntrustedContent::RULE,
             $scope !== null && $session->user_id !== null ? $this->memories->forInstructions($session, $scope) : null,
             $recap !== null ? "Summary of the earlier part of this conversation:\n{$recap}" : null,
         ]));
-        $tools = $this->tools->forTurn($turn, $host);
+        $tools = $this->gate->guard($this->tools->forTurn($turn, $host), $turn, $host);
         $window = ModelCatalog::query()->where('slug', $model)->first()?->contextWindow();
 
         return new RuntimeAgent($instructions, $tools, $this->transcript->for($session, ContextBudget::historyTokens($window, $instructions, count($tools)), $turn->user_message_id));

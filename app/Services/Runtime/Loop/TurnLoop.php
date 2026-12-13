@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Loop;
 
+use App\Actions\Approvals\CloseApprovals;
+use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\MessageRole;
+use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnChanged;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Runtime\TurnNotCancellable;
 use App\Jobs\Runtime\RunTurnJob;
+use App\Models\Approvals\Approval;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Billing\Credits\CreditGate;
@@ -31,6 +35,7 @@ final readonly class TurnLoop
     public function __construct(
         private CreditGate $creditGate,
         private SessionHosts $hosts,
+        private CloseApprovals $closeApprovals,
     ) {}
 
     /**
@@ -41,6 +46,8 @@ final readonly class TurnLoop
     public function send(Session $session, string $content): Turn
     {
         $this->creditGate->assertCanSpend($session->workspace);
+
+        $this->abandonPaused($session);
 
         /** @var Turn $turn */
         $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content): Turn {
@@ -109,6 +116,45 @@ final readonly class TurnLoop
         }
 
         return $turn->refresh();
+    }
+
+    /** Close a paused turn with the outcomes of its decisions, and answer them in a new turn. */
+    public function continueAfterDecisions(Turn $paused, string $outcomes): ?Turn
+    {
+        if (Turn::query()->whereKey($paused->id)->where('status', TurnStatus::AwaitingApproval)->update(['status' => TurnStatus::Completed, 'finished_at' => now(), 'updated_at' => now()]) !== 1) {
+            return null;
+        }
+
+        $session = $paused->session;
+        $this->changed($paused->refresh());
+
+        $turn = DB::transaction(function () use ($session, $outcomes): Turn {
+            $busy = $session->inFlightTurn() instanceof Turn;
+            $message = $session->messages()->create(['role' => MessageRole::Decision, 'content' => $outcomes]);
+            $turn = $session->turns()->create(['user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
+            $message->forceFill(['turn_id' => $turn->id])->save();
+
+            return $turn;
+        });
+
+        $this->changed($turn);
+
+        if ($turn->status === TurnStatus::Queued) {
+            dispatch(new RunTurnJob($turn->id));
+        }
+
+        return $turn;
+    }
+
+    /** Close the session's paused turns when the member moves on, withdrawing what they were waiting on. */
+    private function abandonPaused(Session $session): void
+    {
+        foreach ($session->turns()->with('session')->where('status', TurnStatus::AwaitingApproval)->get() as $paused) {
+            $paused->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->update(['status' => ToolCallStatus::Expired, 'finished_at' => now(), 'updated_at' => now()]);
+            $this->closeApprovals->handle(Approval::query()->whereIn('id', $paused->toolCalls()->whereNotNull('approval_id')->select('approval_id')), ApprovalStatus::Withdrawn, 'The person moved on before deciding.');
+            $paused->forceFill(['status' => TurnStatus::Completed, 'finished_at' => now()])->save();
+            $this->changed($paused);
+        }
     }
 
     /** Tell the host's channels the turn changed. */

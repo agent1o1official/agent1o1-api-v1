@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Fakes;
 
 use App\Contracts\Runtime\SessionHost;
+use App\Data\Runtime\NodeBinding;
+use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Integrations\ActionEffect;
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
@@ -21,6 +24,11 @@ final class FakeSessionHost implements SessionHost
     public bool $allows = true;
 
     public ?string $memoryScope = 'fake:memory';
+
+    public ?ActionEffect $threshold = ActionEffect::External;
+
+    /** @var list<NodeBinding> */
+    public array $nodes = [];
 
     public function key(): string
     {
@@ -39,7 +47,7 @@ final class FakeSessionHost implements SessionHost
 
     public function tools(Turn $turn): array
     {
-        return [new class implements Tool
+        return [new FakeSendTool, new class implements Tool
         {
             public function name(): string
             {
@@ -76,6 +84,21 @@ final class FakeSessionHost implements SessionHost
     public function memoryScope(Session $session): ?string
     {
         return $this->memoryScope;
+    }
+
+    public function approvalThreshold(Session $session): ?ActionEffect
+    {
+        return $this->threshold;
+    }
+
+    public function approvalSource(): ApprovalSource
+    {
+        return ApprovalSource::AgentAction;
+    }
+
+    public function nodeBindings(Session $session): array
+    {
+        return $this->nodes;
     }
 
     public function chargeReason(): string

@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Services\Runtime\Tools\HistoryTools;
 use App\Services\Runtime\Tools\MemoryTools;
+use App\Services\Runtime\Tools\NodeTools;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,6 +19,7 @@ final class RuntimeServiceProvider extends ServiceProvider
         $this->app->afterResolving(ToolRegistry::class, function (ToolRegistry $registry): void {
             $registry->register($this->app->make(HistoryTools::class));
             $registry->register($this->app->make(MemoryTools::class));
+            $registry->register($this->app->make(NodeTools::class));
         });
     }
 }
