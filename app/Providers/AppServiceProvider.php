@@ -7,6 +7,9 @@ namespace App\Providers;
 use App\Enums\Billing\PlanLimit;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
+use App\Models\Admin\Backup;
+use App\Models\Admin\OperationsTask;
+use App\Models\Admin\OperationsTaskEntry;
 use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SuperAdmin;
@@ -321,6 +324,9 @@ class AppServiceProvider extends ServiceProvider
             'system_health_snapshot' => SystemHealthSnapshot::class,
             'alert_rule' => AlertRule::class,
             'alert_event' => AlertEvent::class,
+            'backup' => Backup::class,
+            'operations_task' => OperationsTask::class,
+            'operations_task_entry' => OperationsTaskEntry::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
