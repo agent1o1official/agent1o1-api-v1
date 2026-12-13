@@ -11,6 +11,7 @@ use App\Models\Auth\User;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowVersion;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\LoopModeCompiler;
 use App\Services\Workflows\Validation\GraphValidator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,10 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class PublishWorkflow
 {
-    public function __construct(private GraphValidator $validator) {}
+    public function __construct(
+        private GraphValidator $validator,
+        private LoopModeCompiler $loopMode,
+    ) {}
 
     /**
      * Publish the draft.
@@ -53,7 +57,13 @@ final readonly class PublishWorkflow
             throw new WorkflowInvalid($issues);
         }
 
-        $runnable = ['nodes' => array_map(fn (array $node): array => array_diff_key($node, ['position' => true]), $graph['nodes']), 'edges' => $graph['edges']];
+        $nodes = $this->loopMode->compile($workflow, array_map(fn (array $node): array => [
+            'key' => $node['key'],
+            'type' => $node['type'],
+            'config' => $node['config'],
+            ...(array_key_exists('pinned_data', $node) ? ['pinned_data' => $node['pinned_data']] : []),
+        ], $graph['nodes']));
+        $runnable = ['nodes' => $nodes, 'edges' => $graph['edges']];
         $previousNodes = Cast::rows($workflow->currentVersion->graph['nodes'] ?? []);
 
         return DB::transaction(function () use ($workflow, $runnable, $editorGraph, $notes, $publisher, $previousNodes): WorkflowVersion {

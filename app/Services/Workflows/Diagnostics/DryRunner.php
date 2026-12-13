@@ -155,6 +155,10 @@ final readonly class DryRunner
 
         $shaped = match (true) {
             is_array($pinned) && $pinned !== [] => $this->inferrer->placeholder($this->inferrer->infer([$pinned])),
+            $node['type'] === 'human_approval' => ['approved' => true],
+            $node['type'] === 'loop' => ['results' => [], 'errors' => []],
+            $node['type'] === 'join_paths' => [],
+            in_array($node['type'], ['wait', 'subflow'], true) => null,
             $workspace instanceof Workspace => $this->outputShapes->placeholderFor($workspace, $node['type']),
             default => null,
         };

@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Workflows\PublishWorkflow;
+use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Runs\NodeRunStatus;
+use App\Enums\Runs\RunStatus;
+use App\Models\Approvals\Approval;
+use App\Models\Runs\Run;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}";
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Make and publish a workflow. */
+function flow(Workspace $workspace, array $nodes, array $edges = []): Workflow
+{
+    $workflow = Workflow::query()->create(['workspace_id' => $workspace->id, 'name' => 'Flow', 'slug' => 'flow-'.Str::random(6)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => $nodes, 'edges' => $edges]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+
+    return $workflow->refresh();
+}
+
+/** Start a run and get it. */
+function startFlow(object $test, Workflow $workflow, array $input = []): Run
+{
+    return Run::query()->findOrFail($test->postJson("{$test->base}/workflows/{$workflow->id}/runs", ['input' => $input])->assertStatus(202)->json('data.run.id'));
+}
+
+/** A text step. */
+function say(string $key, string $text): array
+{
+    return ['key' => $key, 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => $text]];
+}
+
+it('branches with router, switch and filter, and merges what arrived', function (): void {
+    $workflow = flow($this->workspace, [
+        ['key' => 'route', 'type' => 'router', 'config' => ['conditions' => [['path' => 'input.plan', 'operator' => 'equals', 'value' => 'pro', 'result' => 'paid']]]],
+        say('paid', 'paid path'),
+        say('free', 'free path'),
+        ['key' => 'merge', 'type' => 'join_paths', 'config' => ['combine' => 'by_step']],
+        ['key' => 'pick', 'type' => 'switch', 'config' => ['value' => '{{ input.country }}', 'cases' => ['IN' => 'india', 'US' => 'usa']]],
+        say('india', 'namaste'),
+        ['key' => 'gate', 'type' => 'filter', 'config' => ['path' => 'input.plan', 'operator' => 'equals', 'value' => 'pro']],
+        say('passed', 'through'),
+    ], [
+        ['from' => 'route', 'to' => 'paid', 'condition' => 'paid'],
+        ['from' => 'route', 'to' => 'free', 'condition' => 'default'],
+        ['from' => 'paid', 'to' => 'merge'],
+        ['from' => 'free', 'to' => 'merge'],
+        ['from' => 'merge', 'to' => 'pick'],
+        ['from' => 'pick', 'to' => 'india', 'condition' => 'india'],
+        ['from' => 'india', 'to' => 'gate'],
+        ['from' => 'gate', 'to' => 'passed', 'condition' => 'passed'],
+    ]);
+
+    $run = startFlow($this, $workflow, ['plan' => 'pro', 'country' => 'in']);
+
+    expect($run->status)->toBe(RunStatus::Completed)
+        ->and($run->output['merge'])->toMatchArray(['results' => ['paid' => ['result' => 'paid path']], 'skipped' => ['free'], 'count' => 1])
+        ->and($run->output['pick'])->toMatchArray(['result' => 'india', 'matched' => true])
+        ->and($run->output['passed']['result'])->toBe('through');
+});
+
+it('pauses for an approval step and a wait step, then carries on', function (): void {
+    $workflow = flow($this->workspace, [
+        ['key' => 'ok', 'type' => 'human_approval', 'config' => ['title' => 'Send {{ input.amount }}?', 'fields' => [['key' => 'note', 'type' => 'text', 'required' => true]]]],
+        ['key' => 'hold', 'type' => 'wait', 'config' => ['timeout_seconds' => 600]],
+        say('done', '{{ nodes.ok.inputs.note }} {{ nodes.hold.reply }}'),
+    ], [['from' => 'ok', 'to' => 'hold'], ['from' => 'hold', 'to' => 'done']]);
+
+    $run = startFlow($this, $workflow, ['amount' => 40]);
+    $approval = Approval::query()->sole();
+
+    expect($run->status)->toBe(RunStatus::Running)
+        ->and($approval->title)->toBe('Send 40?')
+        ->and($approval->form['fields'][0]['key'])->toBe('note');
+
+    $this->postJson("{$this->base}/runs/{$run->id}/approvals/{$approval->id}/decide", ['decision' => 'approve', 'inputs' => ['note' => 'fine']])->assertOk();
+    $wait = $run->nodeRuns()->where('key', 'hold')->sole();
+
+    expect($wait->status)->toBe(NodeRunStatus::AwaitingCallback)
+        ->and($wait->callback_expires_at)->not->toBeNull();
+
+    $this->postJson("/api/hooks/wait/{$wait->callback_token}", ['reply' => 'pong'])->assertOk();
+
+    expect($run->refresh()->status)->toBe(RunStatus::Completed)
+        ->and($run->output['done']['result'])->toBe('fine pong');
+});
+
+it('runs a sub-workflow and loops a child workflow and a single step over items', function (): void {
+    $child = flow($this->workspace, [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'item']],
+        ['key' => 'up', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => '{{ nodes.in.value }}']],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'loud', 'value' => '{{ nodes.up.result }}']],
+    ], [['from' => 'in', 'to' => 'up'], ['from' => 'up', 'to' => 'out']]);
+
+    $parent = flow($this->workspace, [
+        ['key' => 'sub', 'type' => 'subflow', 'config' => ['workflow_id' => $child->id, 'input' => ['item' => '{{ input.first }}']]],
+        ['key' => 'each', 'type' => 'loop', 'config' => ['items_path' => 'input.list', 'workflow_id' => $child->id, 'max_concurrent' => 2]],
+        ['key' => 'shout', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => '{{ input.item }}!', '_loop' => ['items_path' => 'input.list']]],
+    ], [['from' => 'sub', 'to' => 'each'], ['from' => 'each', 'to' => 'shout']]);
+
+    $run = startFlow($this, $parent, ['first' => 'hey', 'list' => ['a', 'b', 'c']]);
+
+    expect($run->status)->toBe(RunStatus::Completed)
+        ->and($run->output['sub'])->toBe(['loud' => 'HEY'])
+        ->and($run->output['each']['results'])->toBe([['loud' => 'A'], ['loud' => 'B'], ['loud' => 'C']])
+        ->and(array_column($run->output['shout']['results'], 'item'))->toHaveCount(3)
+        ->and(Run::query()->where('parent_run_id', $run->id)->count())->toBe(7)
+        ->and(Workflow::query()->where('is_internal', true)->count())->toBe(1);
+
+    $this->getJson("{$this->base}/workflows")->assertJsonCount(2, 'data');
+
+    $broken = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Bad', 'slug' => 'bad']);
+    resolve(ReplaceWorkflowGraph::class)->handle($broken, ['nodes' => [['key' => 'x', 'type' => 'wait', 'config' => ['_loop' => ['items_path' => 'input.list']]], ['key' => 'ask', 'type' => 'human_approval', 'config' => ['fields' => [['key' => '1bad']]]]], 'edges' => [['from' => 'x', 'to' => 'ask']]]);
+    $this->postJson("{$this->base}/workflows/{$broken->id}/versions")->assertUnprocessable()
+        ->assertJsonFragment(['message' => "Loop mode isn't supported on flow steps."])
+        ->assertJsonPath('errors.issues.1.field', 'fields');
+});

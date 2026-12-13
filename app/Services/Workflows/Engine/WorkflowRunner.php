@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Workflows\Engine;
 
+use App\Actions\Approvals\RequestApproval;
 use App\Contracts\Integrations\SupportsTriggerMode;
+use App\Data\Approvals\NewApproval;
 use App\Data\Integrations\NodeContext;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Approvals\ApprovalStatus;
@@ -15,6 +17,7 @@ use App\Models\Approvals\Approval;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
+use App\Services\Approvals\ApprovalForm;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\ResolvedSecrets;
@@ -28,6 +31,7 @@ use App\Services\Workflows\WorkflowIo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -54,6 +58,9 @@ final readonly class WorkflowRunner
         private RunBudget $budget,
         private Breakpoints $breakpoints,
         private JoinResults $joins,
+        private SubWorkflowCoordinator $subWorkflows,
+        private LoopCoordinator $loops,
+        private RequestApproval $requestApproval,
     ) {}
 
     /** Run a pending step, unless another worker has it or its run is over; a step continued from a breakpoint doesn't stop again. */
@@ -87,13 +94,14 @@ final readonly class WorkflowRunner
             return;
         }
 
-        if ($nodeRun->type === GraphAdvancer::JOIN_PATHS) {
-            $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config)));
-
-            return;
-        }
-
-        $this->executeNode($run, $nodeRun, $node, $config, $graph, $context, $secrets);
+        match ($nodeRun->type) {
+            GraphAdvancer::JOIN_PATHS => $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config))),
+            'human_approval' => $this->pauseForApproval($run, $nodeRun, $config),
+            'wait' => $this->pauseForWait($nodeRun, $config),
+            'subflow' => $this->subWorkflows->start($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
+            'loop' => $this->loops->start($run, $nodeRun, $config, $context),
+            default => $this->executeNode($run, $nodeRun, $node, $config, $graph, $context, $secrets),
+        };
     }
 
     /**
@@ -177,6 +185,18 @@ final readonly class WorkflowRunner
         }
     }
 
+    /** Hand a finished child run to the Loop or Sub-workflow step that started it. */
+    public function resolveChildRun(Run $child): void
+    {
+        $parent = NodeRun::query()->find($child->parent_node_id);
+
+        match ($parent?->type) {
+            'subflow' => $this->subWorkflows->resume($child, $parent),
+            'loop' => $this->loops->resume($child, $parent),
+            default => null,
+        };
+    }
+
     /**
      * Carry a debug run on from where it stopped, to the next breakpoint or one step at a time.
      *
@@ -224,6 +244,50 @@ final readonly class WorkflowRunner
 
             $this->failures->handle($run, $nodeRun, $node, $graph, $e, $secrets->sensitiveValues());
         }
+    }
+
+    /**
+     * Pause the step for a decision, fixing the form as it stands so editing the workflow can't change a decision already waiting.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function pauseForApproval(Run $run, NodeRun $nodeRun, array $config): void
+    {
+        $title = trim(Cast::string($config['title'] ?? ''));
+        $instructions = trim(Cast::string($config['instructions'] ?? ''));
+        $fields = ApprovalForm::fields($config);
+        $form = $title === '' && $instructions === '' && $fields === [] ? null : ['title' => $title === '' ? null : mb_substr($title, 0, 300), 'instructions' => $instructions === '' ? null : mb_substr($instructions, 0, 5000), 'fields' => $fields];
+
+        if (! $nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::AwaitingApproval, 'output' => $form === null ? null : ['approval_form' => $form]])) {
+            return;
+        }
+
+        $this->requestApproval->handle(new NewApproval(
+            workspace: $run->workspace,
+            source: ApprovalSource::WorkflowStep,
+            title: $title !== '' ? $title : 'Approval needed to continue a workflow run',
+            summary: $instructions !== '' ? $instructions : null,
+            run: $run,
+            nodeRun: $nodeRun,
+            dedupeKey: "node_run:{$nodeRun->id}",
+            form: $form,
+        ));
+    }
+
+    /**
+     * Pause the step until its one-time callback URL is called or its time runs out.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function pauseForWait(NodeRun $nodeRun, array $config): void
+    {
+        $timeout = $config['timeout_seconds'] ?? null;
+
+        $nodeRun->transitionFrom([NodeRunStatus::Running], [
+            'status' => NodeRunStatus::AwaitingCallback,
+            'callback_token' => Str::random(64),
+            'callback_expires_at' => is_numeric($timeout) ? now()->addSeconds((int) $timeout) : null,
+        ]);
     }
 
     /**

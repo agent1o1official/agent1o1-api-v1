@@ -13,11 +13,13 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
 use App\Rules\SafeOutboundUrl;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Approvals\ApprovalForm;
 use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\ConditionEvaluator;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\SecretResolver;
+use App\Services\Workflows\LoopModeCompiler;
 use App\Services\Workflows\Templates\EditorMetadata;
 use App\Services\Workflows\WorkflowIo;
 use Carbon\CarbonImmutable;
@@ -84,6 +86,8 @@ final readonly class GraphValidator
             ...$this->configIssues($nodes, requireFields: true),
             ...$this->triggerConfigIssues($nodes),
             ...WorkflowIo::issues($nodes),
+            ...resolve(LoopModeCompiler::class)->issues($nodes),
+            ...$this->approvalFormIssues($nodes),
             ...($workspaceId === null ? [] : $this->unknownSecretIssues($nodes, $workspaceId)),
             ...($workspaceId === null ? [] : $this->unavailableModelIssues($nodes, $workspaceId)),
         ];
@@ -341,6 +345,28 @@ final readonly class GraphValidator
         foreach ($nodes as $node) {
             if (! $this->nodes->has($node['type'])) {
                 $issues[] = new ValidationIssue("This step's type no longer exists. Replace or remove it.", $node['key'], detail: "Node '{$node['key']}': there is no node type [{$node['type']}].");
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Check each Human Approval step's questions.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function approvalFormIssues(array $nodes): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            if ($node['type'] === 'human_approval') {
+                foreach (ApprovalForm::problems($node['config']) as $problem) {
+                    $issues[] = new ValidationIssue($problem, $node['key'], 'fields', "Node '{$node['key']}': {$problem}");
+                }
             }
         }
 

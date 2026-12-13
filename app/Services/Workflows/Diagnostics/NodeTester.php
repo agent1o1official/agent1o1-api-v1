@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Workflows\Diagnostics;
 
+use App\Contracts\Integrations\HandledByEngine;
 use App\Data\Integrations\NodeContext;
 use App\Data\Workflows\ValidationIssue;
 use App\Enums\Runs\NodeRunStatus;
@@ -61,7 +62,7 @@ final readonly class NodeTester
     {
         $config = EditorMetadata::strip($configOverride ?? $node->config ?? []);
 
-        if (! $this->nodes->has($node->type)) {
+        if (! $this->nodes->has($node->type) || $this->nodes->resolve($node->type) instanceof HandledByEngine) {
             throw new WorkflowInvalid([new ValidationIssue("Step '{$node->key}' can't be tested on its own: '{$node->type}' only runs inside a full run, or no longer exists.", $node->key)]);
         }
 
