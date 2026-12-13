@@ -1,11 +1,16 @@
 <?php
 
 declare(strict_types=1);
+use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
+use App\Models\Admin\SuperAdmin;
+use App\Models\Admin\SuperAdminToken;
 use App\Models\Billing\Plan;
+use App\Services\Admin\Auth\SuperAdminTokens;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\ClientRepository;
+use PragmaRX\Google2FA\Google2FA;
 use Stripe\ApiRequestor;
 use Tests\Fakes\FakeStripeHttpClient;
 use Tests\TestCase;
@@ -80,4 +85,38 @@ function fakePayments(array $stripeResponses = []): FakeStripeHttpClient
     Http::preventStrayRequests();
 
     return $stripe;
+}
+
+/** Make a super admin with two-factor set up. */
+function superAdmin(SuperAdminRole $role = SuperAdminRole::Owner, array $attributes = []): SuperAdmin
+{
+    return SuperAdmin::factory()->role($role)->withTwoFactor()->create($attributes);
+}
+
+/**
+ * Get an Authorization header with a fresh token for a super admin.
+ *
+ * @return array<string, string>
+ */
+function superAdminHeaders(SuperAdmin $admin, string $scope = SuperAdminToken::SCOPE_FULL): array
+{
+    return ['Authorization' => 'Bearer '.resolve(SuperAdminTokens::class)->issue($admin, $scope)['access_token']];
+}
+
+/** Get the code an authenticator app shows now. */
+function superAdminTotp(SuperAdmin $admin): string
+{
+    return resolve(Google2FA::class)->getCurrentOtp((string) $admin->two_factor_secret);
+}
+
+/**
+ * Get the reason and fresh code a sensitive change needs.
+ *
+ * @param  array<string, mixed>  $payload
+ *
+ * @return array<string, mixed>
+ */
+function stepUp(SuperAdmin $admin, array $payload = []): array
+{
+    return ['reason' => 'Verified request from the account owner', 'totp_code' => superAdminTotp($admin), ...$payload];
 }

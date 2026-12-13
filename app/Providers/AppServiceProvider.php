@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Models\Admin\SuperAdmin;
+use App\Models\Admin\SuperAdminAuditLog;
+use App\Models\Admin\SuperAdminLoginEvent;
+use App\Models\Admin\SuperAdminToken;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
@@ -297,6 +301,10 @@ class AppServiceProvider extends ServiceProvider
             'template' => Template::class,
             'template_collection' => TemplateCollection::class,
             'template_collection_item' => TemplateCollectionItem::class,
+            'super_admin' => SuperAdmin::class,
+            'super_admin_token' => SuperAdminToken::class,
+            'super_admin_audit_log' => SuperAdminAuditLog::class,
+            'super_admin_login_event' => SuperAdminLoginEvent::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

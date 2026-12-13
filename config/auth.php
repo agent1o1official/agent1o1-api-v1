@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Admin\SuperAdmin;
 use App\Models\Auth\User;
 
 return [
@@ -49,6 +50,11 @@ return [
             'driver' => 'passport',
             'provider' => 'users',
         ],
+
+        'super-admin' => [
+            'driver' => 'super-admin-token',
+            'provider' => 'super_admins',
+        ],
     ],
 
     /*
@@ -72,6 +78,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'super_admins' => [
+            'driver' => 'eloquent',
+            'model' => SuperAdmin::class,
         ],
 
         // 'users' => [

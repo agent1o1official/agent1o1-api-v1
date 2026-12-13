@@ -7,6 +7,12 @@ use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\EnsurePublicApiEnabled;
 use App\Http\Middleware\EnsureWorkspaceMember;
 use App\Http\Middleware\ShareRequestContext;
+use App\Http\Middleware\SuperAdmin\AuditSuperAdminRequest;
+use App\Http\Middleware\SuperAdmin\EnsureSuperAdminAbility;
+use App\Http\Middleware\SuperAdmin\EnsureSuperAdminIpAllowed;
+use App\Http\Middleware\SuperAdmin\EnsureSuperAdminIsActive;
+use App\Http\Middleware\SuperAdmin\EnsureSuperAdminTwoFactor;
+use App\Http\Middleware\SuperAdmin\IdempotentSuperAdminRequest;
 use App\Http\Middleware\TouchAccessTokenUsage;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Auth\AuthenticationException;
@@ -42,6 +48,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'workspace.member' => EnsureWorkspaceMember::class,
             'public-api.enabled' => EnsurePublicApiEnabled::class,
             'api-key' => AuthenticateApiKey::class,
+            'super-admin.ip' => EnsureSuperAdminIpAllowed::class,
+            'super-admin.active' => EnsureSuperAdminIsActive::class,
+            'super-admin.two-factor' => EnsureSuperAdminTwoFactor::class,
+            'super-admin.can' => EnsureSuperAdminAbility::class,
+            'super-admin.audit' => AuditSuperAdminRequest::class,
+            'super-admin.idempotent' => IdempotentSuperAdminRequest::class,
         ]);
 
         $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class]);

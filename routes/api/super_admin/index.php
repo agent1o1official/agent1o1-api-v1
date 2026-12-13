@@ -9,12 +9,27 @@ use Illuminate\Support\Facades\Route;
 | Super Admin API: /api/super-admin/v1
 |--------------------------------------------------------------------------
 |
-| The super admin panel. Each area adds one file here and requires it inside
-| this group. Controllers live in App\Http\Controllers\Api\SuperAdmin\V1\<Area>.
-| Every route needs a token; the super admin checks replace this in Admin.
+| Behind one switch, SUPER_ADMIN_ENABLED: with it off nothing is registered.
+| The IP allowlist runs before anything else, sign-in included. Each area
+| adds one file here; controllers live in
+| App\Http\Controllers\Api\SuperAdmin\V1\<Area>.
 |
 */
 
-Route::prefix('super-admin/v1')->as('super-admin.')->middleware('auth:api')->group(function (): void {
-    //
+if (! config()->boolean('super_admin.enabled')) {
+    return;
+}
+
+$authenticated = ['throttle:super-admin', 'auth:super-admin', 'super-admin.ip:account', 'super-admin.active'];
+$full = [...$authenticated, 'super-admin.two-factor', 'super-admin.audit'];
+
+$group = Route::prefix(config()->string('super_admin.prefix'))->as('super-admin.')->middleware('super-admin.ip');
+
+if (filled(config('super_admin.host'))) {
+    $group->domain(config()->string('super_admin.host'));
+}
+
+$group->group(function () use ($authenticated, $full): void {
+    require __DIR__.'/auth.php';
+    require __DIR__.'/accounts.php';
 });

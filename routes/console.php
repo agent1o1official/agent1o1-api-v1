@@ -54,3 +54,5 @@ Schedule::command('agents:run-due-reflections')->everyFifteenMinutes()->onOneSer
 Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
+
+Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
