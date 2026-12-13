@@ -33,4 +33,5 @@ $group->group(function () use ($authenticated, $full): void {
     require __DIR__.'/auth.php';
     require __DIR__.'/accounts.php';
     require __DIR__.'/customers.php';
+    require __DIR__.'/billing.php';
 });
