@@ -30,6 +30,7 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/triggers.php';
     require __DIR__.'/channels.php';
     require __DIR__.'/artifacts.php';
+    require __DIR__.'/orb.php';
     require __DIR__.'/runtime.php';
     require __DIR__.'/workflows.php';
 });

@@ -7,6 +7,7 @@ use App\Providers\BillingServiceProvider;
 use App\Providers\ChannelsServiceProvider;
 use App\Providers\HorizonServiceProvider;
 use App\Providers\IntegrationsServiceProvider;
+use App\Providers\OrbServiceProvider;
 use App\Providers\RuntimeServiceProvider;
 use App\Providers\TriggersServiceProvider;
 use App\Providers\WorkflowsServiceProvider;
@@ -19,5 +20,6 @@ return [
     TriggersServiceProvider::class,
     RuntimeServiceProvider::class,
     WorkflowsServiceProvider::class,
+    OrbServiceProvider::class,
     HorizonServiceProvider::class,
 ];

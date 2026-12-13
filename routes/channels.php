@@ -19,3 +19,5 @@ Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $
 Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowBuilderUse) ?? false) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
 
 Broadcast::channel('device.{device}', fn (User $user, string $device): bool => Device::query()->whereKey($device)->where('user_id', $user->id)->exists());
+
+Broadcast::channel('orb.{user}', fn (User $user, string $id): bool => $user->id === $id);

@@ -10,6 +10,7 @@ use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnChanged;
+use App\Events\Runtime\TurnFinished;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Runtime\TurnNotCancellable;
 use App\Jobs\Runtime\RunTurnJob;
@@ -113,6 +114,7 @@ final readonly class TurnLoop
         foreach ($closed as $stopped) {
             $stopped->forceFill(['status' => TurnStatus::Cancelled, 'cancel_requested_at' => now(), 'finished_at' => now()])->save();
             $this->changed($stopped);
+            event(new TurnFinished($stopped));
         }
 
         return $turn->refresh();

@@ -11,6 +11,7 @@ use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnErrorCode;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnActivity;
+use App\Events\Runtime\TurnFinished;
 use App\Exceptions\Ai\ModelUnavailable;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
@@ -187,6 +188,7 @@ final readonly class TurnRunner
         $turn->session->forceFill(['last_activity_at' => now()])->save();
         $this->loop->changed($turn);
         $this->subagents->track($turn);
+        event(new TurnFinished($turn));
         $this->loop->startNext($turn->session);
     }
 
@@ -209,6 +211,7 @@ final readonly class TurnRunner
         ])->save();
         $this->loop->changed($turn);
         $this->subagents->track($turn);
+        event(new TurnFinished($turn));
         $this->loop->startNext($turn->session);
     }
 }
