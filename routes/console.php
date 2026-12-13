@@ -56,3 +56,5 @@ Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
 
 Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+
+Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer();

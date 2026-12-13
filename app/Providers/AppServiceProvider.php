@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminAccountNote;
 use App\Models\Admin\SuperAdminAccountTag;
@@ -311,6 +312,7 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_note' => SuperAdminAccountNote::class,
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
+            'revenue_daily_snapshot' => RevenueDailySnapshot::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
