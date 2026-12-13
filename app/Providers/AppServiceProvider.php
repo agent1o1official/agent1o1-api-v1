@@ -54,6 +54,7 @@ use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
+use App\Models\Billing\PlanPriceHistory;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
@@ -309,6 +310,7 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_login_event' => SuperAdminLoginEvent::class,
             'super_admin_account_note' => SuperAdminAccountNote::class,
             'super_admin_account_tag' => SuperAdminAccountTag::class,
+            'plan_price_history' => PlanPriceHistory::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

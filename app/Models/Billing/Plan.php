@@ -177,7 +177,7 @@ class Plan extends Model
         ));
     }
 
-    /** Get the interval a gateway price or plan id sells, if this plan has it. */
+    /** Get the interval a gateway price or plan id sells, if this plan has it now or had it before a price change. */
     public function intervalForGatewayPrice(PaymentGateway $gateway, string $priceId): ?BillingInterval
     {
         foreach (BillingInterval::cases() as $interval) {
@@ -186,7 +186,7 @@ class Plan extends Model
             }
         }
 
-        return null;
+        return PlanPriceHistory::query()->where('plan_id', $this->id)->where('gateway', $gateway)->where('price_id', $priceId)->first()?->interval;
     }
 
     /** Determine whether the plan is on sale on an interval through a gateway. */
@@ -195,7 +195,7 @@ class Plan extends Model
         return in_array($interval, $this->offeredIntervals(), true) && $this->hasPriceOn($gateway, $interval);
     }
 
-    /** Find the plan a gateway price or plan id belongs to. */
+    /** Find the plan a gateway price or plan id belongs to, including one it sold at before a price change. */
     public static function findByGatewayPrice(PaymentGateway $gateway, string $priceId): ?self
     {
         $columns = array_values(array_filter(array_map(
@@ -203,7 +203,8 @@ class Plan extends Model
             BillingInterval::cases(),
         )));
 
-        return self::query()->whereAny($columns, $priceId)->first();
+        return self::query()->whereAny($columns, $priceId)->first()
+            ?? PlanPriceHistory::query()->with('plan')->where('gateway', $gateway)->where('price_id', $priceId)->first()?->plan;
     }
 
     /** Read a positive number from the plan's limits, or null. */
