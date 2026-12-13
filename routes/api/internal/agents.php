@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentConversationController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentConversationMessageController;
+use App\Http\Controllers\Api\Internal\V1\Agents\AgentDeploymentController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentDuplicateController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentEvalCaseController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentEvalRunController;
@@ -55,4 +56,8 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('agents/{agent}/reflections', [AgentReflectionController::class, 'index'])->whereUuid('agent')->name('reflections.index');
     Route::post('agent-reflections/{reflection}/apply', [AgentReflectionApplyController::class, 'store'])->whereUuid('reflection')->name('reflections.apply');
     Route::post('agent-reflections/{reflection}/dismiss', [AgentReflectionDismissController::class, 'store'])->whereUuid('reflection')->name('reflections.dismiss');
+    Route::get('agents/{agent}/deployments', [AgentDeploymentController::class, 'index'])->whereUuid('agent')->name('deployments.index');
+    Route::post('agents/{agent}/deployments', [AgentDeploymentController::class, 'store'])->whereUuid('agent')->name('deployments.store');
+    Route::patch('agent-deployments/{deployment}', [AgentDeploymentController::class, 'update'])->whereUuid('deployment')->name('deployments.update');
+    Route::delete('agent-deployments/{deployment}', [AgentDeploymentController::class, 'destroy'])->whereUuid('deployment')->name('deployments.destroy');
 });

@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Enums\Billing\PlanLimit;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentDeployment;
 use App\Models\Agents\AgentEvalCase;
 use App\Models\Agents\AgentEvalResult;
 use App\Models\Agents\AgentEvalRun;
@@ -274,6 +275,7 @@ class AppServiceProvider extends ServiceProvider
             'agent_reflection_settings' => AgentReflectionSettings::class,
             'agent_reflection_run' => AgentReflectionRun::class,
             'agent_reflection' => AgentReflection::class,
+            'agent_deployment' => AgentDeployment::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Agents;
+
+use App\Enums\Agents\DeploymentStatus;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Runtime\Turn;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Override;
+
+/**
+ * A published agent answering customers on one channel account, within a monthly credit limit, falling back to a set message past it.
+ *
+ * @property DeploymentStatus $status
+ * @property ?int $monthly_credit_limit
+ * @property int $idle_minutes
+ * @property-read Workspace $workspace
+ * @property-read Agent $agent
+ * @property-read ChannelAccount $channelAccount
+ */
+#[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
+class AgentDeployment extends Model
+{
+    use HasUuids;
+
+    /** @var array<string, mixed> */
+    #[Override]
+    protected $attributes = ['status' => 'active', 'idle_minutes' => 1440];
+
+    /** Get the credits its conversations used this month. */
+    public function creditsThisMonth(): int
+    {
+        return (int) Turn::query()
+            ->whereIn('session_id', $this->conversations()->select('runtime_session_id'))
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->sum('credits');
+    }
+
+    /** Determine whether it has used up its monthly credits. */
+    public function isOverLimit(): bool
+    {
+        return $this->monthly_credit_limit !== null && $this->creditsThisMonth() >= $this->monthly_credit_limit;
+    }
+
+    /**
+     * Get the workspace.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Get the agent.
+     *
+     * @return BelongsTo<Agent, $this>
+     */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class)->withTrashed();
+    }
+
+    /**
+     * Get the channel account it answers.
+     *
+     * @return BelongsTo<ChannelAccount, $this>
+     */
+    public function channelAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChannelAccount::class);
+    }
+
+    /**
+     * Get its customer conversations.
+     *
+     * @return HasMany<AgentConversation, $this>
+     */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(AgentConversation::class, 'deployment_id');
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => DeploymentStatus::class,
+            'monthly_credit_limit' => 'integer',
+            'idle_minutes' => 'integer',
+        ];
+    }
+}

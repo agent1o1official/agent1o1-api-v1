@@ -64,10 +64,12 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         $skills = Skill::query()->whereKey($agent->refsOf(AgentToolKind::Skill))->where('workspace_id', $session->workspace_id)->orderBy('name')->get(['slug', 'name', 'description'])
             ->map(fn (Skill $skill): string => "- {$skill->slug}: {$skill->name}".($skill->description === null ? '' : " ({$skill->description})"));
         $readOnly = $agent->autonomy === AgentAutonomy::ReadOnly ? "\nYou are read-only: you can look things up but never change anything." : '';
+        $customer = $this->customerNote($session);
 
         return "You are {$agent->name}".($agent->description === null ? '' : ", {$agent->description}").'. Today is '.now($session->workspace->timezone ?? 'UTC')->format('l j F Y').'.'
             .($agent->instructions === null ? '' : "\n\n{$agent->instructions}")
             .$readOnly
+            .$customer
             .($skills->isEmpty() ? '' : "\n\nSkills you can load with use_skill:\n".$skills->implode("\n"));
     }
 
@@ -202,6 +204,21 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         }
 
         return $this->definition($session)?->autonomy === AgentAutonomy::ReadOnly ? new ActionVerdict(Screening::Refuse, 'this agent is read-only') : null;
+    }
+
+    /** Say who the agent is talking with when a customer reached it on a channel. */
+    private function customerNote(Session $session): string
+    {
+        $conversation = AgentConversation::query()->with('channelConversation.account', 'channelConversation.identity')->where('source', ConversationSource::Channel)->find($session->host_id);
+        $channel = $conversation?->channelConversation;
+
+        if ($channel === null) {
+            return '';
+        }
+
+        $name = $channel->identity->display_name ?? null;
+
+        return "\nYou are talking with a customer".($name === null ? '' : " ({$name})")." on {$channel->account->kind->label()}. They are not a member of the workspace: share only what your instructions allow, and keep replies short enough for a chat.";
     }
 
     /** Determine whether the session answers an eval case. */

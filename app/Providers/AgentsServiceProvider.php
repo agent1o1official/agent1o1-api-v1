@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Agents\AgentChannelDestination;
 use App\Services\Agents\AgentHost;
 use App\Services\Agents\AgentTriggerTarget;
+use App\Services\Channels\ChannelDestinations;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Support\ServiceProvider;
 
-/** Put worker agents on Runtime as a host, and on Triggers as something they start. */
+/** Put worker agents on Runtime as a host, on Triggers as something they start, and on Channels as where a deployed account's customers go. */
 final class AgentsServiceProvider extends ServiceProvider
 {
     /** Register any application services. */
@@ -18,6 +20,10 @@ final class AgentsServiceProvider extends ServiceProvider
     {
         $this->app->afterResolving(SessionHosts::class, function (SessionHosts $hosts): void {
             $hosts->register($this->app->make(AgentHost::class));
+        });
+
+        $this->app->afterResolving(ChannelDestinations::class, function (ChannelDestinations $destinations): void {
+            $destinations->register($this->app->make(AgentChannelDestination::class));
         });
 
         $this->app->afterResolving(TriggerTargets::class, function (TriggerTargets $targets): void {

@@ -6,6 +6,7 @@ namespace App\Models\Agents;
 
 use App\Enums\Agents\ConversationSource;
 use App\Models\Auth\User;
+use App\Models\Channels\ChannelConversation;
 use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
@@ -25,8 +26,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?AgentVersion $version
  * @property-read ?User $user
  * @property-read ?Session $runtimeSession
+ * @property-read ?AgentDeployment $deployment
+ * @property-read ?ChannelConversation $channelConversation
  */
-#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'source', 'title', 'last_message_at'])]
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at'])]
 #[Table(name: 'agent_threads')]
 class AgentConversation extends Model
 {
@@ -80,6 +83,26 @@ class AgentConversation extends Model
     public function runtimeSession(): BelongsTo
     {
         return $this->belongsTo(Session::class, 'runtime_session_id');
+    }
+
+    /**
+     * Get the deployment a customer conversation came through.
+     *
+     * @return BelongsTo<AgentDeployment, $this>
+     */
+    public function deployment(): BelongsTo
+    {
+        return $this->belongsTo(AgentDeployment::class, 'deployment_id');
+    }
+
+    /**
+     * Get the channel conversation answers go back to.
+     *
+     * @return BelongsTo<ChannelConversation, $this>
+     */
+    public function channelConversation(): BelongsTo
+    {
+        return $this->belongsTo(ChannelConversation::class, 'channel_conversation_id');
     }
 
     /**
