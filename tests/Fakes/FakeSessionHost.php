@@ -20,6 +20,8 @@ final class FakeSessionHost implements SessionHost
 
     public bool $allows = true;
 
+    public ?string $memoryScope = 'fake:memory';
+
     public function key(): string
     {
         return 'fake_host';
@@ -69,6 +71,11 @@ final class FakeSessionHost implements SessionHost
     public function canAccess(User $user, Session $session): bool
     {
         return $this->allows && $session->user_id === $user->id;
+    }
+
+    public function memoryScope(Session $session): ?string
+    {
+        return $this->memoryScope;
     }
 
     public function chargeReason(): string

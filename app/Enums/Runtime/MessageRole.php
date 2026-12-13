@@ -9,4 +9,5 @@ enum MessageRole: string
 {
     case User = 'user';
     case Assistant = 'assistant';
+    case Recap = 'recap';
 }

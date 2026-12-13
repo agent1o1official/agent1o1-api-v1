@@ -14,4 +14,22 @@ return [
 
     'chunk_bytes' => 400,
 
+    'context' => [
+        'default_window_tokens' => 128_000,
+        'history_share' => 0.6,
+        'chars_per_token' => 3,
+        'tokens_per_tool' => 400,
+        'output_tokens' => 8_192,
+        'min_history_tokens' => 4_000,
+        'replayed_result_chars' => 4_000,
+        'compact_after_messages' => (int) env('RUNTIME_COMPACT_AFTER_MESSAGES', 60),
+        'compact_at_ratio' => 0.5,
+        'keep_recent_messages' => 20,
+    ],
+
+    'memory' => [
+        'max_memories' => 200,
+        'injected_memories' => 30,
+    ],
+
 ];

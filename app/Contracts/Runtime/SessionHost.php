@@ -44,6 +44,9 @@ interface SessionHost
     /** Determine whether a member may read and steer a session. */
     public function canAccess(User $user, Session $session): bool;
 
+    /** Get the memory a session's turns share, as a scope key such as `agent:{id}`, or null for none. */
+    public function memoryScope(Session $session): ?string;
+
     /** Get the label a turn's credit charge carries. */
     public function chargeReason(): string;
 }

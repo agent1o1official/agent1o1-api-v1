@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Loop;
 
-use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\SessionHost;
 use App\Data\Ai\AiCallRequest;
 use App\Enums\Runtime\MessageRole;
@@ -18,8 +17,8 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runtime\Context\TurnContext;
 use App\Services\Runtime\Hosts\SessionHosts;
-use App\Services\Runtime\Tools\ToolRegistry;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\Error as StreamError;
 use Laravel\Ai\Streaming\Events\TextDelta;
@@ -41,7 +40,7 @@ final readonly class TurnRunner
 
     public function __construct(
         private SessionHosts $hosts,
-        private ToolRegistry $tools,
+        private TurnContext $context,
         private AiCalls $calls,
         private CreditGate $creditGate,
         private TurnLoop $loop,
@@ -68,8 +67,8 @@ final readonly class TurnRunner
 
             $this->creditGate->assertCanSpend($session->workspace);
             $model = $host->model($session);
-            $agent = new RuntimeAgent($session, $host->instructions($session), $this->tools->forTurn($turn, $host), $turn->user_message_id);
             $turn->forceFill(['model' => $model])->save();
+            $agent = $this->context->agentFor($turn, $host, $model);
 
             $outcome = $this->calls->run(
                 new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn, reason: $host->chargeReason()),

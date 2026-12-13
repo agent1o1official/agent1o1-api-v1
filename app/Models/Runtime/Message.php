@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?array<string, mixed> $usage
  * @property-read Session $session
  */
-#[Fillable(['session_id', 'turn_id', 'role', 'content', 'tool_calls', 'tool_results', 'usage'])]
+#[Fillable(['session_id', 'turn_id', 'role', 'content', 'tool_calls', 'tool_results', 'usage', 'compacted_into_id'])]
 #[Table(name: 'runtime_messages')]
 class Message extends Model
 {

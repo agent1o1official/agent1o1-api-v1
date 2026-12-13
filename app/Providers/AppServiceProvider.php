@@ -57,6 +57,7 @@ use App\Models\Notifications\NotificationRoute;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
+use App\Models\Runtime\Memory as RuntimeMemory;
 use App\Models\Runtime\Message as RuntimeMessage;
 use App\Models\Runtime\Session as RuntimeSession;
 use App\Models\Runtime\ToolCall as RuntimeToolCall;
@@ -218,6 +219,7 @@ class AppServiceProvider extends ServiceProvider
             'runtime_message' => RuntimeMessage::class,
             'runtime_turn' => RuntimeTurn::class,
             'runtime_tool_call' => RuntimeToolCall::class,
+            'runtime_memory' => RuntimeMemory::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
