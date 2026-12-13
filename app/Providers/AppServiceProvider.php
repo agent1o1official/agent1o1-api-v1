@@ -80,6 +80,9 @@ use App\Models\Orb\Rule as OrbRule;
 use App\Models\Orb\Task as OrbTask;
 use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
+use App\Models\Pages\Page;
+use App\Models\Pages\PageSection;
+use App\Models\Pages\PageVersion;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
@@ -167,6 +170,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurePlanLimits(): void
     {
+        $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Pages, fn (Workspace $workspace): int => Page::query()->where('workspace_id', $workspace->id)->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Workflows, fn (Workspace $workspace): int => Workflow::query()->where('workspace_id', $workspace->id)->visible()->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::ActiveTriggers, fn (Workspace $workspace): int => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count());
     }
@@ -276,6 +280,9 @@ class AppServiceProvider extends ServiceProvider
             'agent_reflection_run' => AgentReflectionRun::class,
             'agent_reflection' => AgentReflection::class,
             'agent_deployment' => AgentDeployment::class,
+            'page' => Page::class,
+            'page_version' => PageVersion::class,
+            'page_section' => PageSection::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

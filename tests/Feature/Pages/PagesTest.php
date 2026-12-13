@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Workflows\PublishWorkflow;
+use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use App\Models\Pages\Page;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use App\Services\Pages\PageSchema;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->workspace = Workspace::factory()->create();
+    $this->api = "/api/v1/workspaces/{$this->workspace->id}";
+    Passport::actingAs($this->workspace->owner);
+    $this->workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Greeter', 'slug' => 'greeter-'.Str::random(4), 'description' => 'Says hello']);
+    resolve(ReplaceWorkflowGraph::class)->handle($this->workflow, ['nodes' => [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'name', 'label' => 'Your name', 'required' => true]],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'greeting', 'value' => 'Hello {{ input.name }}']],
+    ], 'edges' => [['from' => 'in', 'to' => 'out']]]);
+});
+
+/** Make a page through the API. */
+function makePage(object $test): Page
+{
+    return Page::query()->findOrFail($test->postJson("{$test->api}/pages", ['workflow_id' => $test->workflow->id])->assertCreated()->json('data.page.id'));
+}
+
+it('starts a page with a field for each input, a Run button and a block per output, and publishes only a ready page', function (): void {
+    $page = makePage($this);
+    $blocks = collect(PageSchema::flatten($page->content['blocks']));
+
+    expect($page->name)->toBe('Greeter')
+        ->and($blocks->firstWhere('type', 'field')['props']['field_key'] ?? null)->toBe('name')
+        ->and($blocks->firstWhere('type', 'output')['props']['output_name'] ?? null)->toBe('greeting')
+        ->and($blocks->contains('type', 'submit'))->toBeTrue();
+
+    $this->getJson("{$this->api}/pages/{$page->id}")->assertOk()->assertJsonPath('data.page.issues.0.code', 'workflow_unpublished');
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertUnprocessable()->assertJsonPath('errors.problems.0', 'Publish the workflow first. A page can only run its published version.');
+
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk()->assertJsonPath('data.page.is_published', true)->assertJsonPath('data.page.has_unpublished_changes', false);
+    $this->getJson("{$this->api}/pages/{$page->id}/versions")->assertOk()->assertJsonPath('data.versions.0.kind', 'published');
+
+    $this->deleteJson("{$this->api}/pages/{$page->id}/publication")->assertOk()->assertJsonPath('data.page.is_published', false);
+});
+
+it('saves drafts safely: normalized, refused when edited elsewhere, and sharing outside the workspace only on a plan that allows it', function (): void {
+    $page = makePage($this);
+
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['content' => ['blocks' => [['id' => 'h1', 'type' => 'heading', 'props' => ['text' => 'Hi', 'level' => 9]], ['id' => 'c1', 'type' => 'column']]], 'base_revision' => 0])
+        ->assertOk()->assertJsonCount(1, 'data.page.content.blocks')->assertJsonPath('data.page.content.blocks.0.props.level', 2)->assertJsonPath('data.page.draft_revision', 1);
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['content' => ['blocks' => []], 'base_revision' => 0])->assertConflict();
+
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['access' => 'link'])->assertForbidden();
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['name' => 'Say hi', 'max_runs_per_day' => 20])->assertOk()->assertJsonPath('data.page.max_runs_per_day', 20);
+
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Viewer, 'joined_at' => now()]);
+    Passport::actingAs($member);
+    $this->getJson("{$this->api}/pages/{$page->id}")->assertOk();
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['name' => 'Mine'])->assertForbidden();
+});
+
+it('keeps versions to restore, a version B to test, copies, a fresh link, and saved sections', function (): void {
+    $page = makePage($this);
+    $original = $page->content;
+
+    $this->postJson("{$this->api}/pages/{$page->id}/versions", ['label' => 'Before redesign'])->assertCreated()->assertJsonPath('data.version.number', 1);
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['content' => ['blocks' => [['id' => 'h1', 'type' => 'heading', 'props' => ['text' => 'New']]]]])->assertOk();
+    $this->postJson("{$this->api}/pages/{$page->id}/versions/1/restore")->assertOk();
+    expect($page->refresh()->content)->toEqual($original)->and($page->versions()->count())->toBe(2);
+    $this->getJson("{$this->api}/pages/{$page->id}/versions/2")->assertOk()->assertJsonPath('data.version.kind', 'before_restore')->assertJsonPath('data.version.content.blocks.0.props.text', 'New');
+
+    $this->postJson("{$this->api}/pages/{$page->id}/variant")->assertOk();
+    $this->postJson("{$this->api}/pages/{$page->id}/variant")->assertConflict();
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['variant_content' => ['blocks' => [['id' => 'b1', 'type' => 'heading', 'props' => ['text' => 'Version B']]]]])->assertOk();
+    $this->postJson("{$this->api}/pages/{$page->id}/variant/promote")->assertOk()->assertJsonPath('data.page.content.blocks.0.props.text', 'Version B')->assertJsonPath('data.page.variant_content', null);
+
+    $this->postJson("{$this->api}/pages/{$page->id}/duplicate")->assertCreated()->assertJsonPath('data.page.name', 'Greeter (copy)');
+    $token = $page->refresh()->public_token;
+    expect($this->postJson("{$this->api}/pages/{$page->id}/link")->assertOk()->json('data.page.public_token'))->not->toBe($token);
+
+    $this->postJson("{$this->api}/page-sections", ['name' => 'Bad', 'block' => ['type' => 'column']])->assertUnprocessable();
+    $section = $this->postJson("{$this->api}/page-sections", ['name' => 'Hero', 'block' => ['type' => 'heading', 'props' => ['text' => 'Welcome']]])->assertCreated()->assertJsonPath('data.section.block.props.text', 'Welcome')->json('data.section.id');
+    $this->patchJson("{$this->api}/page-sections/{$section}", ['name' => 'Big hero'])->assertOk()->assertJsonPath('data.section.name', 'Big hero');
+    $this->getJson("{$this->api}/page-sections")->assertOk()->assertJsonCount(1, 'data.sections');
+    $this->deleteJson("{$this->api}/page-sections/{$section}")->assertNoContent();
+
+    $this->deleteJson("{$this->api}/pages/{$page->id}")->assertNoContent();
+});

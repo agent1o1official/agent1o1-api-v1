@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Internal\V1\Pages;
+
+use App\Enums\Workspaces\Permission;
+use App\Exceptions\Billing\FeatureNotAvailable;
+use App\Exceptions\Pages\PageChangeRefused;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Pages\StorePageRequest;
+use App\Http\Requests\Pages\UpdatePageRequest;
+use App\Http\Resources\Pages\PageResource;
+use App\Http\Responses\ApiResponse;
+use App\Models\Auth\User;
+use App\Models\Pages\Page;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use App\Services\Pages\Pages;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
+
+/** A workspace's pages: list them, make one for a Playbook, read, change and delete one. */
+final class PageController extends Controller
+{
+    private const int PER_PAGE = 50;
+
+    /** List them, newest change first, by Playbook or a search. */
+    public function index(Request $request, Workspace $workspace): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::PageView]);
+
+        $search = $request->string('search')->trim()->toString();
+        $pages = Page::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($request->filled('workflow_id'), fn (Builder $query): Builder => $query->where('workflow_id', $request->string('workflow_id')->toString()))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+            ->latest('updated_at')
+            ->cursorPaginate(self::PER_PAGE);
+
+        return ApiResponse::cursorPaginated(PageResource::collection($pages));
+    }
+
+    /** Make one for a Playbook, starting from a layout of its inputs and outputs. */
+    public function store(StorePageRequest $request, Workspace $workspace, #[CurrentUser] User $user, Pages $pages): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
+
+        $workflow = Workflow::query()->where('workspace_id', $workspace->id)->findOrFail($request->string('workflow_id')->toString());
+        $page = $pages->create($workflow, $user, $request->filled('name') ? $request->string('name')->toString() : null, $request->filled('description') ? $request->string('description')->toString() : null);
+
+        return ApiResponse::created(['page' => PageResource::make($page)], 'Page created.');
+    }
+
+    /** Read one, with what stops it publishing. */
+    public function show(Workspace $workspace, Page $page): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::PageView]);
+        abort_if($page->workspace_id !== $workspace->id, 404);
+
+        return ApiResponse::success(['page' => PageResource::make($page->load('workflow'))]);
+    }
+
+    /**
+     * Change one.
+     *
+     * @throws PageChangeRefused
+     * @throws FeatureNotAvailable
+     */
+    public function update(UpdatePageRequest $request, Workspace $workspace, Page $page, Pages $pages): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
+        abort_if($page->workspace_id !== $workspace->id, 404);
+
+        /** @var array<string, mixed> $changes */
+        $changes = $request->validated();
+
+        return ApiResponse::success(['page' => PageResource::make($pages->update($page, $changes)->load('workflow'))], 'Saved.');
+    }
+
+    /** Delete one. */
+    public function destroy(Workspace $workspace, Page $page, Pages $pages): Response
+    {
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
+        abort_if($page->workspace_id !== $workspace->id, 404);
+
+        $pages->delete($page);
+
+        return ApiResponse::noContent();
+    }
+}
