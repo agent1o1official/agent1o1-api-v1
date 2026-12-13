@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Pages\PageController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageDuplicateController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageInsightsController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageLinkController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PagePublicationController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageSectionController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageSubmissionController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageSubmissionExportController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVariantController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVariantPromotionController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVersionController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVersionRestoreController;
+use App\Http\Controllers\Pages\PublicPageController;
+use App\Http\Controllers\Pages\PublicPageEventController;
+use App\Http\Controllers\Pages\PublicPageMetaController;
+use App\Http\Controllers\Pages\PublicPageSubmissionController;
+use App\Http\Controllers\Pages\PublicPageUnlockController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('pages.')->group(function (): void {
@@ -26,8 +34,22 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::post('pages/{page}/versions', [PageVersionController::class, 'store'])->whereUuid('page')->name('versions.store');
     Route::get('pages/{page}/versions/{version}', [PageVersionController::class, 'show'])->whereUuid('page')->whereNumber('version')->name('versions.show');
     Route::post('pages/{page}/versions/{version}/restore', [PageVersionRestoreController::class, 'store'])->whereUuid('page')->whereNumber('version')->name('versions.restore');
+    Route::get('pages/{page}/insights', [PageInsightsController::class, 'show'])->whereUuid('page')->name('insights');
+    Route::get('pages/{page}/submissions/export', [PageSubmissionExportController::class, 'index'])->whereUuid('page')->name('submissions.export');
+    Route::get('pages/{page}/submissions', [PageSubmissionController::class, 'index'])->whereUuid('page')->name('submissions.index');
+    Route::post('pages/{page}/submissions', [PageSubmissionController::class, 'store'])->whereUuid('page')->middleware('throttle:60,1')->name('submissions.store');
+    Route::get('pages/{page}/submissions/{submission}', [PageSubmissionController::class, 'show'])->whereUuid(['page', 'submission'])->name('submissions.show');
     Route::get('page-sections', [PageSectionController::class, 'index'])->name('sections.index');
     Route::post('page-sections', [PageSectionController::class, 'store'])->name('sections.store');
     Route::patch('page-sections/{section}', [PageSectionController::class, 'update'])->whereUuid('section')->name('sections.update');
     Route::delete('page-sections/{section}', [PageSectionController::class, 'destroy'])->whereUuid('section')->name('sections.destroy');
+});
+
+Route::prefix('p/{token}')->where(['token' => '[A-Za-z0-9]{16,48}'])->as('public-pages.')->group(function (): void {
+    Route::get('/', [PublicPageController::class, 'show'])->middleware('throttle:page-reads')->name('show');
+    Route::get('meta', [PublicPageMetaController::class, 'show'])->middleware('throttle:page-reads')->name('meta');
+    Route::post('events', [PublicPageEventController::class, 'store'])->middleware('throttle:page-reads')->name('events');
+    Route::post('unlock', [PublicPageUnlockController::class, 'store'])->middleware('throttle:page-unlock')->name('unlock');
+    Route::post('submissions', [PublicPageSubmissionController::class, 'store'])->middleware('throttle:page-submissions')->name('submissions.store');
+    Route::get('submissions/{submission}', [PublicPageSubmissionController::class, 'show'])->middleware('throttle:page-reads')->name('submissions.show');
 });

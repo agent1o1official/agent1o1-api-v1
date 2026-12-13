@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Workflows\PublishWorkflow;
+use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Models\Auth\User;
+use App\Models\Pages\PageSubmission;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use App\Services\Pages\Pages;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    config()->set('ai.pricing.price_enforcement', 'off');
+    $this->workspace = Workspace::factory()->create();
+    $this->api = "/api/v1/workspaces/{$this->workspace->id}";
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Greeter', 'slug' => 'greeter-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'name', 'label' => 'Your name', 'required' => true]],
+        ['key' => 'secret', 'type' => 'workflow_output', 'config' => ['name' => 'internal', 'value' => 'hidden']],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'greeting', 'value' => 'Hello {{ input.name }}']],
+    ], 'edges' => [['from' => 'in', 'to' => 'secret'], ['from' => 'secret', 'to' => 'out']]]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+
+    $owner = $this->workspace->owner;
+    $pages = resolve(Pages::class);
+    $this->page = $pages->create($workflow, $owner);
+    $content = $this->page->content;
+    $content['blocks'] = array_values(array_filter($content['blocks'], fn (array $block): bool => $block['type'] !== 'output' || $block['props']['output_name'] !== 'internal'));
+    $this->page->update(['content' => $content]);
+    $pages->publish($this->page->refresh(), $owner);
+    $this->page->forceFill(['access' => 'link'])->save();
+    $this->public = "/api/v1/p/{$this->page->public_token}";
+});
+
+it('serves a live public page to strangers, runs the Playbook on submit, and shows only the outputs the page shows', function (): void {
+    $this->getJson($this->public)->assertOk()
+        ->assertJsonPath('data.page.name', 'Greeter')
+        ->assertJsonPath('data.page.branding.show', true)
+        ->assertJsonPath('data.page.locked', false);
+    expect(collect($this->getJson($this->public)->json('data.page.blocks'))->firstWhere('type', 'field')['field']['label'] ?? null)->toBe('Your name');
+
+    $this->postJson("{$this->public}/submissions", ['input' => []])->assertUnprocessable()->assertJsonValidationErrors('input.name');
+    $response = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202)->assertJsonPath('data.submission.state', 'completed');
+    expect($response->json('data.submission.outputs'))->toBe(['greeting' => 'Hello Ana'])->and($response->json('data.submission'))->not->toHaveKey('run_id');
+
+    $submission = $response->json('data.submission.id');
+    $this->getJson("{$this->public}/submissions/{$submission}")->assertNotFound();
+    $this->getJson("{$this->public}/submissions/{$submission}", ['X-Submission-Secret' => 'wrong'])->assertNotFound();
+    $this->getJson("{$this->public}/submissions/{$submission}", ['X-Submission-Secret' => $response->json('data.secret')])->assertOk()->assertJsonPath('data.submission.outputs.greeting', 'Hello Ana');
+
+    $this->postJson("{$this->public}/events", ['type' => 'start'])->assertNoContent();
+    $this->getJson("{$this->public}/meta")->assertOk()->assertJsonPath('data.meta.title', 'Greeter');
+
+    $this->page->update(['max_runs_per_day' => 1]);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(429);
+
+    $this->page->forceFill(['access' => 'workspace'])->save();
+    $this->getJson($this->public)->assertNotFound();
+});
+
+it('keeps a password page locked until the password is given, and the token stops working when the password changes', function (): void {
+    $this->page->forceFill(['access' => 'password', 'password' => 'open-sesame'])->save();
+
+    $this->getJson($this->public)->assertOk()->assertJsonPath('data.page.locked', true)->assertJsonPath('data.page.blocks', []);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertForbidden();
+    $this->postJson("{$this->public}/unlock", ['password' => 'nope'])->assertUnprocessable();
+
+    $token = $this->postJson("{$this->public}/unlock", ['password' => 'open-sesame'])->assertOk()->json('data.access_token');
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']], ['X-Page-Access' => $token])->assertStatus(202);
+
+    $this->page->forceFill(['password' => 'new-password'])->save();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']], ['X-Page-Access' => $token])->assertForbidden();
+});
+
+it('lets members use and test pages, see each submission, export them, and read the stats per version', function (): void {
+    Passport::actingAs($this->workspace->owner);
+    $this->page->forceFill(['published_variant_content' => $this->page->published_content, 'variant_content' => $this->page->content, 'variant_split' => 99])->save();
+
+    $this->getJson($this->public, ['X-Page-Visitor' => 'visitor-0001'])->assertOk();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']], ['X-Page-Visitor' => 'visitor-0001'])->assertStatus(202);
+    $this->postJson("{$this->api}/pages/{$this->page->id}/submissions", ['input' => ['name' => 'Tess'], 'test' => true])->assertStatus(202)->assertJsonPath('data.submission.is_test', true);
+
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions?include_tests=0")->assertOk()->assertJsonCount(1, 'data.submissions')->assertJsonPath('data.submissions.0.status', 'completed');
+    $id = PageSubmission::query()->where('is_test', true)->value('id');
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions/{$id}")->assertOk()->assertJsonPath('data.submission.outputs.greeting', 'Hello Tess')->assertJsonPath('data.submission.run_id', PageSubmission::query()->find($id)?->run_id);
+
+    $csv = $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertOk()->streamedContent();
+    expect($csv)->toContain('Your name')->toContain('Hello Ana')->toContain('Hello Tess')->not->toContain('hidden');
+
+    $insights = $this->getJson("{$this->api}/pages/{$this->page->id}/insights?days=7")->assertOk()->json('data.insights');
+    expect($insights['totals']['views'])->toBe(1)->and($insights['totals']['submissions'])->toBe(1)->and($insights['variants'])->toHaveCount(2);
+
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => 'viewer', 'joined_at' => now()]);
+    Passport::actingAs($viewer);
+    $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
+});

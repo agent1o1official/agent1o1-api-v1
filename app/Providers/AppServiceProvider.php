@@ -81,7 +81,9 @@ use App\Models\Orb\Task as OrbTask;
 use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
 use App\Models\Pages\Page;
+use App\Models\Pages\PageEvent;
 use App\Models\Pages\PageSection;
+use App\Models\Pages\PageSubmission;
 use App\Models\Pages\PageVersion;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
@@ -283,6 +285,8 @@ class AppServiceProvider extends ServiceProvider
             'page' => Page::class,
             'page_version' => PageVersion::class,
             'page_section' => PageSection::class,
+            'page_submission' => PageSubmission::class,
+            'page_event' => PageEvent::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
@@ -357,6 +361,8 @@ class AppServiceProvider extends ServiceProvider
     private function configureRateLimits(): void
     {
         RateLimiter::for('trigger-hooks', fn (Request $request): Limit => Limit::perMinute(config()->integer('triggers.hook_rate_limit_per_minute'))->by(Cast::string($request->route('token')) ?: $request->ip()));
+        RateLimiter::for('page-submissions', fn (Request $request): Limit => Limit::perMinute(10)->by('page-submit:'.Cast::string($request->route('token')).'|'.$request->ip()));
+        RateLimiter::for('page-unlock', fn (Request $request): Limit => Limit::perMinute(5)->by('page-unlock:'.Cast::string($request->route('token')).'|'.$request->ip()));
         RateLimiter::for('page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('page-read:'.$request->ip()));
         RateLimiter::for('workflow-builder-messages', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('workflow-builder-assist', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

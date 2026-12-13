@@ -43,6 +43,7 @@ use Override;
  * @property-read Workspace $workspace
  * @property-read ?Workflow $workflow
  * @property-read ?User $creator
+ * @property-read ?User $publisher
  */
 #[Fillable(['workspace_id', 'workflow_id', 'created_by', 'name', 'description', 'content', 'access', 'is_enabled', 'max_runs_per_day', 'share_title', 'share_description', 'share_image_url', 'hide_from_search', 'variant_content', 'variant_split'])]
 #[Hidden(['password'])]
@@ -83,6 +84,32 @@ class Page extends Model
         return $this->published_content !== null;
     }
 
+    /** Determine whether strangers can open it at its link: switched on, shared beyond the workspace, and live. */
+    public function isPubliclyAvailable(): bool
+    {
+        return $this->is_enabled && $this->access->isPublic() && $this->isPublished();
+    }
+
+    /** Determine whether an A/B test is live. */
+    public function isTestingVariant(): bool
+    {
+        return $this->published_variant_content !== null;
+    }
+
+    /**
+     * Get the content of a version, live or draft.
+     *
+     * @return ?array{blocks: array<int, array{id: string, type: string, width: string, props: array<string, mixed>, children?: array<int, mixed>}>, theme: array<string, mixed>}
+     */
+    public function contentFor(string $variant, bool $published = true): ?array
+    {
+        if ($variant === 'b') {
+            return $published ? $this->published_variant_content : $this->variant_content;
+        }
+
+        return $published ? $this->published_content : $this->content;
+    }
+
     /** Determine whether the draft differs from what visitors see. */
     public function hasUnpublishedChanges(): bool
     {
@@ -119,6 +146,36 @@ class Page extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Get the times it was used.
+     *
+     * @return HasMany<PageSubmission, $this>
+     */
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(PageSubmission::class);
+    }
+
+    /**
+     * Get what visitors did on it.
+     *
+     * @return HasMany<PageEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(PageEvent::class);
+    }
+
+    /**
+     * Get who published it last.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function publisher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'published_by');
     }
 
     /**
