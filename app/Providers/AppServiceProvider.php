@@ -71,6 +71,7 @@ use App\Models\Workflows\Tag;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
 use App\Models\Workflows\WorkflowNode;
+use App\Models\Workflows\WorkflowPublishRequest;
 use App\Models\Workflows\WorkflowVersion;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
@@ -202,6 +203,7 @@ class AppServiceProvider extends ServiceProvider
             'trigger' => Trigger::class,
             'workflow' => Workflow::class,
             'workflow_version' => WorkflowVersion::class,
+            'workflow_publish_request' => WorkflowPublishRequest::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

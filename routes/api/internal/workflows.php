@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderWorkflowController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\PublishApprovalPolicyController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestDecisionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestWithdrawalController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\RunContinueController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\RunRetryController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\TagController;
@@ -16,6 +20,7 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowInterfaceController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowInterfaceRunController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodePinController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodeTestController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowPublishRequestController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowRunController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowSummaryController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowTagController;
@@ -53,7 +58,17 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::post('{workflow}/nodes/{node}/pin', [WorkflowNodePinController::class, 'store'])->whereUuid(['workflow', 'node'])->name('nodes.pin');
         Route::delete('{workflow}/nodes/{node}/pin', [WorkflowNodePinController::class, 'destroy'])->whereUuid(['workflow', 'node'])->name('nodes.unpin');
         Route::patch('{workflow}/favorite', [WorkflowFavoriteController::class, 'update'])->whereUuid('workflow')->name('favorite.update');
+        Route::get('{workflow}/publish-requests', [WorkflowPublishRequestController::class, 'index'])->whereUuid('workflow')->name('publish-requests.index');
+        Route::post('{workflow}/publish-requests', [WorkflowPublishRequestController::class, 'store'])->whereUuid('workflow')->name('publish-requests.store');
+        Route::get('{workflow}/publish-requests/{publishRequest}', [WorkflowPublishRequestController::class, 'show'])->whereUuid(['workflow', 'publishRequest'])->name('publish-requests.show');
+        Route::post('{workflow}/publish-requests/{publishRequest}/approve', [PublishRequestDecisionController::class, 'store'])->whereUuid(['workflow', 'publishRequest'])->name('publish-requests.approve');
+        Route::post('{workflow}/publish-requests/{publishRequest}/reject', [PublishRequestDecisionController::class, 'destroy'])->whereUuid(['workflow', 'publishRequest'])->name('publish-requests.reject');
+        Route::post('{workflow}/publish-requests/{publishRequest}/withdraw', [PublishRequestWithdrawalController::class, 'store'])->whereUuid(['workflow', 'publishRequest'])->name('publish-requests.withdraw');
     });
+
+    Route::get('publish-approval-policy', [PublishApprovalPolicyController::class, 'show'])->name('publish-approval-policy.show');
+    Route::put('publish-approval-policy', [PublishApprovalPolicyController::class, 'update'])->name('publish-approval-policy.update');
+    Route::get('publish-requests', [PublishRequestController::class, 'index'])->name('publish-requests.index');
 
     Route::post('runs/{run}/retry', [RunRetryController::class, 'store'])->whereUuid('run')->name('runs.retry');
     Route::post('runs/{run}/continue', [RunContinueController::class, 'store'])->whereUuid('run')->name('runs.continue');

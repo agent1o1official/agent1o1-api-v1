@@ -6,6 +6,7 @@ namespace App\Actions\Workflows;
 
 use App\Enums\Workflows\WorkflowStatus;
 use App\Events\Workflows\WorkflowPublished;
+use App\Exceptions\Workflows\PublishReviewRefused;
 use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Auth\User;
 use App\Models\Workflows\Workflow;
@@ -29,12 +30,17 @@ final readonly class PublishWorkflow
     ) {}
 
     /**
-     * Publish the draft.
+     * Publish the draft, unless the workspace reviews changes first.
      *
      * @throws WorkflowInvalid
+     * @throws PublishReviewRefused
      */
     public function handle(Workflow $workflow, ?string $notes = null, ?User $publisher = null): WorkflowVersion
     {
+        if (! $workflow->is_internal && $workflow->workspace->requiresPublishApproval()) {
+            throw new PublishReviewRefused('This workspace reviews changes before they go live. Ask for a review instead.');
+        }
+
         return $this->publishGraph($workflow, $workflow->draftGraph(), $workflow->editorGraph(), $notes, $publisher);
     }
 

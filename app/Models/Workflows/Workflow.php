@@ -95,6 +95,16 @@ class Workflow extends Model
     }
 
     /**
+     * Get the requests to review its changes.
+     *
+     * @return HasMany<WorkflowPublishRequest, $this>
+     */
+    public function publishRequests(): HasMany
+    {
+        return $this->hasMany(WorkflowPublishRequest::class);
+    }
+
+    /**
      * Get its published versions.
      *
      * @return HasMany<WorkflowVersion, $this>

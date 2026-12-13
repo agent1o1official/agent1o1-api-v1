@@ -29,6 +29,8 @@ enum NotificationType: string
     case RunApprovalRequested = 'run.approval_requested';
     case AgentActionApprovalRequested = 'agent.action_approval_requested';
     case TriggerDisabled = 'trigger.disabled';
+    case PublishReviewRequested = 'workflow.publish_review_requested';
+    case PublishRequestDecided = 'workflow.publish_request_decided';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
@@ -50,6 +52,8 @@ enum NotificationType: string
             self::RunApprovalRequested => 'Run approval requested',
             self::AgentActionApprovalRequested => 'Agent action needs approval',
             self::TriggerDisabled => 'Trigger switched off',
+            self::PublishReviewRequested => 'Workflow change needs review',
+            self::PublishRequestDecided => 'Workflow change reviewed',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
@@ -106,6 +110,18 @@ enum NotificationType: string
                 defaultEmail: true,
                 needsAction: true,
                 actionLabel: 'Review actions',
+            ),
+            self::PublishReviewRequested => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Review changes',
+            ),
+            self::PublishRequestDecided => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Info,
+                actionLabel: 'Open workflow',
             ),
             self::TriggerDisabled => new NotificationDefinition(
                 category: NotificationCategory::Triggers,
@@ -177,6 +193,7 @@ enum NotificationType: string
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::TriggerDisabled => "{$workspace}/settings/triggers",
+            self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
         };
     }

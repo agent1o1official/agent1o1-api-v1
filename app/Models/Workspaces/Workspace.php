@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Workspaces;
 
+use App\Enums\Billing\Feature;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
@@ -31,6 +32,7 @@ use Override;
 /**
  * A team's shared space: its members, and everything they build.
  *
+ * @property bool $require_publish_approval
  * @property ?list<int> $credit_usage_notification_thresholds
  */
 #[Fillable(['name', 'slug', 'avatar', 'timezone', 'owner_id'])]
@@ -48,6 +50,7 @@ class Workspace extends Model
     protected $attributes = [
         'avatar' => null,
         'timezone' => 'UTC',
+        'require_publish_approval' => false,
         'credit_debt' => 0,
         'credit_overage_enabled' => false,
         'credit_overage_limit' => null,
@@ -253,6 +256,12 @@ class Workspace extends Model
         return once(fn (): ?Role => $this->members()->where('user_id', $user->id)->first()?->role);
     }
 
+    /** Determine whether workflow changes need a review before they go live: switched on, and the plan includes it. */
+    public function requiresPublishApproval(): bool
+    {
+        return $this->require_publish_approval && ($this->currentPlan()?->hasFeature(Feature::WorkflowApprovals) ?? false);
+    }
+
     /** Determine whether a super admin has suspended the workspace. */
     public function isSuspended(): bool
     {
@@ -267,6 +276,7 @@ class Workspace extends Model
     protected function casts(): array
     {
         return [
+            'require_publish_approval' => 'boolean',
             'suspended_at' => 'datetime',
             'credit_debt' => 'integer',
             'credit_overage_enabled' => 'boolean',
