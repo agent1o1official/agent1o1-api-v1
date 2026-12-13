@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Data\Channels\Button;
+use App\Data\Channels\OutgoingMessage;
+use App\Enums\Channels\ChannelMessageStatus;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelMessage;
+use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelDestinations;
+use App\Services\Channels\ChannelOutbox;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
+use Tests\Fakes\FakeChannelDestination;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    $this->destination = new FakeChannelDestination;
+    resolve(ChannelDestinations::class)->register($this->destination);
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/channels";
+    Passport::actingAs($this->workspace->owner);
+});
+
+it('connects a Telegram bot, reads private messages, mentions in groups and button presses, and replies with buttons', function (): void {
+    $token = '123456:'.str_repeat('A', 35);
+    Http::fake([
+        "api.telegram.org/bot{$token}/getMe" => Http::response(['ok' => true, 'result' => ['id' => 777, 'username' => 'helper_bot']]),
+        "api.telegram.org/bot{$token}/setWebhook" => Http::response(['ok' => true, 'result' => true]),
+        "api.telegram.org/bot{$token}/answerCallbackQuery" => Http::response(['ok' => true, 'result' => true]),
+        "api.telegram.org/bot{$token}/sendMessage" => Http::response(['ok' => true, 'result' => ['message_id' => 55]]),
+    ]);
+
+    $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'nope']])->assertJsonValidationErrors('credentials.token');
+    $id = $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => $token], 'destination' => 'fake_destination'])->assertCreated()
+        ->assertJsonPath('data.account.name', '@helper_bot')->assertJsonPath('data.account.external_id', '777')->assertJsonPath('data.setup', null)->json('data.account.id');
+    $account = ChannelAccount::query()->findOrFail($id);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/setWebhook') && $request['secret_token'] === $account->webhook_secret);
+
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    $headers = ['X-Telegram-Bot-Api-Secret-Token' => $account->webhook_secret];
+    $update = fn (int $id, string $type, string $text): array => ['update_id' => $id, 'message' => ['message_id' => $id, 'from' => ['id' => 9, 'first_name' => 'Sam'], 'chat' => ['id' => $type === 'private' ? 9 : -100, 'type' => $type], 'text' => $text]];
+
+    $this->postJson($url, $update(1, 'private', 'hi'))->assertUnauthorized();
+    $this->postJson($url, $update(1, 'private', 'hi'), $headers)->assertOk();
+    $this->postJson($url, $update(2, 'group', 'chatting among ourselves'), $headers)->assertOk();
+    $this->postJson($url, $update(3, 'group', '@helper_bot what time is it?'), $headers)->assertOk();
+    $this->postJson($url, ['update_id' => 4, 'callback_query' => ['id' => 'cb1', 'from' => ['id' => 9, 'first_name' => 'Sam'], 'message' => ['chat' => ['id' => 9]], 'data' => 'approve:1']], $headers)->assertOk();
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['hi', 'what time is it?', ''])
+        ->and(ChannelMessage::query()->where('payload->button_id', 'approve:1')->exists())->toBeTrue()
+        ->and(ChannelConversation::query()->count())->toBe(2);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/answerCallbackQuery') && $request['callback_query_id'] === 'cb1');
+
+    $private = ChannelConversation::query()->where('thread_key', '9')->sole();
+    $sent = resolve(ChannelOutbox::class)->send($private, new OutgoingMessage('Approve?', [new Button('approve:1', 'Approve')]));
+
+    expect($sent->refresh()->status)->toBe(ChannelMessageStatus::Sent)->and($sent->external_message_id)->toBe('55');
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === '9' && $request['reply_markup']['inline_keyboard'][0][0]['callback_data'] === 'approve:1');
+});
+
+it('connects a WhatsApp number with setup details, verifies Meta, reads signed messages, and falls back to the template outside the window', function (): void {
+    Http::fake([
+        'graph.facebook.com/v21.0/1234567?fields=*' => Http::response(['verified_name' => 'Acme', 'display_phone_number' => '+1 555 0100']),
+        'graph.facebook.com/v21.0/1234567/messages' => Http::sequence()
+            ->push(['messages' => [['id' => 'wamid.1']]])
+            ->push(['error' => ['code' => 131047, 'message' => 'Re-engagement message']], 400)
+            ->push(['messages' => [['id' => 'wamid.2']]]),
+    ]);
+
+    $response = $this->postJson("{$this->base}/accounts", ['kind' => 'whatsapp', 'destination' => 'fake_destination', 'credentials' => [
+        'phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'app_secret' => str_repeat('s', 32), 'template_name' => 'follow_up',
+    ]])->assertCreated()->assertJsonPath('data.account.name', 'Acme +1 555 0100');
+
+    $account = ChannelAccount::query()->sole();
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    expect($response->json('data.setup'))->toBe(['webhook_url' => $url, 'verify_token' => $account->webhook_secret]);
+
+    $this->get("{$url}?hub_mode=subscribe&hub_verify_token={$account->webhook_secret}&hub_challenge=4242")->assertOk()->assertSee('4242');
+    $this->get("{$url}?hub_mode=subscribe&hub_verify_token=wrong&hub_challenge=4242")->assertForbidden();
+
+    $payload = json_encode(['entry' => [['changes' => [['value' => [
+        'metadata' => ['phone_number_id' => '1234567'],
+        'contacts' => [['wa_id' => '15550001', 'profile' => ['name' => 'Sam']]],
+        'messages' => [
+            ['id' => 'wamid.in1', 'from' => '15550001', 'type' => 'text', 'text' => ['body' => 'Where is my order?']],
+            ['id' => 'wamid.in2', 'from' => '15550001', 'type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'yes', 'title' => 'Yes']]],
+            ['id' => 'wamid.in3', 'from' => '15550001', 'type' => 'sticker'],
+        ],
+    ]]]]]]);
+    $signed = ['X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', $payload, str_repeat('s', 32)), 'Content-Type' => 'application/json'];
+
+    $this->call('POST', $url, [], [], [], ['HTTP_X_HUB_SIGNATURE_256' => 'sha256=forged', 'CONTENT_TYPE' => 'application/json'], $payload)->assertUnauthorized();
+    $this->call('POST', $url, [], [], [], ['HTTP_X_HUB_SIGNATURE_256' => $signed['X-Hub-Signature-256'], 'CONTENT_TYPE' => 'application/json'], $payload)->assertOk();
+
+    $conversation = ChannelConversation::query()->sole();
+    expect(array_column($this->destination->received, 'text'))->toBe(['Where is my order?', 'Yes'])
+        ->and($conversation->identity->phone)->toBe('+15550001')
+        ->and($conversation->identity->display_name)->toBe('Sam');
+
+    $outbox = resolve(ChannelOutbox::class);
+    $outbox->send($conversation, new OutgoingMessage('Shipped. Need anything else?', [new Button('more', 'Yes'), new Button('done', 'No')]));
+    $late = $outbox->send($conversation, new OutgoingMessage("Your order\nhas arrived."));
+
+    expect($late->refresh()->external_message_id)->toBe('wamid.2');
+    Http::assertSent(fn (HttpRequest $request): bool => ($request['type'] ?? null) === 'interactive' && $request['interactive']['action']['buttons'][1]['reply']['id'] === 'done');
+    Http::assertSent(fn (HttpRequest $request): bool => ($request['type'] ?? null) === 'template' && $request['template']['name'] === 'follow_up' && $request['template']['components'][0]['parameters'][0]['text'] === 'Your order has arrived.');
+});

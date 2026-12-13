@@ -7,6 +7,8 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDriver;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelUnavailable;
+use App\Services\Channels\Drivers\TelegramDriver;
+use App\Services\Channels\Drivers\WhatsAppDriver;
 use Illuminate\Support\Manager;
 use InvalidArgumentException;
 
@@ -33,6 +35,18 @@ final class ChannelManager extends Manager
         }
 
         return $driver instanceof ChannelDriver ? $driver : throw new ChannelUnavailable($kind);
+    }
+
+    /** Create the Telegram driver. */
+    protected function createTelegramDriver(): ChannelDriver
+    {
+        return new TelegramDriver;
+    }
+
+    /** Create the WhatsApp driver. */
+    protected function createWhatsappDriver(): ChannelDriver
+    {
+        return new WhatsAppDriver;
     }
 
     /** Determine whether a service has a driver. */

@@ -18,6 +18,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelManager;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -35,7 +36,7 @@ final class ChannelAccountController extends Controller
     }
 
     /** Connect one. */
-    public function store(StoreChannelAccountRequest $request, Workspace $workspace, #[CurrentUser] User $user, ConnectChannelAccount $connect): JsonResponse
+    public function store(StoreChannelAccountRequest $request, Workspace $workspace, #[CurrentUser] User $user, ConnectChannelAccount $connect, ChannelManager $channels): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::ChannelManage]);
 
@@ -52,7 +53,10 @@ final class ChannelAccountController extends Controller
             $request->filled('destination_id') ? $request->string('destination_id')->toString() : null,
         );
 
-        return ApiResponse::created(['account' => ChannelAccountResource::make($account)], 'Account connected.');
+        return ApiResponse::created([
+            'account' => ChannelAccountResource::make($account),
+            'setup' => $channels->for($account->kind)->capabilities()->manualWebhook ? ['webhook_url' => route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]), 'verify_token' => $account->webhook_secret] : null,
+        ], 'Account connected.');
     }
 
     /** Show one. */
