@@ -28,5 +28,6 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/runs.php';
     require __DIR__.'/approvals.php';
     require __DIR__.'/triggers.php';
+    require __DIR__.'/runtime.php';
     require __DIR__.'/workflows.php';
 });

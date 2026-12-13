@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Runtime\Loop;
+
+use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Contracts\Runtime\SessionHost;
+use App\Data\Ai\AiCallRequest;
+use App\Enums\Runtime\MessageRole;
+use App\Enums\Runtime\ToolCallStatus;
+use App\Enums\Runtime\TurnErrorCode;
+use App\Enums\Runtime\TurnStatus;
+use App\Events\Runtime\TurnActivity;
+use App\Exceptions\Ai\ModelUnavailable;
+use App\Exceptions\Billing\CostLimitReached;
+use App\Exceptions\Billing\InsufficientCredits;
+use App\Models\Runtime\Turn;
+use App\Services\Ai\Calls\AiCalls;
+use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runtime\Hosts\SessionHosts;
+use App\Services\Runtime\Tools\ToolRegistry;
+use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Streaming\Events\Error as StreamError;
+use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Run one turn from start to finish: stream the reply to the host's channels, log its tool calls, stop early when asked, and settle it.
+ *
+ * The turn is claimed with a conditional update, so two workers never run it.
+ * It is charged once through AiCalls; a turn that throws isn't charged. When
+ * it settles, the next waiting turn of the session starts.
+ */
+final readonly class TurnRunner
+{
+    private const float CANCEL_CHECK_SECONDS = 1.0;
+
+    public function __construct(
+        private SessionHosts $hosts,
+        private ToolRegistry $tools,
+        private AiCalls $calls,
+        private CreditGate $creditGate,
+        private TurnLoop $loop,
+    ) {}
+
+    /** Run the turn. */
+    public function run(Turn $turn): void
+    {
+        if (! $this->claim($turn)) {
+            return;
+        }
+
+        $turn->refresh();
+        $session = $turn->session;
+        $host = $this->hosts->for($session);
+        $this->loop->changed($turn);
+
+        try {
+            if ($turn->isCancelRequested()) {
+                $this->settle($turn, '', TurnStatus::Cancelled);
+
+                return;
+            }
+
+            $this->creditGate->assertCanSpend($session->workspace);
+            $model = $host->model($session);
+            $agent = new RuntimeAgent($session, $host->instructions($session), $this->tools->forTurn($turn, $host), $turn->user_message_id);
+            $turn->forceFill(['model' => $model])->save();
+
+            $outcome = $this->calls->run(
+                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn, reason: $host->chargeReason()),
+                fn (array $providers): array => $this->consume($turn, $host, $agent->stream($turn->userMessage->content, provider: $providers)),
+            );
+
+            [$text, $cancelled, $calls, $results] = $outcome->result;
+            $turn->forceFill(['credits' => $outcome->credits, 'usage' => $outcome->usage->toArray()])->save();
+            $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results);
+        } catch (Throwable $exception) {
+            if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable) {
+                report($exception);
+            }
+
+            $this->fail($turn, $exception);
+        }
+    }
+
+    /** Fail a turn whose worker died, so its session is free again. */
+    public function failLost(Turn $turn): void
+    {
+        $this->fail($turn, new RuntimeException('The turn stopped before it finished.'), TurnErrorCode::Stale);
+    }
+
+    /** Move a queued turn to running, unless another worker already did. */
+    private function claim(Turn $turn): bool
+    {
+        return Turn::query()->whereKey($turn->id)->where('status', TurnStatus::Queued)->update(['status' => TurnStatus::Running, 'started_at' => now(), 'updated_at' => now()]) === 1;
+    }
+
+    /**
+     * Pull the stream to its end, relaying text in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled.
+     *
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>}
+     */
+    private function consume(Turn $turn, SessionHost $host, StreamableAgentResponse $stream): array
+    {
+        $text = '';
+        $buffer = '';
+        $calls = [];
+        $results = [];
+        $checked = microtime(true);
+        $chunk = config()->integer('runtime.chunk_bytes');
+
+        foreach ($stream as $event) {
+            if ($event instanceof TextDelta) {
+                $text .= $event->delta;
+                $buffer .= $event->delta;
+
+                if (strlen($buffer) >= $chunk) {
+                    event(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
+                    $buffer = '';
+                }
+            } elseif ($event instanceof ToolCallEvent) {
+                $calls[] = $event->toolCall->toArray();
+                $turn->toolCalls()->updateOrCreate(['tool_call_id' => $event->toolCall->id], ['session_id' => $turn->session_id, 'tool' => $event->toolCall->name, 'arguments' => $event->toolCall->arguments, 'status' => ToolCallStatus::Running, 'started_at' => now()]);
+                event(new TurnActivity($turn, $host, 'tool-started', ['tool_call_id' => $event->toolCall->id, 'name' => $event->toolCall->name]));
+            } elseif ($event instanceof ToolResultEvent && ! $event->preliminary) {
+                $results[] = $event->toolResult->toArray();
+                $output = $event->error ?? (is_scalar($event->toolResult->result) ? (string) $event->toolResult->result : json_encode($event->toolResult->result));
+                $turn->toolCalls()->where('tool_call_id', $event->toolResult->id)->update(['result' => $output, 'status' => $event->successful ? ToolCallStatus::Succeeded : ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
+                event(new TurnActivity($turn, $host, 'tool-finished', ['tool_call_id' => $event->toolResult->id, 'name' => $event->toolResult->name, 'successful' => $event->successful]));
+            } elseif ($event instanceof StreamError && ! $event->recoverable) {
+                throw new RuntimeException("Provider stream error: {$event->message}");
+            }
+
+            if (microtime(true) - $checked >= self::CANCEL_CHECK_SECONDS) {
+                $checked = microtime(true);
+                $turn->touch();
+
+                if ($turn->isCancelRequested()) {
+                    $this->flush($turn, $host, $buffer);
+
+                    return [$text, true, $calls, $results];
+                }
+            }
+        }
+
+        $this->flush($turn, $host, $buffer);
+
+        return [$text, $turn->isCancelRequested(), $calls, $results];
+    }
+
+    /** Send what is left of the reply's text. */
+    private function flush(Turn $turn, SessionHost $host, string $buffer): void
+    {
+        if ($buffer !== '') {
+            event(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
+        }
+    }
+
+    /**
+     * Write the reply and settle the turn, then start the next waiting one.
+     *
+     * @param  list<array<mixed>>  $calls
+     * @param  list<array<mixed>>  $results
+     */
+    private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = []): void
+    {
+        $reply = trim($text) === '' && $calls === [] ? null : $turn->session->messages()->create([
+            'turn_id' => $turn->id,
+            'role' => MessageRole::Assistant,
+            'content' => trim($text),
+            'tool_calls' => $calls ?: null,
+            'tool_results' => $results ?: null,
+            'usage' => $turn->usage,
+        ]);
+
+        $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => now()])->save();
+        $turn->session->forceFill(['last_activity_at' => now()])->save();
+        $this->loop->changed($turn);
+        $this->loop->startNext($turn->session);
+    }
+
+    /** Fail the turn with a reason safe to show, then start the next waiting one. */
+    private function fail(Turn $turn, Throwable $exception, ?TurnErrorCode $code = null): void
+    {
+        $code ??= match (true) {
+            $exception instanceof InsufficientCredits => TurnErrorCode::InsufficientCredits,
+            $exception instanceof CostLimitReached => TurnErrorCode::CostLimitReached,
+            $exception instanceof ModelUnavailable => TurnErrorCode::ModelUnavailable,
+            default => TurnErrorCode::Unknown,
+        };
+
+        $turn->toolCalls()->where('status', ToolCallStatus::Running)->update(['status' => ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
+        $turn->forceFill([
+            'status' => TurnStatus::Failed,
+            'error_code' => $code,
+            'error' => $code === TurnErrorCode::Unknown ? 'Something went wrong while answering. Please try again.' : ($code === TurnErrorCode::Stale ? 'The turn stopped before it finished. Please try again.' : $exception->getMessage()),
+            'finished_at' => now(),
+        ])->save();
+        $this->loop->changed($turn);
+        $this->loop->startNext($turn->session);
+    }
+}

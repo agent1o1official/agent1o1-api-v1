@@ -57,6 +57,10 @@ use App\Models\Notifications\NotificationRoute;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
+use App\Models\Runtime\Message as RuntimeMessage;
+use App\Models\Runtime\Session as RuntimeSession;
+use App\Models\Runtime\ToolCall as RuntimeToolCall;
+use App\Models\Runtime\Turn as RuntimeTurn;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
@@ -210,6 +214,10 @@ class AppServiceProvider extends ServiceProvider
             'workflow_builder_session' => WorkflowBuilderSession::class,
             'workflow_builder_draft_version' => WorkflowBuilderDraftVersion::class,
             'workflow_builder_message' => WorkflowBuilderMessage::class,
+            'runtime_session' => RuntimeSession::class,
+            'runtime_message' => RuntimeMessage::class,
+            'runtime_turn' => RuntimeTurn::class,
+            'runtime_tool_call' => RuntimeToolCall::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
