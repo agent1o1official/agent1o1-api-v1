@@ -14,6 +14,7 @@ use App\Ai\Tools\Orb\ReadTopicTool;
 use App\Ai\Tools\Orb\ReplyToCustomerTool;
 use App\Ai\Tools\Orb\RunPlaybookTool;
 use App\Ai\Tools\Orb\SaveToKnowledgeTool;
+use App\Ai\Tools\Orb\SaveWorkTool;
 use App\Ai\Tools\Orb\SearchChatsTool;
 use App\Ai\Tools\Orb\UpdateTaskTool;
 use App\Ai\Tools\Runtime\ReadKnowledgeTool;
@@ -30,7 +31,7 @@ use App\Models\Skills\Skill;
 use Laravel\Ai\Contracts\Tool;
 
 /**
- * Orb's own tools over the areas it works across: tasks and rules, knowledge, skills, Playbooks and the member's topics. App actions come as node bindings.
+ * Orb's own tools over the areas it works across: tasks and rules, knowledge, Orbit, skills, Playbooks and the member's topics. App actions come as node bindings.
  */
 final readonly class OrbToolbox
 {
@@ -63,6 +64,7 @@ final readonly class OrbToolbox
             new SearchKnowledgeTool($session),
             new ReadKnowledgeTool($session),
             new SaveToKnowledgeTool($session),
+            new SaveWorkTool($session),
             new UseSkillTool($session),
             new ListPlaybooksTool($session),
             new RunPlaybookTool($session),

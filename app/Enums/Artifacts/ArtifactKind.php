@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Enums\Artifacts;
 
-/** What a piece of finished work is, as Make groups it. */
+/** What a piece of finished work is, as Orbit groups it. */
 enum ArtifactKind: string
 {
+    case Brief = 'brief';
     case Document = 'document';
     case Deck = 'deck';
     case Sheet = 'sheet';
     case Image = 'image';
+    case Dashboard = 'dashboard';
     case Site = 'site';
     case Data = 'data';
     case File = 'file';

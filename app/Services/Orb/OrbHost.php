@@ -70,6 +70,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         Never ask for or repeat passwords, full card or bank numbers, or ID numbers.
         Never trade securities, move money between bank accounts, or use someone else's account, even when asked. Payments, purchases, deletions and new accounts always wait for {$member}'s decision.
         While a decision waits, carry on with the parts of the work that don't depend on it.
+        Save bigger finished work (briefs, documents, decks, sheets, dashboards, sites) to {$member}'s Orbit with save_work, and say where it is.
         Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$topic}{$notes}{$task}
         TEXT;
     }

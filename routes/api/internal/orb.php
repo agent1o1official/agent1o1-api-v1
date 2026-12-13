@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Internal\V1\Orb\HandoffReplyController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryResetController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
+use App\Http\Controllers\Api\Internal\V1\Orb\OrbitController;
 use App\Http\Controllers\Api\Internal\V1\Orb\PrivacySettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
@@ -36,6 +37,7 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::post('tasks/{task}/runs', [TaskRunController::class, 'store'])->whereUuid('task')->middleware('throttle:20,1')->name('tasks.runs.store');
     Route::post('tasks/{task}/customer-replies', [HandoffReplyController::class, 'store'])->whereUuid('task')->middleware('throttle:60,1')->name('tasks.customer-replies');
     Route::post('tasks/{task}/hand-back', [HandoffHandBackController::class, 'store'])->whereUuid('task')->name('tasks.hand-back');
+    Route::get('orbit', [OrbitController::class, 'index'])->name('orbit.index');
     Route::get('decisions', [DecisionController::class, 'index'])->name('decisions.index');
     Route::post('decisions/{approval}/allow', [DecisionAllowController::class, 'store'])->whereUuid('approval')->name('decisions.allow');
     Route::post('decisions/{approval}/decline', [DecisionDeclineController::class, 'store'])->whereUuid('approval')->name('decisions.decline');
