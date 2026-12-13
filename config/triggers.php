@@ -99,7 +99,8 @@ return [
     |
     | Plain URLs and app readers switched on as triggers. No trigger polls more
     | often than the minimum or its plan allows; one poll looks at a capped
-    | number of items. A quiet trigger waits one more interval for every few
+    | number of items. A "deleted" trigger keeps at most max_tracked ids to
+    | notice what went missing; a longer list is refused. A quiet trigger waits one more interval for every few
     | empty polls, up to a multiple. A temporary error (a rate limit, a 5xx)
     | only counts toward the breaker after many in a row.
     |
@@ -110,6 +111,10 @@ return [
     'min_poll_interval_minutes' => (int) env('TRIGGERS_MIN_POLL_INTERVAL_MINUTES', 1),
 
     'poll_max_items' => (int) env('TRIGGERS_POLL_MAX_ITEMS', 100),
+
+    'removal' => [
+        'max_tracked' => (int) env('TRIGGERS_REMOVAL_MAX_TRACKED', 2000),
+    ],
 
     'poll_lock_seconds' => (int) env('TRIGGERS_POLL_LOCK_SECONDS', 600),
 
