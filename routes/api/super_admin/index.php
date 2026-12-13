@@ -37,4 +37,5 @@ $group->group(function () use ($authenticated, $full): void {
     require __DIR__.'/pricing.php';
     require __DIR__.'/revenue.php';
     require __DIR__.'/models.php';
+    require __DIR__.'/catalog.php';
 });
