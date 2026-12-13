@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderWorkflowController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\RunContinueController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\RunRetryController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\TagController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowDryRunController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowFavoriteController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowGraphController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodePinController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodeTestController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowRunController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowSummaryController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowTagController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowTrashController;
@@ -33,6 +36,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::delete('{workflow}/force', [WorkflowTrashController::class, 'destroy'])->whereUuid('workflow')->name('force-destroy');
         Route::post('{workflow}/duplicate', [WorkflowDuplicateController::class, 'store'])->whereUuid('workflow')->name('duplicate');
         Route::put('{workflow}/graph', [WorkflowGraphController::class, 'update'])->whereUuid('workflow')->name('graph');
+        Route::post('{workflow}/runs', [WorkflowRunController::class, 'store'])->whereUuid('workflow')->name('runs.store');
         Route::post('{workflow}/validate', [WorkflowValidationController::class, 'store'])->whereUuid('workflow')->name('validate');
         Route::post('{workflow}/dry-run', [WorkflowDryRunController::class, 'store'])->whereUuid('workflow')->name('dry-run');
         Route::post('{workflow}/nodes/{node}/test', [WorkflowNodeTestController::class, 'store'])->whereUuid(['workflow', 'node'])->name('nodes.test');
@@ -45,6 +49,9 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::delete('{workflow}/nodes/{node}/pin', [WorkflowNodePinController::class, 'destroy'])->whereUuid(['workflow', 'node'])->name('nodes.unpin');
         Route::patch('{workflow}/favorite', [WorkflowFavoriteController::class, 'update'])->whereUuid('workflow')->name('favorite.update');
     });
+
+    Route::post('runs/{run}/retry', [RunRetryController::class, 'store'])->whereUuid('run')->name('runs.retry');
+    Route::post('runs/{run}/continue', [RunContinueController::class, 'store'])->whereUuid('run')->name('runs.continue');
 
     Route::prefix('folders')->as('folders.')->group(function (): void {
         Route::get('/', [FolderController::class, 'index'])->name('index');

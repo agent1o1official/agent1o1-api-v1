@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Workflows\Engine;
+
+use App\Contracts\Integrations\SupportsTriggerMode;
+use App\Data\Integrations\NodeContext;
+use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Runs\NodeRunStatus;
+use App\Exceptions\Workflows\RunNotContinuable;
+use App\Jobs\Workflows\DispatchNextNodesJob;
+use App\Models\Approvals\Approval;
+use App\Models\Runs\NodeRun;
+use App\Models\Runs\Run;
+use App\Models\Workflows\Workflow;
+use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Integrations\Secrets\ResolvedSecrets;
+use App\Services\Integrations\Secrets\SecretRedactor;
+use App\Services\Integrations\Secrets\SecretResolver;
+use App\Services\Integrations\Templates\TemplateResolver;
+use App\Services\Runs\RunBudget;
+use App\Services\Workflows\Templates\EditorMetadata;
+use App\Services\Workflows\Templates\ResolvedConfigCaster;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Run one step of a workflow run, and settle the steps that wait on something outside the run.
+ *
+ * A step's settings are filled from the run's data first; secrets go into
+ * the template data only, never to the node, and are scrubbed from what it
+ * returns. Moving on after a step settles happens in its own job.
+ *
+ * @phpstan-import-type Graph from Workflow
+ * @phpstan-import-type GraphNode from Workflow
+ */
+final readonly class WorkflowRunner
+{
+    public const string DELAY = 'delay';
+
+    public function __construct(
+        private NodeRegistry $nodes,
+        private StepFailureHandler $failures,
+        private TemplateResolver $templates,
+        private ResolvedConfigCaster $caster,
+        private SecretResolver $secrets,
+        private SecretRedactor $redactor,
+        private RunBudget $budget,
+        private Breakpoints $breakpoints,
+        private JoinResults $joins,
+    ) {}
+
+    /** Run a pending step, unless another worker has it or its run is over; a step continued from a breakpoint doesn't stop again. */
+    public function executeStep(NodeRun $nodeRun, bool $pastBreakpoint = false): void
+    {
+        if ($nodeRun->status !== NodeRunStatus::Pending) {
+            return;
+        }
+
+        $run = $nodeRun->run;
+
+        if ($run->status->isTerminal()) {
+            $nodeRun->transitionFrom([NodeRunStatus::Pending], ['status' => NodeRunStatus::Cancelled, 'finished_at' => now()]);
+
+            return;
+        }
+
+        $graph = RunGraph::of($run);
+        $node = RunGraph::node($graph, $nodeRun->key, $nodeRun->type);
+        $context = $this->context($run, $nodeRun);
+        $secrets = $this->secrets->forConfig($run->workspace_id, EditorMetadata::strip($node['config']));
+        $config = Cast::array($this->templates->resolve(EditorMetadata::strip($node['config']), [...$context, ...$secrets->context()]));
+
+        if (! $pastBreakpoint && $this->breakpoints->shouldPause($run, $nodeRun)) {
+            $this->breakpoints->pause($nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues())));
+
+            return;
+        }
+
+        if (! $nodeRun->transitionFrom([NodeRunStatus::Pending], ['status' => NodeRunStatus::Running, 'started_at' => now()])) {
+            return;
+        }
+
+        if ($nodeRun->type === GraphAdvancer::JOIN_PATHS) {
+            $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config)));
+
+            return;
+        }
+
+        $this->executeNode($run, $nodeRun, $node, $config, $graph, $context, $secrets);
+    }
+
+    /**
+     * Settle a waiting step with the payload its one-time callback URL received.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @throws ModelNotFoundException when the token is unknown, used or expired
+     */
+    public function resolveCallback(string $token, array $payload = []): NodeRun
+    {
+        $nodeRun = NodeRun::query()
+            ->where('callback_token', $token)
+            ->where('status', NodeRunStatus::AwaitingCallback)
+            ->where(fn (Builder $query): Builder => $query->whereNull('callback_expires_at')->orWhere('callback_expires_at', '>', now()))
+            ->firstOrFail();
+
+        if (! $nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Completed, 'output' => $payload, 'finished_at' => now(), 'callback_token' => null])) {
+            throw (new ModelNotFoundException)->setModel(NodeRun::class);
+        }
+
+        DispatchNextNodesJob::afterSettling($nodeRun->run_id, $nodeRun->id);
+
+        return $nodeRun;
+    }
+
+    /** Settle a waiting step past its deadline: carry on when it is set to, otherwise fail it. */
+    public function expireWait(NodeRun $nodeRun): void
+    {
+        if ($nodeRun->status !== NodeRunStatus::AwaitingCallback) {
+            return;
+        }
+
+        $run = $nodeRun->run;
+        $graph = RunGraph::of($run);
+
+        if ((bool) (RunGraph::node($graph, $nodeRun->key)['config']['continue_on_timeout'] ?? false)) {
+            if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Completed, 'output' => ['timed_out' => true], 'finished_at' => now(), 'callback_token' => null])) {
+                DispatchNextNodesJob::afterSettling($run->id, $nodeRun->id);
+            }
+
+            return;
+        }
+
+        if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Failed, 'error' => 'Wait timed out.', 'finished_at' => now(), 'callback_token' => null])) {
+            $this->failures->routeFailureOrFailRun($run, $nodeRun, $graph);
+        }
+    }
+
+    /** Carry on or fail the workflow step an approval was holding, once it is decided, expired or withdrawn. */
+    public function resolveApproval(Approval $approval): void
+    {
+        $nodeRun = $approval->source === ApprovalSource::WorkflowStep ? $approval->nodeRun : null;
+
+        if (! $nodeRun instanceof NodeRun || $nodeRun->status !== NodeRunStatus::AwaitingApproval) {
+            return;
+        }
+
+        if ($approval->status === ApprovalStatus::Approved) {
+            $output = array_filter([
+                'approved' => true,
+                'inputs' => ($approval->form['fields'] ?? []) === [] ? null : $approval->decision_inputs ?? [],
+                'message' => $approval->decision_note,
+            ], fn (mixed $value): bool => $value !== null);
+
+            if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingApproval], ['status' => NodeRunStatus::Completed, 'output' => $output, 'finished_at' => now()])) {
+                DispatchNextNodesJob::afterSettling($nodeRun->run_id, $nodeRun->id);
+            }
+
+            return;
+        }
+
+        $reason = match ($approval->status) {
+            ApprovalStatus::Expired => 'Approval expired.',
+            ApprovalStatus::Withdrawn => 'Approval withdrawn.',
+            default => 'Approval rejected.'.($approval->decision_note === null ? '' : " {$approval->decision_note}"),
+        };
+
+        if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingApproval], ['status' => NodeRunStatus::Failed, 'error' => $reason, 'finished_at' => now()])) {
+            $this->failures->routeFailureOrFailRun($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run));
+        }
+    }
+
+    /**
+     * Carry a debug run on from where it stopped, to the next breakpoint or one step at a time.
+     *
+     * @throws RunNotContinuable
+     */
+    public function continueFromBreakpoint(Run $run, bool $stepThrough = false): int
+    {
+        return $this->breakpoints->resume($run, $stepThrough);
+    }
+
+    /**
+     * Call the step's node and settle it; pinned data stands in only on a manual run, and a trigger step that started the run outputs its item.
+     *
+     * @param  GraphNode  $node
+     * @param  array<string, mixed>  $config
+     * @param  Graph  $graph
+     * @param  array{input: array<string, mixed>, nodes: array<string, mixed>}  $context
+     */
+    private function executeNode(Run $run, NodeRun $nodeRun, array $node, array $config, array $graph, array $context, ResolvedSecrets $secrets): void
+    {
+        $pinned = $node['pinned_data'] ?? null;
+
+        if (is_array($pinned) && $run->trigger_type === 'manual') {
+            $this->settle($run, $nodeRun, $pinned);
+
+            return;
+        }
+
+        try {
+            $secrets->assertComplete();
+            $this->budget->assertWithin($run);
+
+            $contract = $this->nodes->resolve($nodeRun->type);
+            $typed = $this->caster->cast($contract->configSchema(), EditorMetadata::strip($node['config']), $config);
+
+            $output = $contract instanceof SupportsTriggerMode && $run->entry_node_key === $nodeRun->key
+                ? $context['input']
+                : $contract->execute(new NodeContext($run->workspace_id, $run->triggered_by, $run->id, $context), $typed);
+
+            $output = Cast::array($this->redactor->redact($output, $secrets->sensitiveValues()));
+
+            $this->settle($run, $nodeRun, $output, $nodeRun->type === self::DELAY ? Cast::int($output['seconds'] ?? 0) : 0);
+        } catch (Throwable $e) {
+            Log::warning('Workflow step failed.', ['run_id' => $run->id, 'node_key' => $nodeRun->key, 'node_type' => $nodeRun->type, 'attempt' => $nodeRun->attempt, 'error' => $this->redactor->redactString($e->getMessage(), $secrets->sensitiveValues())]);
+
+            $this->failures->handle($run, $nodeRun, $node, $graph, $e, $secrets->sensitiveValues());
+        }
+    }
+
+    /**
+     * Complete a running step and move the run on, after a delay when the step asked for one.
+     *
+     * @param  array<string, mixed>  $output
+     */
+    private function settle(Run $run, NodeRun $nodeRun, array $output, int $delaySeconds = 0): void
+    {
+        $usage = is_array($output['usage'] ?? null) ? $output['usage'] : null;
+
+        if (! $nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Completed, 'output' => $output, 'usage' => $usage, 'finished_at' => now()])) {
+            return;
+        }
+
+        $pending = DispatchNextNodesJob::afterSettling($run->id, $nodeRun->id);
+
+        if ($delaySeconds > 0) {
+            $pending->delay(now()->addSeconds($delaySeconds));
+        }
+    }
+
+    /**
+     * Get the run's data for templates: its input and every completed step's output.
+     *
+     * @return array{input: array<string, mixed>, nodes: array<string, mixed>}
+     */
+    private function context(Run $run, NodeRun $nodeRun): array
+    {
+        /** @var array<string, mixed> $outputs */
+        $outputs = $run->nodeRuns()->where('status', NodeRunStatus::Completed)->whereKeyNot($nodeRun->id)->pluck('output', 'key')->all();
+
+        return ['input' => $run->input ?? [], 'nodes' => $outputs];
+    }
+}

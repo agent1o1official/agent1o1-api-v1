@@ -43,4 +43,8 @@ Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->witho
 
 Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->withoutOverlapping();
 
+Schedule::command('workflows:expire-waits')->everyMinute()->onOneServer()->withoutOverlapping();
+
+Schedule::command('workflows:fail-stuck-steps')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
