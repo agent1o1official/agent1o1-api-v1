@@ -7,9 +7,11 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDriver;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelUnavailable;
+use App\Services\Channels\Drivers\DiscordDriver;
 use App\Services\Channels\Drivers\EmailDriver;
 use App\Services\Channels\Drivers\SlackDriver;
 use App\Services\Channels\Drivers\SmsDriver;
+use App\Services\Channels\Drivers\TeamsDriver;
 use App\Services\Channels\Drivers\TelegramDriver;
 use App\Services\Channels\Drivers\WhatsAppDriver;
 use Illuminate\Support\Manager;
@@ -44,6 +46,18 @@ final class ChannelManager extends Manager
     protected function createTelegramDriver(): ChannelDriver
     {
         return new TelegramDriver;
+    }
+
+    /** Create the Teams driver. */
+    protected function createTeamsDriver(): ChannelDriver
+    {
+        return new TeamsDriver;
+    }
+
+    /** Create the Discord driver. */
+    protected function createDiscordDriver(): ChannelDriver
+    {
+        return new DiscordDriver;
     }
 
     /** Create the email driver. */

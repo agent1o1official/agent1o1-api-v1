@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Webhooks\Billing\PaymentWebhookController;
 use App\Http\Controllers\Webhooks\Channels\ChannelPlatformWebhookController;
 use App\Http\Controllers\Webhooks\Channels\ChannelWebhookController;
+use App\Http\Controllers\Webhooks\Channels\DiscordOAuthController;
 use App\Http\Controllers\Webhooks\Channels\SlackOAuthController;
 use App\Http\Controllers\Webhooks\Triggers\ProviderIngressController;
 use App\Http\Controllers\Webhooks\Triggers\TriggerWebhookController;
@@ -26,6 +27,7 @@ Route::prefix('hooks')->as('hooks.')->group(function (): void {
     Route::match(['get', 'post'], 'apps/{provider}', ProviderIngressController::class)->where('provider', '[a-z_]+')->middleware('throttle:1200,1')->name('apps');
     Route::post('channels/{kind}/events', ChannelPlatformWebhookController::class)->whereIn('kind', ['slack', 'email', 'teams', 'discord'])->middleware('throttle:1200,1')->name('channels.platform');
     Route::get('channels/slack/oauth', SlackOAuthController::class)->middleware('throttle:60,1')->name('channels.slack-oauth');
+    Route::get('channels/discord/oauth', DiscordOAuthController::class)->middleware('throttle:60,1')->name('channels.discord-oauth');
     Route::match(['get', 'post'], 'channels/{account}/{secret}', ChannelWebhookController::class)->whereUuid('account')->where('secret', '[A-Za-z0-9]{64}')->middleware('throttle:1200,1')->name('channels');
     Route::post('wait/{token}', WaitCallbackController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('wait-callback');
     Route::match(['get', 'post'], '{token}', TriggerWebhookController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('trigger');

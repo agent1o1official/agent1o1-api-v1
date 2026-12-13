@@ -11,6 +11,20 @@ return [
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),
     ],
 
+    'teams' => [
+        'app_id' => env('CHANNELS_TEAMS_APP_ID'),
+        'app_password' => env('CHANNELS_TEAMS_APP_PASSWORD'),
+        'token_tenant' => env('CHANNELS_TEAMS_TOKEN_TENANT', 'botframework.com'),
+    ],
+
+    'discord' => [
+        'application_id' => env('CHANNELS_DISCORD_APPLICATION_ID'),
+        'public_key' => env('CHANNELS_DISCORD_PUBLIC_KEY'),
+        'bot_token' => env('CHANNELS_DISCORD_BOT_TOKEN'),
+        'client_secret' => env('CHANNELS_DISCORD_CLIENT_SECRET'),
+        'permissions' => '274877975552',
+    ],
+
     'slack' => [
         'client_id' => env('CHANNELS_SLACK_CLIENT_ID'),
         'client_secret' => env('CHANNELS_SLACK_CLIENT_SECRET'),

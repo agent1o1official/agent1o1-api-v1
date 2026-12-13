@@ -59,7 +59,7 @@ it('connects an account through its driver without exposing its secrets, and ref
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'abc']])->assertUnprocessable()->assertJsonPath('message', 'This Telegram account is already connected to a workspace. Disconnect it there first.');
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'bad']])->assertUnprocessable();
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => []])->assertJsonValidationErrors('credentials.token');
-    $this->postJson("{$this->base}/accounts", ['kind' => 'discord', 'credentials' => []])->assertUnprocessable()->assertJsonPath('message', "Discord isn't available yet.");
+    $this->postJson("{$this->base}/accounts", ['kind' => 'discord', 'credentials' => []])->assertUnprocessable()->assertJsonPath('message', 'Install Discord from Settings → Channels → Discord.');
 });
 
 it('takes a webhook once per event, signed, and routes it to the account destination', function (): void {

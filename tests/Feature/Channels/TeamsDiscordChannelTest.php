@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Data\Channels\Button;
+use App\Data\Channels\OutgoingMessage;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelDestinations;
+use App\Services\Channels\ChannelOutbox;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Laravel\Passport\Passport;
+use Tests\Fakes\FakeChannelDestination;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    $this->destination = new FakeChannelDestination;
+    resolve(ChannelDestinations::class)->register($this->destination);
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/channels";
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Base64url-encode a token part. */
+function b64url(string $value): string
+{
+    return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+}
+
+it('connects a Teams organisation with a code, checks Bot Framework tokens, and replies with card buttons', function (): void {
+    config()->set('channels.teams', ['app_id' => 'bot-app', 'app_password' => 'pw', 'token_tenant' => 'botframework.com']);
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $certificate = openssl_csr_sign(openssl_csr_new(['commonName' => 'botframework'], $key), null, $key, 1);
+    openssl_x509_export($certificate, $pem);
+    $x5c = str_replace(['-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----', "\n"], '', $pem);
+    $serviceUrl = 'https://smba.trafficmanager.net/emea/';
+
+    Http::fake([
+        'login.botframework.com/v1/.well-known/keys' => Http::response(['keys' => [['kid' => 'k1', 'x5c' => [$x5c]]]]),
+        'login.botframework.com/v1/.well-known/openidconfiguration' => Http::response(['jwks_uri' => 'https://login.botframework.com/v1/.well-known/keys']),
+        'login.microsoftonline.com/*' => Http::response(['access_token' => 'bot-token', 'expires_in' => 3600]),
+        'smba.trafficmanager.net/*' => Http::response(['id' => 'act-out']),
+    ]);
+
+    $token = function (array $claims = []) use ($key): string {
+        $head = b64url(json_encode(['alg' => 'RS256', 'kid' => 'k1']));
+        $body = b64url(json_encode([...['iss' => 'https://api.botframework.com', 'aud' => 'bot-app', 'exp' => time() + 600, 'nbf' => time() - 10], ...$claims]));
+        openssl_sign("{$head}.{$body}", $signature, $key, OPENSSL_ALGO_SHA256);
+
+        return "Bearer {$head}.{$body}.".b64url($signature);
+    };
+    $activity = fn (string $id, string $text, array $extra = []): array => ['type' => 'message', 'id' => $id, 'text' => $text, 'serviceUrl' => $serviceUrl, 'from' => ['id' => '29:u', 'aadObjectId' => 'aad-1', 'name' => 'Sam'], 'conversation' => ['id' => 'conv-1'], 'channelData' => ['tenant' => ['id' => 'tenant-1']], ...$extra];
+    $url = route('hooks.channels.platform', ['kind' => 'teams']);
+    $send = fn (array $body, string $auth): TestResponse => $this->postJson($url, $body, ['Authorization' => $auth]);
+
+    $code = $this->postJson("{$this->base}/teams/connect-code")->assertOk()->json('data.code');
+
+    $send($activity('a0', 'hi'), $token(['aud' => 'someone-else']))->assertUnauthorized();
+    $send($activity('a1', "<at>Bot</at> connect {$code}"), $token())->assertOk();
+
+    $account = ChannelAccount::query()->sole();
+    $account->update(['destination' => 'fake_destination']);
+    expect($account->external_id)->toBe('tenant-1')->and($account->workspace_id)->toBe($this->workspace->id);
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'conversations/conv-1/activities') && str_contains($request['text'], 'now connected'));
+
+    $send($activity('a2', '<at>Bot</at> what is on today?'), $token())->assertOk();
+    $send($activity('a3', '', ['value' => ['button_id' => 'yes']]), $token())->assertOk();
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['what is on today?', '']);
+
+    resolve(ChannelOutbox::class)->send(ChannelConversation::query()->sole(), new OutgoingMessage('Approve?', [new Button('yes', 'Yes')]));
+    Http::assertSent(fn (HttpRequest $request): bool => ($request['attachments'][0]['content']['buttons'][0]['value']['button_id'] ?? null) === 'yes' && $request->hasHeader('Authorization', 'Bearer bot-token'));
+});
+
+it('installs Discord in a server, answers its ping, reads /ask and buttons, and posts replies as the bot', function (): void {
+    $pair = sodium_crypto_sign_keypair();
+    config()->set('channels.discord', ['application_id' => 'app-1', 'public_key' => bin2hex(sodium_crypto_sign_publickey($pair)), 'bot_token' => 'bot-tok', 'client_secret' => 'cs', 'permissions' => '0']);
+    Http::fake([
+        'discord.com/api/v10/oauth2/token' => Http::response(['access_token' => 'x', 'guild' => ['id' => 'G1', 'name' => 'Gamers']]),
+        'discord.com/api/v10/applications/app-1/guilds/G1/commands' => Http::response(['id' => 'cmd']),
+        'discord.com/api/v10/channels/C1/messages' => Http::response(['id' => 'm1']),
+    ]);
+
+    $link = $this->postJson("{$this->base}/discord/install")->assertOk()->json('data.url');
+    parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+    $this->get(route('hooks.channels.discord-oauth', ['code' => 'c', 'state' => $query['state']]))->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/settings/channels?discord=connected");
+    ChannelAccount::query()->sole()->update(['destination' => 'fake_destination']);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'guilds/G1/commands') && $request['name'] === 'ask');
+
+    $url = route('hooks.channels.platform', ['kind' => 'discord']);
+    $signed = function (array $body) use ($pair, $url): TestResponse {
+        $json = json_encode($body);
+        $timestamp = (string) time();
+
+        return $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SIGNATURE_ED25519' => bin2hex(sodium_crypto_sign_detached($timestamp.$json, sodium_crypto_sign_secretkey($pair))), 'HTTP_X_SIGNATURE_TIMESTAMP' => $timestamp], $json);
+    };
+
+    $this->postJson($url, ['type' => 1], ['X-Signature-Ed25519' => str_repeat('0', 128), 'X-Signature-Timestamp' => '1'])->assertUnauthorized();
+    $signed(['type' => 1])->assertOk()->assertExactJson(['type' => 1]);
+    $signed(['type' => 2, 'id' => 'i1', 'guild_id' => 'G1', 'channel_id' => 'C1', 'member' => ['user' => ['id' => 'U1', 'username' => 'sam']], 'data' => ['name' => 'ask', 'options' => [['name' => 'question', 'value' => 'When is the raid?']]]])
+        ->assertOk()->assertJsonPath('type', 4)->assertJsonPath('data.content', '> When is the raid?');
+    $signed(['type' => 3, 'id' => 'i2', 'guild_id' => 'G1', 'channel_id' => 'C1', 'member' => ['user' => ['id' => 'U1']], 'data' => ['custom_id' => 'rsvp']])->assertOk()->assertExactJson(['type' => 6]);
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['When is the raid?', '']);
+
+    resolve(ChannelOutbox::class)->send(ChannelConversation::query()->sole(), new OutgoingMessage('Saturday 8pm.', [new Button('rsvp', 'Count me in')]));
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'channels/C1/messages') && $request['components'][0]['components'][0]['custom_id'] === 'rsvp' && $request->hasHeader('Authorization', 'Bot bot-tok'));
+});
