@@ -11,13 +11,19 @@ use App\Enums\Orb\ActionCategory;
 use App\Enums\Runtime\Screening;
 use App\Models\Orb\Rule;
 use App\Models\Runtime\Session;
+use App\Services\Orb\Safety\InformationTiers;
+use App\Services\Orb\Safety\SafetyCheck;
 
 /**
- * Orb's own screening of an action that changes something: never-allowed actions are refused, payments, purchases, deletions and new accounts always ask, and the member's rules let the rest run without asking.
+ * Orb's own screening of an action that changes something: never-allowed actions and anything carrying a login, card, bank or ID number are refused; payments, purchases, deletions, new accounts and health, money or private details always ask; and every action that reaches outside gets a separate safety check against what the member asked, which must come back clear for a rule to let it run unasked.
  */
 final readonly class OrbScreening
 {
-    public function __construct(private ActionClassifier $classifier) {}
+    public function __construct(
+        private ActionClassifier $classifier,
+        private InformationTiers $tiers,
+        private SafetyCheck $safety,
+    ) {}
 
     /**
      * Screen a call; null leaves it to Orb's approval threshold.
@@ -37,8 +43,24 @@ final readonly class OrbScreening
             return new ActionVerdict(Screening::Refuse, 'Orb never does '.$never[0]->label());
         }
 
+        $tiers = $this->tiers->classify((json_encode($arguments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '').' '.($preview->contentPreview ?? ''));
+
+        if ($tiers['never'] !== []) {
+            return new ActionVerdict(Screening::Refuse, 'Orb never shares '.$tiers['never'][0]);
+        }
+
+        if ($effect->rank() < ActionEffect::External->rank()) {
+            return $categories === [] ? null : new ActionVerdict(Screening::Ask, ucfirst($categories[0]->label()).' always need your decision.');
+        }
+
+        $safety = config()->boolean('orb.safety_check') ? $this->safety->review($session, $tool, $arguments, $preview) : null;
+
         if ($categories !== []) {
-            return new ActionVerdict(Screening::Ask, ucfirst($categories[0]->label()).' always need your decision.');
+            return new ActionVerdict(Screening::Ask, ucfirst($categories[0]->label()).' always need your decision.', $safety);
+        }
+
+        if ($tiers['consent'] !== []) {
+            return new ActionVerdict(Screening::Ask, 'This shares '.implode(' and ', $tiers['consent']).', which always needs your decision.', $safety);
         }
 
         $rule = Rule::query()
@@ -49,12 +71,12 @@ final readonly class OrbScreening
             ->get()
             ->first(fn (Rule $rule): bool => $rule->covers($preview->destination, $preview->recipients));
 
-        if (! $rule instanceof Rule) {
-            return null;
+        if (! $rule instanceof Rule || ($safety !== null && $safety['level'] !== 'clear')) {
+            return new ActionVerdict(Screening::Ask, $safety === null || $safety['level'] === 'clear' ? null : 'The safety check wants you to look at this: '.implode(' ', $safety['reasons']), $safety);
         }
 
         $rule->forceFill(['last_used_at' => now()])->save();
 
-        return new ActionVerdict(Screening::Allow, "Your rule: {$rule->description}");
+        return new ActionVerdict(Screening::Allow, "Your rule: {$rule->description}", $safety);
     }
 }

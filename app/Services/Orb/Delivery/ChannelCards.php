@@ -61,6 +61,8 @@ final readonly class ChannelCards
         $reason = Cast::string($card['recommendation_reason'] ?? '');
         $task = Cast::string($card['task_title'] ?? '');
         $approvalId = Cast::string($card['approval_id'] ?? '');
+        $safety = Cast::array($card['safety'] ?? null);
+        $flagged = in_array($safety['level'] ?? null, ['caution', 'block'], true) ? 'Safety check: '.implode(' ', Cast::strings($safety['reasons'] ?? [])) : null;
 
         $lines = array_filter([
             'Decision needed: '.Cast::string($card['title'] ?? $message->content),
@@ -70,6 +72,7 @@ final readonly class ChannelCards
             $recipients === [] ? null : 'To: '.implode(', ', $recipients),
             $content === '' ? null : "\n".Str::limit($content, self::CONTENT_CHARS),
             $reason === '' ? null : "\nOrb recommends: {$reason}",
+            $flagged,
         ]);
 
         return new OutgoingMessage(implode("\n", $lines), [

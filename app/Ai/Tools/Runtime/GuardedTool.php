@@ -87,8 +87,9 @@ final readonly class GuardedTool implements Tool
             recipients: $preview->recipients,
             contentPreview: $preview->contentPreview,
             payload: ['tool' => $this->name(), 'arguments' => $arguments, 'effect' => $effect->value],
-            recommendation: $recommendation === '' ? null : ApprovalRecommendation::Approve,
-            recommendationReason: $recommendation === '' ? $verdict?->reason : $recommendation,
+            recommendation: ($verdict->safety['level'] ?? null) === 'block' ? ApprovalRecommendation::Reject : ($recommendation === '' ? null : ApprovalRecommendation::Approve),
+            recommendationReason: ($verdict->safety['level'] ?? null) === 'block' ? implode(' ', $verdict->safety['reasons'] ?? []) : ($recommendation === '' ? $verdict?->reason : $recommendation),
+            safetyVerdict: $verdict?->safety,
             approverIds: $session->user_id === null ? [] : [$session->user_id],
             requestedBy: $session->user,
         ));

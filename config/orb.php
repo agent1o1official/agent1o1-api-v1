@@ -10,6 +10,8 @@ return [
 
     'quiet_reply' => 'NOTHING_TO_REPORT',
 
+    'safety_check' => (bool) env('ORB_SAFETY_CHECK', true),
+
     'chat_pause_minutes' => (int) env('ORB_CHAT_PAUSE_MINUTES', 5),
 
     'max_announce_waits' => (int) env('ORB_MAX_ANNOUNCE_WAITS', 6),

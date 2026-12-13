@@ -61,7 +61,7 @@ final readonly class CreateDecisionCard
     }
 
     /**
-     * Get the card: the action, where it goes, what it sends, every recipient, and Orb's recommendation.
+     * Get the card: the action, where it goes, what it sends, every recipient, Orb's recommendation, and what the safety check found.
      *
      * @return array<string, mixed>
      */
@@ -79,6 +79,7 @@ final readonly class CreateDecisionCard
             'content' => $approval->content_preview,
             'recommendation' => $approval->recommendation?->value,
             'recommendation_reason' => $approval->recommendation_reason,
+            'safety' => $approval->safety_verdict,
             'task_id' => $task?->id,
             'task_title' => $task?->title,
         ];
