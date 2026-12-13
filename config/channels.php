@@ -6,6 +6,20 @@ return [
 
     'linked_destination' => env('CHANNELS_LINKED_DESTINATION'),
 
+    'push' => [
+        'fcm' => [
+            'project_id' => env('CHANNELS_FCM_PROJECT_ID'),
+            'service_account' => env('CHANNELS_FCM_SERVICE_ACCOUNT'),
+        ],
+        'apns' => [
+            'team_id' => env('CHANNELS_APNS_TEAM_ID'),
+            'key_id' => env('CHANNELS_APNS_KEY_ID'),
+            'private_key' => env('CHANNELS_APNS_PRIVATE_KEY'),
+            'bundle_id' => env('CHANNELS_APNS_BUNDLE_ID'),
+            'production' => (bool) env('CHANNELS_APNS_PRODUCTION', false),
+        ],
+    ],
+
     'email' => [
         'inbound_domain' => env('CHANNELS_EMAIL_INBOUND_DOMAIN'),
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),

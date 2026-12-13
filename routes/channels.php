@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Workspaces\Permission;
 use App\Models\Auth\User;
+use App\Models\Channels\Device;
 use App\Models\Runs\Run;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
@@ -16,3 +17,5 @@ Broadcast::channel('workspaces.{workspace}.runs', fn (User $user, string $worksp
 Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $workspace, string $run): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::RunView) ?? false) && Run::query()->whereKey($run)->where('workspace_id', $workspace)->exists());
 
 Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowBuilderUse) ?? false) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
+
+Broadcast::channel('device.{device}', fn (User $user, string $device): bool => Device::query()->whereKey($device)->where('user_id', $user->id)->exists());

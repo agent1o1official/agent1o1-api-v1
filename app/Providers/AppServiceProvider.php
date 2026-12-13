@@ -43,6 +43,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Channels\Device;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
@@ -234,6 +235,7 @@ class AppServiceProvider extends ServiceProvider
             'channel_conversation' => ChannelConversation::class,
             'channel_message' => ChannelMessage::class,
             'slack_workflow_step' => SlackWorkflowStep::class,
+            'device' => Device::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

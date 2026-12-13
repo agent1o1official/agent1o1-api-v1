@@ -23,7 +23,10 @@ use Throwable;
  */
 final readonly class ChannelInbox
 {
-    public function __construct(private ChannelDestinations $destinations) {}
+    public function __construct(
+        private ChannelDestinations $destinations,
+        private ChannelLinkCodes $linkCodes,
+    ) {}
 
     /** Route the message. */
     public function handle(ChannelMessage $message, InboundMessage $inbound): void
@@ -52,6 +55,12 @@ final readonly class ChannelInbox
 
             return [$conversation, $destination];
         });
+
+        if ($inbound->buttonId === null && $conversation->identity instanceof ChannelIdentity && $this->linkCodes->intercept($conversation, $conversation->identity, $inbound->text)) {
+            $message->forceFill(['status' => ChannelMessageStatus::Ignored])->save();
+
+            return;
+        }
 
         if (! $destination instanceof ChannelDestination) {
             return;

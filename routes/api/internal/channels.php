@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelAccountController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelConversationController;
+use App\Http\Controllers\Api\Internal\V1\Channels\ChannelIdentityController;
+use App\Http\Controllers\Api\Internal\V1\Channels\ChannelLinkCodeController;
+use App\Http\Controllers\Api\Internal\V1\Channels\DeviceController;
 use App\Http\Controllers\Api\Internal\V1\Channels\DiscordInstallController;
 use App\Http\Controllers\Api\Internal\V1\Channels\SlackInstallController;
 use App\Http\Controllers\Api\Internal\V1\Channels\TeamsConnectCodeController;
@@ -15,9 +18,19 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('accounts/{account}', [ChannelAccountController::class, 'show'])->whereUuid('account')->name('accounts.show');
     Route::patch('accounts/{account}', [ChannelAccountController::class, 'update'])->whereUuid('account')->name('accounts.update');
     Route::delete('accounts/{account}', [ChannelAccountController::class, 'destroy'])->whereUuid('account')->name('accounts.destroy');
+    Route::post('link-code', [ChannelLinkCodeController::class, 'store'])->name('link-code');
+    Route::get('identities', [ChannelIdentityController::class, 'index'])->name('identities.index');
+    Route::delete('identities/{identity}', [ChannelIdentityController::class, 'destroy'])->whereUuid('identity')->name('identities.destroy');
     Route::post('slack/install', [SlackInstallController::class, 'store'])->name('slack.install');
     Route::post('discord/install', [DiscordInstallController::class, 'store'])->name('discord.install');
     Route::post('teams/connect-code', [TeamsConnectCodeController::class, 'store'])->name('teams.connect-code');
     Route::get('accounts/{account}/conversations', [ChannelConversationController::class, 'index'])->whereUuid('account')->name('conversations.index');
     Route::get('accounts/{account}/conversations/{conversation}', [ChannelConversationController::class, 'show'])->whereUuid(['account', 'conversation'])->name('conversations.show');
+});
+
+Route::prefix('devices')->middleware('auth:api')->as('devices.')->group(function (): void {
+    Route::get('/', [DeviceController::class, 'index'])->name('index');
+    Route::post('/', [DeviceController::class, 'store'])->name('store');
+    Route::patch('{device}', [DeviceController::class, 'update'])->whereUuid('device')->name('update');
+    Route::delete('{device}', [DeviceController::class, 'destroy'])->whereUuid('device')->name('destroy');
 });
