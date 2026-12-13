@@ -49,6 +49,8 @@ Schedule::command('workflows:fail-stuck-steps')->everyFiveMinutes()->onOneServer
 
 Schedule::command('workflows:archive-idle-builder-sessions')->daily()->onOneServer()->withoutOverlapping();
 
+Schedule::command('agents:run-due-reflections')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

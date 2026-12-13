@@ -11,6 +11,9 @@ use App\Models\Agents\AgentEvalCase;
 use App\Models\Agents\AgentEvalResult;
 use App\Models\Agents\AgentEvalRun;
 use App\Models\Agents\AgentEvalSuite;
+use App\Models\Agents\AgentReflection;
+use App\Models\Agents\AgentReflectionRun;
+use App\Models\Agents\AgentReflectionSettings;
 use App\Models\Agents\AgentTool;
 use App\Models\Agents\AgentVersion;
 use App\Models\Ai\AiCallEvent;
@@ -268,6 +271,9 @@ class AppServiceProvider extends ServiceProvider
             'agent_eval_case' => AgentEvalCase::class,
             'agent_eval_run' => AgentEvalRun::class,
             'agent_eval_result' => AgentEvalResult::class,
+            'agent_reflection_settings' => AgentReflectionSettings::class,
+            'agent_reflection_run' => AgentReflectionRun::class,
+            'agent_reflection' => AgentReflection::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

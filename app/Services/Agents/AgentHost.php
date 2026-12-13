@@ -74,10 +74,15 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     /** Get the agent's own model, else the workspace's default, else the platform's. */
     public function model(Session $session): string
     {
-        $own = $this->definition($session)?->modelCatalogId;
-        $model = $own === null ? null : ModelCatalog::query()->whereKey($own)->value('slug');
+        return $this->modelFor($session->workspace_id, $this->definition($session)?->modelCatalogId);
+    }
 
-        return is_string($model) ? $model : ($this->models->default($session->workspace_id)->slug ?? config()->string('agents.model_catalog'));
+    /** Get the catalogue model an agent runs on: its own, else the workspace's default, else the platform's. */
+    public function modelFor(string $workspaceId, ?string $modelCatalogId): string
+    {
+        $model = $modelCatalogId === null ? null : ModelCatalog::query()->whereKey($modelCatalogId)->value('slug');
+
+        return is_string($model) ? $model : ($this->models->default($workspaceId)->slug ?? config()->string('agents.model_catalog'));
     }
 
     /** Get the knowledge, skill and Playbook tools the agent's version names. */

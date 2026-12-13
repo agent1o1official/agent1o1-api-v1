@@ -32,6 +32,7 @@ enum NotificationType: string
     case PublishReviewRequested = 'workflow.publish_review_requested';
     case PublishRequestDecided = 'workflow.publish_request_decided';
     case AgentEvalRegressed = 'agent.eval_regressed';
+    case AgentReflectionsReady = 'agent.reflections_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
@@ -56,6 +57,7 @@ enum NotificationType: string
             self::PublishReviewRequested => 'Workflow change needs review',
             self::PublishRequestDecided => 'Workflow change reviewed',
             self::AgentEvalRegressed => 'An agent did worse in its tests',
+            self::AgentReflectionsReady => 'An agent suggested improvements',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
@@ -130,6 +132,12 @@ enum NotificationType: string
                 severity: NotificationSeverity::Warning,
                 actionLabel: 'See results',
             ),
+            self::AgentReflectionsReady => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Info,
+                needsAction: true,
+                actionLabel: 'Review suggestions',
+            ),
             self::TriggerDisabled => new NotificationDefinition(
                 category: NotificationCategory::Triggers,
                 severity: NotificationSeverity::Critical,
@@ -203,6 +211,7 @@ enum NotificationType: string
             self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
+            self::AgentReflectionsReady => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
         };
     }
 
