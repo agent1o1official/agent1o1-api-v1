@@ -35,4 +35,5 @@ Route::prefix('v1')->as('internal.')->group(function (): void {
     require __DIR__.'/workflows.php';
     require __DIR__.'/agents.php';
     require __DIR__.'/pages.php';
+    require __DIR__.'/templates.php';
 });

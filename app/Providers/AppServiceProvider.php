@@ -101,6 +101,9 @@ use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
 use App\Models\Skills\SkillSource;
+use App\Models\Templates\Template;
+use App\Models\Templates\TemplateCollection;
+use App\Models\Templates\TemplateCollectionItem;
 use App\Models\Triggers\ProviderEvent;
 use App\Models\Triggers\ProviderWatch;
 use App\Models\Triggers\Trigger;
@@ -291,6 +294,9 @@ class AppServiceProvider extends ServiceProvider
             'page_event' => PageEvent::class,
             'page_comment' => PageComment::class,
             'page_generation' => PageGeneration::class,
+            'template' => Template::class,
+            'template_collection' => TemplateCollection::class,
+            'template_collection_item' => TemplateCollectionItem::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
