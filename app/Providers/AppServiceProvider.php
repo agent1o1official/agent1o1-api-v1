@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Models\Admin\AlertEvent;
+use App\Models\Admin\AlertRule;
 use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SuperAdmin;
@@ -317,6 +319,8 @@ class AppServiceProvider extends ServiceProvider
             'revenue_daily_snapshot' => RevenueDailySnapshot::class,
             'scheduled_command_run' => ScheduledCommandRun::class,
             'system_health_snapshot' => SystemHealthSnapshot::class,
+            'alert_rule' => AlertRule::class,
+            'alert_event' => AlertEvent::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

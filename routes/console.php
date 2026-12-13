@@ -60,3 +60,5 @@ Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->
 Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer();
 
 Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
