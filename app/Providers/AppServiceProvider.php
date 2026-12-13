@@ -6,12 +6,14 @@ namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
 use App\Models\Admin\RevenueDailySnapshot;
+use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminAccountNote;
 use App\Models\Admin\SuperAdminAccountTag;
 use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Admin\SuperAdminLoginEvent;
 use App\Models\Admin\SuperAdminToken;
+use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
@@ -313,6 +315,8 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
             'revenue_daily_snapshot' => RevenueDailySnapshot::class,
+            'scheduled_command_run' => ScheduledCommandRun::class,
+            'system_health_snapshot' => SystemHealthSnapshot::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

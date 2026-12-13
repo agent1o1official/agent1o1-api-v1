@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Runs\RunStatus;
+use App\Models\Admin\ScheduledCommandRun;
+use App\Models\Admin\SystemHealthSnapshot;
+use App\Models\Runs\Run;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+uses(RefreshDatabase::class);
+
+const SYSTEM_API = '/api/super-admin/v1/system';
+
+beforeEach(function (): void {
+    $this->admin = superAdmin(SuperAdminRole::Operator);
+    $this->headers = superAdminHeaders($this->admin);
+});
+
+it('runs the health checks and keeps a snapshot', function (): void {
+    ScheduledCommandRun::query()->create(['command' => 'triggers:run-due', 'started_at' => now()]);
+
+    $this->getJson(SYSTEM_API.'/health', $this->headers)->assertOk()
+        ->assertJsonPath('data.checks.database.status', 'healthy')->assertJsonPath('data.checks.scheduler.status', 'healthy');
+
+    $this->artisan('super-admin:health-snapshot')->assertSuccessful();
+    expect(SystemHealthSnapshot::query()->count())->toBe(1);
+    $this->getJson(SYSTEM_API.'/health/history', $this->headers)->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('reports a run stuck for hours', function (): void {
+    Run::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'runnable_type' => 'workflow', 'runnable_id' => (string) Str::uuid7(), 'status' => RunStatus::Running, 'started_at' => now()->subHours(3)]);
+
+    $this->getJson(SYSTEM_API.'/stuck', $this->headers)->assertOk()->assertJsonPath('data.groups.runs.count', 1);
+});
+
+it('shows a failed job with secrets hidden and forgets it', function (): void {
+    $uuid = (string) Str::uuid();
+    DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\SendThing', 'data' => ['api_key' => 'sk-live-123']]), 'exception' => "RuntimeException: boom\n#0 trace", 'failed_at' => now()]);
+
+    $this->getJson(SYSTEM_API.'/failed-jobs', $this->headers)->assertOk()->assertJsonPath('data.data.0.job', 'App\\Jobs\\SendThing');
+    $this->getJson(SYSTEM_API."/failed-jobs/{$uuid}", $this->headers)->assertOk()->assertJsonPath('data.payload.data.api_key', '[hidden]');
+    $this->deleteJson(SYSTEM_API."/failed-jobs/{$uuid}", ['reason' => 'Known bad payload, dropped'], $this->headers)->assertNoContent();
+
+    expect(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('lists the schedule with how each command last ran', function (): void {
+    $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertOk()->assertJsonFragment(['command' => 'super-admin:health-snapshot']);
+    $this->getJson(SYSTEM_API.'/queues', $this->headers)->assertOk();
+});

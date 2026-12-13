@@ -7,19 +7,34 @@ namespace App\Providers;
 use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Auth\SuperAdminGuard;
 use App\Services\Admin\Auth\SuperAdminTokens;
+use App\Services\Admin\System\ScheduledCommands;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 /** Put the super admin panel on the framework: its token guard and its rate limits. */
 final class AdminServiceProvider extends ServiceProvider
 {
+    /** Register any application services. */
+    public function register(): void
+    {
+        $this->app->singleton(ScheduledCommands::class);
+    }
+
     /** Bootstrap any application services. */
     public function boot(): void
     {
+        Event::listen(fn (ScheduledTaskStarting $event) => $this->app->make(ScheduledCommands::class)->starting($event));
+        Event::listen(fn (ScheduledTaskFinished $event) => $this->app->make(ScheduledCommands::class)->finished($event));
+        Event::listen(fn (ScheduledTaskFailed $event) => $this->app->make(ScheduledCommands::class)->failed($event));
+
         Auth::extend('super-admin-token', function (Application $app, string $name, array $config): SuperAdminGuard {
             $provider = $config['provider'] ?? null;
             $guard = new SuperAdminGuard(
