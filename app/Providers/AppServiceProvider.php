@@ -20,6 +20,8 @@ use App\Models\Ai\WorkspaceAiKeyPolicy;
 use App\Models\Ai\WorkspaceModelPreference;
 use App\Models\Ai\WorkspaceModelSettings;
 use App\Models\Approvals\Approval;
+use App\Models\Artifacts\Artifact;
+use App\Models\Artifacts\ArtifactShare;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
@@ -236,6 +238,8 @@ class AppServiceProvider extends ServiceProvider
             'channel_message' => ChannelMessage::class,
             'slack_workflow_step' => SlackWorkflowStep::class,
             'device' => Device::class,
+            'artifact' => Artifact::class,
+            'artifact_share' => ArtifactShare::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
