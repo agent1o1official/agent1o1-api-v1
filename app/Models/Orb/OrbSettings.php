@@ -11,11 +11,12 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A member's Orb settings in a workspace, such as whether all their scheduled tasks are paused.
+ * A member's Orb settings in a workspace: whether all their scheduled tasks are paused, and which messaging service each kind of message goes to.
  *
  * @property ?CarbonImmutable $schedules_paused_at
+ * @property ?array<string, string> $delivery_routes
  */
-#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at'])]
+#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes'])]
 #[Table(name: 'orb_settings')]
 class OrbSettings extends Model
 {
@@ -36,6 +37,7 @@ class OrbSettings extends Model
     {
         return [
             'schedules_paused_at' => 'datetime',
+            'delivery_routes' => 'array',
         ];
     }
 }

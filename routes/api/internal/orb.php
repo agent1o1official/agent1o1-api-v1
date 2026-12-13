@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionDeclineController;
+use App\Http\Controllers\Api\Internal\V1\Orb\DeliverySettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
@@ -31,6 +32,8 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::post('decisions/{approval}/allow', [DecisionAllowController::class, 'store'])->whereUuid('approval')->name('decisions.allow');
     Route::post('decisions/{approval}/decline', [DecisionDeclineController::class, 'store'])->whereUuid('approval')->name('decisions.decline');
     Route::apiResource('rules', RuleController::class)->except('show')->whereUuid('rule');
+    Route::get('settings/delivery', [DeliverySettingsController::class, 'show'])->name('settings.delivery.show');
+    Route::put('settings/delivery', [DeliverySettingsController::class, 'update'])->name('settings.delivery.update');
     Route::post('schedules/pause', [ScheduledTasksPauseController::class, 'store'])->name('schedules.pause');
     Route::delete('schedules/pause', [ScheduledTasksPauseController::class, 'destroy'])->name('schedules.resume');
 });

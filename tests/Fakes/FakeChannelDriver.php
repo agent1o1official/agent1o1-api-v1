@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Fakes;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 /** A messaging service standing in for Telegram: messages come as JSON, sends are kept. */
 final class FakeChannelDriver implements ChannelDriver
 {
-    /** @var list<array{conversation: string, text: string}> */
+    /** @var list<array{conversation: string, text: string, buttons?: list<string>}> */
     public array $sent = [];
 
     public ?string $connectedWebhook = null;
@@ -70,6 +71,7 @@ final class FakeChannelDriver implements ChannelDriver
             threadKey: Cast::string($message['chat']),
             text: Cast::string($message['text'] ?? ''),
             displayName: isset($message['name']) ? Cast::string($message['name']) : null,
+            buttonId: isset($message['button']) ? Cast::string($message['button']) : null,
             context: ['chat_id' => $message['chat']],
         ), Cast::rows($request->array('messages')));
     }
@@ -80,7 +82,7 @@ final class FakeChannelDriver implements ChannelDriver
             throw new RuntimeException('The service is down.');
         }
 
-        $this->sent[] = ['conversation' => $conversation->id, 'text' => $message->text];
+        $this->sent[] = ['conversation' => $conversation->id, 'text' => $message->text, ...($message->buttons === [] ? [] : ['buttons' => array_map(fn (Button $button): string => $button->id, $message->buttons)])];
 
         return 'msg-'.count($this->sent);
     }

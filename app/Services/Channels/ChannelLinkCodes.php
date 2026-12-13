@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * Link a sender on a messaging service to a member: the member gets a code in the app and sends `link CODE` from that service.
+ * Link a sender on a messaging service to a member: the member gets a code in the app and sends `link CODE` from that service, or opens a Telegram link that sends `/start CODE`.
  *
  * A code works once, for thirty minutes, and only on an account of the
  * workspace it was issued in.
@@ -23,7 +23,7 @@ final readonly class ChannelLinkCodes
 {
     public const int VALID_MINUTES = 30;
 
-    private const string PATTERN = '/^\s*link\s+([A-Z0-9]{8})\s*$/i';
+    private const string PATTERN = '/^\s*(?:link|\/start)\s+([A-Z0-9]{8})\s*$/i';
 
     public function __construct(private ChannelOutbox $outbox) {}
 
