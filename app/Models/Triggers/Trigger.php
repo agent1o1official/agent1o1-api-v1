@@ -6,14 +6,17 @@ namespace App\Models\Triggers;
 
 use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Triggers\TriggerPreset;
+use App\Enums\Triggers\SubscriptionStatus;
 use App\Enums\Triggers\TriggerDisabledReason;
 use App\Enums\Triggers\TriggerType;
+use App\Jobs\Triggers\SyncTriggerSubscriptionJob;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
 use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Triggers\Push\PushSources;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Cron\CronExpression;
@@ -23,6 +26,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Str;
 use Override;
@@ -45,6 +49,7 @@ use Throwable;
  * @property ?CarbonImmutable $next_poll_at
  * @property-read Workspace $workspace
  * @property-read ?User $creator
+ * @property-read ?TriggerSubscription $subscription
  */
 #[Fillable(['workspace_id', 'target_type', 'target_id', 'type', 'preset_key', 'config', 'is_active', 'credential_id', 'created_by', 'trigger_node_key'])]
 #[Hidden(['signing_secret'])]
@@ -79,6 +84,14 @@ class Trigger extends Model
 
             if ($trigger->next_run_at === null || $trigger->isDirty(['config', 'type']) || $switchedOn) {
                 $trigger->next_run_at = $trigger->nextRun(now(), allowCurrentMinute: true);
+            }
+        });
+
+        static::saved(function (self $trigger): void {
+            $changed = $trigger->wasRecentlyCreated || $trigger->wasChanged(['is_active', 'config', 'credential_id', 'type']);
+
+            if ($changed && ($trigger->type === TriggerType::Polling || $trigger->wasChanged('type')) && resolve(PushSources::class)->anyEnabled()) {
+                dispatch(new SyncTriggerSubscriptionJob($trigger->id))->afterCommit();
             }
         });
     }
@@ -135,11 +148,13 @@ class Trigger extends Model
         $node = is_string($nodeType) && resolve(NodeRegistry::class)->has($nodeType) ? resolve(NodeRegistry::class)->resolve($nodeType) : null;
         $default = $node instanceof SupportsTriggerMode ? $node->triggerPollMinutes() : config()->integer('triggers.poll_every_minutes');
 
-        return max(
+        $interval = max(
             config()->integer('triggers.min_poll_interval_minutes'),
             is_numeric($own) ? (int) $own : $default,
             Cast::int($this->workspace->currentPlan()?->limits['min_poll_interval_minutes'] ?? 1),
         );
+
+        return $this->hasWorkingPush() ? max($interval, config()->integer('triggers.push_reconcile_poll_minutes')) : $interval;
     }
 
     /** Get when the next poll is due: one interval, longer for a quiet trigger, spread by up to a tenth so polls set up together don't land together. */
@@ -153,13 +168,19 @@ class Trigger extends Model
     /** Get how many intervals a quiet trigger waits: one more for every few empty polls, up to the cap. */
     public function backoffMultiplier(int $idlePolls): int
     {
-        if (! config()->boolean('triggers.adaptive_poll.enabled')) {
+        if (! config()->boolean('triggers.adaptive_poll.enabled') || $this->hasWorkingPush()) {
             return 1;
         }
 
         $perStep = max(1, config()->integer('triggers.adaptive_poll.after_empty_polls'));
 
         return min(max(1, config()->integer('triggers.adaptive_poll.max_multiplier')), 1 + intdiv(max(0, $idlePolls), $perStep));
+    }
+
+    /** Determine whether its instant delivery is working, so it only polls to catch what push missed. */
+    public function hasWorkingPush(): bool
+    {
+        return $this->subscription?->status === SubscriptionStatus::Active;
     }
 
     /** Make a fresh webhook URL token. */
@@ -186,6 +207,16 @@ class Trigger extends Model
     public function target(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * Get its instant delivery, when it has one.
+     *
+     * @return HasOne<TriggerSubscription, $this>
+     */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(TriggerSubscription::class);
     }
 
     /**

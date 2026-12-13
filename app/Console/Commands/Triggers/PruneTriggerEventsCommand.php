@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands\Triggers;
 
 use App\Enums\Triggers\TriggerType;
+use App\Models\Triggers\ProviderEvent;
 use App\Models\Triggers\Trigger;
 use App\Models\Triggers\TriggerEvent;
 use App\Services\Integrations\Nodes\Cast;
@@ -39,7 +40,15 @@ final class PruneTriggerEventsCommand extends Command
             $deleted += Cast::int(TriggerEvent::query()->whereKey($ids)->delete());
         } while ($ids->count() === $chunk);
 
-        $this->components->info("Deleted {$deleted} and emptied {$compacted} trigger events.");
+        $inboxCutoff = now()->subDays(max(1, config()->integer('triggers.provider_events_retention_days')));
+        $inbox = 0;
+
+        do {
+            $ids = ProviderEvent::query()->where('received_at', '<', $inboxCutoff)->limit($chunk)->pluck('id');
+            $inbox += Cast::int(ProviderEvent::query()->whereKey($ids)->delete());
+        } while ($ids->count() === $chunk);
+
+        $this->components->info("Deleted {$deleted} and emptied {$compacted} trigger events, and deleted {$inbox} provider events.");
 
         return self::SUCCESS;
     }

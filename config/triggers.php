@@ -125,6 +125,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Instant delivery
+    |--------------------------------------------------------------------------
+    |
+    | A polling trigger whose provider pushes its changes only polls this often,
+    | to catch anything push missed. Pushed events are kept a few days.
+    |
+    */
+
+    'push_reconcile_poll_minutes' => (int) env('TRIGGERS_PUSH_RECONCILE_POLL_MINUTES', 15),
+
+    'provider_events_retention_days' => (int) env('TRIGGERS_PROVIDER_EVENTS_RETENTION_DAYS', 7),
+
+    /*
+    |--------------------------------------------------------------------------
     | Firing
     |--------------------------------------------------------------------------
     |

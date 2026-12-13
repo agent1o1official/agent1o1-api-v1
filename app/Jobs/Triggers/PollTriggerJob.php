@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Triggers;
 
 use App\Data\Triggers\IncomingEvent;
+use App\Enums\Triggers\SubscriptionStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Triggers\Trigger;
@@ -49,6 +50,12 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
         $this->timeout = config()->integer('triggers.poll_timeout_seconds');
     }
 
+    /** Get the cache key that says push asked this trigger to poll. */
+    public static function pokeKey(Trigger $trigger): string
+    {
+        return "triggers:poke:{$trigger->id}";
+    }
+
     /** Get the key that keeps one poll per trigger. */
     public function uniqueId(): string
     {
@@ -65,6 +72,7 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
         }
 
         $idlePolls = Cast::int($trigger->poll_cursor['idle'] ?? 0);
+        $wasPoked = Cache::pull(self::pokeKey($trigger)) === true;
 
         try {
             $polled = $reader->read($trigger);
@@ -110,6 +118,10 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
         }
 
         $idlePolls = $isBaseline || $newItems > 0 ? 0 : $idlePolls + 1;
+
+        if (! $wasPoked && $newItems > 0 && $trigger->hasWorkingPush()) {
+            $trigger->subscription?->forceFill(['status' => SubscriptionStatus::Degraded, 'last_error' => 'Instant delivery missed an event, so this trigger is checking on a timer until it recovers.'])->save();
+        }
         $last = end($items);
 
         $trigger->forceFill([
@@ -123,9 +135,13 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
         ])->save();
     }
 
-    /** Get when to poll next: one interval on, or sooner when the source knows when it next has something, never under half a minute. */
+    /** Get when to poll next: now if push asked again meanwhile, else one interval on, or sooner when the source knows when it next has something, never under half a minute. */
     private function nextPollAt(Trigger $trigger, int $idlePolls, ?CarbonImmutable $nextLookAt): CarbonImmutable
     {
+        if (Cache::has(self::pokeKey($trigger))) {
+            return now();
+        }
+
         $regular = $trigger->nextPollTime($idlePolls);
 
         if (! $nextLookAt instanceof CarbonImmutable || $nextLookAt->gte($regular)) {

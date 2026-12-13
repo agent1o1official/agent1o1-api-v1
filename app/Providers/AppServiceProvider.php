@@ -61,8 +61,11 @@ use App\Models\Skills\Skill;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
 use App\Models\Skills\SkillSource;
+use App\Models\Triggers\ProviderEvent;
+use App\Models\Triggers\ProviderWatch;
 use App\Models\Triggers\Trigger;
 use App\Models\Triggers\TriggerEvent;
+use App\Models\Triggers\TriggerSubscription;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -191,6 +194,9 @@ class AppServiceProvider extends ServiceProvider
             'approval' => Approval::class,
             'trigger' => Trigger::class,
             'trigger_event' => TriggerEvent::class,
+            'trigger_subscription' => TriggerSubscription::class,
+            'provider_watch' => ProviderWatch::class,
+            'provider_event' => ProviderEvent::class,
             'ai_endpoint' => AiEndpoint::class,
             'workspace_model_settings' => WorkspaceModelSettings::class,
             'workspace_model_preference' => WorkspaceModelPreference::class,

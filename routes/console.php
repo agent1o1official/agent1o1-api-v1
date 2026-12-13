@@ -35,6 +35,10 @@ Schedule::command('triggers:run-due')->everyMinute()->onOneServer()->withoutOver
 
 Schedule::command('triggers:retry-stuck')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
+Schedule::command('triggers:renew-watches')->everyTenMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('triggers:collect-watches')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->withoutOverlapping();
 
 Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->withoutOverlapping();

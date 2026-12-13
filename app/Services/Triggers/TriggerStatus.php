@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Triggers;
 
+use App\Contracts\Integrations\NeedsPushDelivery;
+use App\Enums\Triggers\SubscriptionStatus;
 use App\Enums\Triggers\TriggerDisabledReason;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
+use App\Services\Integrations\Registry\NodeRegistry;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -64,13 +67,47 @@ final readonly class TriggerStatus
         }
 
         return match ($trigger->type) {
-            TriggerType::Polling => $this->accountNeedsReconnecting($trigger)
-                ? ['reconnect_needed', 'Reconnect account', 'The connected account has expired or been revoked.', 'reconnect']
-                : ['checking', 'Checking for new items', null, null],
+            TriggerType::Polling => $this->polling($trigger),
             TriggerType::Schedule => ['scheduled', 'Scheduled', null, null],
             TriggerType::Webhook => ['listening', 'Listening', null, null],
             TriggerType::Manual => ['manual', 'Run by hand', null, null],
         };
+    }
+
+    /**
+     * Describe a polling trigger, with its instant delivery.
+     *
+     * @return array{0: string, 1: string, 2: ?string, 3: ?string}
+     */
+    private function polling(Trigger $trigger): array
+    {
+        if ($this->accountNeedsReconnecting($trigger)) {
+            return ['reconnect_needed', 'Reconnect account', 'The connected account has expired or been revoked.', 'reconnect'];
+        }
+
+        $subscription = $trigger->subscription;
+
+        if ($subscription?->status !== SubscriptionStatus::Active && $this->needsPush($trigger)) {
+            return ['needs_push', 'Needs instant delivery', 'This trigger only works with instant delivery, which is off or not working, so nothing will start it.', null];
+        }
+
+        return match ($subscription?->status) {
+            null => ['checking', 'Checking for new items', null, null],
+            SubscriptionStatus::Active => ['listening', 'Listening', $subscription->last_error, null],
+            SubscriptionStatus::Pending => ['connecting', 'Connecting', 'Instant delivery is being set up. It keeps checking meanwhile.', null],
+            SubscriptionStatus::Degraded => ['degraded', 'Using fallback checks', $subscription->last_error ?? 'Instant delivery is not working right now, so it checks on a timer instead.', null],
+            SubscriptionStatus::ReconnectNeeded => ['reconnect_needed', 'Reconnect account', $subscription->last_error ?? 'Reconnect the account to get instant delivery.', 'reconnect'],
+            SubscriptionStatus::Failed => ['checking', 'Checking for new items', $subscription->last_error ?? 'Instant delivery is not available for this trigger.', null],
+        };
+    }
+
+    /** Determine whether the trigger's event can only be heard as it happens, never found by looking. */
+    private function needsPush(Trigger $trigger): bool
+    {
+        $type = $trigger->config['node_type'] ?? null;
+        $nodes = resolve(NodeRegistry::class);
+
+        return is_string($type) && $nodes->has($type) && $nodes->resolve($type) instanceof NeedsPushDelivery;
     }
 
     /**
@@ -84,7 +121,7 @@ final readonly class TriggerStatus
             TriggerType::Webhook => ['mode' => 'webhook', 'label' => 'On request'],
             TriggerType::Schedule => ['mode' => 'schedule', 'label' => 'On a schedule'],
             TriggerType::Manual => ['mode' => 'manual', 'label' => 'Run by hand'],
-            TriggerType::Polling => ['mode' => 'polling', 'label' => 'Checks every '.$this->minutes($trigger->pollIntervalMinutes())],
+            TriggerType::Polling => $trigger->hasWorkingPush() ? ['mode' => 'instant', 'label' => 'Instant'] : ['mode' => 'polling', 'label' => 'Checks every '.$this->minutes($trigger->pollIntervalMinutes())],
         };
     }
 
