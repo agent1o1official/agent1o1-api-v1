@@ -71,6 +71,9 @@ interface SessionHost
      */
     public function subagents(Session $session): array;
 
+    /** Determine whether a session's turns may run code on a cloud computer of their own. */
+    public function usesSandbox(Session $session): bool;
+
     /** Get the label a turn's credit charge carries. */
     public function chargeReason(): string;
 }

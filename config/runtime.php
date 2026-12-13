@@ -33,6 +33,28 @@ return [
         'poll_milliseconds' => 1000,
     ],
 
+    'sandbox' => [
+        'driver' => env('RUNTIME_SANDBOX_DRIVER', env('E2B_API_KEY') ? 'e2b' : 'off'),
+        'idle_seconds' => 900,
+        'run_timeout_seconds' => 240,
+        'max_output_chars' => 20000,
+        'credits_per_minute' => 2,
+        'e2b' => [
+            'api_key' => env('E2B_API_KEY'),
+            'api_url' => env('E2B_API_URL', 'https://api.e2b.dev'),
+            'domain' => env('E2B_DOMAIN', 'e2b.app'),
+            'template' => env('E2B_TEMPLATE', 'code-interpreter-v1'),
+        ],
+    ],
+
+    'browser' => [
+        'driver' => env('RUNTIME_BROWSER_DRIVER', 'off'),
+    ],
+
+    'devices' => [
+        'driver' => env('RUNTIME_DEVICE_DRIVER', 'off'),
+    ],
+
     'memory' => [
         'max_memories' => 200,
         'injected_memories' => 30,

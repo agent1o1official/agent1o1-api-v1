@@ -24,6 +24,8 @@ final class FakeSessionHost implements SessionHost
 
     public bool $allows = true;
 
+    public bool $sandbox = true;
+
     public ?string $memoryScope = 'fake:memory';
 
     public ?ActionEffect $threshold = ActionEffect::External;
@@ -108,6 +110,11 @@ final class FakeSessionHost implements SessionHost
     public function subagents(Session $session): array
     {
         return $this->subagents;
+    }
+
+    public function usesSandbox(Session $session): bool
+    {
+        return $this->sandbox;
     }
 
     public function chargeReason(): string

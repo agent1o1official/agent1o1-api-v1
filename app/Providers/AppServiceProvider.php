@@ -59,6 +59,7 @@ use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
 use App\Models\Runtime\Memory as RuntimeMemory;
 use App\Models\Runtime\Message as RuntimeMessage;
+use App\Models\Runtime\Sandbox as RuntimeSandbox;
 use App\Models\Runtime\Session as RuntimeSession;
 use App\Models\Runtime\SubagentTask as RuntimeSubagentTask;
 use App\Models\Runtime\ToolCall as RuntimeToolCall;
@@ -222,6 +223,7 @@ class AppServiceProvider extends ServiceProvider
             'runtime_tool_call' => RuntimeToolCall::class,
             'runtime_memory' => RuntimeMemory::class,
             'runtime_subagent_task' => RuntimeSubagentTask::class,
+            'runtime_sandbox' => RuntimeSandbox::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
