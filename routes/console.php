@@ -47,4 +47,6 @@ Schedule::command('workflows:expire-waits')->everyMinute()->onOneServer()->witho
 
 Schedule::command('workflows:fail-stuck-steps')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
+Schedule::command('workflows:archive-idle-builder-sessions')->daily()->onOneServer()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();

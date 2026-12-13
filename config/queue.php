@@ -75,6 +75,15 @@ return [
             'after_commit' => false,
         ],
 
+        'redis-long' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'long',
+            'retry_after' => (int) env('LONG_QUEUE_RETRY_AFTER', 960),
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],
@@ -103,6 +112,8 @@ return [
     | connection and table which has been defined by your application.
     |
     */
+
+    'long_running_connection' => env('LONG_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-long' : env('QUEUE_CONNECTION', 'database')),
 
     'batching' => [
         'database' => env('DB_CONNECTION', 'sqlite'),

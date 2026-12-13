@@ -69,6 +69,9 @@ use App\Models\Triggers\TriggerSubscription;
 use App\Models\Workflows\Folder;
 use App\Models\Workflows\Tag;
 use App\Models\Workflows\Workflow;
+use App\Models\Workflows\WorkflowBuilderDraftVersion;
+use App\Models\Workflows\WorkflowBuilderMessage;
+use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workflows\WorkflowEdge;
 use App\Models\Workflows\WorkflowNode;
 use App\Models\Workflows\WorkflowPublishRequest;
@@ -204,6 +207,9 @@ class AppServiceProvider extends ServiceProvider
             'workflow' => Workflow::class,
             'workflow_version' => WorkflowVersion::class,
             'workflow_publish_request' => WorkflowPublishRequest::class,
+            'workflow_builder_session' => WorkflowBuilderSession::class,
+            'workflow_builder_draft_version' => WorkflowBuilderDraftVersion::class,
+            'workflow_builder_message' => WorkflowBuilderMessage::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,
@@ -279,6 +285,7 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('trigger-hooks', fn (Request $request): Limit => Limit::perMinute(config()->integer('triggers.hook_rate_limit_per_minute'))->by(Cast::string($request->route('token')) ?: $request->ip()));
         RateLimiter::for('page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('page-read:'.$request->ip()));
+        RateLimiter::for('workflow-builder-messages', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 

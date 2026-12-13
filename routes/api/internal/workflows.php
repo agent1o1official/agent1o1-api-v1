@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftVersionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderMessageController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderModelAvailabilityController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderPromotionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderSessionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderWorkflowController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\PublishApprovalPolicyController;
@@ -72,6 +78,22 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
 
     Route::post('runs/{run}/retry', [RunRetryController::class, 'store'])->whereUuid('run')->name('runs.retry');
     Route::post('runs/{run}/continue', [RunContinueController::class, 'store'])->whereUuid('run')->name('runs.continue');
+
+    Route::prefix('workflow-builder-sessions')->as('workflow-builder-sessions.')->group(function (): void {
+        Route::get('/', [BuilderSessionController::class, 'index'])->name('index');
+        Route::post('/', [BuilderSessionController::class, 'store'])->middleware('throttle:workflow-builder-messages')->name('store');
+        Route::get('model-availability', [BuilderModelAvailabilityController::class, 'show'])->name('model-availability');
+        Route::get('{session}', [BuilderSessionController::class, 'show'])->whereUuid('session')->name('show');
+        Route::patch('{session}', [BuilderSessionController::class, 'update'])->whereUuid('session')->name('update');
+        Route::delete('{session}', [BuilderSessionController::class, 'destroy'])->whereUuid('session')->name('destroy');
+        Route::patch('{session}/draft', [BuilderDraftController::class, 'update'])->whereUuid('session')->name('draft');
+        Route::post('{session}/promote', [BuilderPromotionController::class, 'store'])->whereUuid('session')->name('promote');
+        Route::get('{session}/messages', [BuilderMessageController::class, 'index'])->whereUuid('session')->name('messages.index');
+        Route::post('{session}/messages', [BuilderMessageController::class, 'store'])->whereUuid('session')->middleware('throttle:workflow-builder-messages')->name('messages.store');
+        Route::get('{session}/messages/{message}', [BuilderMessageController::class, 'show'])->whereUuid(['session', 'message'])->name('messages.show');
+        Route::get('{session}/versions', [BuilderDraftVersionController::class, 'index'])->whereUuid('session')->name('versions.index');
+        Route::post('{session}/versions/{version}/restore', [BuilderDraftVersionController::class, 'store'])->whereUuid(['session', 'version'])->name('versions.restore');
+    });
 
     Route::prefix('folders')->as('folders.')->group(function (): void {
         Route::get('/', [FolderController::class, 'index'])->name('index');
