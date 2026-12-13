@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Agents;
 
 use App\Enums\Agents\DeploymentStatus;
+use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
@@ -24,6 +25,7 @@ use Override;
  * @property-read Workspace $workspace
  * @property-read Agent $agent
  * @property-read ChannelAccount $channelAccount
+ * @property-read ?User $creator
  */
 #[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
 class AgentDeployment extends Model
@@ -77,6 +79,16 @@ class AgentDeployment extends Model
     public function channelAccount(): BelongsTo
     {
         return $this->belongsTo(ChannelAccount::class);
+    }
+
+    /**
+     * Get who set it up, whom handoffs go to while they can use Orb.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     /**

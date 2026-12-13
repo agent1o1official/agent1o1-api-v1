@@ -9,16 +9,19 @@ use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
 use App\Data\Runtime\ActionPreview;
 use App\Data\Runtime\ActionVerdict;
+use App\Data\Runtime\SubagentTarget;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Billing\Feature;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Orb\ThreadKind;
+use App\Models\Agents\Agent;
 use App\Models\Auth\User;
 use App\Models\Orb\Rule;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
+use App\Services\Agents\AgentHost;
 use App\Services\Ai\Catalog\WorkspaceModels;
 use App\Services\Orb\Capabilities\AppCapabilities;
 use App\Services\Orb\Capabilities\OrbToolbox;
@@ -34,6 +37,8 @@ use Illuminate\Broadcasting\PrivateChannel;
 final readonly class OrbHost implements DecidesInBackground, ScreensActions, SessionHost
 {
     public const string KEY = 'orb';
+
+    private const int LISTED_AGENTS = 20;
 
     public function __construct(
         private WorkspaceModels $models,
@@ -123,10 +128,12 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         return $this->apps->bindings($session);
     }
 
-    /** Orb hands out no tasks yet. */
+    /** Let Orb hand questions to the workspace's published agents, by their slugs. */
     public function subagents(Session $session): array
     {
-        return [];
+        return array_values(Agent::query()->where('workspace_id', $session->workspace_id)->whereNotNull('current_version_id')->orderBy('name')->limit(self::LISTED_AGENTS)->get()
+            ->map(fn (Agent $agent): SubagentTarget => new SubagentTarget($agent->slug, $agent->description ?? $agent->name, AgentHost::KEY, $agent->id))
+            ->all());
     }
 
     /** Give Orb its cloud computer when the plan includes it. */

@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property ConversationSource $source
  * @property ?CarbonImmutable $last_message_at
+ * @property ?CarbonImmutable $handed_off_at
  * @property-read Workspace $workspace
  * @property-read Agent $agent
  * @property-read ?AgentVersion $version
@@ -29,11 +30,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?AgentDeployment $deployment
  * @property-read ?ChannelConversation $channelConversation
  */
-#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at'])]
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id'])]
 #[Table(name: 'agent_threads')]
 class AgentConversation extends Model
 {
     use HasUuids;
+
+    /** Determine whether a person has taken it over from the agent. */
+    public function isHandedOff(): bool
+    {
+        return $this->handed_off_at !== null;
+    }
 
     /**
      * Get the workspace.
@@ -115,6 +122,7 @@ class AgentConversation extends Model
         return [
             'source' => ConversationSource::class,
             'last_message_at' => 'datetime',
+            'handed_off_at' => 'datetime',
         ];
     }
 }

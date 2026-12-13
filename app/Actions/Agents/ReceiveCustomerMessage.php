@@ -8,17 +8,21 @@ use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Agents\DeploymentStatus;
+use App\Enums\Runtime\MessageRole;
+use App\Events\Agents\CustomerWroteDuringHandoff;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
 use App\Services\Channels\ChannelOutbox;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The way in for customers: a message on a deployed agent's channel continues that customer's conversation, or starts one on the latest published version after a quiet spell.
  *
- * A paused deployment stays silent; one past its monthly credits, or a
+ * While a person has the conversation, the message goes to them instead of
+ * the agent. A paused deployment stays silent; one past its monthly credits, or a
  * workspace out of credits, answers with the fallback message instead.
  */
 final readonly class ReceiveCustomerMessage
@@ -46,6 +50,14 @@ final readonly class ReceiveCustomerMessage
 
         $conversation = $this->conversation($deployment, $channel, $inbound);
 
+        if ($conversation->isHandedOff()) {
+            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $inbound->text]);
+            $conversation->forceFill(['last_message_at' => now()])->save();
+            event(new CustomerWroteDuringHandoff($conversation, $inbound->text));
+
+            return;
+        }
+
         try {
             $this->send->handle($conversation, $inbound->text);
         } catch (InsufficientCredits) {
@@ -59,7 +71,7 @@ final readonly class ReceiveCustomerMessage
         $ongoing = AgentConversation::query()
             ->where('deployment_id', $deployment->id)
             ->where('channel_conversation_id', $channel->id)
-            ->where('last_message_at', '>=', now()->subMinutes($deployment->idle_minutes))
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('handed_off_at')->orWhere('last_message_at', '>=', now()->subMinutes($deployment->idle_minutes)))
             ->latest('last_message_at')
             ->first();
 

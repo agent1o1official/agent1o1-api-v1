@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionDeclineController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DeliverySettingsController;
+use App\Http\Controllers\Api\Internal\V1\Orb\HandoffHandBackController;
+use App\Http\Controllers\Api\Internal\V1\Orb\HandoffReplyController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
@@ -28,6 +30,8 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::patch('tasks/{task}/steps/{step}', [TaskStepController::class, 'update'])->whereUuid(['task', 'step'])->name('tasks.steps.update');
     Route::delete('tasks/{task}/steps/{step}', [TaskStepController::class, 'destroy'])->whereUuid(['task', 'step'])->name('tasks.steps.destroy');
     Route::post('tasks/{task}/runs', [TaskRunController::class, 'store'])->whereUuid('task')->middleware('throttle:20,1')->name('tasks.runs.store');
+    Route::post('tasks/{task}/customer-replies', [HandoffReplyController::class, 'store'])->whereUuid('task')->middleware('throttle:60,1')->name('tasks.customer-replies');
+    Route::post('tasks/{task}/hand-back', [HandoffHandBackController::class, 'store'])->whereUuid('task')->name('tasks.hand-back');
     Route::get('decisions', [DecisionController::class, 'index'])->name('decisions.index');
     Route::post('decisions/{approval}/allow', [DecisionAllowController::class, 'store'])->whereUuid('approval')->name('decisions.allow');
     Route::post('decisions/{approval}/decline', [DecisionDeclineController::class, 'store'])->whereUuid('approval')->name('decisions.decline');

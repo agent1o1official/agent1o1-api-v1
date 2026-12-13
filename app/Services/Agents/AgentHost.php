@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Agents;
 
+use App\Ai\Tools\Agents\HandOffTool;
 use App\Ai\Tools\Agents\PlaybookTool;
 use App\Ai\Tools\Runtime\ReadKnowledgeTool;
 use App\Ai\Tools\Runtime\SearchKnowledgeTool;
@@ -87,7 +88,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         return is_string($model) ? $model : ($this->models->default($workspaceId)->slug ?? config()->string('agents.model_catalog'));
     }
 
-    /** Get the knowledge, skill and Playbook tools the agent's version names. */
+    /** Get the knowledge, skill and Playbook tools the agent's version names, and for a customer conversation the handoff to a person. */
     public function tools(Turn $turn): array
     {
         $session = $turn->session;
@@ -108,6 +109,12 @@ final readonly class AgentHost implements ScreensActions, SessionHost
 
         if ($skills !== []) {
             $tools[] = new UseSkillTool($session, $skills);
+        }
+
+        $customer = AgentConversation::query()->where('source', ConversationSource::Channel)->whereNotNull('deployment_id')->whereNull('handed_off_at')->find($session->host_id);
+
+        if ($customer instanceof AgentConversation) {
+            $tools[] = new HandOffTool($customer);
         }
 
         $playbooks = Workflow::query()->where('workspace_id', $session->workspace_id)->whereKey($agent->refsOf(AgentToolKind::Playbook))->whereNotNull('current_version_id')->get();
