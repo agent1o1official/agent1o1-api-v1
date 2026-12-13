@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Listeners\Runs;
 
+use App\Enums\Runs\NodeRunStatus;
 use App\Events\Runs\NodeRunFinished;
 use App\Jobs\Runs\ChargeNodeRunJob;
 use App\Models\Runs\Run;
@@ -13,7 +14,8 @@ use Throwable;
 /**
  * Add a finished step's credits to its run's total, for the per-run cap, and queue its charge.
  *
- * The step is priced by its type and the usage it returned. A pricing failure is reported, never breaking the run.
+ * Only steps that ran are charged, completed or failed, priced by their type and the usage they returned.
+ * A pricing failure is reported, never breaking the run.
  */
 final readonly class ChargeFinishedStep
 {
@@ -24,6 +26,10 @@ final readonly class ChargeFinishedStep
     /** Handle the event. */
     public function handle(NodeRunFinished $event): void
     {
+        if (! in_array($event->nodeRun->status, [NodeRunStatus::Completed, NodeRunStatus::Failed], true)) {
+            return;
+        }
+
         try {
             $credits = $this->meter->nodeRun($event->nodeRun->type, $event->nodeRun->usage);
 
