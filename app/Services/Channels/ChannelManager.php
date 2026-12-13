@@ -7,6 +7,7 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDriver;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelUnavailable;
+use App\Services\Channels\Drivers\SlackDriver;
 use App\Services\Channels\Drivers\TelegramDriver;
 use App\Services\Channels\Drivers\WhatsAppDriver;
 use Illuminate\Support\Manager;
@@ -41,6 +42,12 @@ final class ChannelManager extends Manager
     protected function createTelegramDriver(): ChannelDriver
     {
         return new TelegramDriver;
+    }
+
+    /** Create the Slack driver. */
+    protected function createSlackDriver(): ChannelDriver
+    {
+        return new SlackDriver;
     }
 
     /** Create the WhatsApp driver. */
