@@ -64,3 +64,5 @@ Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServe
 Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 
 Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.nightly_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled'));
+
+Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();

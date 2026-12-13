@@ -8,6 +8,8 @@ use App\Enums\Billing\PlanLimit;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
 use App\Models\Admin\Backup;
+use App\Models\Admin\BroadcastCampaign;
+use App\Models\Admin\BroadcastRecipient;
 use App\Models\Admin\OperationsTask;
 use App\Models\Admin\OperationsTaskEntry;
 use App\Models\Admin\RevenueDailySnapshot;
@@ -84,6 +86,10 @@ use App\Models\Integrations\WorkspaceDataEntry;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Knowledge\KnowledgeSource;
 use App\Models\Notifications\AccountNotificationPreference;
+use App\Models\Notifications\Announcement;
+use App\Models\Notifications\AnnouncementDismissal;
+use App\Models\Notifications\ChangelogEntry;
+use App\Models\Notifications\ChangelogRead;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
@@ -327,6 +333,12 @@ class AppServiceProvider extends ServiceProvider
             'backup' => Backup::class,
             'operations_task' => OperationsTask::class,
             'operations_task_entry' => OperationsTaskEntry::class,
+            'broadcast_campaign' => BroadcastCampaign::class,
+            'broadcast_recipient' => BroadcastRecipient::class,
+            'announcement' => Announcement::class,
+            'announcement_dismissal' => AnnouncementDismissal::class,
+            'changelog_entry' => ChangelogEntry::class,
+            'changelog_read' => ChangelogRead::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

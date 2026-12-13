@@ -36,6 +36,7 @@ enum NotificationType: string
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case PlatformMessage = 'admin.message';
+    case ProductNews = 'admin.product_news';
 
     /** Get the label people see. */
     public function label(): string
@@ -61,6 +62,7 @@ enum NotificationType: string
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::PlatformMessage => 'Messages from the team',
+            self::ProductNews => 'Product news and offers',
         };
     }
 
@@ -175,6 +177,12 @@ enum NotificationType: string
                 mandatory: true,
                 configurable: false,
             ),
+            self::ProductNews => new NotificationDefinition(
+                category: NotificationCategory::ProductUpdates,
+                severity: NotificationSeverity::Info,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+            ),
         };
     }
 
@@ -189,7 +197,7 @@ enum NotificationType: string
             return '/settings/security';
         }
 
-        if ($this === self::PlatformMessage) {
+        if ($this === self::PlatformMessage || $this === self::ProductNews) {
             return is_string($data['action_url'] ?? null) ? $data['action_url'] : null;
         }
 
@@ -222,7 +230,7 @@ enum NotificationType: string
      */
     public function actionLabel(array $data): ?string
     {
-        if ($this === self::PlatformMessage) {
+        if ($this === self::PlatformMessage || $this === self::ProductNews) {
             return is_string($data['action_label'] ?? null) ? $data['action_label'] : null;
         }
 

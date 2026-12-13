@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Notifications;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * One "what's new" entry; readers only see it once published.
+ *
+ * @property ?CarbonImmutable $published_at
+ * @property ?CarbonImmutable $scheduled_for
+ */
+#[Fillable(['slug', 'version', 'title', 'summary', 'body', 'cover_image_url', 'category', 'visibility', 'is_pinned', 'is_major', 'status', 'published_at', 'scheduled_for'])]
+class ChangelogEntry extends Model
+{
+    use HasUuids;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['is_pinned' => 'boolean', 'is_major' => 'boolean', 'published_at' => 'datetime', 'scheduled_for' => 'datetime'];
+    }
+}

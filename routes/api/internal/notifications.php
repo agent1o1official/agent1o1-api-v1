@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Notifications\AnnouncementController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ArchivedNotificationController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogReadController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelSecretController;
@@ -29,6 +32,16 @@ Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->gr
     Route::post('{notification}/read', [ReadNotificationController::class, 'update'])->whereUuid('notification')->name('read-one');
     Route::delete('{notification}', [NotificationController::class, 'destroy'])->whereUuid('notification')->name('destroy');
 });
+
+Route::middleware('auth:api')->group(function (): void {
+    Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+    Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->whereUuid('announcement')->name('announcements.dismiss');
+    Route::get('changelog-reads', [ChangelogReadController::class, 'index'])->name('changelog.unread');
+    Route::post('changelog-reads', [ChangelogReadController::class, 'store'])->name('changelog.read');
+});
+
+Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog.index');
+Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->name('changelog.show');
 
 Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware('signed')->name('notifications.unsubscribe');
 

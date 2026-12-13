@@ -8,6 +8,7 @@ use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminToken;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /** A request to the super admin panel, which knows its signed-in super admin and session. */
 class AdminRequest extends FormRequest
@@ -58,5 +59,24 @@ class AdminRequest extends FormRequest
     public function perPage(int $default = 25): int
     {
         return min(100, max(1, $this->integer('per_page', $default)));
+    }
+
+    /**
+     * Get the rules for an audience, shared by announcements and campaigns.
+     *
+     * @return array<string, mixed>
+     */
+    protected function audienceRules(): array
+    {
+        return [
+            'audience' => ['sometimes', 'nullable', 'array:plans,roles,workspace_ids,user_ids'],
+            'audience.plans' => ['sometimes', 'array'],
+            'audience.plans.*' => ['string', Rule::exists('plans', 'slug')],
+            'audience.roles' => ['sometimes', Rule::in(['owners', 'all'])],
+            'audience.workspace_ids' => ['sometimes', 'array', 'max:1000'],
+            'audience.workspace_ids.*' => ['uuid'],
+            'audience.user_ids' => ['sometimes', 'array', 'max:1000'],
+            'audience.user_ids.*' => ['uuid'],
+        ];
     }
 }
