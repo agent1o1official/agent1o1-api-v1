@@ -83,6 +83,9 @@ enum Permission: string
     case NotificationChannelView = 'notification-channel.view';
     case NotificationChannelManage = 'notification-channel.manage';
 
+    case ChannelView = 'channel.view';
+    case ChannelManage = 'channel.manage';
+
     case AuditLogView = 'audit-log.view';
 
     /**
@@ -109,6 +112,7 @@ enum Permission: string
             self::ApiKeyView,
             self::BillingView,
             self::NotificationChannelView,
+            self::ChannelView,
             self::TemplateView,
         ];
     }
@@ -171,6 +175,7 @@ enum Permission: string
             self::ApiKeyManage,
             self::BillingManage,
             self::NotificationChannelManage,
+            self::ChannelManage,
             self::AgentPolicyManage,
             self::AuditLogView,
             self::WorkflowApprovePublish,

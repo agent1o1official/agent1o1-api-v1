@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Channels;
+
+use App\Contracts\Channels\ChannelDestination;
+use App\Data\Channels\InboundMessage;
+use App\Enums\Channels\ChannelMessageStatus;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelIdentity;
+use App\Models\Channels\ChannelMessage;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Take one inbound message: know its sender and thread, then hand it to the destination answering that thread.
+ *
+ * The destination is the conversation's own, else the account's, else (for a
+ * sender linked to a member) the configured destination for members. A
+ * message with none is kept as ignored.
+ */
+final readonly class ChannelInbox
+{
+    public function __construct(private ChannelDestinations $destinations) {}
+
+    /** Route the message. */
+    public function handle(ChannelMessage $message, InboundMessage $inbound): void
+    {
+        $account = $message->account;
+
+        [$conversation, $destination] = DB::transaction(function () use ($account, $inbound, $message): array {
+            $identity = ChannelIdentity::query()->firstOrCreate(
+                ['account_id' => $account->id, 'external_user_id' => $inbound->externalUserId],
+                ['display_name' => $inbound->displayName, 'email' => $inbound->email, 'phone' => $inbound->phone],
+            );
+
+            $conversation = ChannelConversation::query()->firstOrCreate(
+                ['account_id' => $account->id, 'thread_key' => $inbound->threadKey],
+                ['workspace_id' => $account->workspace_id, 'identity_id' => $identity->id],
+            );
+
+            $destination = $this->destinationFor($conversation, $account, $identity);
+            $conversation->forceFill([
+                'context' => [...$conversation->context ?? [], ...$inbound->context],
+                'last_inbound_at' => now(),
+                'destination' => $conversation->destination ?? $destination?->key(),
+                'destination_id' => $conversation->destination_id ?? ($conversation->destination === null ? $account->destination_id : null),
+            ])->save();
+            $message->forceFill(['conversation_id' => $conversation->id, 'status' => $destination instanceof ChannelDestination ? ChannelMessageStatus::Routed : ChannelMessageStatus::Ignored])->save();
+
+            return [$conversation, $destination];
+        });
+
+        if (! $destination instanceof ChannelDestination) {
+            return;
+        }
+
+        try {
+            $destination->receive($conversation, $message, $inbound);
+        } catch (Throwable $exception) {
+            report($exception);
+            $message->forceFill(['status' => ChannelMessageStatus::Failed, 'error' => 'The destination could not take the message.'])->save();
+        }
+    }
+
+    /** Pick the destination for a thread. */
+    private function destinationFor(ChannelConversation $conversation, ChannelAccount $account, ChannelIdentity $identity): ?ChannelDestination
+    {
+        $key = $conversation->destination ?? $account->destination ?? ($identity->isLinked() ? config('channels.linked_destination') : null);
+
+        return $this->destinations->find(is_string($key) ? $key : null);
+    }
+}

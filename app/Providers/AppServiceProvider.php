@@ -39,6 +39,10 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelIdentity;
+use App\Models\Channels\ChannelMessage;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\CustomNode;
@@ -224,6 +228,10 @@ class AppServiceProvider extends ServiceProvider
             'runtime_memory' => RuntimeMemory::class,
             'runtime_subagent_task' => RuntimeSubagentTask::class,
             'runtime_sandbox' => RuntimeSandbox::class,
+            'channel_account' => ChannelAccount::class,
+            'channel_identity' => ChannelIdentity::class,
+            'channel_conversation' => ChannelConversation::class,
+            'channel_message' => ChannelMessage::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

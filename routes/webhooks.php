@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Webhooks\Billing\PaymentWebhookController;
+use App\Http\Controllers\Webhooks\Channels\ChannelWebhookController;
 use App\Http\Controllers\Webhooks\Triggers\ProviderIngressController;
 use App\Http\Controllers\Webhooks\Triggers\TriggerWebhookController;
 use App\Http\Controllers\Webhooks\Workflows\WaitCallbackController;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('hooks')->as('hooks.')->group(function (): void {
     Route::match(['get', 'post'], 'apps/{provider}', ProviderIngressController::class)->where('provider', '[a-z_]+')->middleware('throttle:1200,1')->name('apps');
+    Route::match(['get', 'post'], 'channels/{account}/{secret}', ChannelWebhookController::class)->whereUuid('account')->where('secret', '[A-Za-z0-9]{64}')->middleware('throttle:1200,1')->name('channels');
     Route::post('wait/{token}', WaitCallbackController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('wait-callback');
     Route::match(['get', 'post'], '{token}', TriggerWebhookController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('trigger');
 });
