@@ -6,10 +6,12 @@ use App\Providers\AppServiceProvider;
 use App\Providers\BillingServiceProvider;
 use App\Providers\HorizonServiceProvider;
 use App\Providers\IntegrationsServiceProvider;
+use App\Providers\TriggersServiceProvider;
 
 return [
     AppServiceProvider::class,
     BillingServiceProvider::class,
     IntegrationsServiceProvider::class,
+    TriggersServiceProvider::class,
     HorizonServiceProvider::class,
 ];
