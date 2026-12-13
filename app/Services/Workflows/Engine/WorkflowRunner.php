@@ -24,6 +24,7 @@ use App\Services\Integrations\Templates\TemplateResolver;
 use App\Services\Runs\RunBudget;
 use App\Services\Workflows\Templates\EditorMetadata;
 use App\Services\Workflows\Templates\ResolvedConfigCaster;
+use App\Services\Workflows\WorkflowIo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
@@ -72,7 +73,7 @@ final readonly class WorkflowRunner
 
         $graph = RunGraph::of($run);
         $node = RunGraph::node($graph, $nodeRun->key, $nodeRun->type);
-        $context = $this->context($run, $nodeRun);
+        $context = $this->context($run, $nodeRun, $graph);
         $secrets = $this->secrets->forConfig($run->workspace_id, EditorMetadata::strip($node['config']));
         $config = Cast::array($this->templates->resolve(EditorMetadata::strip($node['config']), [...$context, ...$secrets->context()]));
 
@@ -192,7 +193,7 @@ final readonly class WorkflowRunner
      * @param  GraphNode  $node
      * @param  array<string, mixed>  $config
      * @param  Graph  $graph
-     * @param  array{input: array<string, mixed>, nodes: array<string, mixed>}  $context
+     * @param  array{input: array<string, mixed>, nodes: array<string, mixed>, run: array{id: string, trigger_type: string}}  $context
      */
     private function executeNode(Run $run, NodeRun $nodeRun, array $node, array $config, array $graph, array $context, ResolvedSecrets $secrets): void
     {
@@ -246,15 +247,21 @@ final readonly class WorkflowRunner
     }
 
     /**
-     * Get the run's data for templates: its input and every completed step's output.
+     * Get the run's data for templates: its input, how it started, and every completed step's output, Input steps seeded from the input.
      *
-     * @return array{input: array<string, mixed>, nodes: array<string, mixed>}
+     * @param  Graph  $graph
+     *
+     * @return array{input: array<string, mixed>, nodes: array<string, mixed>, run: array{id: string, trigger_type: string}}
      */
-    private function context(Run $run, NodeRun $nodeRun): array
+    private function context(Run $run, NodeRun $nodeRun, array $graph): array
     {
         /** @var array<string, mixed> $outputs */
         $outputs = $run->nodeRuns()->where('status', NodeRunStatus::Completed)->whereKeyNot($nodeRun->id)->pluck('output', 'key')->all();
 
-        return ['input' => $run->input ?? [], 'nodes' => $outputs];
+        return [
+            'input' => $run->input ?? [],
+            'nodes' => [...WorkflowIo::inputOutputs($graph, $run->input ?? []), ...$outputs],
+            'run' => ['id' => $run->id, 'trigger_type' => $run->trigger_type],
+        ];
     }
 }

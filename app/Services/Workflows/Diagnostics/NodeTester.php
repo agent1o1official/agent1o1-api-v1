@@ -23,6 +23,7 @@ use App\Services\Integrations\Templates\TemplateResolver;
 use App\Services\Workflows\Templates\EditorMetadata;
 use App\Services\Workflows\Templates\ResolvedConfigCaster;
 use App\Services\Workflows\Validation\ConfigSchemaValidator;
+use App\Services\Workflows\WorkflowIo;
 use Throwable;
 
 /**
@@ -84,7 +85,7 @@ final readonly class NodeTester
         ])->markRunning();
 
         $nodeRun = $run->nodeRuns()->create(['key' => $node->key, 'type' => $node->type, 'input' => $input, 'status' => NodeRunStatus::Running, 'started_at' => now()]);
-        $context = ['input' => $input, 'nodes' => $upstream];
+        $context = ['input' => $input, 'nodes' => [...WorkflowIo::inputOutputs($workflow->draftGraph(), $input), ...$upstream], 'run' => ['id' => $run->id, 'trigger_type' => self::TRIGGER_TYPE]];
         $secrets = $this->secrets->forConfig($workflow->workspace_id, $config);
 
         try {

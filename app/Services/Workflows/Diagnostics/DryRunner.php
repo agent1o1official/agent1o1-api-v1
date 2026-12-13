@@ -8,10 +8,13 @@ use App\Data\Workflows\ValidationIssue;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
 use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Nodes\InputsOutputs\WorkflowInputNode;
+use App\Services\Integrations\Nodes\InputsOutputs\WorkflowOutputNode;
 use App\Services\Integrations\Templates\TemplatePaths;
 use App\Services\Integrations\Templates\TemplateResolver;
 use App\Services\Workflows\Templates\EditorMetadata;
 use App\Services\Workflows\Validation\GraphValidator;
+use App\Services\Workflows\WorkflowIo;
 
 /**
  * Walk a graph without calling anything, to catch wiring mistakes before a run does.
@@ -51,7 +54,8 @@ final readonly class DryRunner
         }
 
         $nodes = array_column($graph['nodes'], null, 'key');
-        $context = ['input' => $input, 'nodes' => []];
+        $inputs = array_map(fn (array $output): array => ['value' => $output['value'] ?? '<string>'], WorkflowIo::inputOutputs($graph, $input));
+        $context = ['input' => $input, 'nodes' => $inputs];
         $unknownShapes = [];
         $findings = $this->alwaysAndOnErrorFindings($graph['edges']);
         $unverified = [];
@@ -77,7 +81,11 @@ final readonly class DryRunner
                 }
             }
 
-            $output = $this->sampleOutput($node, $workspace);
+            $output = match ($node['type']) {
+                WorkflowInputNode::TYPE => $inputs[$key],
+                WorkflowOutputNode::TYPE => ['value' => $this->templates->resolve($config['value'] ?? null, $context)],
+                default => $this->sampleOutput($node, $workspace),
+            };
 
             if ($output === null) {
                 $unknownShapes[$key] = true;

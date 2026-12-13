@@ -19,6 +19,7 @@ use App\Services\Integrations\Nodes\ConditionEvaluator;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Workflows\Templates\EditorMetadata;
+use App\Services\Workflows\WorkflowIo;
 use Carbon\CarbonImmutable;
 use Cron\CronExpression;
 use Illuminate\Support\Facades\Validator;
@@ -82,6 +83,7 @@ final readonly class GraphValidator
             ...$this->unknownTypeIssues($nodes),
             ...$this->configIssues($nodes, requireFields: true),
             ...$this->triggerConfigIssues($nodes),
+            ...WorkflowIo::issues($nodes),
             ...($workspaceId === null ? [] : $this->unknownSecretIssues($nodes, $workspaceId)),
             ...($workspaceId === null ? [] : $this->unavailableModelIssues($nodes, $workspaceId)),
         ];

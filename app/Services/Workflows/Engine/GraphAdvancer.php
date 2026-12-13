@@ -14,6 +14,7 @@ use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
 use App\Services\Workflows\Validation\GraphValidator;
+use App\Services\Workflows\WorkflowIo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -129,8 +130,9 @@ final readonly class GraphAdvancer
                 return null;
             }
 
+            /** @var array<string, mixed> $outputs */
             $outputs = $locked->nodeRuns()->where('status', NodeRunStatus::Completed)->pluck('output', 'key')->all();
-            $locked->forceFill(['status' => RunStatus::Completed, 'output' => $outputs, 'finished_at' => now()])->save();
+            $locked->forceFill(['status' => RunStatus::Completed, 'output' => WorkflowIo::runResult(RunGraph::of($locked), $outputs) ?? $outputs, 'finished_at' => now()])->save();
 
             return $locked;
         });

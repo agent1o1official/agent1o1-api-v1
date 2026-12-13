@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowDryRunController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowDuplicateController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowFavoriteController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowGraphController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowInterfaceController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowInterfaceRunController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodePinController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowNodeTestController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowRunController;
@@ -36,6 +38,9 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::delete('{workflow}/force', [WorkflowTrashController::class, 'destroy'])->whereUuid('workflow')->name('force-destroy');
         Route::post('{workflow}/duplicate', [WorkflowDuplicateController::class, 'store'])->whereUuid('workflow')->name('duplicate');
         Route::put('{workflow}/graph', [WorkflowGraphController::class, 'update'])->whereUuid('workflow')->name('graph');
+        Route::get('{workflow}/interface', [WorkflowInterfaceController::class, 'show'])->whereUuid('workflow')->name('interface.show');
+        Route::put('{workflow}/interface', [WorkflowInterfaceController::class, 'update'])->whereUuid('workflow')->name('interface.update');
+        Route::post('{workflow}/interface/runs', [WorkflowInterfaceRunController::class, 'store'])->whereUuid('workflow')->name('interface.runs.store');
         Route::post('{workflow}/runs', [WorkflowRunController::class, 'store'])->whereUuid('workflow')->name('runs.store');
         Route::post('{workflow}/validate', [WorkflowValidationController::class, 'store'])->whereUuid('workflow')->name('validate');
         Route::post('{workflow}/dry-run', [WorkflowDryRunController::class, 'store'])->whereUuid('workflow')->name('dry-run');
