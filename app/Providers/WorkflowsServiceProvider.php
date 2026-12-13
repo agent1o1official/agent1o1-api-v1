@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Channels\SlackSteps;
 use App\Services\Triggers\TriggerTargets;
+use App\Services\Workflows\RunWorkflowSlackStep;
 use App\Services\Workflows\WorkflowTriggerTarget;
 use Illuminate\Support\ServiceProvider;
 
-/** Let triggers start workflows. */
+/** Let triggers and Slack workflow steps start workflows. */
 final class WorkflowsServiceProvider extends ServiceProvider
 {
     /** Register any application services. */
@@ -16,6 +18,10 @@ final class WorkflowsServiceProvider extends ServiceProvider
     {
         $this->app->afterResolving(TriggerTargets::class, function (TriggerTargets $targets): void {
             $targets->register($this->app->make(WorkflowTriggerTarget::class));
+        });
+
+        $this->app->afterResolving(SlackSteps::class, function (SlackSteps $steps): void {
+            $steps->register($this->app->make(RunWorkflowSlackStep::class));
         });
     }
 }

@@ -28,6 +28,7 @@ final class UpdateWorkflowRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:255'],
             'slug' => ['sometimes', 'string', 'max:255', 'alpha_dash', Rule::unique('workflows', 'slug')->where('workspace_id', $workspace instanceof Workspace ? $workspace->id : null)->ignore($workflow instanceof Workflow ? $workflow->id : null)],
             'description' => ['sometimes', 'nullable', 'string'],
+            'allow_slack_runs' => ['sometimes', 'boolean'],
             'folder_id' => ['sometimes', 'nullable', 'uuid', WorkspaceFolder::of($workspace, FolderType::Workflow)],
         ];
     }

@@ -36,6 +36,7 @@ final class WorkflowResource extends JsonResource
             'status' => $this->status->value,
             'current_version_id' => $this->current_version_id,
             'has_unpublished_changes' => $this->has_unpublished_changes,
+            'allow_slack_runs' => $this->allow_slack_runs,
             'graph_version' => $this->graph_version,
             'is_published' => $this->isPublished(),
             'nodes' => WorkflowNodeResource::collection($this->whenLoaded('nodes')),

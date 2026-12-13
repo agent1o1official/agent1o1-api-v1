@@ -12,10 +12,14 @@ use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelKind;
+use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
+use App\Jobs\Channels\StartSlackStepJob;
+use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\SlackWorkflowStep;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -128,6 +132,12 @@ final class SlackDriver implements ChannelDriver, RoutesByPayload
 
         $event = Cast::array($payload['event'] ?? []);
 
+        if (($payload['type'] ?? null) === 'event_callback' && ($event['type'] ?? null) === 'function_executed') {
+            $this->startStep($account, $event);
+
+            return [];
+        }
+
         if (($payload['type'] ?? null) !== 'event_callback' || ! $this->isForUs($account, $event)) {
             return [];
         }
@@ -176,6 +186,36 @@ final class SlackDriver implements ChannelDriver, RoutesByPayload
     }
 
     /**
+     * Tell Slack a custom step finished with these outputs.
+     *
+     * @param  array<string, mixed>  $outputs
+     */
+    public function completeFunction(SlackWorkflowStep $step, array $outputs): void
+    {
+        $this->call($step->token ?? $step->account->credential('bot_token') ?? '', 'functions.completeSuccess', ['function_execution_id' => $step->function_execution_id, 'outputs' => $outputs]);
+    }
+
+    /** Tell Slack a custom step failed. */
+    public function failFunction(SlackWorkflowStep $step, string $error): void
+    {
+        $this->call($step->token ?? $step->account->credential('bot_token') ?? '', 'functions.completeError', ['function_execution_id' => $step->function_execution_id, 'error' => mb_substr($error, 0, 500)]);
+    }
+
+    /** Find the workspace member a Slack user is, by the email Slack shares. */
+    public function memberFor(ChannelAccount $account, string $slackUserId): ?User
+    {
+        try {
+            $email = Cast::string($this->call($account->credential('bot_token') ?? '', 'users.info', ['user' => $slackUserId])->json('user.profile.email'));
+        } catch (RuntimeException) {
+            return null;
+        }
+
+        $user = $email === '' ? null : User::query()->where('email', $email)->first();
+
+        return $user instanceof User && $account->workspace->roleOf($user) !== null ? $user : null;
+    }
+
+    /**
      * Exchange an OAuth code for the platform app's install in a team.
      *
      * @return array{team_id: string, team_name: ?string, bot_token: string, bot_user_id: ?string}
@@ -194,6 +234,33 @@ final class SlackDriver implements ChannelDriver, RoutesByPayload
             'bot_token' => Cast::string($response->json('access_token')),
             'bot_user_id' => is_string($response->json('bot_user_id')) ? $response->json('bot_user_id') : null,
         ];
+    }
+
+    /**
+     * Record a custom step Slack ran, once, and start it on the queue.
+     *
+     * @param  array<mixed>  $event
+     */
+    private function startStep(ChannelAccount $account, array $event): void
+    {
+        $executionId = Cast::string($event['function_execution_id'] ?? null);
+        $callbackId = Cast::string(Cast::array($event['function'] ?? [])['callback_id'] ?? null);
+
+        if ($executionId === '' || $callbackId === '') {
+            return;
+        }
+
+        $step = SlackWorkflowStep::query()->firstOrCreate(['function_execution_id' => $executionId], [
+            'account_id' => $account->id,
+            'callback_id' => $callbackId,
+            'inputs' => Cast::array($event['inputs'] ?? []),
+            'token' => is_string($event['bot_access_token'] ?? null) ? $event['bot_access_token'] : null,
+            'status' => SlackStepStatus::Running,
+        ]);
+
+        if ($step->wasRecentlyCreated) {
+            dispatch(new StartSlackStepJob($step->id));
+        }
     }
 
     /**
