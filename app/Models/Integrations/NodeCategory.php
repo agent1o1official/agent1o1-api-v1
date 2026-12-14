@@ -19,7 +19,7 @@ use Override;
  *
  * @property NodeCategoryKind $kind
  */
-#[Fillable(['slug', 'name', 'description', 'kind', 'icon', 'color', 'status', 'status_note', 'sort_order'])]
+#[Fillable(['slug', 'name', 'description', 'kind', 'icon', 'color', 'status', 'status_note', 'sort_order', 'functions', 'vendor'])]
 class NodeCategory extends Model
 {
     use HasUuids;
@@ -59,6 +59,7 @@ class NodeCategory extends Model
         return [
             'kind' => NodeCategoryKind::class,
             'sort_order' => 'integer',
+            'functions' => 'array',
         ];
     }
 }

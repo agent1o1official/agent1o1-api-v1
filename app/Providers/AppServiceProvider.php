@@ -88,6 +88,9 @@ use App\Models\Channels\ChannelSetting;
 use App\Models\Channels\ChannelStatusChange;
 use App\Models\Channels\Device;
 use App\Models\Channels\SlackWorkflowStep;
+use App\Models\Integrations\CatalogFunction;
+use App\Models\Integrations\CatalogNodeOverride;
+use App\Models\Integrations\CatalogVendor;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\CustomNode;
@@ -338,6 +341,9 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
             'billing_webhook_failure' => WebhookFailure::class,
+            'catalog_node_override' => CatalogNodeOverride::class,
+            'catalog_vendor' => CatalogVendor::class,
+            'catalog_function' => CatalogFunction::class,
             'channel_interest' => ChannelInterest::class,
             'channel_beta_workspace' => ChannelBetaWorkspace::class,
             'channel_status_change' => ChannelStatusChange::class,

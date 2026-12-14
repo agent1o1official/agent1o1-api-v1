@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Integrations\Registry;
 
 use App\Data\Integrations\NodeDescriptor;
+use App\Models\Integrations\CatalogNodeOverride;
 use App\Models\Integrations\NodeCategory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -19,16 +20,18 @@ final readonly class NodeCatalog
     /**
      * Get the nodes, optionally of one category or matching a search.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, non-empty-array<string, mixed>>
      */
     public function entries(?string $category = null, ?string $search = null): Collection
     {
         $categories = NodeCategory::query()->get()->keyBy('slug');
+        $overrides = CatalogNodeOverride::query()->get()->keyBy('node_type');
 
         return collect($this->registry->descriptors())
             ->when($category !== null && $category !== '', fn (Collection $nodes): Collection => $nodes->filter(fn (NodeDescriptor $node): bool => $node->category === $category))
             ->when($search !== null && $search !== '', fn (Collection $nodes): Collection => $nodes->filter(fn (NodeDescriptor $node): bool => Str::contains("{$node->type} {$node->name} {$node->description}", (string) $search, ignoreCase: true)))
-            ->map(fn (NodeDescriptor $node): array => $this->entry($node, $categories->get($node->category)))
+            ->reject(fn (NodeDescriptor $node): bool => $overrides->get($node->type)?->status === 'hidden')
+            ->map(fn (NodeDescriptor $node): array => [...$this->entry($node, $categories->get($node->category)), 'flag' => $overrides->get($node->type)?->status, 'flag_note' => $overrides->get($node->type)?->note])
             ->values();
     }
 

@@ -26,7 +26,7 @@ final class CatalogChangeRequest extends AdminRequest
 
         return ['reason' => ['sometimes', 'nullable', 'string', 'max:500'], ...match (true) {
             $this->route('connector') instanceof Connector => [...$display, 'is_active' => ['sometimes', 'boolean'], 'is_featured' => ['sometimes', 'boolean'], 'category' => ['sometimes', 'string', 'max:40']],
-            $this->route('category') instanceof NodeCategory => [...$display, 'status' => ['sometimes', Rule::in(['operational', 'degraded', 'outage', 'maintenance'])], 'status_note' => ['sometimes', 'nullable', 'string', 'max:300']],
+            $this->route('category') instanceof NodeCategory => [...$display, 'status' => ['sometimes', Rule::in(['operational', 'degraded', 'outage', 'maintenance'])], 'status_note' => ['sometimes', 'nullable', 'string', 'max:300'], 'functions' => ['sometimes', 'nullable', 'array'], 'functions.*' => ['string', 'exists:catalog_functions,slug'], 'vendor' => ['sometimes', 'nullable', 'string', 'exists:catalog_vendors,slug']],
             $this->route('node') instanceof CustomNode => ['is_active' => ['required', 'boolean']],
             $this->route('template') instanceof Template => [...$display, 'is_featured' => ['sometimes', 'boolean'], 'category' => ['sometimes', 'nullable', 'string', 'max:60']],
             default => [],
