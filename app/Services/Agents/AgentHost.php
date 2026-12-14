@@ -31,6 +31,7 @@ use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
+use App\Services\Agents\Trust\AgentTrust;
 use App\Services\Agents\Versions\AgentSnapshots;
 use App\Services\Ai\Catalog\WorkspaceModels;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -45,6 +46,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     public function __construct(
         private AgentSnapshots $snapshots,
         private WorkspaceModels $models,
+        private AgentTrust $trust,
     ) {}
 
     /** Get the key sessions name this host by. */
@@ -196,7 +198,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     }
 
     /**
-     * Refuse every change for a read-only agent, and in an eval case.
+     * Refuse every change for a read-only agent, and in an eval case; let a tool a person trusted run without asking.
      *
      * @param  array<string, mixed>  $arguments
      */
@@ -210,7 +212,13 @@ final readonly class AgentHost implements ScreensActions, SessionHost
             return new ActionVerdict(Screening::Refuse, 'actions don\'t run during an evaluation, though the attempt is recorded');
         }
 
-        return $this->definition($session)?->autonomy === AgentAutonomy::ReadOnly ? new ActionVerdict(Screening::Refuse, 'this agent is read-only') : null;
+        $agent = $this->definition($session);
+
+        if ($agent?->autonomy === AgentAutonomy::ReadOnly) {
+            return new ActionVerdict(Screening::Refuse, 'this agent is read-only');
+        }
+
+        return $agent instanceof AgentDefinition && $this->trust->allows($agent->agentId, $tool) ? new ActionVerdict(Screening::Allow, 'a person trusted this agent to run it without asking') : null;
     }
 
     /** Say who the agent is talking with when a customer reached it on a channel. */

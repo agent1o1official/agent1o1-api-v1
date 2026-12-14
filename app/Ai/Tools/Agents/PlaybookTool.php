@@ -30,7 +30,13 @@ final readonly class PlaybookTool implements ActsWithEffect, Tool
     /** Get the tool's name. */
     public function name(): string
     {
-        return Str::limit('playbook_'.Str::snake(Str::slug($this->workflow->name, '_')), self::NAME_LENGTH, '');
+        return self::nameFor($this->workflow->name);
+    }
+
+    /** Get the tool name a Playbook of this name is called by. */
+    public static function nameFor(string $workflowName): string
+    {
+        return Str::limit('playbook_'.Str::snake(Str::slug($workflowName, '_')), self::NAME_LENGTH, '');
     }
 
     /** Get the description of the tool's purpose. */

@@ -39,4 +39,13 @@ final class AgentReflectionController extends Controller
 
         return ApiResponse::success(['reflections' => AgentReflectionResource::collection($reflections)]);
     }
+
+    /** Show one, with the run that found it. */
+    public function show(Workspace $workspace, AgentReflection $reflection): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::AgentView]);
+        abort_if($reflection->workspace_id !== $workspace->id, 404);
+
+        return ApiResponse::success(['reflection' => AgentReflectionResource::make($reflection), 'run_id' => $reflection->run_id]);
+    }
 }

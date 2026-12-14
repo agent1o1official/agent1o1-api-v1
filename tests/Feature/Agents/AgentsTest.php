@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Ai\Agents\Agents\AgentInstructionsAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
 use App\Data\Triggers\IncomingEvent;
@@ -11,6 +12,7 @@ use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Role;
@@ -22,6 +24,7 @@ use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
+use App\Models\Runtime\Memory;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Skills\Skill;
@@ -183,4 +186,54 @@ it('starts a published agent from a trigger, recording a run that settles with i
         ->and($run->output['reply'] ?? null)->toBe('Thanked the customer for order A1.')
         ->and(AgentConversation::query()->sole()->source)->toBe(ConversationSource::Trigger);
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'A new order arrived.') && str_contains($prompt->prompt, '"order": "A1"'));
+});
+
+it('suggests trusting a Playbook a person keeps approving unchanged, then runs it without asking', function (): void {
+    $agent = makeAgent($this);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refund order', 'slug' => 'refund-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $workflow->id])->assertCreated();
+
+    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Waiting.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
+    $held = App\Models\Runtime\ToolCall::query()->sole();
+
+    foreach (range(1, 5) as $i) {
+        $held->replicate()->fill(['tool_call_id' => "past-{$i}", 'status' => ToolCallStatus::Succeeded])->save();
+    }
+
+    $this->getJson("{$this->base}/{$agent->id}/trust")->assertOk()->assertJsonPath('data.suggestions.0.tool', 'playbook_refund_order')->assertJsonPath('data.suggestions.0.approvals', 5);
+    $this->postJson("{$this->base}/{$agent->id}/trust", ['tool' => 'send_note'])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$agent->id}/trust", ['tool' => 'playbook_refund_order'])->assertOk()->assertJsonPath('data.trusted', ['playbook_refund_order'])->assertJsonCount(0, 'data.suggestions');
+
+    RuntimeAgent::fake([new ToolCall('c2', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A2', 'draft' => true])->assertCreated();
+    expect(Approval::query()->count())->toBe(1);
+
+    $this->deleteJson("{$this->base}/{$agent->id}/trust/playbook_refund_order")->assertOk()->assertJsonPath('data.trusted', []);
+});
+
+it('lists, corrects and forgets what an agent remembers, and only its own memories', function (): void {
+    $agent = makeAgent($this);
+    $other = makeAgent($this, ['name' => 'Other']);
+    $mine = Memory::query()->create(['workspace_id' => $this->workspace->id, 'scope' => "agent:{$agent->id}", 'key' => 'refund_window', 'value' => '30 days', 'type' => 'fact']);
+    $theirs = Memory::query()->create(['workspace_id' => $this->workspace->id, 'scope' => "agent:{$other->id}", 'key' => 'tone', 'value' => 'formal', 'type' => 'fact']);
+
+    $this->getJson("{$this->base}/{$agent->id}/memories?search=refund")->assertOk()->assertJsonCount(1, 'data.memories')->assertJsonPath('data.memories.0.value', '30 days');
+    $this->patchJson("{$this->base}/{$agent->id}/memories/{$mine->id}", ['value' => '14 days'])->assertOk()->assertJsonPath('data.memory.value', '14 days');
+    $this->deleteJson("{$this->base}/{$agent->id}/memories/{$theirs->id}")->assertNotFound();
+    $this->deleteJson("{$this->base}/{$agent->id}/memories/{$mine->id}")->assertNoContent();
+    expect(Memory::query()->count())->toBe(1);
+});
+
+it('suggests rewritten instructions from the agent and its tools without saving them', function (): void {
+    $agent = makeAgent($this, ['description' => 'Helps customers']);
+    AgentInstructionsAgent::fake([['instructions' => 'You answer support questions politely.', 'summary' => 'Added a tone rule.']]);
+
+    $this->postJson("{$this->base}/{$agent->id}/instructions/improve", ['change' => 'Be more polite'])->assertOk()
+        ->assertJsonPath('data.instructions', 'You answer support questions politely.')->assertJsonPath('data.summary', 'Added a tone rule.');
+
+    AgentInstructionsAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'Requested change: Be more polite') && str_contains($prompt->prompt, 'Answer support questions.'));
+    expect($agent->refresh()->instructions)->toBe('Answer support questions.');
 });
