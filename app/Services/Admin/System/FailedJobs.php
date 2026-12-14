@@ -134,4 +134,38 @@ final readonly class FailedJobs
 
         return $data;
     }
+
+    /**
+     * Count failures by queue and by job over the last hours.
+     *
+     * @return array{hours: int, total: int, queues: array<string, int>, jobs: array<string, int>}
+     */
+    public function summarise(int $hours): array
+    {
+        $queues = [];
+        $jobs = [];
+
+        foreach (DB::table('failed_jobs')->where('failed_at', '>=', now()->subHours($hours))->get(['queue', 'payload']) as $row) {
+            $queue = Cast::string($row->queue ?? '');
+            $job = Cast::string(Cast::array(json_decode(Cast::string($row->payload ?? ''), true))['displayName'] ?? 'unknown');
+            $queues[$queue] = ($queues[$queue] ?? 0) + 1;
+            $jobs[$job] = ($jobs[$job] ?? 0) + 1;
+        }
+
+        arsort($jobs);
+
+        return ['hours' => $hours, 'total' => array_sum($queues), 'queues' => $queues, 'jobs' => $jobs];
+    }
+
+    /** Forget failed jobs, on one queue or older than some hours when given, getting how many. */
+    public function flush(SuperAdmin $actor, ?string $queue, ?int $olderThanHours, string $reason): int
+    {
+        $deleted = DB::table('failed_jobs')
+            ->when($queue !== null, fn (Builder $query): Builder => $query->where('queue', $queue))
+            ->when($olderThanHours !== null, fn (Builder $query): Builder => $query->where('failed_at', '<', now()->subHours((int) $olderThanHours)))
+            ->delete();
+        $this->audit->record($actor, 'system.failed_jobs.flushed', after: ['queue' => $queue, 'older_than_hours' => $olderThanHours, 'count' => $deleted], reason: $reason);
+
+        return $deleted;
+    }
 }

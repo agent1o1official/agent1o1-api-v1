@@ -11,6 +11,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelAvailability;
 use App\Services\Channels\Drivers\SlackDriver;
 use Illuminate\Support\Str;
 
@@ -18,6 +19,7 @@ use Illuminate\Support\Str;
 final readonly class InstallSlackApp
 {
     public function __construct(
+        private ChannelAvailability $availability,
         private SlackDriver $slack,
         private RecordAuditEvent $audit,
     ) {}
@@ -29,6 +31,7 @@ final readonly class InstallSlackApp
      */
     public function handle(Workspace $workspace, User $user, string $code, string $redirectUri): ChannelAccount
     {
+        $this->availability->assertCanConnect(ChannelKind::Slack, $workspace);
         $install = $this->slack->exchangeCode($code, $redirectUri);
         $existing = ChannelAccount::query()->where('kind', ChannelKind::Slack)->where('external_id', $install['team_id'])->first();
 

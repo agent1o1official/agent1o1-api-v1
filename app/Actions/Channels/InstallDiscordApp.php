@@ -11,6 +11,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelAvailability;
 use App\Services\Channels\Drivers\DiscordDriver;
 use Illuminate\Support\Str;
 
@@ -18,6 +19,7 @@ use Illuminate\Support\Str;
 final readonly class InstallDiscordApp
 {
     public function __construct(
+        private ChannelAvailability $availability,
         private DiscordDriver $discord,
         private RecordAuditEvent $audit,
     ) {}
@@ -29,6 +31,7 @@ final readonly class InstallDiscordApp
      */
     public function handle(Workspace $workspace, User $user, string $code, string $redirectUri): ChannelAccount
     {
+        $this->availability->assertCanConnect(ChannelKind::Discord, $workspace);
         $guild = $this->discord->install($code, $redirectUri);
         $existing = ChannelAccount::query()->where('kind', ChannelKind::Discord)->where('external_id', $guild['id'])->first();
 

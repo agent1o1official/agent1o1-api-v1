@@ -79,9 +79,13 @@ use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Billing\WebhookFailure;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelBetaWorkspace;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
+use App\Models\Channels\ChannelInterest;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Channels\ChannelSetting;
+use App\Models\Channels\ChannelStatusChange;
 use App\Models\Channels\Device;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Models\Integrations\Connector;
@@ -334,6 +338,10 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
             'billing_webhook_failure' => WebhookFailure::class,
+            'channel_interest' => ChannelInterest::class,
+            'channel_beta_workspace' => ChannelBetaWorkspace::class,
+            'channel_status_change' => ChannelStatusChange::class,
+            'channel_setting' => ChannelSetting::class,
             'revenue_daily_snapshot' => RevenueDailySnapshot::class,
             'scheduled_command_run' => ScheduledCommandRun::class,
             'system_health_snapshot' => SystemHealthSnapshot::class,

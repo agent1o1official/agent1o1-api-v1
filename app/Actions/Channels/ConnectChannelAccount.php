@@ -12,6 +12,7 @@ use App\Exceptions\Channels\ChannelUnavailable;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelAvailability;
 use App\Services\Channels\ChannelManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,6 +26,7 @@ use Illuminate\Support\Str;
 final readonly class ConnectChannelAccount
 {
     public function __construct(
+        private ChannelAvailability $availability,
         private ChannelManager $channels,
         private RecordAuditEvent $audit,
     ) {}
@@ -39,6 +41,7 @@ final readonly class ConnectChannelAccount
      */
     public function handle(Workspace $workspace, User $user, ChannelKind $kind, string $name, array $credentials, ?string $destination = null, ?string $destinationId = null): ChannelAccount
     {
+        $this->availability->assertCanConnect($kind, $workspace);
         $driver = $this->channels->for($kind);
 
         $account = new ChannelAccount([
