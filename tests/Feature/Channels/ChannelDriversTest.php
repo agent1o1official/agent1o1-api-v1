@@ -112,3 +112,19 @@ it('connects a WhatsApp number with setup details, verifies Meta, reads signed m
     Http::assertSent(fn (HttpRequest $request): bool => ($request['type'] ?? null) === 'interactive' && $request['interactive']['action']['buttons'][1]['reply']['id'] === 'done');
     Http::assertSent(fn (HttpRequest $request): bool => ($request['type'] ?? null) === 'template' && $request['template']['name'] === 'follow_up' && $request['template']['components'][0]['parameters'][0]['text'] === 'Your order has arrived.');
 });
+
+it('changes a WhatsApp number\'s reply template without reconnecting, and keeps its other settings', function (): void {
+    Http::fake(['graph.facebook.com/v21.0/1234567?fields=*' => Http::response(['verified_name' => 'Acme', 'display_phone_number' => '+1 555 0100'])]);
+    $id = $this->postJson("{$this->base}/accounts", ['kind' => 'whatsapp', 'destination' => 'fake_destination', 'credentials' => [
+        'phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'app_secret' => str_repeat('s', 32),
+    ]])->assertCreated()->json('data.account.id');
+
+    $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => 'Bad Name'])->assertUnprocessable();
+    $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => 'order_update', 'template_language' => 'en_US'])->assertOk();
+
+    $account = ChannelAccount::query()->sole();
+    expect($account->credential('template_name'))->toBe('order_update')->and($account->credential('template_language'))->toBe('en_US')->and($account->credential('access_token'))->toBe(str_repeat('t', 30));
+
+    $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => null])->assertOk();
+    expect($account->refresh()->credential('template_name'))->toBeNull();
+});

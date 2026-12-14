@@ -29,6 +29,8 @@ return [
         'app_id' => env('CHANNELS_TEAMS_APP_ID'),
         'app_password' => env('CHANNELS_TEAMS_APP_PASSWORD'),
         'token_tenant' => env('CHANNELS_TEAMS_TOKEN_TENANT', 'botframework.com'),
+        'app_name' => env('CHANNELS_TEAMS_APP_NAME', env('APP_NAME', 'Agent1o1')),
+        'accent_color' => env('CHANNELS_TEAMS_ACCENT_COLOR', '#4F46E5'),
     ],
 
     'discord' => [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\PostsToPlaces;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ConnectedAccount;
@@ -30,7 +31,7 @@ use Throwable;
  * In a group the bot answers only a command or a message that names it, and
  * the group is one conversation (a forum topic its own).
  */
-final class TelegramDriver implements ChannelDriver
+final class TelegramDriver implements ChannelDriver, PostsToPlaces
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -125,7 +126,7 @@ final class TelegramDriver implements ChannelDriver
             text: $username === '' ? $text : trim(str_ireplace('@'.$username, '', $text)),
             displayName: trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: null,
             externalMessageId: Cast::string($message['message_id'] ?? null),
-            context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic, 'private' => $private], fn (mixed $value): bool => $value !== null),
+            context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic, 'private' => $private, 'title' => $private ? null : Cast::string($chat['title'] ?? null)], fn (mixed $value): bool => $value !== null && $value !== ''),
         )];
     }
 
@@ -201,5 +202,38 @@ final class TelegramDriver implements ChannelDriver
         }
 
         return $response;
+    }
+
+    /**
+     * List the groups and channels the bot has heard from; Telegram can't list the chats a bot is in.
+     *
+     * @return list<array{id: string, name: string, type: string, is_member: bool}>
+     */
+    public function places(ChannelAccount $account): array
+    {
+        return array_values(ChannelConversation::query()->where('account_id', $account->id)->get(['thread_key', 'context'])
+            ->filter(fn (ChannelConversation $conversation): bool => ($conversation->context['private'] ?? true) === false && ! isset($conversation->context['topic_id']))
+            ->map(fn (ChannelConversation $conversation): array => ['id' => Cast::string($conversation->context['chat_id'] ?? $conversation->thread_key), 'name' => Cast::string($conversation->context['title'] ?? $conversation->context['chat_id'] ?? $conversation->thread_key), 'type' => 'group', 'is_member' => true])
+            ->unique('id')->values()->all());
+    }
+
+    /**
+     * Start in a group, where replies already arrive.
+     *
+     * @return array{thread_key: string, context: array<string, mixed>}
+     */
+    public function startAt(ChannelAccount $account, string $place): array
+    {
+        return ['thread_key' => $place, 'context' => ['chat_id' => $place, 'private' => false]];
+    }
+
+    /**
+     * Keep the group as the thread.
+     *
+     * @return ?array{thread_key: string, context: array<string, mixed>}
+     */
+    public function afterFirstPost(ChannelConversation $conversation, string $postedId): ?array
+    {
+        return null;
     }
 }

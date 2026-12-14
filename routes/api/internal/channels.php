@@ -8,10 +8,12 @@ use App\Http\Controllers\Api\Internal\V1\Channels\ChannelConversationController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelIdentityController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelInterestController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelLinkCodeController;
+use App\Http\Controllers\Api\Internal\V1\Channels\ChannelPlaceController;
 use App\Http\Controllers\Api\Internal\V1\Channels\DeviceController;
 use App\Http\Controllers\Api\Internal\V1\Channels\DiscordInstallController;
 use App\Http\Controllers\Api\Internal\V1\Channels\SlackInstallController;
 use App\Http\Controllers\Api\Internal\V1\Channels\TeamsConnectCodeController;
+use App\Http\Controllers\Api\Internal\V1\Channels\TeamsPackageController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('channels.')->group(function (): void {
@@ -27,7 +29,9 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::delete('identities/{identity}', [ChannelIdentityController::class, 'destroy'])->whereUuid('identity')->name('identities.destroy');
     Route::post('slack/install', [SlackInstallController::class, 'store'])->name('slack.install');
     Route::post('discord/install', [DiscordInstallController::class, 'store'])->name('discord.install');
+    Route::get('teams/package', [TeamsPackageController::class, 'show'])->name('teams.package');
     Route::post('teams/connect-code', [TeamsConnectCodeController::class, 'store'])->name('teams.connect-code');
+    Route::get('accounts/{account}/places', [ChannelPlaceController::class, 'index'])->whereUuid('account')->middleware('throttle:30,1')->name('accounts.places');
     Route::get('accounts/{account}/conversations', [ChannelConversationController::class, 'index'])->whereUuid('account')->name('conversations.index');
     Route::get('accounts/{account}/conversations/{conversation}', [ChannelConversationController::class, 'show'])->whereUuid(['account', 'conversation'])->name('conversations.show');
 });

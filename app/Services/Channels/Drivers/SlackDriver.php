@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -26,6 +27,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -36,7 +38,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements ChannelDriver, RoutesByPayload
+final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
 {
     private const string API = 'https://slack.com/api/';
 
@@ -373,5 +375,48 @@ final class SlackDriver implements ChannelDriver, RoutesByPayload
         }
 
         return $response;
+    }
+
+    /**
+     * List the public and private channels the app can see.
+     *
+     * @return list<array{id: string, name: string, type: string, is_member: bool}>
+     */
+    public function places(ChannelAccount $account): array
+    {
+        $response = $this->call($account->credential('bot_token') ?? '', 'conversations.list', ['types' => 'public_channel,private_channel', 'exclude_archived' => true, 'limit' => 500]);
+
+        return array_map(fn (array $channel): array => [
+            'id' => Cast::string($channel['id'] ?? null),
+            'name' => '#'.Cast::string($channel['name'] ?? null),
+            'type' => ($channel['is_private'] ?? false) === true ? 'private_channel' : 'channel',
+            'is_member' => ($channel['is_member'] ?? false) === true,
+        ], Cast::rows($response->json('channels')));
+    }
+
+    /**
+     * Start in a channel; the first post opens the thread replies continue in.
+     *
+     * @return array{thread_key: string, context: array<string, mixed>}
+     */
+    public function startAt(ChannelAccount $account, string $place): array
+    {
+        return ['thread_key' => "{$place}:pending:".Str::uuid7(), 'context' => ['channel' => $place, 'opens_thread' => true]];
+    }
+
+    /**
+     * Thread on the first post of a conversation the app started, so replies to it reach the same conversation.
+     *
+     * @return ?array{thread_key: string, context: array<string, mixed>}
+     */
+    public function afterFirstPost(ChannelConversation $conversation, string $postedId): ?array
+    {
+        $context = $conversation->context ?? [];
+
+        if ($postedId === '' || ($context['opens_thread'] ?? false) !== true) {
+            return null;
+        }
+
+        return ['thread_key' => Cast::string($context['channel'] ?? null).":{$postedId}", 'context' => [...array_diff_key($context, ['opens_thread' => true]), 'thread_ts' => $postedId]];
     }
 }

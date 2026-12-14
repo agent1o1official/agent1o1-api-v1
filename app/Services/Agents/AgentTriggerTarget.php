@@ -6,14 +6,20 @@ namespace App\Services\Agents;
 
 use App\Actions\Agents\SendAgentMessage;
 use App\Actions\Agents\StartAgentConversation;
+use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Triggers\TriggerTarget;
 use App\Enums\Agents\ConversationSource;
+use App\Enums\Agents\DeploymentStatus;
 use App\Enums\Runs\RunStatus;
 use App\Exceptions\Triggers\TriggerTargetMissing;
 use App\Models\Agents\Agent;
+use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentDeployment;
+use App\Models\Channels\ChannelConversation;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelManager;
 use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
@@ -25,6 +31,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     public function __construct(
         private StartAgentConversation $start,
         private SendAgentMessage $send,
+        private ChannelManager $channels,
     ) {}
 
     /** Get the target type. */
@@ -74,6 +81,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     {
         $agent = $this->agent($trigger) ?? throw new TriggerTargetMissing($trigger->id);
         $conversation = $this->start->handle($agent, $trigger->actingUser(), ConversationSource::Trigger, title: "{$trigger->type->value} trigger");
+        $this->postTo($trigger, $agent, $conversation);
 
         $run = Run::query()->create([
             'workspace_id' => $agent->workspace_id,
@@ -107,7 +115,41 @@ final readonly class AgentTriggerTarget implements TriggerTarget
      */
     public function configRules(): array
     {
-        return ['config.prompt' => ['nullable', 'string', 'max:5000']];
+        return [
+            'config.prompt' => ['nullable', 'string', 'max:5000'],
+            'config.post_to' => ['sometimes', 'nullable', 'array:deployment_id,place'],
+            'config.post_to.deployment_id' => ['required_with:config.post_to', 'uuid', 'exists:agent_deployments,id'],
+            'config.post_to.place' => ['required_with:config.post_to', 'string', 'max:128'],
+        ];
+    }
+
+    /**
+     * Point the conversation at a place on one of the agent's channels when the trigger asks, so its reply is posted there and replies to it carry on.
+     *
+     * When the deployment is gone, paused, over its credits or not the agent's, the agent answers in the app as any trigger does.
+     */
+    private function postTo(Trigger $trigger, Agent $agent, AgentConversation $conversation): void
+    {
+        $target = is_array($trigger->config['post_to'] ?? null) ? $trigger->config['post_to'] : [];
+        $deployment = AgentDeployment::query()->with('channelAccount')->where('agent_id', $agent->id)->find($target['deployment_id'] ?? null);
+        $place = is_string($target['place'] ?? null) ? $target['place'] : '';
+
+        if (! $deployment instanceof AgentDeployment || $place === '' || $deployment->status !== DeploymentStatus::Active || $deployment->isOverLimit() || ! $deployment->channelAccount->isActive()) {
+            return;
+        }
+
+        $driver = $this->channels->for($deployment->channelAccount->kind);
+
+        if (! $driver instanceof PostsToPlaces) {
+            return;
+        }
+
+        $start = $driver->startAt($deployment->channelAccount, $place);
+        $channel = ChannelConversation::query()->firstOrCreate(
+            ['account_id' => $deployment->channel_account_id, 'thread_key' => $start['thread_key']],
+            ['workspace_id' => $agent->workspace_id, 'context' => $start['context'], 'destination' => AgentChannelDestination::KEY, 'destination_id' => $deployment->id],
+        );
+        $conversation->forceFill(['deployment_id' => $deployment->id, 'channel_conversation_id' => $channel->id])->save();
     }
 
     /** Find the trigger's agent in its own workspace. */

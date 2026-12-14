@@ -6,6 +6,7 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -28,7 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Discord through the platform's app: installed in a server by OAuth with an `/ask` command, its interactions arriving at one URL signed with Ed25519 and naming their server; replies go to the channel as the bot, with buttons.
  */
-final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, RoutesByPayload
+final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, PostsToPlaces, RoutesByPayload
 {
     public const string COMMAND = 'ask';
 
@@ -192,5 +193,37 @@ final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, RoutesBy
         ]);
 
         return $guild;
+    }
+
+    /**
+     * List the server's text channels.
+     *
+     * @return list<array{id: string, name: string, type: string, is_member: bool}>
+     */
+    public function places(ChannelAccount $account): array
+    {
+        $response = Http::withHeaders(['Authorization' => 'Bot '.Cast::string(config('channels.discord.bot_token'))])->timeout(15)->get(self::API."guilds/{$account->external_id}/channels");
+
+        return array_values(array_map(fn (array $channel): array => ['id' => Cast::string($channel['id'] ?? null), 'name' => '#'.Cast::string($channel['name'] ?? null), 'type' => 'channel', 'is_member' => true], array_filter(Cast::rows($response->json()), fn (array $channel): bool => ($channel['type'] ?? null) === 0)));
+    }
+
+    /**
+     * Start in a channel, where replies already arrive.
+     *
+     * @return array{thread_key: string, context: array<string, mixed>}
+     */
+    public function startAt(ChannelAccount $account, string $place): array
+    {
+        return ['thread_key' => $place, 'context' => ['channel_id' => $place]];
+    }
+
+    /**
+     * Keep the channel as the thread.
+     *
+     * @return ?array{thread_key: string, context: array<string, mixed>}
+     */
+    public function afterFirstPost(ChannelConversation $conversation, string $postedId): ?array
+    {
+        return null;
     }
 }

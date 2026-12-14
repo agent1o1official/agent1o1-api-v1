@@ -29,7 +29,7 @@ final readonly class AnswerCustomer
             return;
         }
 
-        $conversation = AgentConversation::query()->with(['channelConversation', 'deployment'])->where('source', ConversationSource::Channel)->find($session->host_id);
+        $conversation = AgentConversation::query()->with(['channelConversation', 'deployment'])->whereIn('source', [ConversationSource::Channel, ConversationSource::Trigger])->whereNotNull('channel_conversation_id')->find($session->host_id);
 
         if (! $conversation instanceof AgentConversation) {
             return;

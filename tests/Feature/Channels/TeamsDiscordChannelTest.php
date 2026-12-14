@@ -11,6 +11,7 @@ use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\ChannelOutbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
@@ -111,4 +112,22 @@ it('installs Discord in a server, answers its ping, reads /ask and buttons, and 
 
     resolve(ChannelOutbox::class)->send(ChannelConversation::query()->sole(), new OutgoingMessage('Saturday 8pm.', [new Button('rsvp', 'Count me in')]));
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'channels/C1/messages') && $request['components'][0]['components'][0]['custom_id'] === 'rsvp' && $request->hasHeader('Authorization', 'Bot bot-tok'));
+});
+
+it('builds the Teams app package with the bot\'s manifest and icons, only once Teams is set up', function (): void {
+    config()->set('channels.teams.app_id', '');
+    $this->get("{$this->base}/teams/package")->assertNotFound();
+
+    config()->set('channels.teams.app_id', '00000000-0000-0000-0000-000000000abc');
+    $response = $this->get("{$this->base}/teams/package")->assertOk()->assertHeader('Content-Type', 'application/zip');
+
+    $path = sys_get_temp_dir().'/teams-test-'.bin2hex(random_bytes(4)).'.zip';
+    file_put_contents($path, $response->getContent());
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $manifest = json_decode((string) $zip->getFromName('manifest.json'), true);
+    expect($manifest['id'])->toBe('00000000-0000-0000-0000-000000000abc')->and($manifest['bots'][0]['botId'])->toBe('00000000-0000-0000-0000-000000000abc')
+        ->and($zip->locateName('color.png'))->not->toBeFalse()->and($zip->locateName('outline.png'))->not->toBeFalse();
+    $zip->close();
+    File::delete($path);
 });

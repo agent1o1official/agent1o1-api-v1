@@ -74,7 +74,8 @@ final class ChannelAccountController extends Controller
         Gate::authorize('perform', [$workspace, Permission::ChannelManage]);
         abort_if($account->workspace_id !== $workspace->id, 404);
 
-        $account->update($request->validated());
+        $credentials = $request->credentialChanges($account);
+        $account->update([...$request->accountChanges(), ...($credentials === null ? [] : ['credentials' => $credentials])]);
         $audit->handle($workspace, AuditAction::ChannelAccountUpdated, $account, ['changed' => array_keys($account->getChanges())]);
 
         return ApiResponse::success(['account' => ChannelAccountResource::make($account)], 'Account updated.');

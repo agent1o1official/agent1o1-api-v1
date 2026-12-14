@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs\Channels;
 
+use App\Contracts\Channels\PostsToPlaces;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Models\Channels\ChannelConversation;
@@ -44,10 +45,12 @@ final class SendChannelMessageJob implements ShouldQueue
         }
 
         $message->increment('attempts');
-        $externalId = $channels->for($message->account->kind)->send($conversation, OutgoingMessage::fromArray($message->payload ?? []));
+        $driver = $channels->for($message->account->kind);
+        $externalId = $driver->send($conversation, OutgoingMessage::fromArray($message->payload ?? []));
 
         $message->forceFill(['status' => ChannelMessageStatus::Sent, 'external_message_id' => $externalId, 'error' => null])->save();
-        $conversation->forceFill(['last_outbound_at' => now()])->save();
+        $thread = $driver instanceof PostsToPlaces ? $driver->afterFirstPost($conversation, $externalId) : null;
+        $conversation->forceFill(['last_outbound_at' => now(), ...($thread ?? [])])->save();
     }
 
     /** Mark the message failed once the retries are used up. */
