@@ -30,6 +30,8 @@ final readonly class BillingSettings
         'billing.trials.block_prepaid_cards' => 'bool',
         'billing.abuse.block_disposable_email' => 'bool',
         'billing.abuse.max_free_claims_per_network_per_day' => 'int',
+        'billing.guardrails.enabled' => 'bool',
+        'billing.guardrails.kill_switch' => 'string',
         'billing.guardrails.free_tier_daily_budget_usd' => 'float',
         'billing.guardrails.platform_daily_budget_usd' => 'float',
         'billing.guardrails.platform_hard_stop_ratio' => 'float',
@@ -87,6 +89,7 @@ final readonly class BillingSettings
             $typed = match ($type) {
                 'bool' => (bool) $value,
                 'int' => is_numeric($value) ? (int) $value : 0,
+                'string' => is_scalar($value) ? (string) $value : '',
                 default => is_numeric($value) ? (float) $value : 0.0,
             };
             BillingSetting::query()->updateOrCreate(['key' => $key], ['value' => $typed]);

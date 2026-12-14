@@ -84,6 +84,12 @@ final class CostGuard
         Cache::put("spend-controls:throttle:{$workspace->id}", $until->toIso8601String(), $until);
     }
 
+    /** Let a paused workspace use AI again. */
+    public function unthrottle(Workspace $workspace): void
+    {
+        Cache::forget("spend-controls:throttle:{$workspace->id}");
+    }
+
     /** Get what a workspace's AI work cost since a time, in dollars. */
     public function spentSinceUsd(Workspace $workspace, CarbonInterface $since): float
     {

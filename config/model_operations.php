@@ -37,4 +37,19 @@ return [
         'feed_url' => env('MODEL_PRICE_SYNC_FEED_URL', 'https://openrouter.ai/api/v1/models'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Abuse risk list
+    |--------------------------------------------------------------------------
+    |
+    | A workspace that pays nothing shows on the abuse list once its AI use
+    | in the last week passes either mark.
+    |
+    */
+
+    'abuse' => [
+        'cost_usd' => (float) env('ABUSE_RISK_COST_USD', 5),
+        'calls' => (int) env('ABUSE_RISK_CALLS', 1000),
+    ],
+
 ];

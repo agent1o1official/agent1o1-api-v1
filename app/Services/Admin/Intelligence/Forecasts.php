@@ -35,19 +35,82 @@ final readonly class Forecasts
      */
     public function aiSpend(int $ahead): array
     {
+        return ['history_days' => 30, 'projected' => $this->project($this->dailySpend(30), $ahead)];
+    }
+
+    /**
+     * Get the platform's AI spend per day in cents, oldest first, for the last days.
+     *
+     * @return list<int>
+     */
+    private function dailySpend(int $days): array
+    {
         $byDay = [];
 
-        foreach (ModelUsageDaily::query()->where('date', '>=', now()->subDays(29)->toDateString())->where('own_key', false)->selectRaw('date, sum(provider_cost_usd) as cost')->groupBy('date')->toBase()->get() as $row) {
+        foreach (ModelUsageDaily::query()->where('date', '>=', now()->subDays($days - 1)->toDateString())->where('own_key', false)->selectRaw('date, sum(provider_cost_usd) as cost')->groupBy('date')->toBase()->get() as $row) {
             $byDay[substr(Cast::string($row->date ?? ''), 0, 10)] = (int) round(Cast::float($row->cost ?? 0) * 100);
         }
 
         $history = [];
 
-        for ($i = 29; $i >= 0; $i--) {
+        for ($i = $days - 1; $i >= 0; $i--) {
             $history[] = $byDay[now()->subDays($i)->toDateString()] ?? 0;
         }
 
-        return ['history_days' => 30, 'projected' => $this->project($history, $ahead)];
+        return $history;
+    }
+
+    /**
+     * Fit on all but the last 14 values, predict those 14 and measure the error.
+     *
+     * @param  list<int>  $values
+     *
+     * @return array{mean_absolute_percent_error: ?float, predicted: int, actual: int}
+     */
+    private function backtest(array $values): array
+    {
+        $actual = array_slice($values, -14);
+        $predicted = array_column($this->project(array_slice($values, 0, max(0, count($values) - 14)), count($actual)), 'value');
+        $errors = [];
+
+        foreach ($actual as $i => $value) {
+            if ($value > 0 && isset($predicted[$i])) {
+                $errors[] = abs($predicted[$i] - $value) / $value;
+            }
+        }
+
+        return ['mean_absolute_percent_error' => $errors === [] ? null : round(array_sum($errors) / count($errors) * 100, 1), 'predicted' => array_sum($predicted), 'actual' => array_sum($actual)];
+    }
+
+    /**
+     * Project daily margin: revenue a day (monthly recurring revenue over 30) less projected AI spend, in cents.
+     *
+     * @return list<array{date: string, revenue: int, spend: int, value: int}>
+     */
+    public function margin(int $ahead): array
+    {
+        $spend = array_column($this->aiSpend($ahead)['projected'], 'value', 'date');
+        $margin = [];
+
+        foreach ($this->mrr($ahead)['projected'] as $point) {
+            $revenue = intdiv($point['value'], 30);
+            $margin[] = ['date' => $point['date'], 'revenue' => $revenue, 'spend' => $spend[$point['date']] ?? 0, 'value' => $revenue - ($spend[$point['date']] ?? 0)];
+        }
+
+        return $margin;
+    }
+
+    /**
+     * Test the forecasts against what happened: fit on the 30 days before the last 14, predict those 14, and compare.
+     *
+     * @return array<string, array{mean_absolute_percent_error: ?float, predicted: int, actual: int}>
+     */
+    public function accuracy(): array
+    {
+        $mrr = array_map(intval(...), array_column($this->revenue->series(now()->subDays(43), now()), 'mrr'));
+        $spend = $this->dailySpend(44);
+
+        return ['revenue' => $this->backtest($mrr), 'spend' => $this->backtest($spend)];
     }
 
     /**

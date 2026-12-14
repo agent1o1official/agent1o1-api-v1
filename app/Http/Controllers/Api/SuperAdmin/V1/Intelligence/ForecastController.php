@@ -22,6 +22,8 @@ final readonly class ForecastController
         return ApiResponse::success(match ($kind) {
             'revenue' => $this->forecasts->mrr($ahead),
             'spend' => $this->forecasts->aiSpend($ahead),
+            'margin' => $this->forecasts->margin($ahead),
+            'accuracy' => $this->forecasts->accuracy(),
             default => $this->forecasts->creditRunOut($ahead),
         });
     }

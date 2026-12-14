@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Admin\AdminRecommendation;
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -46,4 +49,46 @@ it('forecasts revenue and spend ahead', function (): void {
     $this->getJson('/api/super-admin/v1/intelligence/forecasts/revenue?days=7', $this->headers)->assertOk()->assertJsonCount(7, 'data.projected');
     $this->getJson('/api/super-admin/v1/intelligence/forecasts/spend?days=7', $this->headers)->assertOk()->assertJsonCount(7, 'data.projected');
     $this->getJson('/api/super-admin/v1/intelligence/calls', superAdminHeaders(superAdmin(SuperAdminRole::Support)))->assertOk();
+});
+
+it('breaks economics down by day, model, feature and customer, and forecasts margin and accuracy', function (): void {
+    AiCallEvent::query()->create(['occurred_at' => now(), 'workspace_id' => $this->free->id, 'feature' => 'orb', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude', 'status' => 'ok', 'latency_ms' => 900, 'provider_cost_usd' => 0.5, 'price_status' => 'verified']);
+
+    $this->getJson('/api/super-admin/v1/intelligence/economics/timeseries?days=7', $this->headers)->assertOk()->assertJsonCount(7, 'data')->assertJsonPath('data.6.ai_cost_cents', 1650);
+    $this->getJson('/api/super-admin/v1/intelligence/economics/models', $this->headers)->assertOk()->assertJsonPath('data.0.cost_cents', 1650);
+    $this->getJson('/api/super-admin/v1/intelligence/economics/features', $this->headers)->assertOk()->assertJsonPath('data.0.feature', 'orb');
+    $this->getJson("/api/super-admin/v1/intelligence/economics/customers/{$this->paying->id}", $this->headers)->assertOk()->assertJsonPath('data.revenue_cents', 3000)->assertJsonPath('data.ai_cost_cents', 450);
+    $this->getJson('/api/super-admin/v1/intelligence/economics/credit-utilization', $this->headers)->assertOk();
+    $this->getJson('/api/super-admin/v1/intelligence/forecasts/margin?days=7', $this->headers)->assertOk()->assertJsonCount(7, 'data');
+    $this->getJson('/api/super-admin/v1/intelligence/forecasts/accuracy', $this->headers)->assertOk()->assertJsonStructure(['data' => ['revenue', 'spend']]);
+    $this->getJson('/api/super-admin/v1/intelligence/risks/abuse', $this->headers)->assertOk();
+});
+
+it('simulates pricing and routing without changing anything', function (): void {
+    $plan = Plan::query()->where('slug', 'team')->firstOrFail();
+    ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
+    AiCallEvent::query()->create(['occurred_at' => now(), 'workspace_id' => $this->paying->id, 'feature' => 'orb', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude', 'status' => 'ok', 'input_tokens' => 1_000_000, 'output_tokens' => 1_000_000, 'provider_cost_usd' => 18, 'price_status' => 'verified']);
+
+    $this->postJson('/api/super-admin/v1/intelligence/simulate/pricing', ['plans' => [['plan_id' => $plan->id, 'price_monthly' => 4000]]], $this->headers)
+        ->assertOk()->assertJsonPath('data.customers', 1)->assertJsonPath('data.change.revenue_cents', 1000)->assertJsonPath('data.customers_paying_more', 1);
+    $this->postJson('/api/super-admin/v1/intelligence/simulate/routing', ['from_provider' => 'anthropic', 'from_model' => 'claude', 'to_provider' => 'groq', 'to_model' => 'llama'], $this->headers)
+        ->assertOk()->assertJsonPath('data.projected_cost_usd', 2)->assertJsonPath('data.saving_usd', 16);
+
+    expect($plan->refresh()->price_monthly)->toBe(3000);
+});
+
+it('shows live operations, changes spend controls and pauses one workspace', function (): void {
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+
+    $this->getJson('/api/super-admin/v1/intelligence/live', $headers)->assertOk()->assertJsonCount(60, 'data.spend_by_minute');
+    $this->putJson('/api/super-admin/v1/intelligence/spend-controls', stepUp($owner, ['kill_switch' => 'free_and_trial', 'platform_daily_budget_usd' => 250]), $headers)
+        ->assertOk()->assertJsonPath('data.kill_switch', 'free_and_trial')->assertJsonPath('data.platform_daily_budget_usd', 250);
+
+    $this->postJson("/api/super-admin/v1/intelligence/workspaces/{$this->free->id}/throttle", ['hours' => 2, 'reason' => 'Burning credits in a loop'], $headers)->assertOk();
+    expect(fn () => resolve(CostGuard::class)->assertCanStart($this->free))->toThrow(CostLimitReached::class);
+    $this->getJson('/api/super-admin/v1/intelligence/spend-controls', $headers)->assertOk()->assertJsonPath('data.throttled_workspaces.0.workspace_id', $this->free->id);
+
+    $this->deleteJson("/api/super-admin/v1/intelligence/workspaces/{$this->free->id}/throttle", ['reason' => 'The loop is fixed now'], $headers)->assertOk();
+    $this->getJson('/api/super-admin/v1/intelligence/spend-controls', $headers)->assertOk()->assertJsonCount(0, 'data.throttled_workspaces');
 });
