@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\Admin\TaskCadence;
 use App\Models\Admin\OperationsTask;
+use App\Services\Admin\Operations\OperationsBoard;
 use Illuminate\Validation\Rule;
 use Override;
 
@@ -28,6 +29,7 @@ final class OperationsTaskRequest extends AdminRequest
             'cadence' => [$required, Rule::enum(TaskCadence::class)],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
             'enabled' => ['sometimes', 'boolean'],
+            'check' => ['sometimes', 'nullable', Rule::in(OperationsBoard::CHECKS)],
         ];
     }
 

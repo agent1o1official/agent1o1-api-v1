@@ -24,7 +24,17 @@ class OperationsTaskEntry extends Model
     public const ?string UPDATED_AT = null;
 
     /**
-     * Get who did it.
+     * Get the task it is for.
+     *
+     * @return BelongsTo<OperationsTask, $this>
+     */
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(OperationsTask::class, 'operations_task_id');
+    }
+
+    /**
+     * Get the admin who did it.
      *
      * @return BelongsTo<SuperAdmin, $this>
      */

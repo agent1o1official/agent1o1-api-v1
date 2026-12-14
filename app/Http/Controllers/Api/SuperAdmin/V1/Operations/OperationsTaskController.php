@@ -17,6 +17,12 @@ final readonly class OperationsTaskController
 {
     public function __construct(private AdminAudit $audit) {}
 
+    /** List every task, switched off ones included. */
+    public function index(): JsonResponse
+    {
+        return ApiResponse::success(OperationsTask::query()->orderBy('sort_order')->orderBy('title')->get()->toArray());
+    }
+
     /** Add one. */
     public function store(OperationsTaskRequest $request): JsonResponse
     {

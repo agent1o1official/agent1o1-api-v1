@@ -41,3 +41,20 @@ it('lets operators add their own task and keeps backups from support', function 
 
     $this->postJson('/api/super-admin/v1/backups', [], superAdminHeaders(superAdmin(SuperAdminRole::Support)))->assertForbidden();
 });
+
+it('marks a task tied to a passing check done on its own, and shows history, summary and backups', function (): void {
+    $board = $this->getJson('/api/super-admin/v1/operations', $this->headers)->assertOk();
+    $failedJobs = collect($board->json('data.tasks'))->firstWhere('key', 'daily.failed_jobs');
+    expect($failedJobs['state'])->toBe('done')->and($failedJobs['done_automatically'])->toBeTrue()
+        ->and(collect($board->json('data.checks'))->firstWhere('key', 'audit_chain')['ok'])->toBeTrue();
+
+    $task = OperationsTask::query()->where('key', 'weekly.revenue')->firstOrFail();
+    $this->postJson("/api/super-admin/v1/operations/tasks/{$task->id}/complete", ['note' => 'All fine'], $this->headers)->assertSuccessful();
+    $this->getJson('/api/super-admin/v1/operations/history', $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.task.key', 'weekly.revenue');
+    $this->getJson('/api/super-admin/v1/operations/summary', $this->headers)->assertOk()->assertJsonStructure(['data' => ['due', 'done', 'snoozed', 'failing_checks']]);
+    $this->getJson('/api/super-admin/v1/operations/tasks', $this->headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/operations/tasks/{$task->id}", ['check' => 'not_a_check'], $this->headers)->assertUnprocessable();
+
+    Backup::query()->create(['status' => 'completed', 'disk' => 'local', 'size_bytes' => 2048, 'finished_at' => now()->subHour()]);
+    $this->getJson('/api/super-admin/v1/backups/summary', $this->headers)->assertOk()->assertJsonPath('data.total_size_bytes', 2048)->assertJsonPath('data.completed_last_30_days', 1);
+});
