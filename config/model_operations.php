@@ -52,4 +52,18 @@ return [
         'calls' => (int) env('ABUSE_RISK_CALLS', 1000),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Admin analyst
+    |--------------------------------------------------------------------------
+    |
+    | The model catalogue entry the admin analyst runs on. Its calls are the
+    | platform's own, recorded under the admin_analyst feature.
+    |
+    */
+
+    'analyst' => [
+        'model' => env('ADMIN_ANALYST_MODEL', 'personal-assistant'),
+    ],
+
 ];

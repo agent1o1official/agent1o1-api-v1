@@ -68,6 +68,8 @@ use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\CreditPackDefinition;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\Experiment;
+use App\Models\Billing\ExperimentAssignment;
 use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\Plan;
@@ -347,6 +349,8 @@ class AppServiceProvider extends ServiceProvider
             'billing_webhook_failure' => WebhookFailure::class,
             'pricing_coupon' => PricingCoupon::class,
             'billing_setting' => BillingSetting::class,
+            'experiment_assignment' => ExperimentAssignment::class,
+            'experiment' => Experiment::class,
             'catalog_node_override' => CatalogNodeOverride::class,
             'catalog_vendor' => CatalogVendor::class,
             'catalog_function' => CatalogFunction::class,

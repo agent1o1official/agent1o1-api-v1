@@ -2,17 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Ai\Agents\Admin\AdminAnalystAgent;
 use App\Enums\Admin\SuperAdminRole;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Admin\AdminRecommendation;
 use App\Models\Ai\AiCallEvent;
+use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Admin\WeeklyBriefingMessage;
+use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
@@ -91,4 +96,37 @@ it('shows live operations, changes spend controls and pauses one workspace', fun
 
     $this->deleteJson("/api/super-admin/v1/intelligence/workspaces/{$this->free->id}/throttle", ['reason' => 'The loop is fixed now'], $headers)->assertOk();
     $this->getJson('/api/super-admin/v1/intelligence/spend-controls', $headers)->assertOk()->assertJsonCount(0, 'data.throttled_workspaces');
+});
+
+it('runs an experiment that gives each workspace one fixed variant and compares them', function (): void {
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+    $id = $this->postJson('/api/super-admin/v1/intelligence/experiments', ['key' => 'trial-credits', 'name' => 'More trial credits', 'variants' => [['key' => 'control', 'weight' => 1, 'settings' => ['credits' => 500]], ['key' => 'more', 'weight' => 1, 'settings' => ['credits' => 2000]]]], $headers)->assertCreated()->json('data.id');
+    $this->postJson('/api/super-admin/v1/intelligence/experiments', ['key' => 'one-variant', 'name' => 'Bad', 'variants' => [['key' => 'only', 'weight' => 1]]], $headers)->assertUnprocessable();
+
+    $experiments = resolve(Experiments::class);
+    expect($experiments->setting('trial-credits', $this->paying->id, 'credits', 100))->toBe(100);
+
+    $this->postJson("/api/super-admin/v1/intelligence/experiments/{$id}/start", ['reason' => 'Testing trial generosity'], $headers)->assertOk()->assertJsonPath('data.status', 'running');
+    $first = $experiments->setting('trial-credits', $this->paying->id, 'credits', 100);
+    expect($first)->toBeIn([500, 2000])->and($experiments->setting('trial-credits', $this->paying->id, 'credits', 100))->toBe($first);
+
+    $this->getJson("/api/super-admin/v1/intelligence/experiments/{$id}", $headers)->assertOk()->assertJsonPath('data.results.0.workspaces', 1)->assertJsonPath('data.results.0.paying', 1);
+    $this->postJson("/api/super-admin/v1/intelligence/experiments/{$id}/stop", ['reason' => 'Enough data gathered'], $headers)->assertOk();
+    expect($experiments->setting('trial-credits', $this->paying->id, 'credits', 100))->toBe(100);
+});
+
+it('answers a question through the analyst and shows the weekly briefing', function (): void {
+    Notification::fake();
+    config()->set('model_operations.analyst.model', 'analyst-test');
+    ModelCatalog::query()->create(['slug' => 'analyst-test', 'display_name' => 'Analyst', 'brand' => 'anthropic', 'is_active' => true])
+        ->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    AdminAnalystAgent::fake(['Margin is 45% this month.']);
+
+    $this->postJson('/api/super-admin/v1/intelligence/analyst', ['question' => 'How is our margin?'], $this->headers)->assertOk()->assertJsonPath('data.answer', 'Margin is 45% this month.');
+    $this->getJson('/api/super-admin/v1/intelligence/briefing', $this->headers)->assertOk()->assertJsonStructure(['data' => ['revenue', 'economics', 'forecast_accuracy', 'losing_money']]);
+
+    config()->set('super_admin_alerts.recipients.mail', ['ops@example.com']);
+    $this->artisan('super-admin:weekly-briefing')->assertSuccessful();
+    Notification::assertSentOnDemand(WeeklyBriefingMessage::class);
 });

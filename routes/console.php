@@ -74,3 +74,7 @@ Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(confi
 Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
 Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
+
+Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+
+Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));

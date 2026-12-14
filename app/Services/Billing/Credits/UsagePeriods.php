@@ -12,6 +12,7 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Abuse\FreeCreditPolicy;
+use App\Services\Billing\Experiments;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ final readonly class UsagePeriods
     public function __construct(
         private CreditWallet $wallet,
         private FreeCreditPolicy $freeCredits,
+        private Experiments $experiments,
     ) {}
 
     /** Get the period covering now, opening one if none does. */
@@ -122,12 +124,20 @@ final readonly class UsagePeriods
         };
 
         $credits = match ($source) {
-            CreditGrantSource::Trial => $plan?->trialCredits(),
+            CreditGrantSource::Trial => $plan instanceof Plan ? $this->trialCredits($workspace, $plan) : null,
             CreditGrantSource::Free => $this->freeCredits->reasonDenied($workspace) === null ? $plan->credits_monthly : 0,
             default => $plan?->credits_monthly,
         };
 
         return [$plan, $source, $credits];
+    }
+
+    /** Get a trial's credits: the plan's, unless a running trial-credits experiment gives this workspace another amount. */
+    private function trialCredits(Workspace $workspace, Plan $plan): int
+    {
+        $credits = $this->experiments->setting('trial-credits', $workspace->id, 'credits', $plan->trialCredits());
+
+        return is_numeric($credits) ? max(0, (int) $credits) : $plan->trialCredits();
     }
 
     /** Make the period's allowance grant match its limit, counting what the old grant already spent. */

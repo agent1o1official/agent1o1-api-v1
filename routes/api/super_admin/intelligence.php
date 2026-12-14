@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\AiCallController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\AnalystController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\CreditUtilisationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\CustomerEconomicsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\CustomerEconomicsDetailController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\EconomicsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\EconomicsSeriesController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\ExperimentController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\ExperimentRunController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\FeatureEconomicsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\ForecastController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\LiveOperationsController;
@@ -18,6 +21,7 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RecommendationController
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RiskController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RoutingSimulationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\SpendControlController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\WeeklyBriefingController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\WorkspaceThrottleController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,11 +40,18 @@ Route::prefix('intelligence')->as('intelligence.')->middleware($full)->group(fun
         Route::get('economics/credit-utilization', [CreditUtilisationController::class, 'index'])->name('economics.credit-utilization');
         Route::post('simulate/pricing', [PricingSimulationController::class, 'store'])->name('simulate.pricing');
         Route::post('simulate/routing', [RoutingSimulationController::class, 'store'])->name('simulate.routing');
+        Route::get('briefing', [WeeklyBriefingController::class, 'index'])->name('briefing');
+        Route::post('analyst', [AnalystController::class, 'store'])->middleware('throttle:super-admin-sensitive')->name('analyst');
+        Route::get('experiments', [ExperimentController::class, 'index'])->name('experiments.index');
+        Route::get('experiments/{experiment}', [ExperimentController::class, 'show'])->whereUuid('experiment')->name('experiments.show');
         Route::get('recommendations', [RecommendationController::class, 'index'])->name('recommendations.index');
     });
 
     Route::middleware('super-admin.can:pricing.manage')->group(function (): void {
         Route::post('recommendations/refresh', [RecommendationController::class, 'store'])->middleware('throttle:super-admin-sensitive')->name('recommendations.refresh');
+        Route::post('experiments', [ExperimentController::class, 'store'])->name('experiments.store');
+        Route::post('experiments/{experiment}/start', [ExperimentRunController::class, 'store'])->whereUuid('experiment')->name('experiments.start');
+        Route::post('experiments/{experiment}/stop', [ExperimentRunController::class, 'destroy'])->whereUuid('experiment')->name('experiments.stop');
         Route::patch('recommendations/{recommendation}', [RecommendationController::class, 'update'])->whereUuid('recommendation')->name('recommendations.update');
     });
 
