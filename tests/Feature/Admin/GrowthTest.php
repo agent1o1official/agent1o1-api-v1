@@ -120,3 +120,16 @@ it('shows an entry only to its audience, files it under areas and archives it', 
     Passport::actingAs($this->member);
     $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
 });
+
+it('points readers at the newest major release and publishes the changelog as RSS and JSON feeds', function (): void {
+    ChangelogEntry::query()->create(['slug' => 'small-fix', 'title' => 'Small fix', 'summary' => 'Fixed a typo', 'body' => 'Typo', 'status' => 'published', 'published_at' => now()->subDay()]);
+    $major = ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb 2 & more', 'summary' => 'A big one', 'body' => '**New** Orb', 'is_major' => true, 'status' => 'published', 'published_at' => now()->subDays(2)]);
+    ChangelogEntry::query()->create(['slug' => 'members-only', 'title' => 'Members', 'summary' => 'Inside', 'body' => 'x', 'visibility' => 'authenticated', 'status' => 'published', 'published_at' => now()->subHour()]);
+
+    $this->getJson('/api/v1/changelog/latest-major')->assertOk()->assertJsonPath('data.entry.slug', 'orb-2')->assertJsonPath('data.read', false);
+
+    $rss = $this->get('/api/v1/changelog/feed.rss')->assertOk()->assertHeader('Content-Type', 'application/rss+xml; charset=utf-8')->getContent();
+    expect($rss)->toContain('<title>Orb 2 &amp; more</title>')->not->toContain('Members');
+
+    $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('version', 'https://jsonfeed.org/version/1.1')->assertJsonCount(2, 'items')->assertJsonPath('items.1.id', $major->id);
+});

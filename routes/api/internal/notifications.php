@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Notifications\AnnouncementController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ArchivedNotificationController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogFeedController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogLatestMajorController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogReadController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelController;
@@ -41,6 +43,8 @@ Route::middleware('auth:api')->group(function (): void {
 });
 
 Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog.index');
+Route::get('changelog/latest-major', [ChangelogLatestMajorController::class, 'show'])->name('changelog.latest-major');
+Route::get('changelog/feed.{format}', [ChangelogFeedController::class, 'show'])->whereIn('format', ['rss', 'json'])->middleware('throttle:60,1')->name('changelog.feed');
 Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->name('changelog.show');
 
 Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware('signed')->name('notifications.unsubscribe');

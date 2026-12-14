@@ -13,6 +13,12 @@ use Illuminate\Database\Eloquent\Model;
  * One "what's new" entry; readers only see it once published.
  *
  * @property ?array<string, mixed> $audience
+ * @property string $slug
+ * @property string $title
+ * @property string $summary
+ * @property string $body
+ * @property string $category
+ * @property ?string $cover_image_url
  * @property ?CarbonImmutable $published_at
  * @property ?CarbonImmutable $scheduled_for
  */
