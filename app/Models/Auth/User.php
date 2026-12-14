@@ -76,6 +76,28 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         return $this->hasMany(AuthEventLog::class);
     }
 
+    /** Get the stored path of the uploaded picture, if any; a user not read back since it was made has none loaded. */
+    public function avatarPath(): ?string
+    {
+        $path = $this->getAttributes()['avatar_path'] ?? null;
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    /** Get the picture's link: the uploaded one, else the one from the Google or GitHub account. */
+    public function avatarUrl(): ?string
+    {
+        $path = $this->avatarPath();
+
+        if ($path !== null) {
+            return route('internal.avatars.show', ['file' => basename($path)]);
+        }
+
+        $social = $this->socialAccounts()->whereNotNull('avatar')->value('avatar');
+
+        return is_string($social) && $social !== '' ? $social : null;
+    }
+
     /**
      * Get the Google and GitHub accounts the user signs in with.
      *

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Auth\AuthEventController;
+use App\Http\Controllers\Api\Internal\V1\Auth\AvatarController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ChangePasswordController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ConfirmEmailChangeController;
+use App\Http\Controllers\Api\Internal\V1\Auth\DeletionBlockerController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ForgotPasswordController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LoginController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutController;
@@ -18,6 +20,7 @@ use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingRoleController;
 use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingStepController;
 use App\Http\Controllers\Api\Internal\V1\Auth\PendingEmailController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ProfileController;
+use App\Http\Controllers\Api\Internal\V1\Auth\PublicAvatarController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RecoveryCodeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RefreshTokenController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RegisterController;
@@ -69,6 +72,9 @@ Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): v
     Route::patch('/', [ProfileController::class, 'update'])->name('update');
     Route::delete('/', [ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('destroy');
     Route::delete('pending-email', [PendingEmailController::class, 'destroy'])->name('pending-email.destroy');
+    Route::post('avatar', [AvatarController::class, 'store'])->middleware('throttle:10,1')->name('avatar.store');
+    Route::delete('avatar', [AvatarController::class, 'destroy'])->name('avatar.destroy');
+    Route::get('deletion-blockers', [DeletionBlockerController::class, 'index'])->name('deletion-blockers');
     Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
     Route::post('dismiss-onboarding', [OnboardingController::class, 'destroy'])->name('onboarding.dismiss');
 });
@@ -82,3 +88,5 @@ Route::prefix('onboarding')->as('onboarding.')->middleware('auth:api')->group(fu
     Route::post('discovery', [OnboardingDiscoveryController::class, 'store'])->name('discovery');
     Route::post('complete', [OnboardingCompletionController::class, 'store'])->name('complete');
 });
+
+Route::get('public/avatars/{file}', [PublicAvatarController::class, 'show'])->where('file', '[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)')->middleware('throttle:120,1')->name('avatars.show');

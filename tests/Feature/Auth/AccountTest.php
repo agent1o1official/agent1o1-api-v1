@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 use App\Enums\Auth\AuthEvent;
 use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceMember;
 use App\Notifications\Auth\ConfirmEmailChange;
 use App\Notifications\Auth\SecurityAlert;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Laravel\Passport\Passport;
 
@@ -96,4 +100,37 @@ it('deletes the account after the email and password are confirmed', function ()
         ->assertNoContent();
 
     expect(User::query()->find($user->id))->toBeNull();
+});
+
+it('refuses to delete an account that owns a workspace others use, and says so up front', function (): void {
+    $workspace = Workspace::factory()->create();
+    $owner = $workspace->owner;
+    $owner->forceFill(['password' => 'Str0ng-pass!'])->save();
+    WorkspaceMember::query()->create(['workspace_id' => $workspace->id, 'user_id' => User::factory()->create()->id, 'role' => 'member']);
+    Passport::actingAs($owner);
+
+    $this->getJson('/api/v1/user/deletion-blockers')->assertOk()
+        ->assertJsonPath('data.workspaces.0.id', $workspace->id)->assertJsonPath('data.workspaces.0.reasons', ['has_other_members'])->assertJsonPath('data.requires_password', true);
+    $this->deleteJson('/api/v1/user', ['confirm_email' => $owner->email, 'current_password' => 'Str0ng-pass!'])->assertConflict()->assertJsonPath('errors.workspaces.0.id', $workspace->id);
+
+    WorkspaceMember::query()->where('user_id', '!=', $owner->id)->delete();
+    $this->deleteJson('/api/v1/user', ['confirm_email' => $owner->email, 'current_password' => 'Str0ng-pass!'])->assertNoContent();
+    expect(Workspace::query()->withTrashed()->find($workspace->id)?->trashed() ?? true)->toBeTrue();
+});
+
+it('uploads, shows publicly and removes a profile picture', function (): void {
+    Storage::fake();
+    Passport::actingAs($user = User::factory()->create());
+
+    $this->postJson('/api/v1/user/avatar', ['avatar' => UploadedFile::fake()->create('evil.svg', 10, 'image/svg+xml')])->assertUnprocessable();
+    $url = $this->postJson('/api/v1/user/avatar', ['avatar' => UploadedFile::fake()->image('me.png', 200, 200)])->assertOk()->json('data.user.avatar_url');
+    $first = $user->refresh()->getAttribute('avatar_path');
+
+    $this->get(parse_url($url, PHP_URL_PATH))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $this->postJson('/api/v1/user/avatar', ['avatar' => UploadedFile::fake()->image('new.jpg', 200, 200)])->assertOk();
+    Storage::assertMissing($first);
+
+    $this->deleteJson('/api/v1/user/avatar')->assertOk()->assertJsonPath('data.user.avatar_url', null);
+    $this->get('/api/v1/public/avatars/'.basename((string) $first))->assertNotFound();
 });
