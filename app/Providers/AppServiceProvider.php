@@ -77,6 +77,7 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
 use App\Models\Billing\UsagePeriod;
+use App\Models\Billing\WebhookFailure;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
@@ -332,6 +333,7 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_note' => SuperAdminAccountNote::class,
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
+            'billing_webhook_failure' => WebhookFailure::class,
             'revenue_daily_snapshot' => RevenueDailySnapshot::class,
             'scheduled_command_run' => ScheduledCommandRun::class,
             'system_health_snapshot' => SystemHealthSnapshot::class,

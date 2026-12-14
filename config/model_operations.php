@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Model spend watching
+    |--------------------------------------------------------------------------
+    |
+    | Thresholds the spend guard reports on: the platform's daily provider
+    | spend against a budget, a workspace costing far more than usual, and a
+    | paying workspace costing nearly what it pays. A free or trial workspace
+    | that spikes is paused until the end of the day while auto_throttle is on;
+    | a paying one is only reported. With no thresholds set it says nothing.
+    |
+    */
+
+    'budget' => [
+        'daily_usd' => is_numeric(env('MODEL_DAILY_BUDGET_USD')) ? (float) env('MODEL_DAILY_BUDGET_USD') : null,
+        'warn_ratio' => (float) env('MODEL_BUDGET_WARN_RATIO', 0.8),
+    ],
+
+    'workspace' => [
+        'daily_usd' => is_numeric(env('MODEL_WORKSPACE_DAILY_USD')) ? (float) env('MODEL_WORKSPACE_DAILY_USD') : null,
+        'hourly_usd' => is_numeric(env('MODEL_WORKSPACE_HOURLY_USD')) ? (float) env('MODEL_WORKSPACE_HOURLY_USD') : null,
+        'spike_factor' => (float) env('MODEL_WORKSPACE_SPIKE_FACTOR', 5),
+        'spike_min_usd' => (float) env('MODEL_WORKSPACE_SPIKE_MIN_USD', 5),
+        'auto_throttle' => (bool) env('MODEL_WORKSPACE_AUTO_THROTTLE', true),
+        'margin_cost_ratio' => is_numeric(env('MODEL_WORKSPACE_MARGIN_RATIO')) ? (float) env('MODEL_WORKSPACE_MARGIN_RATIO') : 0.8,
+        'margin_min_usd' => (float) env('MODEL_WORKSPACE_MARGIN_MIN_USD', 5),
+    ],
+
+    'price_sync' => [
+        'enabled' => (bool) env('MODEL_PRICE_SYNC_ENABLED', true),
+        'feed_url' => env('MODEL_PRICE_SYNC_FEED_URL', 'https://openrouter.ai/api/v1/models'),
+    ],
+
+];

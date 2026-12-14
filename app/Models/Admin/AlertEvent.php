@@ -21,10 +21,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $first_fired_at
  * @property CarbonImmutable $last_fired_at
  * @property ?CarbonImmutable $last_notified_at
+ * @property ?CarbonImmutable $escalated_at
  * @property int $occurrences
  * @property-read ?AlertRule $rule
  */
-#[Fillable(['alert_rule_id', 'fingerprint', 'severity', 'status', 'title', 'context', 'first_fired_at', 'last_fired_at', 'last_notified_at', 'occurrences', 'acknowledged_by', 'acknowledged_at', 'resolved_at'])]
+#[Fillable(['alert_rule_id', 'fingerprint', 'severity', 'status', 'title', 'context', 'first_fired_at', 'last_fired_at', 'last_notified_at', 'escalated_at', 'occurrences', 'acknowledged_by', 'acknowledged_at', 'resolved_at'])]
 class AlertEvent extends Model
 {
     use HasUuids;
@@ -46,6 +47,6 @@ class AlertEvent extends Model
      */
     protected function casts(): array
     {
-        return ['severity' => AlertSeverity::class, 'status' => AlertStatus::class, 'context' => 'array', 'first_fired_at' => 'datetime', 'last_fired_at' => 'datetime', 'last_notified_at' => 'datetime', 'occurrences' => 'integer', 'acknowledged_at' => 'datetime', 'resolved_at' => 'datetime'];
+        return ['severity' => AlertSeverity::class, 'status' => AlertStatus::class, 'context' => 'array', 'first_fired_at' => 'datetime', 'last_fired_at' => 'datetime', 'last_notified_at' => 'datetime', 'escalated_at' => 'datetime', 'occurrences' => 'integer', 'acknowledged_at' => 'datetime', 'resolved_at' => 'datetime'];
     }
 }

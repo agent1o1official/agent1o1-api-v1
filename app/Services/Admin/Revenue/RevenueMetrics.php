@@ -80,7 +80,12 @@ final readonly class RevenueMetrics
      */
     public function series(CarbonInterface $from, CarbonInterface $to): array
     {
-        $snapshots = RevenueDailySnapshot::query()->whereBetween('date', [$from->toDateString(), $to->toDateString()])->pluck('mrr_cents', 'date')->all();
+        $snapshots = [];
+
+        foreach (RevenueDailySnapshot::query()->whereDate('date', '>=', $from->toDateString())->whereDate('date', '<=', $to->toDateString())->get() as $snapshot) {
+            $snapshots[$snapshot->date->toDateString()] = $snapshot->mrr_cents;
+        }
+
         $series = [];
 
         for ($day = CarbonImmutable::parse($from)->startOfDay(); $day->lte($to); $day = $day->addDay()) {

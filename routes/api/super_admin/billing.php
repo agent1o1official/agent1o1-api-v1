@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Billing\CreditTransactionController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\PaymentGatewayController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\PlanGrantController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\RefundController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Billing\WebhookFailureController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\WebhookReplayController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\WorkspaceBillingController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,7 @@ $moving = ['throttle:super-admin-sensitive', 'super-admin.idempotent'];
 Route::prefix('billing')->as('billing.')->middleware($full)->group(function () use ($moving): void {
     Route::middleware('super-admin.can:billing.view')->group(function (): void {
         Route::get('gateways', [PaymentGatewayController::class, 'index'])->name('gateways');
+        Route::get('webhooks/failures', [WebhookFailureController::class, 'index'])->name('webhooks.failures');
         Route::get('workspaces/{workspace}', [WorkspaceBillingController::class, 'show'])->whereUuid('workspace')->name('show');
         Route::get('workspaces/{workspace}/credit-transactions', [CreditTransactionController::class, 'index'])->whereUuid('workspace')->name('credit-transactions');
         Route::get('workspaces/{workspace}/credit-grants', [CreditGrantController::class, 'index'])->whereUuid('workspace')->name('credit-grants');
@@ -35,5 +37,5 @@ Route::prefix('billing')->as('billing.')->middleware($full)->group(function () u
     });
 
     Route::post('workspaces/{workspace}/refunds', [RefundController::class, 'store'])->middleware(['super-admin.can:billing.refund', ...$moving])->whereUuid('workspace')->name('refunds.store');
-    Route::post('webhooks/{eventId}/replay', [WebhookReplayController::class, 'store'])->middleware(['super-admin.can:billing.replay-webhooks', 'throttle:super-admin-sensitive'])->where('eventId', 'evt_[A-Za-z0-9]+')->name('webhooks.replay');
+    Route::post('webhooks/{eventId}/replay', [WebhookReplayController::class, 'store'])->middleware(['super-admin.can:billing.replay-webhooks', 'throttle:super-admin-sensitive'])->where('eventId', '[A-Za-z0-9_]+')->name('webhooks.replay');
 });

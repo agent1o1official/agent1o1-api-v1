@@ -2,13 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Enums\Admin\AlertSeverity;
 use App\Enums\Admin\AlertStatus;
 use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
 use App\Models\Ai\AiProviderPause;
+use App\Models\Ai\ModelUsageDaily;
+use App\Models\Billing\WebhookFailure;
+use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\SecurityAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
@@ -57,4 +62,45 @@ it('lets someone acknowledge an event and lists the active ones', function (): v
     $this->getJson('/api/super-admin/v1/alerts/events', $this->headers)->assertOk()->assertJsonPath('data.total', 1);
     $this->patchJson("/api/super-admin/v1/alerts/events/{$event->id}", ['status' => 'acknowledged'], $this->headers)->assertOk()->assertJsonPath('data.status', 'acknowledged');
     $this->patchJson("/api/super-admin/v1/alerts/events/{$event->id}", ['status' => 'resolved'], superAdminHeaders(superAdmin(SuperAdminRole::Finance)))->assertForbidden();
+});
+
+it('records a failed payment event, alerts on it, and replays a Razorpay one from its stored payload', function (): void {
+    $failure = WebhookFailure::query()->create(['gateway' => 'razorpay', 'event_id' => 'evt_rzp_1', 'type' => 'payment.captured', 'payload' => ['event' => 'payment.captured', 'payload' => []], 'error' => 'boom', 'attempts' => 3, 'first_failed_at' => now(), 'last_failed_at' => now()]);
+
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    expect(AlertEvent::query()->where('fingerprint', 'razorpay:evt_rzp_1')->value('severity'))->toBe(AlertSeverity::Critical);
+
+    $finance = superAdmin(SuperAdminRole::Finance);
+    $this->getJson('/api/super-admin/v1/billing/webhooks/failures', superAdminHeaders($finance))->assertOk()->assertJsonPath('data.total', 1);
+    $this->postJson('/api/super-admin/v1/billing/webhooks/evt_rzp_1/replay', stepUp($finance, ['gateway' => 'razorpay']), superAdminHeaders($finance))->assertOk();
+
+    expect($failure->refresh()->resolved_at)->not->toBeNull();
+});
+
+it('sends many notices as one digest, escalates an old unacknowledged one, and stays quiet in quiet hours', function (): void {
+    foreach (['openai', 'groq', 'mistral', 'xai'] as $provider) {
+        AiProviderPause::query()->create(['provider' => $provider, 'reason' => 'Outage', 'paused_at' => now()]);
+    }
+
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 1);
+
+    $event = AlertEvent::query()->where('fingerprint', 'provider:openai')->firstOrFail();
+    $event->update(['first_fired_at' => now()->subHours(3), 'last_notified_at' => now()->subHours(3)]);
+    AlertRule::query()->where('key', 'provider_paused')->update(['cooldown_minutes' => 100000]);
+    config(['super_admin_alerts.engine.quiet_hours' => ['enabled' => true, 'start' => '00:00', 'end' => '23:59', 'timezone' => 'UTC']]);
+
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    expect($event->refresh()->getAttribute('escalated_at'))->not->toBeNull();
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 2);
+});
+
+it('reports a free workspace whose model spend spikes and pauses it for the day', function (): void {
+    $workspace = Workspace::factory()->create();
+    ModelUsageDaily::query()->create(['date' => now()->toDateString(), 'workspace_id' => $workspace->id, 'provider' => 'openai', 'model' => 'gpt-x', 'calls' => 400, 'provider_cost_usd' => 40]);
+
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+
+    expect(AlertEvent::query()->where('fingerprint', 'workspace_spend_spike:'.$workspace->id)->exists())->toBeTrue()
+        ->and(Cache::has("spend-controls:throttle:{$workspace->id}"))->toBeTrue();
 });

@@ -6,6 +6,7 @@ namespace App\Services\Admin\Alerts;
 
 use App\Contracts\Admin\AlertEvaluator;
 use App\Data\Admin\AlertSignal;
+use App\Enums\Admin\AlertSeverity;
 use App\Enums\Admin\AlertStatus;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
@@ -21,9 +22,12 @@ use Throwable;
  * cooldown, and a recovery only when the problem had been mailed; snoozed
  * rules still record but send nothing.
  */
-final readonly class AlertEngine
+final class AlertEngine
 {
-    public function __construct(private AlertRules $rules) {}
+    /** @var list<array{rule: AlertRule, event: AlertEvent, kind: string}> */
+    private array $outbox = [];
+
+    public function __construct(private readonly AlertRules $rules) {}
 
     /**
      * Run.
@@ -33,6 +37,7 @@ final readonly class AlertEngine
     public function run(): array
     {
         $this->rules->sync();
+        $this->outbox = [];
         $summary = ['rules' => 0, 'fired' => 0, 'resolved' => 0, 'failed' => 0, 'notified' => 0];
 
         foreach (AlertRule::query()->where('enabled', true)->orderBy('key')->get() as $rule) {
@@ -53,10 +58,12 @@ final readonly class AlertEngine
                 continue;
             }
 
-            foreach (['fired', 'resolved', 'notified'] as $key) {
+            foreach (['fired', 'resolved'] as $key) {
                 $summary[$key] += $result[$key];
             }
         }
+
+        $summary['notified'] = $this->flush();
 
         return $summary;
     }
@@ -72,13 +79,13 @@ final readonly class AlertEngine
      *
      * @param  list<AlertSignal>  $signals
      *
-     * @return array{fired: int, resolved: int, notified: int}
+     * @return array{fired: int, resolved: int}
      */
     private function reconcile(AlertRule $rule, array $signals): array
     {
         $open = AlertEvent::query()->where('alert_rule_id', $rule->id)->where('status', '!=', AlertStatus::Resolved)->get()->keyBy('fingerprint');
         $seen = [];
-        $result = ['fired' => 0, 'resolved' => 0, 'notified' => 0];
+        $result = ['fired' => 0, 'resolved' => 0];
 
         foreach ($signals as $signal) {
             $seen[$signal->fingerprint] = true;
@@ -87,16 +94,14 @@ final readonly class AlertEngine
             if (! $event instanceof AlertEvent) {
                 $event = AlertEvent::query()->create(['alert_rule_id' => $rule->id, 'fingerprint' => $signal->fingerprint, 'severity' => $signal->severity ?? $rule->severity, 'status' => AlertStatus::Open, 'title' => $signal->title, 'context' => $signal->context, 'first_fired_at' => now(), 'last_fired_at' => now(), 'occurrences' => 1]);
                 $result['fired']++;
-                $result['notified'] += $this->notify($rule, $event, 'new') ? 1 : 0;
+                $this->queue($rule, $event, 'new');
 
                 continue;
             }
 
             $event->update(['title' => $signal->title, 'context' => $signal->context, 'last_fired_at' => now(), 'occurrences' => $event->occurrences + 1]);
 
-            if ($event->status === AlertStatus::Open && ($event->last_notified_at === null || $event->last_notified_at->addMinutes($rule->cooldown_minutes)->lte(now()))) {
-                $result['notified'] += $this->notify($rule, $event, 'still happening') ? 1 : 0;
-            }
+            $this->considerRepeat($rule, $event);
         }
 
         foreach ($open as $fingerprint => $event) {
@@ -108,27 +113,103 @@ final readonly class AlertEngine
             $result['resolved']++;
 
             if ($event->last_notified_at !== null) {
-                $result['notified'] += $this->notify($rule, $event, 'recovered') ? 1 : 0;
+                $this->queue($rule, $event, 'recovered');
             }
         }
 
         return $result;
     }
 
-    /** Mail an event, unless its rule is snoozed, noting when. */
-    private function notify(AlertRule $rule, AlertEvent $event, string $kind): bool
+    /** Escalate an open event nobody acknowledged in time, or repeat it once its cooldown has passed. */
+    private function considerRepeat(AlertRule $rule, AlertEvent $event): void
     {
-        if ($rule->isSnoozed()) {
-            return false;
+        if ($event->status !== AlertStatus::Open) {
+            return;
         }
 
-        $sent = $this->send(Cast::string($rule->getAttribute('key')), '['.strtoupper($event->severity->value).'] '.Cast::string($event->getAttribute('title')).($kind === 'new' ? '' : " ({$kind})"), [...$event->context ?? [], 'occurrences' => $event->occurrences]);
+        $escalateAfter = Cast::int($rule->setting('escalate_after_minutes', config()->integer('super_admin_alerts.engine.escalate_after_minutes', 60)));
 
-        if ($sent) {
-            $event->update(['last_notified_at' => now()]);
+        if ($escalateAfter > 0 && $event->getAttribute('escalated_at') === null && $event->severity !== AlertSeverity::Critical && $event->first_fired_at->lte(now()->subMinutes($escalateAfter))) {
+            $this->queue($rule, $event, 'escalated');
+
+            return;
+        }
+
+        if ($event->last_notified_at === null || $event->last_notified_at->addMinutes($rule->cooldown_minutes)->lte(now())) {
+            $this->queue($rule, $event, 'still happening');
+        }
+    }
+
+    /** Hold a notice to send at the end of the run; snoozed rules send nothing, and quiet hours hold back all but critical and escalated ones. */
+    private function queue(AlertRule $rule, AlertEvent $event, string $kind): void
+    {
+        $loud = $event->severity === AlertSeverity::Critical || $kind === 'escalated';
+
+        if ($rule->isSnoozed() || (! $loud && $this->inQuietHours())) {
+            return;
+        }
+
+        $this->outbox[] = ['rule' => $rule, 'event' => $event, 'kind' => $kind];
+    }
+
+    /** Send the held notices, as one digest when there are many, getting how many messages went out. */
+    private function flush(): int
+    {
+        $outbox = $this->outbox;
+        $this->outbox = [];
+
+        if ($outbox === []) {
+            return 0;
+        }
+
+        if (count($outbox) > config()->integer('super_admin_alerts.engine.digest_threshold', 3)) {
+            $lines = array_map(fn (array $item): string => '['.strtoupper($item['kind'] === 'escalated' ? 'critical' : $item['event']->severity->value).'] '.Cast::string($item['event']->getAttribute('title')).($item['kind'] === 'new' ? '' : " ({$item['kind']})"), $outbox);
+
+            if (! $this->send('digest', count($outbox).' alerts need attention', ['alerts' => implode("\n", $lines)])) {
+                return 0;
+            }
+
+            foreach ($outbox as $item) {
+                $this->markSent($item['event'], $item['kind']);
+            }
+
+            return 1;
+        }
+
+        $sent = 0;
+
+        foreach ($outbox as $item) {
+            $event = $item['event'];
+            $severity = $item['kind'] === 'escalated' ? 'CRITICAL' : strtoupper($event->severity->value);
+            $prefix = $item['kind'] === 'escalated' ? 'Unacknowledged: ' : '';
+
+            if ($this->send(Cast::string($item['rule']->getAttribute('key')), "[{$severity}] {$prefix}".Cast::string($event->getAttribute('title')).(in_array($item['kind'], ['new', 'escalated'], true) ? '' : " ({$item['kind']})"), [...$event->context ?? [], 'occurrences' => $event->occurrences])) {
+                $this->markSent($event, $item['kind']);
+                $sent++;
+            }
         }
 
         return $sent;
+    }
+
+    /** Note that an event's notice went out. */
+    private function markSent(AlertEvent $event, string $kind): void
+    {
+        $event->update(['last_notified_at' => now(), ...($kind === 'escalated' ? ['escalated_at' => now()] : [])]);
+    }
+
+    /** Determine whether it is within the configured quiet hours now. */
+    private function inQuietHours(): bool
+    {
+        if (! config()->boolean('super_admin_alerts.engine.quiet_hours.enabled')) {
+            return false;
+        }
+
+        $now = now(config()->string('super_admin_alerts.engine.quiet_hours.timezone', 'UTC'))->format('H:i');
+        $start = config()->string('super_admin_alerts.engine.quiet_hours.start', '22:00');
+        $end = config()->string('super_admin_alerts.engine.quiet_hours.end', '07:00');
+
+        return $start <= $end ? ($now >= $start && $now < $end) : ($now >= $start || $now < $end);
     }
 
     /**

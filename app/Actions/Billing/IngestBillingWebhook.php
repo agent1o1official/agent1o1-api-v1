@@ -9,8 +9,10 @@ use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
 use App\Models\Billing\ProcessedWebhookEvent;
+use App\Models\Billing\WebhookFailure;
 use App\Services\Billing\Payments\PaymentManager;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -57,10 +59,28 @@ final readonly class IngestBillingWebhook
             }
         } catch (Throwable $exception) {
             $claim->delete();
+            $this->recordFailure($delivery, $exception);
 
             throw $exception;
         }
 
+        WebhookFailure::query()->where('gateway', $delivery->gateway)->where('event_id', $delivery->eventId)->whereNull('resolved_at')->update(['resolved_at' => now()]);
+
         return true;
+    }
+
+    /** Keep a failed event with its payload, so super admins see it and can replay it. */
+    private function recordFailure(WebhookDelivery $delivery, Throwable $exception): void
+    {
+        $failure = WebhookFailure::query()->firstOrNew(['gateway' => $delivery->gateway, 'event_id' => $delivery->eventId]);
+        $failure->fill([
+            'type' => $delivery->type,
+            'payload' => $delivery->payload,
+            'error' => Str::limit($exception->getMessage(), 1000, ''),
+            'attempts' => $failure->exists ? $failure->attempts + 1 : 1,
+            'first_failed_at' => $failure->exists ? $failure->first_failed_at : now(),
+            'last_failed_at' => now(),
+            'resolved_at' => null,
+        ])->save();
     }
 }
