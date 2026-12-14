@@ -10,8 +10,10 @@ use App\Models\Admin\BroadcastCampaign;
 use App\Models\Admin\BroadcastRecipient;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Auth\User;
+use App\Models\Notifications\InboxNotification;
 use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Admin\Audit\AdminAudit;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Notifications\Audiences;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -95,6 +97,65 @@ final readonly class Campaigns
         }
 
         return $due->count();
+    }
+
+    /**
+     * Stop a scheduled or sending campaign; whoever already got it keeps it.
+     *
+     * @throws AdminRefused
+     */
+    public function cancel(SuperAdmin $actor, BroadcastCampaign $campaign, string $reason): BroadcastCampaign
+    {
+        if (! in_array($campaign->status, ['scheduled', 'sending'], true)) {
+            throw new AdminRefused('Only a scheduled or sending campaign can be stopped.', 409);
+        }
+
+        $campaign->update(['status' => 'cancelled', 'finished_at' => now()]);
+        $skipped = BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+        $this->audit->record($actor, 'broadcasts.cancelled', $campaign, null, ['not_sent' => $skipped], $reason);
+
+        return $campaign;
+    }
+
+    /**
+     * Take a campaign back out of members' notification bells, getting how many were removed.
+     *
+     * @throws AdminRefused
+     */
+    public function recall(SuperAdmin $actor, BroadcastCampaign $campaign, string $reason): int
+    {
+        if ($campaign->status === 'draft') {
+            throw new AdminRefused('A draft was never sent.', 409);
+        }
+
+        $removed = Cast::int(InboxNotification::query()->where('data->data->campaign_id', $campaign->id)->delete());
+        $campaign->update(['recalled_at' => now()]);
+        $this->audit->record($actor, 'broadcasts.recalled', $campaign, null, ['removed' => $removed], $reason);
+
+        return $removed;
+    }
+
+    /**
+     * Send a campaign again to the people it failed for, getting how many.
+     *
+     * @throws AdminRefused
+     */
+    public function retryFailed(SuperAdmin $actor, BroadcastCampaign $campaign, string $reason): int
+    {
+        if (! in_array($campaign->status, ['sent', 'sending'], true)) {
+            throw new AdminRefused('Only a sent campaign can be retried.', 409);
+        }
+
+        $count = BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'failed')->update(['status' => 'pending', 'error' => null]);
+
+        if ($count > 0) {
+            $campaign->update(['status' => 'sending', 'failed_count' => max(0, $campaign->failed_count - $count), 'finished_at' => null]);
+            dispatch(new SendBroadcastJob($campaign->id));
+        }
+
+        $this->audit->record($actor, 'broadcasts.retried', $campaign, null, ['recipients' => $count], $reason);
+
+        return $count;
     }
 
     /** Claim the recipients and queue the sending. */

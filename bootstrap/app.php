@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Exceptions\ApiException;
 use App\Http\Middleware\AuthenticateApiKey;
+use App\Http\Middleware\BlockWritesDuringMaintenance;
 use App\Http\Middleware\EnsurePublicApiEnabled;
 use App\Http\Middleware\EnsureWorkspaceMember;
 use App\Http\Middleware\ShareRequestContext;
@@ -56,7 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'super-admin.idempotent' => IdempotentSuperAdminRequest::class,
         ]);
 
-        $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class]);
+        $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class, BlockWritesDuringMaintenance::class]);
 
         $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/');
     })

@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property ?CarbonImmutable $scheduled_at
  */
-#[Fillable(['name', 'category', 'subject', 'body', 'action_label', 'action_url', 'audience', 'status', 'scheduled_at', 'started_at', 'finished_at', 'recipient_count', 'sent_count', 'failed_count', 'created_by'])]
+#[Fillable(['name', 'category', 'subject', 'body', 'action_label', 'action_url', 'audience', 'status', 'scheduled_at', 'started_at', 'finished_at', 'recipient_count', 'sent_count', 'failed_count', 'created_by', 'recalled_at'])]
 class BroadcastCampaign extends Model
 {
     use HasUuids;
@@ -28,6 +28,6 @@ class BroadcastCampaign extends Model
      */
     protected function casts(): array
     {
-        return ['audience' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'finished_at' => 'datetime', 'recipient_count' => 'integer', 'sent_count' => 'integer', 'failed_count' => 'integer'];
+        return ['audience' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'finished_at' => 'datetime', 'recipient_count' => 'integer', 'sent_count' => 'integer', 'failed_count' => 'integer', 'recalled_at' => 'datetime'];
     }
 }

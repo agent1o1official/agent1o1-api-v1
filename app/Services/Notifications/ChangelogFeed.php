@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 /** What a reader may see of the changelog: visitors only public entries, members also the ones for signed-in people. */
 final readonly class ChangelogFeed
 {
+    public function __construct(private Audiences $audiences) {}
+
     /**
      * Get the published entries a reader may see, pinned then newest first.
      *
@@ -21,7 +23,24 @@ final readonly class ChangelogFeed
     {
         return ChangelogEntry::query()->where('status', 'published')->where('published_at', '<=', now())
             ->whereIn('visibility', $reader instanceof User ? ['public', 'authenticated'] : ['public'])
+            ->where(fn (Builder $query): Builder => $query->whereNull('audience')->orWhereIn('id', $this->targetedAt($reader)))
             ->orderByDesc('is_pinned')->latest('published_at');
+    }
+
+    /**
+     * Get the published entries meant for one audience that a reader is in.
+     *
+     * @return list<string>
+     */
+    private function targetedAt(?User $reader): array
+    {
+        if (! $reader instanceof User) {
+            return [];
+        }
+
+        return array_values(ChangelogEntry::query()->where('status', 'published')->whereNotNull('audience')->get(['id', 'audience'])
+            ->filter(fn (ChangelogEntry $entry): bool => $this->audiences->matches($reader, $entry->audience))
+            ->map(fn (ChangelogEntry $entry): string => $entry->id)->all());
     }
 
     /** Count the entries a member hasn't read. */

@@ -73,3 +73,50 @@ it('publishes a scheduled entry once its time comes', function (): void {
 
     expect($entry->refresh()->getAttribute('status'))->toBe('published');
 });
+
+it('lists who a campaign reached, recalls it from bells and refuses to stop a finished one', function (): void {
+    $this->postJson('/api/super-admin/v1/broadcasts/audience/preview', ['audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertOk()->assertJsonPath('data.count', 1);
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Launch', 'subject' => 'Orb is here', 'body' => 'Meet Orb.', 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 1]), $this->headers)->assertOk();
+
+    $this->getJson("/api/super-admin/v1/broadcasts/{$id}/recipients", $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.status', 'sent');
+    expect($this->member->notifications()->count())->toBe(1);
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/recall", ['reason' => 'Sent with the wrong link'], $this->headers)->assertOk()->assertJsonPath('data.removed', 1);
+    expect($this->member->notifications()->count())->toBe(0);
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/cancel", ['reason' => 'Trying to stop it late'], $this->headers)->assertStatus(409);
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/retry-failed", stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.retrying', 0);
+});
+
+it('makes the app read-only for members during a blocking maintenance window', function (): void {
+    $id = $this->postJson('/api/super-admin/v1/announcements', ['type' => 'maintenance', 'title' => 'Database upgrade', 'blocks_writes' => true, 'starts_at' => now()->subMinute()->toIso8601String(), 'ends_at' => now()->addHour()->toIso8601String()], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson('/api/super-admin/v1/announcements', ['type' => 'banner', 'title' => 'Hello', 'blocks_writes' => true], $this->headers)->assertUnprocessable();
+    $this->getJson("/api/super-admin/v1/announcements/{$id}", $this->headers)->assertOk()->assertJsonPath('data.blocks_writes', true);
+
+    Passport::actingAs($this->member);
+    $this->postJson('/api/v1/changelog-reads')->assertOk();
+
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+    Passport::actingAs($this->member);
+    $this->postJson('/api/v1/changelog-reads')->assertStatus(503)->assertHeader('Retry-After');
+    $this->getJson('/api/v1/changelog-reads')->assertOk();
+});
+
+it('shows an entry only to its audience, files it under areas and archives it', function (): void {
+    $other = Workspace::factory()->create()->owner;
+    $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'pro-only', 'title' => 'For you', 'summary' => 'S', 'body' => '**Bold** <script>x</script>', 'areas' => ['orb'], 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/changelog/{$id}/publish", [], $this->headers)->assertOk();
+
+    $this->postJson('/api/super-admin/v1/changelog/preview', ['body' => '**Bold** <script>x</script>'], $this->headers)->assertOk()->assertJsonPath('data.html', "<p><strong>Bold</strong> x</p>\n");
+    $this->getJson('/api/super-admin/v1/changelog/areas', $this->headers)->assertOk()->assertJsonFragment(['area' => 'orb', 'entries' => 1]);
+
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 1);
+    Passport::actingAs($other);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$id}/archive", [], $this->headers)->assertOk()->assertJsonPath('data.status', 'archived');
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+});

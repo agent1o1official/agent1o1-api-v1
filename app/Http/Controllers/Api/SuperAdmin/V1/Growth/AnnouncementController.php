@@ -23,6 +23,12 @@ final readonly class AnnouncementController
         return ApiResponse::success(Announcement::query()->latest()->limit(200)->get()->toArray());
     }
 
+    /** Show one. */
+    public function show(Announcement $announcement): JsonResponse
+    {
+        return ApiResponse::success($announcement->toArray());
+    }
+
     /** Write one, unpublished. */
     public function store(AnnouncementRequest $request): JsonResponse
     {

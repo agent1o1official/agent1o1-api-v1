@@ -29,6 +29,8 @@ final class AnnouncementRequest extends AdminRequest
             'cta_label' => ['sometimes', 'nullable', 'string', 'max:40'],
             'cta_url' => ['sometimes', 'nullable', 'url:https', 'max:2048'],
             'dismissible' => ['sometimes', 'boolean'],
+            'blocks_writes' => ['sometimes', 'boolean', 'prohibited_unless:type,maintenance'],
+            'read_only_message' => ['sometimes', 'nullable', 'string', 'max:300'],
             'starts_at' => ['sometimes', 'nullable', 'date'],
             'ends_at' => ['sometimes', 'nullable', 'date', 'after:starts_at'],
             ...$this->audienceRules(),

@@ -33,6 +33,9 @@ final class ChangelogEntryRequest extends AdminRequest
             'visibility' => ['sometimes', Rule::in(['public', 'authenticated'])],
             'is_pinned' => ['sometimes', 'boolean'],
             'is_major' => ['sometimes', 'boolean'],
+            'areas' => ['sometimes', 'nullable', 'array'],
+            'areas.*' => [Rule::in(config()->array('broadcasts.changelog_areas'))],
+            ...$this->audienceRules(),
         ];
     }
 
