@@ -52,3 +52,15 @@ it('shows growth: funnel, active people, retention and quiet paying workspaces',
     $this->getJson('/api/super-admin/v1/growth/retention?weeks=2', $this->headers)->assertOk()->assertJsonCount(2, 'data');
     $this->getJson('/api/super-admin/v1/growth/at-risk', $this->headers)->assertOk()->assertJsonCount(2, 'data');
 });
+
+it('shows failing payments, cohorts, lifetime value, credit revenue, activation, sign-in methods and expansion', function (): void {
+    Subscription::factory()->create(['plan_id' => $this->plan->id, 'interval' => BillingInterval::Monthly, 'status' => SubscriptionStatus::PastDue]);
+
+    $this->getJson('/api/super-admin/v1/revenue/failed-payments', $this->headers)->assertOk()->assertJsonPath('data.total_at_risk', 3000)->assertJsonCount(1, 'data.subscriptions');
+    $this->getJson('/api/super-admin/v1/revenue/cohorts?months=3', $this->headers)->assertOk()->assertJsonCount(3, 'data');
+    $this->getJson('/api/super-admin/v1/revenue/ltv', $this->headers)->assertOk()->assertJsonPath('data.0.plan', 'growth')->assertJsonPath('data.0.customers', 4);
+    $this->getJson('/api/super-admin/v1/revenue/credits?days=30', $this->headers)->assertOk()->assertJsonPath('data.packs_sold', 0);
+    $this->getJson('/api/super-admin/v1/growth/activation?days=30', $this->headers)->assertOk()->assertJsonStructure(['data' => ['signups', 'horizons' => ['24h', '7d', '30d']]]);
+    $this->getJson('/api/super-admin/v1/growth/acquisition?days=30', $this->headers)->assertOk()->assertJsonPath('data.0.method', 'email');
+    $this->getJson('/api/super-admin/v1/growth/expansion?days=30', $this->headers)->assertOk()->assertJsonPath('data.churned', 3000);
+});
