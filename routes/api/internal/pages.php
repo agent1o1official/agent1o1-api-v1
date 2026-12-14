@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\Internal\V1\Pages\PageVariantController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVariantPromotionController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVersionController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageVersionRestoreController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageViewController;
 use App\Http\Controllers\Pages\PublicPageController;
 use App\Http\Controllers\Pages\PublicPageEventController;
 use App\Http\Controllers\Pages\PublicPageMetaController;
@@ -37,6 +38,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::post('pages/{page}/versions', [PageVersionController::class, 'store'])->whereUuid('page')->name('versions.store');
     Route::get('pages/{page}/versions/{version}', [PageVersionController::class, 'show'])->whereUuid('page')->whereNumber('version')->name('versions.show');
     Route::post('pages/{page}/versions/{version}/restore', [PageVersionRestoreController::class, 'store'])->whereUuid('page')->whereNumber('version')->name('versions.restore');
+    Route::get('pages/{page}/view', [PageViewController::class, 'show'])->whereUuid('page')->name('view');
     Route::get('pages/{page}/insights', [PageInsightsController::class, 'show'])->whereUuid('page')->name('insights');
     Route::get('pages/{page}/submissions/export', [PageSubmissionExportController::class, 'index'])->whereUuid('page')->name('submissions.export');
     Route::get('pages/{page}/submissions', [PageSubmissionController::class, 'index'])->whereUuid('page')->name('submissions.index');

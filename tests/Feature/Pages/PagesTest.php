@@ -7,6 +7,7 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Pages\Page;
+use App\Models\Pages\PageEvent;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Pages\PageSchema;
@@ -95,4 +96,18 @@ it('keeps versions to restore, a version B to test, copies, a fresh link, and sa
     $this->deleteJson("{$this->api}/page-sections/{$section}")->assertNoContent();
 
     $this->deleteJson("{$this->api}/pages/{$page->id}")->assertNoContent();
+});
+
+it('opens a workspace page in the app as members use it, counting the view, and previews the draft for managers', function (): void {
+    $page = makePage($this);
+    $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
+    $this->getJson("{$this->api}/pages/{$page->id}/view?draft=1")->assertOk()->assertJsonStructure(['data' => ['view']]);
+
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk();
+    $this->getJson("{$this->api}/pages/{$page->id}/view")->assertOk()->assertJsonStructure(['data' => ['view']]);
+    expect(PageEvent::query()->count())->toBe(1);
+
+    $page->update(['is_enabled' => false]);
+    $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
 });
