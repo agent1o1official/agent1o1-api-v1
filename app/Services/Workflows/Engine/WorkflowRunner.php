@@ -11,6 +11,7 @@ use App\Data\Integrations\NodeContext;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runs\NodeRunStatus;
+use App\Exceptions\Integrations\StepAwaitsCallback;
 use App\Exceptions\Workflows\RunNotContinuable;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Approvals\Approval;
@@ -128,6 +129,14 @@ final readonly class WorkflowRunner
         return $nodeRun;
     }
 
+    /** Fail a waiting step whose work finished badly, routing the failure as the step's error handling says. */
+    public function failCallback(NodeRun $nodeRun, string $error): void
+    {
+        if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Failed, 'error' => mb_substr($error, 0, 2000), 'finished_at' => now(), 'callback_token' => null])) {
+            $this->failures->routeFailureOrFailRun($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run));
+        }
+    }
+
     /** Settle a waiting step past its deadline: carry on when it is set to, otherwise fail it. */
     public function expireWait(NodeRun $nodeRun): void
     {
@@ -239,6 +248,13 @@ final readonly class WorkflowRunner
             $output = Cast::array($this->redactor->redact($output, $secrets->sensitiveValues()));
 
             $this->settle($run, $nodeRun, $output, $nodeRun->type === self::DELAY ? Cast::int($output['seconds'] ?? 0) : 0);
+        } catch (StepAwaitsCallback $waiting) {
+            $nodeRun->transitionFrom([NodeRunStatus::Running], [
+                'status' => NodeRunStatus::AwaitingCallback,
+                'output' => $waiting->waitingOn,
+                'callback_token' => Str::random(64),
+                'callback_expires_at' => $waiting->timeoutSeconds === null ? null : now()->addSeconds($waiting->timeoutSeconds),
+            ]);
         } catch (Throwable $e) {
             Log::warning('Workflow step failed.', ['run_id' => $run->id, 'node_key' => $nodeRun->key, 'node_type' => $nodeRun->type, 'attempt' => $nodeRun->attempt, 'error' => $this->redactor->redactString($e->getMessage(), $secrets->sensitiveValues())]);
 

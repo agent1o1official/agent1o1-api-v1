@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Integrations\Registry;
 
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\OptionsSource;
 use App\Data\Integrations\NodeDescriptor;
 use InvalidArgumentException;
 
@@ -21,6 +22,9 @@ final class NodeRegistry
     /** @var array<string, NodeDescriptor> */
     private array $descriptors = [];
 
+    /** @var array<string, class-string<OptionsSource>> */
+    private array $optionSources = [];
+
     public function __construct(
         private readonly NodeDiscovery $discovery,
     ) {}
@@ -36,6 +40,34 @@ final class NodeRegistry
 
         $this->nodes = [...$this->nodes(), $attribute->type => $class];
         unset($this->descriptors[$attribute->type]);
+    }
+
+    /**
+     * Add an options source by hand, for one that lives outside the Integrations folders.
+     *
+     * @param  class-string<OptionsSource>  $class
+     */
+    public function registerOptions(string $class): void
+    {
+        $instance = resolve($class);
+
+        if (! $instance instanceof OptionsSource) {
+            throw new InvalidArgumentException("[{$class}] is not an options source.");
+        }
+
+        foreach ($instance->sources() as $source) {
+            $this->optionSources[$source] = $class;
+        }
+    }
+
+    /**
+     * Get the options sources added by hand.
+     *
+     * @return array<string, class-string<OptionsSource>>
+     */
+    public function optionSources(): array
+    {
+        return $this->optionSources;
     }
 
     /** Determine whether a type can run. */

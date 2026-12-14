@@ -121,7 +121,7 @@ final readonly class NodeOptions
      */
     private function source(string $source): OptionsSource
     {
-        $class = $this->discovery->optionSources()[$source] ?? throw new LogicException("No options source is registered for [{$source}].");
+        $class = $this->registry->optionSources()[$source] ?? $this->discovery->optionSources()[$source] ?? throw new LogicException("No options source is registered for [{$source}].");
         $instance = resolve($class);
 
         return $instance instanceof OptionsSource ? $instance : throw new LogicException("[{$class}] is not an options source.");

@@ -7,7 +7,11 @@ namespace App\Providers;
 use App\Services\Agents\AgentChannelDestination;
 use App\Services\Agents\AgentHost;
 use App\Services\Agents\AgentTriggerTarget;
+use App\Services\Agents\Nodes\AgentNode;
+use App\Services\Agents\Nodes\AgentOptions;
+use App\Services\Agents\Nodes\AiRouteToAgentNode;
 use App\Services\Channels\ChannelDestinations;
+use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +32,12 @@ final class AgentsServiceProvider extends ServiceProvider
 
         $this->app->afterResolving(TriggerTargets::class, function (TriggerTargets $targets): void {
             $targets->register($this->app->make(AgentTriggerTarget::class));
+        });
+
+        $this->app->afterResolving(NodeRegistry::class, function (NodeRegistry $nodes): void {
+            $nodes->register(AgentNode::class);
+            $nodes->register(AiRouteToAgentNode::class);
+            $nodes->registerOptions(AgentOptions::class);
         });
     }
 }
