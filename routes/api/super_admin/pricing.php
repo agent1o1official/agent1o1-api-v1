@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\BillingIntervalController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\CouponActivationController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\CouponController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\CreditPackController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\CreditPolicyController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanActivationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanArchiveController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanController;
@@ -10,9 +14,11 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanCopyController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanOrderController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanPreviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanPriceController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanRazorpayController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanSubscriberController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PlanSyncController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PricingChangeController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PricingOverviewController;
 use Illuminate\Support\Facades\Route;
 
 /** @var list<string> $full */
@@ -25,6 +31,11 @@ Route::prefix('pricing')->as('pricing.')->middleware($full)->group(function () u
         Route::get('plans/{plan}', [PlanController::class, 'show'])->whereUuid('plan')->name('plans.show');
         Route::get('plans/{plan}/subscribers', [PlanSubscriberController::class, 'index'])->whereUuid('plan')->name('plans.subscribers');
         Route::post('plans/{plan}/preview', [PlanPreviewController::class, 'store'])->whereUuid('plan')->name('plans.preview');
+        Route::get('overview', [PricingOverviewController::class, 'index'])->name('overview');
+        Route::get('intervals', [BillingIntervalController::class, 'index'])->name('intervals.index');
+        Route::get('credit-policies', [CreditPolicyController::class, 'index'])->name('credit-policies.index');
+        Route::get('coupons', [CouponController::class, 'index'])->name('coupons.index');
+        Route::get('coupons/{coupon}', [CouponController::class, 'show'])->whereUuid('coupon')->name('coupons.show');
         Route::get('packs', [CreditPackController::class, 'index'])->name('packs.index');
     });
 
@@ -49,5 +60,11 @@ Route::prefix('pricing')->as('pricing.')->middleware($full)->group(function () u
         Route::post('packs', [CreditPackController::class, 'store'])->name('packs.store');
         Route::patch('packs/{pack}', [CreditPackController::class, 'update'])->whereUuid('pack')->name('packs.update');
         Route::delete('packs/{pack}', [CreditPackController::class, 'destroy'])->whereUuid('pack')->name('packs.destroy');
+        Route::put('plans/{plan}/razorpay', [PlanRazorpayController::class, 'update'])->whereUuid('plan')->name('plans.razorpay');
+        Route::put('intervals', [BillingIntervalController::class, 'update'])->name('intervals.update');
+        Route::put('credit-policies', [CreditPolicyController::class, 'update'])->name('credit-policies.update');
+        Route::post('coupons', [CouponController::class, 'store'])->name('coupons.store');
+        Route::post('coupons/{coupon}/activate', [CouponActivationController::class, 'store'])->whereUuid('coupon')->name('coupons.activate');
+        Route::post('coupons/{coupon}/deactivate', [CouponActivationController::class, 'destroy'])->whereUuid('coupon')->name('coupons.deactivate');
     });
 });

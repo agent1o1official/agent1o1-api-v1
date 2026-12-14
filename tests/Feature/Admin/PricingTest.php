@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\BillingSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -65,4 +67,38 @@ it('manages credit packs and keeps the price list from support', function (): vo
     $support = superAdmin(SuperAdminRole::Support);
     $this->postJson(PRICING_API.'/packs', ['key' => 'x', 'label' => 'X', 'credits' => 1, 'price_cents' => 100], superAdminHeaders($support))->assertForbidden();
     $this->getJson(PRICING_API.'/changes', $this->headers)->assertOk()->assertJsonCount(2, 'data');
+});
+
+it('creates a discount code in Stripe, switches it off and offers codes at checkout', function (): void {
+    $stripe = fakePayments([
+        'POST /v1/coupons' => ['id' => 'co_1', 'object' => 'coupon'],
+        'POST /v1/promotion_codes' => ['id' => 'promo_1', 'object' => 'promotion_code'],
+        'POST /v1/promotion_codes/promo_1' => ['id' => 'promo_1', 'object' => 'promotion_code', 'active' => false],
+        'GET /v1/promotion_codes/promo_1' => ['id' => 'promo_1', 'object' => 'promotion_code', 'times_redeemed' => 4],
+    ]);
+
+    $id = $this->postJson(PRICING_API.'/coupons', stepUp($this->admin, ['code' => 'LAUNCH20', 'name' => 'Launch', 'percent_off' => 20, 'duration' => 'repeating', 'duration_in_months' => 3]), $this->headers)
+        ->assertCreated()->assertJsonPath('data.stripe_promotion_code_id', 'promo_1')->json('data.id');
+    $this->getJson(PRICING_API."/coupons/{$id}", $this->headers)->assertOk()->assertJsonPath('data.times_redeemed', 4);
+    $this->getJson(PRICING_API.'/overview', $this->headers)->assertOk()->assertJsonPath('data.coupons.active', 1);
+
+    $this->postJson(PRICING_API."/coupons/{$id}/deactivate", stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.is_active', false);
+    expect(collect($stripe->requests)->pluck('url')->all())->toContain('https://api.stripe.com/v1/promotion_codes/promo_1');
+});
+
+it('switches an interval off for every plan and changes credit rules', function (): void {
+    $plan = Plan::factory()->create(['price_yearly' => 29000, 'enabled_intervals' => ['monthly', 'yearly']]);
+
+    $this->putJson(PRICING_API.'/intervals', stepUp($this->admin, ['yearly' => false]), $this->headers)->assertOk()->assertJsonPath('data.yearly', false);
+    $this->putJson(PRICING_API.'/credit-policies', stepUp($this->admin, ['trials' => ['one_per_card' => false], 'guardrails' => ['free_tier_daily_budget_usd' => 12.5]]), $this->headers)
+        ->assertOk()->assertJsonPath('data.trials.one_per_card', false)->assertJsonPath('data.guardrails.free_tier_daily_budget_usd', 12.5);
+
+    config()->set('billing.intervals.yearly', true);
+    resolve(BillingSettings::class)->apply();
+
+    expect(BillingInterval::Yearly->isEnabledGlobally())->toBeFalse()
+        ->and(config('billing.trials.one_per_card'))->toBeFalse();
+
+    $this->putJson(PRICING_API."/plans/{$plan->id}/razorpay", stepUp($this->admin, ['razorpay_plan_id_monthly' => 'plan_Rz1']), $this->headers)->assertOk();
+    expect($plan->refresh()->razorpay_plan_id_monthly)->toBe('plan_Rz1');
 });

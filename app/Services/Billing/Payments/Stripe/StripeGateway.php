@@ -16,6 +16,7 @@ use App\Enums\Billing\PaymentGateway;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PricingCoupon;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
@@ -83,6 +84,7 @@ final readonly class StripeGateway implements PaymentDriver
             'client_reference_id' => $checkout->workspace->id,
             'success_url' => $checkout->successUrl,
             'cancel_url' => $checkout->cancelUrl,
+            ...(PricingCoupon::query()->where('is_active', true)->exists() ? ['allow_promotion_codes' => true] : []),
         ]));
 
         return CheckoutSession::redirect(PaymentGateway::Stripe, $session->id, (string) $session->url);

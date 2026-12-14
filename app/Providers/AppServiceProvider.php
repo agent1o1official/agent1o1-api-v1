@@ -62,6 +62,7 @@ use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\BillingSetting;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\CreditPack;
@@ -72,6 +73,7 @@ use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\PlanPriceHistory;
+use App\Models\Billing\PricingCoupon;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
@@ -160,6 +162,7 @@ use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
+use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Guardrails\CostGuard;
 use App\Services\Billing\PlanLimits;
 use App\Services\Integrations\Nodes\Cast;
@@ -206,6 +209,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePasswords();
         $this->configureSpendLimits();
         $this->configurePlanLimits();
+        $this->configureBillingSettings();
     }
 
     /**
@@ -341,6 +345,8 @@ class AppServiceProvider extends ServiceProvider
             'super_admin_account_tag' => SuperAdminAccountTag::class,
             'plan_price_history' => PlanPriceHistory::class,
             'billing_webhook_failure' => WebhookFailure::class,
+            'pricing_coupon' => PricingCoupon::class,
+            'billing_setting' => BillingSetting::class,
             'catalog_node_override' => CatalogNodeOverride::class,
             'catalog_vendor' => CatalogVendor::class,
             'catalog_function' => CatalogFunction::class,
@@ -470,6 +476,11 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Measure platform spend for the spend limits by what AI calls on the platform's keys cost, or the credits spent when more.
      */
+    private function configureBillingSettings(): void
+    {
+        resolve(BillingSettings::class)->apply();
+    }
+
     private function configureSpendLimits(): void
     {
         $this->app->afterResolving(CostGuard::class, function (CostGuard $guard): void {
