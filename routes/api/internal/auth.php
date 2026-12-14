@@ -9,6 +9,13 @@ use App\Http\Controllers\Api\Internal\V1\Auth\ForgotPasswordController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LoginController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LogoutEverywhereController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingCompletionController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingDiscoveryController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingInviteController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingPlanController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingRoleController;
+use App\Http\Controllers\Api\Internal\V1\Auth\OnboardingStepController;
 use App\Http\Controllers\Api\Internal\V1\Auth\PendingEmailController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ProfileController;
 use App\Http\Controllers\Api\Internal\V1\Auth\RecoveryCodeController;
@@ -62,4 +69,16 @@ Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): v
     Route::patch('/', [ProfileController::class, 'update'])->name('update');
     Route::delete('/', [ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('destroy');
     Route::delete('pending-email', [PendingEmailController::class, 'destroy'])->name('pending-email.destroy');
+    Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
+    Route::post('dismiss-onboarding', [OnboardingController::class, 'destroy'])->name('onboarding.dismiss');
+});
+
+Route::prefix('onboarding')->as('onboarding.')->middleware('auth:api')->group(function (): void {
+    Route::post('continue', [OnboardingStepController::class, 'store'])->name('continue');
+    Route::post('skip', [OnboardingStepController::class, 'destroy'])->name('skip');
+    Route::post('role', [OnboardingRoleController::class, 'store'])->name('role');
+    Route::post('plan', [OnboardingPlanController::class, 'store'])->name('plan');
+    Route::post('invite-team', [OnboardingInviteController::class, 'store'])->middleware('throttle:10,1')->name('invite-team');
+    Route::post('discovery', [OnboardingDiscoveryController::class, 'store'])->name('discovery');
+    Route::post('complete', [OnboardingCompletionController::class, 'store'])->name('complete');
 });

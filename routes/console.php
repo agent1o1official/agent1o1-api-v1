@@ -78,3 +78,5 @@ Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
 Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 
 Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+
+Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapping();

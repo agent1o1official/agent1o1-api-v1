@@ -153,6 +153,10 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
             'two_factor_confirmed_at' => 'datetime',
             'pending_email_requested_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'onboarding_skipped_steps' => 'array',
+            'onboarding_completed_at' => 'datetime',
+            'onboarding_dismissed_at' => 'datetime',
+            'onboarding_reminder_sent_at' => 'datetime',
         ];
     }
 }
