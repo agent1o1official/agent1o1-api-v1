@@ -9,11 +9,13 @@ use App\Http\Controllers\Api\Internal\V1\Workspaces\CurrentWorkspaceController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\InvitationController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\LeaveWorkspaceController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\MemberController;
+use App\Http\Controllers\Api\Internal\V1\Workspaces\TimezoneController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:api')->group(function (): void {
     Route::post('user/switch-workspace', [CurrentWorkspaceController::class, 'store'])->name('user.switch-workspace');
+    Route::get('timezones', [TimezoneController::class, 'index'])->name('timezones');
 
     Route::prefix('workspaces')->as('workspaces.')->group(function (): void {
         Route::get('/', [WorkspaceController::class, 'index'])->name('index');

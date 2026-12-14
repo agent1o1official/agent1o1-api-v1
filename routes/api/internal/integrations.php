@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\CredentialTestController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\CredentialUsageController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\DefaultCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\OAuthConnectionController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\SecretController;
@@ -24,6 +25,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::get('{connectorCredential}', [ConnectorCredentialController::class, 'show'])->whereUuid('connectorCredential')->name('show');
         Route::patch('{connectorCredential}', [ConnectorCredentialController::class, 'update'])->whereUuid('connectorCredential')->name('update');
         Route::delete('{connectorCredential}', [ConnectorCredentialController::class, 'destroy'])->whereUuid('connectorCredential')->name('destroy');
+        Route::get('{connectorCredential}/usage', [CredentialUsageController::class, 'index'])->whereUuid('connectorCredential')->name('usage');
         Route::post('{connectorCredential}/default', [DefaultCredentialController::class, 'store'])->whereUuid('connectorCredential')->name('set-default');
         Route::post('{connectorCredential}/test', [CredentialTestController::class, 'store'])->whereUuid('connectorCredential')->middleware('throttle:connector-tests')->name('test');
     });

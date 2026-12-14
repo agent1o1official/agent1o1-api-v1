@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Agents\FolderAgentController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftVersionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderExplanationController;
@@ -12,14 +13,17 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeConfigController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeSuggestionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderPromotionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderSessionController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\CreditUsageController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\FolderWorkflowController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\PublishApprovalPolicyController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestDecisionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\PublishRequestWithdrawalController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\RecentNodeController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\RunContinueController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\RunRetryController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\RunStatsController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\TagController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowDryRunController;
@@ -41,6 +45,11 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowVersionRestoreControl
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
+    Route::get('dashboard/run-stats', [RunStatsController::class, 'index'])->name('dashboard.run-stats');
+    Route::get('dashboard/credit-usage', [CreditUsageController::class, 'index'])->name('dashboard.credit-usage');
+    Route::get('billing/usage-insights', [CreditUsageController::class, 'index'])->name('billing.usage-insights');
+    Route::get('nodes/recently-used', [RecentNodeController::class, 'index'])->name('nodes.recently-used');
+
     Route::prefix('workflows')->as('workflows.')->group(function (): void {
         Route::get('/', [WorkflowController::class, 'index'])->name('index');
         Route::post('/', [WorkflowController::class, 'store'])->name('store');
@@ -109,6 +118,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::get('/', [FolderController::class, 'index'])->name('index');
         Route::post('/', [FolderController::class, 'store'])->name('store');
         Route::post('move-workflows', [FolderWorkflowController::class, 'store'])->name('move-workflows');
+        Route::post('move-agents', [FolderAgentController::class, 'store'])->name('move-agents');
         Route::patch('{folder}', [FolderController::class, 'update'])->whereUuid('folder')->name('update');
         Route::delete('{folder}', [FolderController::class, 'destroy'])->whereUuid('folder')->name('destroy');
     });

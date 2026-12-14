@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Services\Channels\SlackSteps;
+use App\Services\Integrations\Credentials\CredentialUsage;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Triggers\TriggerTargets;
 use App\Services\Workflows\RunWorkflowSlackStep;
+use App\Services\Workflows\WorkflowCredentialUse;
 use App\Services\Workflows\WorkflowOptions;
 use App\Services\Workflows\WorkflowTriggerTarget;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +30,10 @@ final class WorkflowsServiceProvider extends ServiceProvider
 
         $this->app->afterResolving(NodeRegistry::class, function (NodeRegistry $nodes): void {
             $nodes->registerOptions(WorkflowOptions::class);
+        });
+
+        $this->app->afterResolving(CredentialUsage::class, function (CredentialUsage $usage): void {
+            $usage->register($this->app->make(WorkflowCredentialUse::class));
         });
     }
 }
