@@ -55,6 +55,22 @@ class AdminRequest extends FormRequest
         return $token;
     }
 
+    /**
+     * Get the validated input, keyed by field.
+     *
+     * @return array<string, mixed>
+     */
+    public function fields(): array
+    {
+        $data = [];
+
+        foreach ($this->validated() as $key => $value) {
+            $data[(string) $key] = $value;
+        }
+
+        return $data;
+    }
+
     /** Get how many rows a page holds, between 1 and 100. */
     public function perPage(int $default = 25): int
     {

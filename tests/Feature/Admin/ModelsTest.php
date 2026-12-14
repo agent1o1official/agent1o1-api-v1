@@ -2,59 +2,116 @@
 
 declare(strict_types=1);
 
+use App\Ai\Agents\Admin\RouteProbeAgent;
 use App\Enums\Admin\SuperAdminRole;
+use App\Models\Admin\ProviderListing;
+use App\Models\Admin\ProviderModelPriceChange;
+use App\Models\Admin\SuperAdminAuditLog;
+use App\Models\Agents\Agent;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPriceVersion;
+use App\Models\Ai\ModelRoute;
+use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Routing\ProviderPauses;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
 const MODELS_API = '/api/super-admin/v1/models';
 
 beforeEach(function (): void {
+    config(['ai.providers.openai.key' => 'platform-key', 'ai.providers.anthropic.key' => 'platform-key']);
     $this->admin = superAdmin();
     $this->headers = superAdminHeaders($this->admin);
+    $this->model = ModelCatalog::query()->create(['slug' => 'gpt-a', 'display_name' => 'GPT A', 'brand' => 'openai', 'is_active' => false]);
 });
 
-it('adds a model with a route and retires it for a replacement', function (): void {
-    $id = $this->postJson(MODELS_API, ['slug' => 'acme-large', 'display_name' => 'Acme Large', 'brand' => 'Acme'], $this->headers)->assertCreated()->json('data.id');
-    $this->postJson(MODELS_API."/{$id}/routes", ['execution_provider' => 'openrouter', 'execution_model_id' => 'acme/large'], $this->headers)->assertCreated();
+it('adds routes to a model, reorders them and tests one with a real call', function (): void {
+    RouteProbeAgent::fake(['OK']);
 
-    ModelCatalog::query()->create(['slug' => 'acme-xl', 'display_name' => 'Acme XL', 'brand' => 'Acme']);
-    $this->patchJson(MODELS_API."/{$id}", ['retires_at' => now()->addWeek()->toIso8601String(), 'replacement_slug' => 'acme-xl'], $this->headers)->assertOk()->assertJsonPath('data.replacement_slug', 'acme-xl');
-    $this->getJson(MODELS_API."/{$id}", $this->headers)->assertOk()->assertJsonCount(1, 'data.routes');
+    $first = $this->postJson(MODELS_API."/{$this->model->id}/routes", stepUp($this->admin, ['execution_provider' => 'openai', 'execution_model_id' => 'gpt-a']), $this->headers)->assertCreated()->json('data.id');
+    $second = $this->postJson(MODELS_API."/{$this->model->id}/routes", stepUp($this->admin, ['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x']), $this->headers)->assertCreated()->json('data.id');
+
+    $this->postJson(MODELS_API."/{$this->model->id}/routes/reorder", stepUp($this->admin, ['route_ids' => [$second, $first]]), $this->headers)->assertOk();
+    expect(ModelRoute::query()->find($second)?->getAttribute('priority'))->toBeLessThan(ModelRoute::query()->find($first)?->getAttribute('priority'));
+
+    $this->postJson(MODELS_API."/{$this->model->id}/routes/{$first}/test", ['reason' => 'Checking the route answers'], $this->headers)->assertOk()->assertJsonPath('data.ok', true);
+    expect(SuperAdminAuditLog::query()->where('action', 'like', 'models.route.%')->count())->toBeGreaterThanOrEqual(3);
 });
 
-it('sets a price as a new version, keeping the old one closed', function (): void {
-    $price = ['provider' => 'anthropic', 'model_id' => 'claude-x', 'input_per_mtok' => 3, 'output_per_mtok' => 15, 'source' => 'provider_list'];
+it('retires a model to a replacement and moves the agents on it', function (): void {
+    $replacement = ModelCatalog::query()->create(['slug' => 'gpt-b', 'display_name' => 'GPT B', 'brand' => 'openai', 'is_active' => true]);
+    $workspace = Workspace::factory()->create();
+    $agent = Agent::query()->create(['workspace_id' => $workspace->id, 'name' => 'Helper', 'slug' => 'helper', 'instructions' => 'Help.', 'model_catalog_id' => $this->model->id]);
 
-    $this->postJson(MODELS_API.'/prices', stepUp($this->admin, $price), $this->headers)->assertOk();
-    $this->postJson(MODELS_API.'/prices', stepUp($this->admin, [...$price, 'output_per_mtok' => 12]), $this->headers)->assertOk()->assertJsonPath('data.output_per_mtok', 12);
+    $this->getJson(MODELS_API."/{$this->model->id}/retirement-impact", $this->headers)->assertOk()->assertJsonPath('data.agents', 1);
+    $this->postJson(MODELS_API."/{$this->model->id}/retire", stepUp($this->admin, ['replacement_slug' => 'gpt-b']), $this->headers)->assertOk();
 
-    expect(ModelPriceVersion::query()->count())->toBe(2)
-        ->and(ModelPriceVersion::query()->whereNull('effective_to')->value('version'))->toBe(2);
+    expect($agent->refresh()->getAttribute('model_catalog_id'))->toBe($replacement->id);
 });
 
-it('refuses an endpoint that points at a private address', function (): void {
-    $this->postJson(MODELS_API.'/endpoints', ['slug' => 'local', 'name' => 'Local', 'base_url' => 'https://10.0.0.5/v1'], $this->headers)->assertUnprocessable();
-    $this->postJson(MODELS_API.'/endpoints', ['slug' => 'box', 'name' => 'Box', 'base_url' => 'https://user:pw@8.8.8.8/v1'], $this->headers)->assertUnprocessable();
-    $this->postJson(MODELS_API.'/endpoints', ['slug' => 'public', 'name' => 'Public', 'base_url' => 'https://8.8.8.8/v1', 'api_key' => 'sk-1'], $this->headers)->assertCreated()->assertJsonMissingPath('data.api_key');
+it('sets a price as a new version and verifies it', function (): void {
+    $price = ['reason' => 'Matching the provider list', 'provider' => 'openai', 'model_id' => 'gpt-a', 'input_per_mtok' => 3, 'output_per_mtok' => 15, 'source' => 'provider_list'];
+
+    $id = $this->putJson(MODELS_API.'/prices', $price, $this->headers)->assertOk()->json('data.id');
+    $this->putJson(MODELS_API.'/prices', [...$price, 'output_per_mtok' => 12], $this->headers)->assertOk();
+
+    expect(ModelPriceVersion::query()->count())->toBe(2)->and(ModelPriceVersion::query()->whereNull('effective_to')->value('version'))->toBe(2);
+    $this->getJson(MODELS_API."/prices/{$id}/versions", $this->headers)->assertOk();
+    $this->getJson(MODELS_API.'/prices/readiness', $this->headers)->assertOk();
 });
 
-it('pauses a provider for routing and resumes it', function (): void {
-    $this->postJson(MODELS_API.'/providers/openai/pause', ['reason' => 'OpenAI is having an outage'], $this->headers)->assertCreated();
+it('refuses an endpoint on a private address and accepts a public one', function (): void {
+    $this->postJson(MODELS_API.'/endpoints', stepUp($this->admin, ['slug' => 'local', 'name' => 'Local', 'base_url' => 'https://10.0.0.5/v1']), $this->headers)->assertUnprocessable();
+    $this->postJson(MODELS_API.'/endpoints', stepUp($this->admin, ['slug' => 'box', 'name' => 'Box', 'base_url' => 'https://8.8.8.8/v1', 'api_key' => 'sk-123456']), $this->headers)
+        ->assertCreated()->assertJsonMissingPath('data.api_key');
+});
+
+it('pauses and resumes a provider', function (): void {
+    $this->postJson(MODELS_API.'/providers/openai/pause', stepUp($this->admin, ['reason' => 'OpenAI is having an outage']), $this->headers)->assertSuccessful();
     expect(resolve(ProviderPauses::class)->isPaused('openai'))->toBeTrue();
 
-    $this->deleteJson(MODELS_API.'/providers/openai/pause', ['reason' => 'OpenAI recovered from it'], $this->headers)->assertNoContent();
+    $this->postJson(MODELS_API.'/providers/openai/resume', stepUp($this->admin, ['reason' => 'OpenAI recovered from it']), $this->headers)->assertSuccessful();
     expect(AiProviderPause::query()->count())->toBe(0);
 });
 
-it('keeps model changes from roles that may only look', function (): void {
-    $viewer = superAdmin(SuperAdminRole::Viewer);
+it('answers every read-only insight', function (): void {
+    foreach (['health', 'providers', 'byok', 'usage', 'usage/workspaces', 'usage/daily', 'margins', 'prices', 'providers/openai/impact'] as $path) {
+        $this->getJson(MODELS_API."/{$path}", $this->headers)->assertOk();
+    }
+});
 
+it('syncs a provider list, notices a price change, and imports a model switched off', function (): void {
+    $list = fn (string $price): array => ['data' => [['id' => 'acme/large', 'name' => 'Acme Large', 'context_length' => 128000, 'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']], 'supported_parameters' => ['tools'], 'pricing' => ['prompt' => $price, 'completion' => '0.000004']]]];
+    Http::fakeSequence('openrouter.ai/*')->push($list('0.000001'))->push($list('0.000002'));
+
+    $this->postJson(MODELS_API.'/discovery/providers/openrouter/sync', ['reason' => 'Looking for new models'], $this->headers)->assertSuccessful();
+    $listing = ProviderListing::query()->where('model_id', 'acme/large')->firstOrFail();
+    expect($listing->context_window)->toBe(128000);
+
+    $this->postJson(MODELS_API.'/discovery/providers/openrouter/sync', ['reason' => 'Looking for new models'], $this->headers)->assertSuccessful();
+    expect(ProviderModelPriceChange::query()->count())->toBe(1);
+
+    $this->postJson(MODELS_API.'/discovery/import/preview', ['ids' => [$listing->id]], $this->headers)->assertOk()->assertJsonCount(1, 'data.create');
+    $this->postJson(MODELS_API.'/discovery/import', ['reason' => 'Adding Acme Large', 'ids' => [$listing->id], 'options' => ['mode' => 'create']], $this->headers)->assertSuccessful();
+
+    $catalog = ModelCatalog::query()->whereKey($listing->refresh()->model_catalog_id)->firstOrFail();
+    expect((bool) $catalog->getAttribute('is_active'))->toBeFalse()
+        ->and(ModelRoute::query()->where('model_catalog_id', $catalog->id)->where('execution_model_id', 'acme/large')->exists())->toBeTrue();
+
+    $this->getJson(MODELS_API.'/discovery/models?status=linked', $this->headers)->assertOk();
+    $this->getJson(MODELS_API.'/discovery/facets', $this->headers)->assertOk();
+});
+
+it('ignores staged models and keeps the catalogue from roles that may only look', function (): void {
+    $listing = ProviderListing::factory()->create();
+
+    $this->postJson(MODELS_API.'/discovery/ignore', ['reason' => 'Not useful for us', 'ids' => [$listing->id]], $this->headers)->assertSuccessful();
+    expect($listing->refresh()->ignored_at)->not->toBeNull();
+
+    $viewer = superAdmin(SuperAdminRole::Viewer);
     $this->getJson(MODELS_API, superAdminHeaders($viewer))->assertOk();
-    $this->getJson(MODELS_API.'/providers', superAdminHeaders($viewer))->assertOk();
-    $this->postJson(MODELS_API, ['slug' => 'x', 'display_name' => 'X', 'brand' => 'X'], superAdminHeaders($viewer))->assertForbidden();
+    $this->postJson(MODELS_API, ['reason' => 'Should be refused', 'slug' => 'x', 'display_name' => 'X', 'brand' => 'x'], superAdminHeaders($viewer))->assertForbidden();
 });

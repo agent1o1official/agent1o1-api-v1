@@ -68,3 +68,7 @@ Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.night
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
 
 Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
+
+Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
+
+Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));

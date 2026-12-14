@@ -13,6 +13,12 @@ use App\Models\Admin\BroadcastCampaign;
 use App\Models\Admin\BroadcastRecipient;
 use App\Models\Admin\OperationsTask;
 use App\Models\Admin\OperationsTaskEntry;
+use App\Models\Admin\ProviderListing;
+use App\Models\Admin\ProviderModelImport;
+use App\Models\Admin\ProviderModelImportRule;
+use App\Models\Admin\ProviderModelPriceChange;
+use App\Models\Admin\ProviderModelSavedFilter;
+use App\Models\Admin\ProviderModelSync;
 use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SuperAdmin;
@@ -341,6 +347,12 @@ class AppServiceProvider extends ServiceProvider
             'changelog_entry' => ChangelogEntry::class,
             'changelog_read' => ChangelogRead::class,
             'admin_recommendation' => AdminRecommendation::class,
+            'provider_model' => ProviderListing::class,
+            'provider_model_import' => ProviderModelImport::class,
+            'provider_model_import_rule' => ProviderModelImportRule::class,
+            'provider_model_price_change' => ProviderModelPriceChange::class,
+            'provider_model_saved_filter' => ProviderModelSavedFilter::class,
+            'provider_model_sync' => ProviderModelSync::class,
             'workflow_node' => WorkflowNode::class,
             'workflow_edge' => WorkflowEdge::class,
             'folder' => Folder::class,

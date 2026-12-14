@@ -30,16 +30,20 @@ class StepUpRequest extends ReasonRequest
      */
     public function after(): array
     {
-        return [function (Validator $validator): void {
-            if ($validator->errors()->isNotEmpty()) {
-                return;
-            }
+        return [$this->requireFreshAuthenticatorCode(...)];
+    }
 
-            $admin = $this->user('super-admin');
+    /** Add an error unless the request carries a valid authenticator code; skipped while other fields are invalid, so a typo elsewhere doesn't use up a code. */
+    protected function requireFreshAuthenticatorCode(Validator $validator): void
+    {
+        if ($validator->errors()->isNotEmpty()) {
+            return;
+        }
 
-            if (! $admin instanceof SuperAdmin || ! resolve(SuperAdminTwoFactor::class)->verifyTotp($admin, $this->string('totp_code')->toString())) {
-                $validator->errors()->add('totp_code', 'The two-factor code is invalid.');
-            }
-        }];
+        $admin = $this->user('super-admin');
+
+        if (! $admin instanceof SuperAdmin || ! resolve(SuperAdminTwoFactor::class)->verifyTotp($admin, $this->string('totp_code')->toString())) {
+            $validator->errors()->add('totp_code', 'The two-factor code is invalid.');
+        }
     }
 }
