@@ -24,6 +24,6 @@ final class AgentRestoreController extends Controller
 
         $agent->restore();
 
-        return ApiResponse::success(['agent' => AgentResource::make($agent)], 'Restored.');
+        return ApiResponse::success(['agent' => AgentResource::make($agent)], 'Restored. Its triggers are still off; switch on the ones you want.');
     }
 }

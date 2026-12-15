@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -29,7 +31,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * Outside WhatsApp's 24-hour window a plain message is refused, so it goes
  * out through the approved template the account names, when it has one.
  */
-final class WhatsAppDriver implements ChannelDriver
+final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
 {
     private const string API = 'https://graph.facebook.com/v21.0/';
 
@@ -157,6 +159,21 @@ final class WhatsAppDriver implements ChannelDriver
         }
     }
 
+    /** Fetch a file someone sent: Meta gives an address for its id, opened with the same token. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        $url = Cast::string($this->call($account, 'get', rawurlencode($file->ref))->json('url'));
+        $host = Cast::string(parse_url($url, PHP_URL_HOST));
+
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || preg_match('/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/', $host) !== 1) {
+            throw new RuntimeException('WhatsApp gave an address that isn\'t Meta\'s.');
+        }
+
+        $response = Http::withToken($account->credential('access_token') ?? '')->timeout(30)->get($url);
+
+        return $response->successful() ? $response->body() : throw new RuntimeException("WhatsApp wouldn't give the file: HTTP {$response->status()}.");
+    }
+
     /** Get what WhatsApp can show. */
     public function capabilities(): ChannelCapabilities
     {
@@ -180,10 +197,16 @@ final class WhatsAppDriver implements ChannelDriver
             'text' => [Cast::string(Cast::array($message['text'] ?? [])['body'] ?? null), null],
             'interactive' => [Cast::string($reply['title'] ?? null), Cast::string($reply['id'] ?? null)],
             'button' => [Cast::string(Cast::array($message['button'] ?? [])['text'] ?? null), Cast::string(Cast::array($message['button'] ?? [])['payload'] ?? null)],
-            default => ['', null],
+            default => [Cast::string(Cast::array($message[$type] ?? [])['caption'] ?? null), null],
         };
+        $media = in_array($type, ['image', 'document', 'audio', 'voice', 'video', 'sticker'], true) ? Cast::array($message[$type] ?? []) : [];
+        $files = isset($media['id']) ? [new ChannelFile(Cast::string($media['id']), Cast::string($media['filename'] ?? match ($type) {
+            'image', 'sticker' => 'image.jpg',
+            'audio', 'voice' => 'voice.ogg',
+            default => $type,
+        }), isset($media['mime_type']) ? Cast::string($media['mime_type']) : null)] : [];
 
-        if ($from === '' || (trim($text) === '' && $button === null)) {
+        if ($from === '' || (trim($text) === '' && $button === null && $files === [])) {
             return null;
         }
 
@@ -197,6 +220,7 @@ final class WhatsAppDriver implements ChannelDriver
             buttonId: $button,
             externalMessageId: Cast::string($message['id'] ?? null),
             context: ['wa_id' => $from],
+            files: $files,
         );
     }
 

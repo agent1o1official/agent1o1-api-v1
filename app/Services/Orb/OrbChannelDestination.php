@@ -16,6 +16,7 @@ use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
+use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
 use App\Services\Orb\Decisions\Decisions;
 use App\Services\Orb\Delivery\ChannelCards;
@@ -27,6 +28,7 @@ final readonly class OrbChannelDestination implements ChannelDestination
         private ReceiveMessage $receive,
         private ChannelOutbox $outbox,
         private Decisions $decisions,
+        private ChannelFiles $files,
     ) {}
 
     /** Get the key accounts and conversations name it by. */
@@ -50,12 +52,15 @@ final readonly class OrbChannelDestination implements ChannelDestination
             return;
         }
 
-        if ($inbound->text === '') {
+        $files = $this->files->collect($conversation, $inbound, $user);
+        $text = $files->text($inbound->text, namesFiles: false);
+
+        if ($text === '' && $files->files === []) {
             return;
         }
 
         try {
-            $this->receive->handle(new IncomingMessage($user, $conversation->workspace, $inbound->text, source: $conversation->account->kind->value, replyTo: $conversation->id));
+            $this->receive->handle(new IncomingMessage($user, $conversation->workspace, $text, [...$inbound->attachments, ...array_keys($files->files)], source: $conversation->account->kind->value, replyTo: $conversation->id));
         } catch (OrbUnavailable|InsufficientCredits $exception) {
             $this->outbox->send($conversation, new OutgoingMessage($exception->getMessage()), "orb-refused:{$message->id}");
         }

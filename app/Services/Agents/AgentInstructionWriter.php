@@ -85,7 +85,7 @@ final readonly class AgentInstructionWriter
 
         return match ($tool->kind) {
             AgentToolKind::Node => ($descriptor = $this->nodes->descriptor($ref)) instanceof NodeDescriptor ? "- {$ref}: {$descriptor->name}. {$descriptor->description}" : null,
-            AgentToolKind::Playbook => ($workflow = Workflow::query()->where('workspace_id', $agent->workspace_id)->find($ref)) === null ? null : '- '.PlaybookTool::nameFor($workflow->name).": runs the Playbook \"{$workflow->name}\".",
+            AgentToolKind::Playbook => ($workflow = Workflow::query()->where('workspace_id', $agent->workspace_id)->find($ref)) === null ? null : '- '.(PlaybookTool::names($agent->workspace_id, Cast::strings($agent->tools()->where('kind', AgentToolKind::Playbook)->pluck('ref')->all()))[$ref] ?? 'playbook').": runs the Playbook \"{$workflow->name}\".",
             AgentToolKind::Skill => ($skill = Skill::query()->where('workspace_id', $agent->workspace_id)->find($ref)) === null ? null : "- use_skill ({$skill->name}): follows that skill's steps.",
             AgentToolKind::Knowledge => '- search_knowledge and read_knowledge: look things up in the workspace knowledge it was given.',
             AgentToolKind::Subagent => ($subagent = Agent::query()->where('workspace_id', $agent->workspace_id)->find($ref)) === null ? null : "- invoke_subagent ({$subagent->name}): hands it a task.",

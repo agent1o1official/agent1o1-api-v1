@@ -48,6 +48,7 @@ final readonly class SearchPastChatsTool implements Tool
         }
 
         $hits = Message::query()
+            ->current()
             ->whereIn('role', [MessageRole::User, MessageRole::Assistant])
             ->whereIn('session_id', self::earlier($this->conversation)->select('runtime_session_id'))
             ->where(function (Builder $query) use ($words): void {
@@ -78,6 +79,6 @@ final readonly class SearchPastChatsTool implements Tool
     public static function earlier(AgentConversation $conversation): Builder
     {
         return AgentConversation::query()->where('agent_id', $conversation->agent_id)->where('user_id', $conversation->user_id)->whereNotNull('user_id')
-            ->where('source', ConversationSource::Test)->whereKeyNot($conversation->id);
+            ->whereIn('source', [ConversationSource::Test, ConversationSource::Channel])->whereKeyNot($conversation->id);
     }
 }

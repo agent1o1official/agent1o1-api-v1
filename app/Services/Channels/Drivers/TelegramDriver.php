@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -32,7 +34,7 @@ use Throwable;
  * In a group the bot answers only a command or a message that names it, and
  * the group is one conversation (a forum topic its own).
  */
-final class TelegramDriver implements ChannelDriver, EditsMessages, PostsToPlaces
+final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -106,7 +108,9 @@ final class TelegramDriver implements ChannelDriver, EditsMessages, PostsToPlace
         $from = is_array($message['from'] ?? null) ? $message['from'] : [];
         $chat = is_array($message['chat'] ?? null) ? $message['chat'] : [];
 
-        if ($message === null || $text === '' || ($from['is_bot'] ?? false) === true) {
+        $files = $message === null ? [] : $this->filesOf($message);
+
+        if ($message === null || ($text === '' && $files === []) || ($from['is_bot'] ?? false) === true) {
             return [];
         }
 
@@ -128,7 +132,39 @@ final class TelegramDriver implements ChannelDriver, EditsMessages, PostsToPlace
             displayName: trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: null,
             externalMessageId: Cast::string($message['message_id'] ?? null),
             context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic, 'private' => $private, 'title' => $private ? null : Cast::string($chat['title'] ?? null)], fn (mixed $value): bool => $value !== null && $value !== ''),
+            files: $files,
         )];
+    }
+
+    /** Fetch a file someone sent the bot. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        $token = $account->credential('token') ?? '';
+        $path = Cast::string($this->call($token, 'getFile', ['file_id' => $file->ref])->json('result.file_path'));
+        $response = Http::timeout(30)->get("https://api.telegram.org/file/bot{$token}/{$path}");
+
+        return $path !== '' && $response->successful() ? $response->body() : throw new RuntimeException("Telegram wouldn't give the file: HTTP {$response->status()}.");
+    }
+
+    /**
+     * Get the files on a message: the largest size of a photo, a document, or a voice or audio message.
+     *
+     * @param  array<mixed>  $message
+     *
+     * @return list<ChannelFile>
+     */
+    private function filesOf(array $message): array
+    {
+        $photos = Cast::rows($message['photo'] ?? []);
+        $found = array_filter([
+            'photo.jpg' => $photos === [] ? [] : array_last($photos),
+            'document' => Cast::array($message['document'] ?? []),
+            'voice.ogg' => Cast::array($message['voice'] ?? []),
+            'audio.mp3' => Cast::array($message['audio'] ?? []),
+            'video.mp4' => Cast::array($message['video'] ?? $message['video_note'] ?? []),
+        ], fn (array $file): bool => isset($file['file_id']));
+
+        return array_map(fn (string $name, array $file): ChannelFile => new ChannelFile(Cast::string($file['file_id']), Cast::string($file['file_name'] ?? $name), isset($file['mime_type']) ? Cast::string($file['mime_type']) : null, isset($file['file_size']) ? Cast::int($file['file_size']) : null), array_keys($found), $found);
     }
 
     /** Send a message, with buttons as an inline keyboard. */

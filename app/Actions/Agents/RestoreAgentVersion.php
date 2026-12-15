@@ -21,6 +21,7 @@ final readonly class RestoreAgentVersion
             $agent->fill([
                 'instructions' => is_string($snapshot['instructions'] ?? null) ? $snapshot['instructions'] : null,
                 'model_catalog_id' => is_string($snapshot['model_catalog_id'] ?? null) ? $snapshot['model_catalog_id'] : null,
+                'model_source' => is_array($snapshot['model_source'] ?? null) ? $snapshot['model_source'] : null,
                 'autonomy' => Cast::string($snapshot['autonomy'] ?? 'ask'),
                 'settings' => [...$agent->settings ?? [], ...Cast::array($snapshot['settings'] ?? [])],
                 'description' => is_string($snapshot['description'] ?? null) ? $snapshot['description'] : $agent->description,

@@ -6,11 +6,13 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -30,7 +32,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Discord through the platform's app: installed in a server by OAuth with an `/ask` command, its interactions arriving at one URL signed with Ed25519 and naming their server; replies go to the channel as the bot, with buttons.
  */
-final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
+final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, RoutesByPayload
 {
     public const string COMMAND = 'ask';
 
@@ -119,8 +121,11 @@ final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, EditsMes
         $user = Cast::array(Cast::array($request->input('member', []))['user'] ?? $request->input('user', []));
         $channel = Cast::string($request->input('channel_id'));
 
+        $options = array_column(Cast::rows($data['options'] ?? []), 'value', 'name');
+        $file = Cast::array(Cast::array(Cast::array($data['resolved'] ?? [])['attachments'] ?? [])[Cast::string($options['file'] ?? null)] ?? []);
+
         [$text, $button] = match (true) {
-            $type === self::COMMAND_INTERACTION && ($data['name'] ?? null) === self::COMMAND => [trim(Cast::string(Cast::array(Cast::rows($data['options'] ?? [])[0] ?? [])['value'] ?? null)), null],
+            $type === self::COMMAND_INTERACTION && ($data['name'] ?? null) === self::COMMAND => [trim(Cast::string($options['question'] ?? null)), null],
             $type === self::COMPONENT_INTERACTION => ['', Cast::string($data['custom_id'] ?? null)],
             default => ['', null],
         };
@@ -137,7 +142,20 @@ final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, EditsMes
             displayName: Cast::string($user['global_name'] ?? $user['username'] ?? null) ?: null,
             buttonId: $button,
             context: ['channel_id' => $channel],
+            files: isset($file['url']) ? [new ChannelFile(Cast::string($file['url']), Cast::string($file['filename'] ?? 'file'), isset($file['content_type']) ? Cast::string($file['content_type']) : null, isset($file['size']) ? Cast::int($file['size']) : null)] : [],
         )];
+    }
+
+    /** Fetch a file attached to the command. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        if (parse_url($file->ref, PHP_URL_SCHEME) !== 'https' || ! in_array(parse_url($file->ref, PHP_URL_HOST), ['cdn.discordapp.com', 'media.discordapp.net'], true)) {
+            throw new RuntimeException('That file isn\'t kept by Discord.');
+        }
+
+        $response = Http::withoutRedirecting()->timeout(30)->get($file->ref);
+
+        return $response->successful() ? $response->body() : throw new RuntimeException("Discord wouldn't give the file: HTTP {$response->status()}.");
     }
 
     /** Answer the interaction: show the question for a command, quietly accept a button press. */
@@ -201,7 +219,7 @@ final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, EditsMes
         Http::withHeaders(['Authorization' => 'Bot '.Cast::string(config('channels.discord.bot_token'))])->asJson()->post(self::API.'applications/'.Cast::string(config('channels.discord.application_id'))."/guilds/{$guild['id']}/commands", [
             'name' => self::COMMAND,
             'description' => 'Ask the assistant',
-            'options' => [['type' => 3, 'name' => 'question', 'description' => 'What do you want to ask?', 'required' => true]],
+            'options' => [['type' => 3, 'name' => 'question', 'description' => 'What do you want to ask?', 'required' => true], ['type' => 11, 'name' => 'file', 'description' => 'A file to go with it', 'required' => false]],
         ]);
 
         return $guild;

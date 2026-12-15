@@ -32,6 +32,7 @@ final class AgentResource extends JsonResource
             'description' => $this->description,
             'instructions' => $this->instructions,
             'model_catalog_id' => $this->model_catalog_id,
+            'model_source' => $this->model_source,
             'autonomy' => $this->autonomy->value,
             'test_mode' => $this->test_mode,
             'settings' => $this->abilities()->toArray(),

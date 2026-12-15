@@ -7,9 +7,15 @@ namespace App\Http\Requests\Agents;
 use App\Data\Agents\AgentSettings;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Workflows\FolderType;
+use App\Models\Agents\Agent;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Ai\Catalog\WorkspaceModelView;
+use App\Services\Ai\Routing\SourceId;
 use Closure;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,12 +45,40 @@ final class AgentRequest extends FormRequest
             }],
             'autonomy' => ['sometimes', Rule::enum(AgentAutonomy::class)],
             'test_mode' => ['sometimes', 'boolean:strict'],
-            'settings' => ['sometimes', 'array:temperature,'.implode(',', AgentSettings::SWITCHES)],
+            'settings' => ['sometimes', 'array:temperature,top_p,max_tokens,max_steps,'.implode(',', AgentSettings::SWITCHES)],
             'settings.temperature' => ['nullable', 'numeric', 'between:0,2'],
+            'settings.top_p' => ['nullable', 'numeric', 'between:0,1'],
+            'settings.max_tokens' => ['nullable', 'integer', 'between:1,32768'],
+            'settings.max_steps' => ['nullable', 'integer', 'min:1', 'max:'.config()->integer('runtime.max_steps')],
+            'model_source' => ['sometimes', 'nullable', 'array:source,strict'],
+            'model_source.source' => ['required_with:model_source', 'string', 'max:80', $this->sourceIsOffered(...)],
+            'model_source.strict' => ['sometimes', 'boolean:strict'],
             ...array_fill_keys(array_map(fn (string $switch): string => "settings.{$switch}", AgentSettings::SWITCHES), ['boolean:strict']),
             'folder_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('folders', 'id')->where(fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id)->where('type', FolderType::Agent->value))],
             'icon' => ['sometimes', 'nullable', 'string', 'max:50'],
             'color' => ['sometimes', 'nullable', 'string', 'max:20'],
         ];
+    }
+
+    /** Check the model can run where the agent asks: automatically, on one of the platform's routes, or on the workspace's own key. */
+    private function sourceIsOffered(string $attribute, mixed $value, Closure $fail): void
+    {
+        $agent = $this->route('agent');
+        $workspace = $this->route('workspace');
+        $user = $this->user();
+        $modelId = $this->has('model_catalog_id') ? $this->input('model_catalog_id') : ($agent instanceof Agent ? $agent->model_catalog_id : null);
+
+        $unchanged = $agent instanceof Agent && ($agent->model_source['source'] ?? null) === $value && $agent->model_catalog_id === $modelId;
+
+        if ($value === SourceId::AUTOMATIC || $unchanged || ! $workspace instanceof Workspace || ! $user instanceof User) {
+            return;
+        }
+
+        $model = is_string($modelId) ? ModelCatalog::query()->with(['routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)])->find($modelId) : null;
+        $sources = $model instanceof ModelCatalog ? WorkspaceModelView::forMember($workspace->id, $user->id, canChooseSource: true)->sources($model) : [];
+
+        if (array_find($sources, fn (array $source): bool => $source['id'] === $value && $source['is_available']) === null) {
+            $fail('Pick a model for the agent first, then one of the sources offered for it.');
+        }
     }
 }

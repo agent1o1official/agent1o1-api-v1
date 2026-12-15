@@ -16,6 +16,7 @@ use App\Models\Agents\AgentDeployment;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AccountWarnings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,7 +41,7 @@ final class AgentDeploymentController extends Controller
      *
      * @throws DeploymentRefused
      */
-    public function store(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, DeployAgent $deploy): JsonResponse
+    public function store(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, DeployAgent $deploy, AccountWarnings $warnings): JsonResponse
     {
         $this->authorizeDeploying($workspace);
         abort_if($agent->workspace_id !== $workspace->id, 404);
@@ -54,7 +55,7 @@ final class AgentDeploymentController extends Controller
         $settings = array_diff_key($validated, ['channel_account_id' => true]);
         $deployment = $deploy->handle($agent, ChannelAccount::query()->findOrFail($request->string('channel_account_id')->toString()), $user, $settings);
 
-        return ApiResponse::created(['deployment' => AgentDeploymentResource::make($deployment->load('channelAccount'))], "{$agent->name} now answers this channel.");
+        return ApiResponse::created(['deployment' => AgentDeploymentResource::make($deployment->load('channelAccount')), 'warnings' => $warnings->for($agent)], "{$agent->name} now answers this channel.");
     }
 
     /** Change a deployment's limits, or pause and resume it. */

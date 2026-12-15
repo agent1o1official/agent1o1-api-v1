@@ -12,6 +12,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Agents\Agent;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AccountWarnings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,7 +40,7 @@ final class AgentVersionController extends Controller
     }
 
     /** Publish the draft. */
-    public function store(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, PublishAgentVersion $publish): JsonResponse
+    public function store(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, PublishAgentVersion $publish, AccountWarnings $warnings): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentManage]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
@@ -47,6 +48,6 @@ final class AgentVersionController extends Controller
 
         $version = $publish->handle($agent, $user, $request->filled('note') ? $request->string('note')->toString() : null);
 
-        return ApiResponse::created(['version' => AgentVersionResource::make($version)], "Published version {$version->version}.");
+        return ApiResponse::created(['version' => AgentVersionResource::make($version), 'warnings' => $warnings->for($agent)], "Published version {$version->version}.");
     }
 }

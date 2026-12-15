@@ -11,7 +11,6 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
-use App\Models\Workflows\Workflow;
 use App\Services\Agents\AgentHost;
 use App\Services\Integrations\Nodes\Cast;
 
@@ -103,8 +102,7 @@ final readonly class AgentTrust
     private function trustableTools(Agent $agent): array
     {
         $nodes = $agent->tools()->where('kind', AgentToolKind::Node)->pluck('ref')->all();
-        $playbooks = Workflow::query()->where('workspace_id', $agent->workspace_id)->whereKey($agent->tools()->where('kind', AgentToolKind::Playbook)->pluck('ref'))->pluck('name')
-            ->map(fn (mixed $name): string => PlaybookTool::nameFor(is_string($name) ? $name : ''))->all();
+        $playbooks = array_values(PlaybookTool::names($agent->workspace_id, Cast::strings($agent->tools()->where('kind', AgentToolKind::Playbook)->pluck('ref')->all())));
 
         return array_values(array_filter([...$nodes, ...$playbooks], is_string(...)));
     }

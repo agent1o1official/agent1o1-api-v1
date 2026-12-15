@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Fakes;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -22,7 +24,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /** A messaging service standing in for Telegram: messages come as JSON, sends are kept. */
-final class FakeChannelDriver implements ChannelDriver
+final class FakeChannelDriver implements ChannelDriver, DownloadsFiles
 {
     /** @var list<array{conversation: string, text: string, buttons?: list<string>}> */
     public array $sent = [];
@@ -30,6 +32,9 @@ final class FakeChannelDriver implements ChannelDriver
     public ?string $connectedWebhook = null;
 
     public bool $failSends = false;
+
+    /** @var array<string, string> bytes by file ref */
+    public array $fileBytes = [];
 
     public function kind(): ChannelKind
     {
@@ -73,6 +78,7 @@ final class FakeChannelDriver implements ChannelDriver
             displayName: isset($message['name']) ? Cast::string($message['name']) : null,
             buttonId: isset($message['button']) ? Cast::string($message['button']) : null,
             context: ['chat_id' => $message['chat']],
+            files: array_map(fn (array $file): ChannelFile => new ChannelFile(Cast::string($file['ref']), Cast::string($file['name']), isset($file['type']) ? Cast::string($file['type']) : null), Cast::rows($message['files'] ?? [])),
         ), Cast::rows($request->array('messages')));
     }
 
@@ -85,6 +91,11 @@ final class FakeChannelDriver implements ChannelDriver
         $this->sent[] = ['conversation' => $conversation->id, 'text' => $message->text, ...($message->buttons === [] ? [] : ['buttons' => array_map(fn (Button $button): string => $button->id, $message->buttons)])];
 
         return 'msg-'.count($this->sent);
+    }
+
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        return $this->fileBytes[$file->ref] ?? throw new RuntimeException('The file is gone.');
     }
 
     public function capabilities(): ChannelCapabilities

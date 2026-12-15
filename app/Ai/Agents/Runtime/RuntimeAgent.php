@@ -126,10 +126,24 @@ final class RuntimeAgent implements Agent, Conversational, HasMiddleware, HasPro
         return [...$this->tools, ...$this->webTools];
     }
 
+    /** Get the longest a reply may be, in tokens, or null for the model's own limit. */
+    public function maxTokens(): ?int
+    {
+        return $this->settings->maxTokens;
+    }
+
+    /** Get the top-p the model runs at, or null for its own. */
+    public function topP(): ?float
+    {
+        return $this->settings->topP;
+    }
+
     /** Get the most steps a turn may take. */
     public function maxSteps(): int
     {
-        return config()->integer('runtime.max_steps');
+        $limit = config()->integer('runtime.max_steps');
+
+        return min($limit, $this->settings->maxSteps ?? $limit);
     }
 
     /** Get the longest a turn may run, in seconds. */

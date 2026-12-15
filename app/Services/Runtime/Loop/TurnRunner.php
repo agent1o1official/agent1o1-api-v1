@@ -6,6 +6,7 @@ namespace App\Services\Runtime\Loop;
 
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\SessionHost;
+use App\Contracts\Runtime\TunesModel;
 use App\Data\Ai\AiCallRequest;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
@@ -80,7 +81,7 @@ final readonly class TurnRunner
             $agent = $this->context->agentFor($turn, $host, $model);
 
             $outcome = $this->calls->run(
-                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason()),
+                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
                 fn (array $providers): array => $this->consume($turn, $host, $agent->on($providers)->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
             );
 
@@ -238,12 +239,24 @@ final readonly class TurnRunner
             $status = TurnStatus::AwaitingApproval;
         }
 
+        if ($status === TurnStatus::Cancelled) {
+            $this->withdrawUnlessBackground($turn, 'The person stopped it.');
+        }
+
         $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => $status === TurnStatus::AwaitingApproval ? null : now()])->save();
         $turn->session->forceFill(['last_activity_at' => now()])->save();
         $this->loop->changed($turn);
         $this->subagents->track($turn);
         event(new TurnFinished($turn));
         $this->loop->startNext($turn->session);
+    }
+
+    /** Withdraw what an ended turn asked for, unless its host runs decisions on their own. */
+    private function withdrawUnlessBackground(Turn $turn, string $note): void
+    {
+        if (! $this->hosts->for($turn->session) instanceof DecidesInBackground) {
+            $this->loop->withdraw($turn, $note);
+        }
     }
 
     /** Fail the turn with a reason safe to show, then start the next waiting one. */
@@ -257,6 +270,7 @@ final readonly class TurnRunner
         };
 
         $turn->toolCalls()->where('status', ToolCallStatus::Running)->update(['status' => ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
+        $this->withdrawUnlessBackground($turn, 'The answer failed before this was decided.');
         $turn->forceFill([
             'status' => TurnStatus::Failed,
             'error_code' => $code,

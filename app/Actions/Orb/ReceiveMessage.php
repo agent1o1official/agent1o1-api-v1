@@ -105,6 +105,6 @@ final readonly class ReceiveMessage
      */
     private function prompt(string $text, array $files): string
     {
-        return $files === [] ? $text : "{$text}\n\n(Files attached: ".implode(', ', $files).')';
+        return $files === [] ? $text : trim("{$text}\n\n(Files attached: ".implode(', ', $files).')');
     }
 }

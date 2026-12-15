@@ -6,8 +6,10 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -28,7 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Buttons are written as options the person can text back.
  */
-final class SmsDriver implements AcknowledgesEvents, ChannelDriver
+final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles
 {
     private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
 
@@ -116,7 +118,14 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver
         $from = Cast::string($request->input('From'));
         $text = trim(Cast::string($request->input('Body')));
 
-        if ($from === '' || $text === '') {
+        $files = [];
+
+        for ($index = 0; $index < min(10, Cast::int($request->input('NumMedia'))); $index++) {
+            $type = Cast::string($request->input("MediaContentType{$index}"));
+            $files[] = new ChannelFile(Cast::string($request->input("MediaUrl{$index}")), (str_starts_with($type, 'audio/') ? 'audio' : 'media').'-'.($index + 1), $type);
+        }
+
+        if ($from === '' || ($text === '' && $files === [])) {
             return [];
         }
 
@@ -128,7 +137,20 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver
             phone: $from,
             externalMessageId: Cast::string($request->input('MessageSid')),
             context: ['to' => $from],
+            files: $files,
         )];
+    }
+
+    /** Fetch a picture message's file, only ever sending the login to Twilio. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        if (parse_url($file->ref, PHP_URL_SCHEME) !== 'https' || parse_url($file->ref, PHP_URL_HOST) !== 'api.twilio.com') {
+            throw new RuntimeException('That file isn\'t kept by Twilio.');
+        }
+
+        $response = Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(30)->get($file->ref);
+
+        return $response->successful() ? $response->body() : throw new RuntimeException("Twilio wouldn't give the file: HTTP {$response->status()}.");
     }
 
     /** Answer Twilio with an empty TwiML reply; the real answer is sent later. */

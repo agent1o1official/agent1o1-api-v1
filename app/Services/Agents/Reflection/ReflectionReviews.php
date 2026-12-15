@@ -154,7 +154,7 @@ final readonly class ReflectionReviews
     {
         $lines = [];
 
-        foreach (Message::query()->where('session_id', $conversation->runtime_session_id)->whereIn('role', [MessageRole::User, MessageRole::Assistant])->oldest()->oldest('id')->get(['role', 'content', 'tool_calls']) as $message) {
+        foreach (Message::query()->current()->where('session_id', $conversation->runtime_session_id)->whereIn('role', [MessageRole::User, MessageRole::Assistant])->oldest()->oldest('id')->get(['role', 'content', 'tool_calls']) as $message) {
             $tools = array_filter(array_map(fn (array $call): string => Cast::string($call['name'] ?? ''), Cast::rows($message->tool_calls ?? [])));
             $lines[] = "{$message->role->value}: ".Str::limit($message->content, self::MAX_MESSAGE_CHARS).($tools === [] ? '' : ' [used: '.implode(', ', $tools).']');
         }

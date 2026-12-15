@@ -12,6 +12,7 @@ use App\Contracts\Runtime\SessionHost;
 use App\Contracts\Runtime\TunesModel;
 use App\Data\Agents\AgentDefinition;
 use App\Data\Agents\AgentSettings;
+use App\Data\Ai\SourcePreference;
 use App\Data\Runtime\ActionPreview;
 use App\Data\Runtime\ActionVerdict;
 use App\Data\Runtime\ModelSettings;
@@ -33,12 +34,14 @@ use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Skills\Skill;
-use App\Models\Workflows\Workflow;
 use App\Services\Agents\ChatPages\ChatPages;
 use App\Services\Agents\Safety\AgentActionScreen;
 use App\Services\Agents\Versions\AgentSnapshots;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Ai\Routing\SourceId;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Worker agents as a runtime host: a session is one agent conversation (or a task another agent handed over), run on the version it started with, with the tools that version names and its autonomy deciding what waits for a person.
@@ -53,6 +56,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         private AgentActionScreen $actions,
         private AgentToolbox $toolbox,
         private ChatPages $chatPages,
+        private AgentContext $context,
     ) {}
 
     /** Get the key sessions name this host by. */
@@ -79,7 +83,8 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
             .($agent->instructions === null ? '' : "\n\n{$agent->instructions}")
             .$acting
             .$customer
-            .($skills->isEmpty() ? '' : "\n\nSkills you can load with use_skill:\n".$skills->implode("\n"));
+            .($skills->isEmpty() ? '' : "\n\nSkills you can load with use_skill:\n".$skills->implode("\n"))
+            .$this->context->for($session, $agent);
     }
 
     /** Get the agent's own model, else the workspace's default, else the platform's. */
@@ -207,9 +212,24 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
     /** Run the model at the agent's temperature, with the web when it is allowed; an eval case gets the same. */
     public function modelSettings(Session $session): ModelSettings
     {
-        $settings = $this->definition($session)->settings ?? new AgentSettings(webSearch: false);
+        $agent = $this->definition($session);
+        $settings = $agent->settings ?? new AgentSettings(webSearch: false);
 
-        return new ModelSettings($settings->temperature, $settings->webSearch, $settings->webFetch);
+        return new ModelSettings($settings->temperature, $settings->webSearch, $settings->webFetch, maxTokens: $settings->maxTokens, maxSteps: $settings->maxSteps, topP: $settings->topP, source: $agent instanceof AgentDefinition ? $this->sourceFor($agent, $session) : null);
+    }
+
+    /** Get where the agent asked its model to run; null, as the workspace chose, when it didn't or that is no longer offered. */
+    private function sourceFor(AgentDefinition $agent, Session $session): ?SourcePreference
+    {
+        $source = Cast::string($agent->modelSource['source'] ?? '');
+
+        if ($source === '') {
+            return null;
+        }
+
+        $model = ModelCatalog::query()->with(['routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)])->where('slug', $this->model($session))->first();
+
+        return SourceId::resolve($source, $model->routes ?? [], ($agent->modelSource['strict'] ?? false) === true);
     }
 
     /** Determine whether what the agent does is only simulated, as it is set now whatever the version. */
@@ -225,14 +245,14 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
      */
     private function ruleFor(AgentDefinition $agent, Session $session, string $tool): ?array
     {
+        $playbooks = PlaybookTool::names($session->workspace_id, $agent->refsOf(AgentToolKind::Playbook));
+
         foreach ($agent->tools as $candidate) {
             if ($candidate['rule'] === null) {
                 continue;
             }
 
-            $name = $candidate['kind'] === AgentToolKind::Playbook->value ? Workflow::query()->where('workspace_id', $session->workspace_id)->whereKey($candidate['ref'])->value('name') : null;
-
-            if ($candidate['ref'] === $tool || (is_string($name) && PlaybookTool::nameFor($name) === $tool)) {
+            if ($candidate['ref'] === $tool || ($playbooks[$candidate['ref']] ?? null) === $tool) {
                 return $candidate['rule'];
             }
         }

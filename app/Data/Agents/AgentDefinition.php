@@ -12,6 +12,7 @@ final readonly class AgentDefinition
 {
     /**
      * @param  list<array{kind: string, ref: string, config: ?array<string, mixed>, exposed_fields: ?list<string>, rule: ?array<string, mixed>}>  $tools
+     * @param  ?array<string, mixed>  $modelSource
      */
     public function __construct(
         public string $agentId,
@@ -23,12 +24,13 @@ final readonly class AgentDefinition
         public array $tools,
         public ?int $version = null,
         public AgentSettings $settings = new AgentSettings,
+        public ?array $modelSource = null,
     ) {}
 
     /** Get it acting more or less freely, for one conversation. */
     public function acting(AgentAutonomy $autonomy): self
     {
-        return new self($this->agentId, $this->name, $this->description, $this->instructions, $this->modelCatalogId, $autonomy, $this->tools, $this->version, $this->settings);
+        return new self($this->agentId, $this->name, $this->description, $this->instructions, $this->modelCatalogId, $autonomy, $this->tools, $this->version, $this->settings, $this->modelSource);
     }
 
     /**

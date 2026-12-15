@@ -28,6 +28,7 @@ final readonly class AgentSnapshots
             'description' => $agent->description,
             'instructions' => $agent->instructions,
             'model_catalog_id' => $agent->model_catalog_id,
+            'model_source' => $agent->model_source,
             'autonomy' => $agent->autonomy->value,
             'settings' => $agent->abilities()->toArray(),
             'tools' => $agent->tools()->orderBy('kind')->orderBy('ref')->get()->map(fn (AgentTool $tool): array => $tool->toSnapshot())->all(),
@@ -94,6 +95,7 @@ final readonly class AgentSnapshots
             tools: $tools,
             version: $version,
             settings: AgentSettings::from(Cast::array($snapshot['settings'] ?? [])),
+            modelSource: is_array($snapshot['model_source'] ?? null) ? Cast::array($snapshot['model_source']) : null,
         );
     }
 }

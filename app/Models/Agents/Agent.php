@@ -25,6 +25,7 @@ use Override;
  *
  * @property AgentAutonomy $autonomy
  * @property ?array<string, mixed> $settings
+ * @property ?array{source: string, strict?: bool} $model_source where its model runs, else as the workspace chose
  * @property bool $test_mode whether what it would do is only simulated, live and unpublished alike
  * @property-read Workspace $workspace
  * @property-read ?Folder $folder
@@ -32,7 +33,7 @@ use Override;
  * @property-read ?AgentVersion $currentVersion
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'folder_id', 'name', 'slug', 'description', 'instructions', 'model_catalog_id', 'autonomy', 'settings', 'test_mode', 'icon', 'color', 'created_by'])]
+#[Fillable(['workspace_id', 'folder_id', 'name', 'slug', 'description', 'instructions', 'model_catalog_id', 'model_source', 'autonomy', 'settings', 'test_mode', 'icon', 'color', 'created_by'])]
 class Agent extends Model
 {
     use HasUuids, SoftDeletes;
@@ -152,6 +153,7 @@ class Agent extends Model
         return [
             'autonomy' => AgentAutonomy::class,
             'settings' => 'array',
+            'model_source' => 'array',
             'test_mode' => 'boolean',
         ];
     }

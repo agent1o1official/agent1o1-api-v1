@@ -9,6 +9,7 @@ use App\Models\Auth\User;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Calls\AiCalls;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -313,6 +314,39 @@ final readonly class KnowledgeBase
             $includeShared => $query->visibleTo($viewer),
             default => $query->where('owner_id', $viewer->id),
         };
+    }
+
+    /**
+     * Get whole documents of some collections, oldest first, as many as fit; one that doesn't is left out rather than cut.
+     *
+     * @param  list<string>  $collections
+     *
+     * @return list<array{source: string, text: string}>
+     */
+    public function wholeDocuments(Workspace $workspace, array $collections, int $maxCharacters): array
+    {
+        $documents = [];
+        $sources = $this->visible($this->scopedTo($workspace, $collections), null)->whereNotNull('source')
+            ->selectRaw('collection, source, min(created_at) as first_at, sum(length(chunk_text)) as characters')
+            ->groupBy('collection', 'source')->oldest('first_at')->orderBy('source')->toBase()->get();
+
+        foreach ($sources as $row) {
+            $size = Cast::int($row->characters ?? 0);
+
+            if ($size > $maxCharacters) {
+                continue;
+            }
+
+            $source = Cast::string($row->source ?? '');
+            $text = $this->readDocument($workspace, $source, Cast::string($row->collection ?? ''));
+
+            if ($text !== null) {
+                $documents[] = ['source' => $source, 'text' => $text];
+                $maxCharacters -= $size;
+            }
+        }
+
+        return $documents;
     }
 
     /**

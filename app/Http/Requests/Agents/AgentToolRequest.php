@@ -7,6 +7,7 @@ namespace App\Http\Requests\Agents;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Agents\Agent;
+use App\Models\Agents\AgentTool;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
@@ -34,6 +35,14 @@ final class AgentToolRequest extends FormRequest
             'ref' => [$creating ? 'required' : 'prohibited', 'string', 'max:255', $this->refExists(...)],
             'config' => ['sometimes', 'nullable', 'array'],
             'config.credential_id' => ['sometimes', 'nullable', 'uuid', $this->ownAccount(...)],
+            'config.mode' => ['sometimes', function (string $attribute, mixed $value, Closure $fail): void {
+                $tool = $this->route('tool');
+                $kind = $tool instanceof AgentTool ? $tool->kind : AgentToolKind::tryFrom($this->string('kind')->toString());
+
+                if ($kind === AgentToolKind::Knowledge && ! in_array($value, ['search', 'always'], true)) {
+                    $fail('Knowledge is either searched when needed (search) or always known (always).');
+                }
+            }],
             'exposed_fields' => ['sometimes', 'nullable', 'array'],
             'exposed_fields.*' => ['string', 'max:255'],
             'rule' => ['sometimes', 'nullable', 'array:mode,conditions,limit'],

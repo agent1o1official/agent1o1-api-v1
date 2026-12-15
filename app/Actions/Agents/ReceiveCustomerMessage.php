@@ -11,11 +11,13 @@ use App\Enums\Agents\DeploymentStatus;
 use App\Enums\Runtime\MessageRole;
 use App\Events\Agents\CustomerWroteDuringHandoff;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
 use App\Services\Agents\PlaceCommands;
+use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -23,7 +25,8 @@ use Illuminate\Database\Eloquent\Builder;
  * The way in for customers: a message on a deployed agent's channel continues that customer's conversation, or starts one on the latest published version after a quiet spell.
  *
  * While a person has the conversation, the message goes to them instead of
- * the agent. A paused deployment stays silent; one past its monthly credits, or a
+ * the agent. A paused deployment, or an agent in the
+ * trash, stays silent; one past its monthly credits, or a
  * workspace out of credits, answers with the fallback message instead.
  */
 final readonly class ReceiveCustomerMessage
@@ -35,12 +38,13 @@ final readonly class ReceiveCustomerMessage
         private SendAgentMessage $send,
         private ChannelOutbox $outbox,
         private PlaceCommands $places,
+        private ChannelFiles $files,
     ) {}
 
     /** Receive it. */
     public function handle(AgentDeployment $deployment, ChannelConversation $channel, ChannelMessage $message, InboundMessage $inbound): void
     {
-        if ($deployment->status !== DeploymentStatus::Active || trim($inbound->text) === '') {
+        if ($deployment->status !== DeploymentStatus::Active || (trim($inbound->text) === '' && $inbound->files === [])) {
             return;
         }
 
@@ -50,27 +54,39 @@ final readonly class ReceiveCustomerMessage
             return;
         }
 
-        $conversation = $this->conversation($deployment, $channel, $inbound);
+        $agent = $this->places->agentFor($deployment, $channel);
+
+        if ($agent->trashed() && ! AgentConversation::query()->where('channel_conversation_id', $channel->id)->whereNotNull('handed_off_at')->exists()) {
+            return;
+        }
+
+        $files = $this->files->collect($channel, $inbound, $channel->identity?->user);
+        $text = $files->text($inbound->text, namesFiles: true);
+
+        if ($text === '') {
+            return;
+        }
+
+        $conversation = $this->conversation($deployment, $agent, $channel, $inbound);
 
         if ($conversation->isHandedOff()) {
-            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $inbound->text]);
+            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files) ?: null]);
             $conversation->forceFill(['last_message_at' => now()])->save();
-            event(new CustomerWroteDuringHandoff($conversation, $inbound->text));
+            event(new CustomerWroteDuringHandoff($conversation, $text));
 
             return;
         }
 
         try {
-            $this->send->handle($conversation, $inbound->text, attachments: $inbound->attachments);
+            $this->send->handle($conversation, $text, attachments: [...$inbound->attachments, ...array_keys($files->files)]);
         } catch (InsufficientCredits) {
             $this->fallback($deployment, $channel, $message);
         }
     }
 
     /** Find the customer's ongoing conversation, or start one on the agent's published version. */
-    private function conversation(AgentDeployment $deployment, ChannelConversation $channel, InboundMessage $inbound): AgentConversation
+    private function conversation(AgentDeployment $deployment, Agent $agent, ChannelConversation $channel, InboundMessage $inbound): AgentConversation
     {
-        $agent = $this->places->agentFor($deployment, $channel);
         $ongoing = AgentConversation::query()
             ->where(fn (Builder $query): Builder => $query->where('agent_id', $agent->id)->orWhere('source', ConversationSource::Trigger))
             ->where('deployment_id', $deployment->id)

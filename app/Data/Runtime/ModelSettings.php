@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Data\Runtime;
 
+use App\Data\Ai\SourcePreference;
 use App\Enums\Ai\ModelEffort;
 
-/** How a host wants its sessions' model run: its temperature, and whether it may search or read the web, and how much thought it puts in. */
+/** How a host wants its sessions' model run: its temperature, and whether it may search or read the web, how much thought and text it puts in, and where it runs. */
 final readonly class ModelSettings
 {
     public function __construct(
@@ -14,5 +15,9 @@ final readonly class ModelSettings
         public bool $webSearch = false,
         public bool $webFetch = false,
         public ?ModelEffort $effort = null,
+        public ?int $maxTokens = null,
+        public ?int $maxSteps = null,
+        public ?float $topP = null,
+        public ?SourcePreference $source = null,
     ) {}
 }

@@ -6,11 +6,13 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\LinkPreview;
@@ -44,7 +46,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, RoutesByPayload
 {
     private const string API = 'https://slack.com/api/';
 
@@ -185,7 +187,20 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, EditsMessa
             text: trim((string) preg_replace('/[ \t]{2,}/u', ' ', $text)),
             externalMessageId: Cast::string($event['ts']),
             context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread],
+            files: array_values(array_map(fn (array $file): ChannelFile => new ChannelFile(Cast::string($file['url_private_download'] ?? $file['url_private'] ?? ''), Cast::string($file['name'] ?? 'file'), isset($file['mimetype']) ? Cast::string($file['mimetype']) : null, isset($file['size']) ? Cast::int($file['size']) : null), array_filter(Cast::rows($event['files'] ?? []), fn (array $file): bool => isset($file['url_private_download']) || isset($file['url_private'])))),
         )];
+    }
+
+    /** Fetch a file shared with the app, only ever sending the token to Slack. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        if (parse_url($file->ref, PHP_URL_SCHEME) !== 'https' || parse_url($file->ref, PHP_URL_HOST) !== 'files.slack.com') {
+            throw new RuntimeException('That file isn\'t kept by Slack.');
+        }
+
+        $response = Http::withToken($account->credential('bot_token') ?? '')->withoutRedirecting()->timeout(30)->get($file->ref);
+
+        return $response->successful() ? $response->body() : throw new RuntimeException("Slack wouldn't give the file: HTTP {$response->status()}.");
     }
 
     /**

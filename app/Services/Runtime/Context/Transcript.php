@@ -24,10 +24,13 @@ use Laravel\Ai\Responses\Data\ToolResult;
  * messages and questions nobody answered, and always starting on a member's
  * message. An earlier reply replays its answered tool calls and results, a
  * long result cut short with a pointer to read_tool_result, so a later turn
- * can see what a tool already fetched without repeating it.
+ * can see what a tool already fetched without repeating it. The newest
+ * files sent earlier go along too, as far as they fit.
  */
-final class Transcript
+final readonly class Transcript
 {
+    public function __construct(private PromptFiles $files) {}
+
     /**
      * Build the history for a turn.
      *
@@ -36,6 +39,7 @@ final class Transcript
     public function for(Session $session, int $budgetTokens, ?string $excludeMessageId = null): array
     {
         $recent = $session->messages()
+            ->current()
             ->whereIn('role', [MessageRole::User, MessageRole::Assistant, MessageRole::Decision])
             ->whereNull('compacted_into_id')
             ->when($excludeMessageId !== null, fn (Builder $query): Builder => $query->whereKeyNot($excludeMessageId))
@@ -58,6 +62,7 @@ final class Transcript
         }
 
         $window = array_reverse($kept);
+        $files = $this->files->forHistory($window, $session->workspace_id, $budgetTokens - $used);
         $messages = [];
         $count = count($window);
 
@@ -69,7 +74,7 @@ final class Transcript
                     continue;
                 }
 
-                $messages[] = new UserMessage($message->content);
+                $messages[] = new UserMessage($message->content, $files[$message->id] ?? []);
 
                 continue;
             }

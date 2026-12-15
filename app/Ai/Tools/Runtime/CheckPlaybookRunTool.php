@@ -2,24 +2,26 @@
 
 declare(strict_types=1);
 
-namespace App\Ai\Tools\Orb;
+namespace App\Ai\Tools\Runtime;
 
 use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
 use App\Services\Ai\UntrustedContent;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
-/** See how a Playbook run Orb started is going, and its output once done. */
+/** See how a Playbook run is going, and its output once done. */
 final readonly class CheckPlaybookRunTool implements Tool
 {
     public const string NAME = 'check_playbook_run';
 
     private const int OUTPUT_CHARS = 4000;
 
-    public function __construct(private Session $session) {}
+    /** @param  ?list<string>  $playbookIds  null for any of the workspace's Playbooks */
+    public function __construct(private Session $session, private ?array $playbookIds = null) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -36,7 +38,8 @@ final readonly class CheckPlaybookRunTool implements Tool
     /** Execute the tool. */
     public function handle(Request $request): string
     {
-        $run = Run::query()->where('workspace_id', $this->session->workspace_id)->workflowRuns()->find($request->string('run_id')->toString());
+        $run = Run::query()->where('workspace_id', $this->session->workspace_id)->workflowRuns()
+            ->when($this->playbookIds !== null, fn (Builder $query): Builder => $query->whereIn('runnable_id', $this->playbookIds ?? []))->find($request->string('run_id')->toString());
 
         if (! $run instanceof Run) {
             return 'No such run.';

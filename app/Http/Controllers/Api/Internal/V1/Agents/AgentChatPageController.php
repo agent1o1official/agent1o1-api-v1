@@ -17,6 +17,7 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AccountWarnings;
 use App\Services\Agents\ChatPages\ChatPages;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +44,7 @@ final class AgentChatPageController extends Controller
      *
      * @throws DeploymentRefused
      */
-    public function store(ChatPageRequest $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, ConnectChannelAccount $connect, DisconnectChannelAccount $disconnect, DeployAgent $deploy): JsonResponse
+    public function store(ChatPageRequest $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, ConnectChannelAccount $connect, DisconnectChannelAccount $disconnect, DeployAgent $deploy, AccountWarnings $warnings): JsonResponse
     {
         $this->authorizePage($workspace, $agent);
 
@@ -63,7 +64,7 @@ final class AgentChatPageController extends Controller
 
         $this->pages->configure($account, $request->settings());
 
-        return ApiResponse::created(['page' => $this->present($page->load('channelAccount'))], 'The chat page is live.');
+        return ApiResponse::created(['page' => $this->present($page->load('channelAccount')), 'warnings' => $warnings->for($agent)], 'The chat page is live.');
     }
 
     /** Change its link, settings or limits, or pause it. */

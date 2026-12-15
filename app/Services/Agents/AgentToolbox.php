@@ -15,6 +15,7 @@ use App\Ai\Tools\Agents\SearchPastChatsTool;
 use App\Ai\Tools\Agents\SubmitPlanTool;
 use App\Ai\Tools\Agents\UpdateInstructionsTool;
 use App\Ai\Tools\Agents\UpdateSkillTool;
+use App\Ai\Tools\Runtime\CheckPlaybookRunTool;
 use App\Ai\Tools\Runtime\CreateFileTool;
 use App\Ai\Tools\Runtime\ImportSkillsTool;
 use App\Ai\Tools\Runtime\ReadKnowledgeTool;
@@ -65,8 +66,15 @@ final readonly class AgentToolbox
             ...($skills === [] ? [] : [new UseSkillTool($session, $skills)]),
         ];
 
-        foreach (Workflow::query()->where('workspace_id', $session->workspace_id)->whereKey($agent->refsOf(AgentToolKind::Playbook))->whereNotNull('current_version_id')->get() as $workflow) {
-            $tools[] = new PlaybookTool($workflow, $session);
+        $playbooks = $agent->refsOf(AgentToolKind::Playbook);
+        $names = PlaybookTool::names($session->workspace_id, $playbooks);
+
+        foreach (Workflow::query()->with('workspace')->where('workspace_id', $session->workspace_id)->whereKey($playbooks)->whereNotNull('current_version_id')->get() as $workflow) {
+            $tools[] = new PlaybookTool($workflow, $session, $names[$workflow->id]);
+        }
+
+        if ($playbooks !== []) {
+            $tools[] = new CheckPlaybookRunTool($session, $playbooks);
         }
 
         return $tools;

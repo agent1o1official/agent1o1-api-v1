@@ -10,12 +10,14 @@ use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Agents\StartAgentConversationRequest;
 use App\Http\Resources\Agents\AgentConversationResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Artifacts\CollectMessageFiles;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,11 +52,12 @@ final class AgentConversationController extends Controller
     }
 
     /** Start one on the published version, or on the draft as a test, optionally with its first message. */
-    public function store(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, StartAgentConversation $start, SendAgentMessage $send): JsonResponse
+    public function store(StartAgentConversationRequest $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user, StartAgentConversation $start, SendAgentMessage $send, CollectMessageFiles $collect): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentChat]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
-        $request->validate(['draft' => ['sometimes', 'boolean'], 'autonomy' => $this->autonomyRules($workspace, $agent, $user), 'text' => ['nullable', 'string', 'max:20000']]);
+        $request->validate(['autonomy' => $this->autonomyRules($workspace, $agent, $user)]);
+        $files = $collect->handle($request, $workspace, $user);
         $draft = $request->boolean('draft');
 
         if ($draft) {
@@ -67,8 +70,8 @@ final class AgentConversationController extends Controller
             $conversation->update(['autonomy' => $request->string('autonomy')->toString()]);
         }
 
-        if ($request->filled('text')) {
-            $send->handle($conversation, $request->string('text')->toString());
+        if ($request->filled('text') || $files !== []) {
+            $send->handle($conversation, $request->string('text')->toString(), attachments: $files);
         }
 
         return ApiResponse::created(['conversation' => AgentConversationResource::make($conversation->load('version'))], 'Conversation started.');

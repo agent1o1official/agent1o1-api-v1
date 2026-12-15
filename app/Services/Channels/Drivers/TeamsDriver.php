@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -17,6 +19,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +36,7 @@ use Throwable;
  * `connect CODE` with a code from the app; replies go through the Bot
  * Connector API, with buttons on a card.
  */
-final class TeamsDriver implements ChannelDriver, EditsMessages, RoutesByPayload
+final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, RoutesByPayload
 {
     public const int CODE_MINUTES = 30;
 
@@ -122,8 +125,9 @@ final class TeamsDriver implements ChannelDriver, EditsMessages, RoutesByPayload
         $value = Cast::array($request->input('value', []));
         $button = isset($value['button_id']) ? Cast::string($value['button_id']) : null;
         $text = $this->text($request);
+        $files = $this->filesOf($request);
 
-        if ($text === '' && $button === null) {
+        if ($text === '' && $button === null && $files === []) {
             return [];
         }
 
@@ -139,6 +143,7 @@ final class TeamsDriver implements ChannelDriver, EditsMessages, RoutesByPayload
             buttonId: $button,
             externalMessageId: Cast::string($request->input('id')),
             context: ['service_url' => Cast::string($request->input('serviceUrl')), 'conversation_id' => Cast::string($conversation['id'] ?? null)],
+            files: $files,
         )];
     }
 
@@ -203,6 +208,37 @@ final class TeamsDriver implements ChannelDriver, EditsMessages, RoutesByPayload
         } catch (Throwable $exception) {
             report($exception);
         }
+    }
+
+    /** Fetch a file someone sent: one from OneDrive opens by itself, a pasted image needs the bot's token, which only goes to Microsoft's bot service. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        $host = Cast::string(parse_url($file->ref, PHP_URL_HOST));
+        $fromBotService = parse_url($file->ref, PHP_URL_SCHEME) === 'https' && preg_match('/(^|\.)(smba\.trafficmanager\.net|botframework\.com)$/', $host) === 1;
+        $response = $fromBotService ? Http::withToken($this->botToken())->withoutRedirecting()->timeout(30)->get($file->ref) : resolve(SafeHttp::class)->get($file->ref, timeoutSeconds: 30);
+
+        return $response->successful() ? $response->body() : throw new RuntimeException("Teams wouldn't give the file: HTTP {$response->status()}.");
+    }
+
+    /**
+     * Get the files on a message: shared files and pasted images, not cards.
+     *
+     * @return list<ChannelFile>
+     */
+    private function filesOf(Request $request): array
+    {
+        $files = [];
+
+        foreach (Cast::rows($request->input('attachments', [])) as $attachment) {
+            $type = Cast::string($attachment['contentType'] ?? null);
+            $url = $type === 'application/vnd.microsoft.teams.file.download.info' ? Cast::string(Cast::array($attachment['content'] ?? [])['downloadUrl'] ?? null) : (str_starts_with($type, 'image/') ? Cast::string($attachment['contentUrl'] ?? null) : '');
+
+            if ($url !== '') {
+                $files[] = new ChannelFile($url, Cast::string($attachment['name'] ?? (str_starts_with($type, 'image/') ? 'image.png' : 'file')), $type);
+            }
+        }
+
+        return $files;
     }
 
     /** Get the message text without the bot's own mention. */

@@ -118,7 +118,7 @@ final readonly class ConversationScorer
     /** Describe the agent, what to look for, and the conversation. */
     private function prompt(AgentConversation $conversation, AgentScoringSettings $settings): string
     {
-        $transcript = Message::query()->where('session_id', $conversation->runtime_session_id)->whereIn('role', [MessageRole::User, MessageRole::Assistant])->oldest()->oldest('id')->get()
+        $transcript = Message::query()->current()->where('session_id', $conversation->runtime_session_id)->whereIn('role', [MessageRole::User, MessageRole::Assistant])->oldest()->oldest('id')->get()
             ->map(fn (Message $message): string => "{$message->role->value}: {$message->content}")->implode("\n");
         $list = fn (?array $items): string => $items === null || $items === [] ? '(none)' : (json_encode($items, JSON_UNESCAPED_UNICODE) ?: '(none)');
 

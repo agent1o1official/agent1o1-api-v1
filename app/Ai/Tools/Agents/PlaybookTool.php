@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace App\Ai\Tools\Agents;
 
 use App\Actions\Workflows\StartWorkflowRun;
+use App\Ai\Tools\Runtime\CheckPlaybookRunTool;
 use App\Contracts\Runtime\ActsWithEffect;
 use App\Data\Runtime\ActionPreview;
 use App\Enums\Integrations\ActionEffect;
+use App\Enums\Runs\RunStatus;
 use App\Exceptions\ApiException;
+use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
 use App\Models\Workflows\Workflow;
+use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -22,21 +27,40 @@ final readonly class PlaybookTool implements ActsWithEffect, Tool
 {
     private const int NAME_LENGTH = 64;
 
+    private const int WAIT_SECONDS = 30;
+
+    private const int OUTPUT_CHARS = 8000;
+
     public function __construct(
         private Workflow $workflow,
         private Session $session,
+        private string $name,
     ) {}
 
     /** Get the tool's name. */
     public function name(): string
     {
-        return self::nameFor($this->workflow->name);
+        return $this->name;
     }
 
-    /** Get the tool name a Playbook of this name is called by. */
-    public static function nameFor(string $workflowName): string
+    /**
+     * Get the name each of an agent's Playbooks is called by, by its id; one whose name can't be written so, or is taken, is told apart by its id.
+     *
+     * @param  list<string>  $ids
+     *
+     * @return array<string, string>
+     */
+    public static function names(string $workspaceId, array $ids): array
     {
-        return Str::limit('playbook_'.Str::snake(Str::slug($workflowName, '_')), self::NAME_LENGTH, '');
+        $names = [];
+
+        foreach (Workflow::query()->where('workspace_id', $workspaceId)->whereKey($ids)->orderBy('id')->pluck('name', 'id') as $id => $title) {
+            $slug = Str::snake(Str::slug(is_string($title) ? $title : '', '_'));
+            $name = Str::limit('playbook_'.$slug, self::NAME_LENGTH, '');
+            $names[(string) $id] = $slug === '' || in_array($name, $names, true) ? Str::limit($name, self::NAME_LENGTH - 9, '').($slug === '' ? '' : '_').substr(str_replace('-', '', (string) $id), -8) : $name;
+        }
+
+        return $names;
     }
 
     /** Get the description of the tool's purpose. */
@@ -49,12 +73,17 @@ final readonly class PlaybookTool implements ActsWithEffect, Tool
     public function handle(Request $request): string
     {
         try {
-            $run = resolve(StartWorkflowRun::class)->handle($this->workflow, $this->input($request->all()), $this->session->loadMissing('user')->user, 'agent');
+            $run = $this->wait(resolve(StartWorkflowRun::class)->handle($this->workflow, $this->input($request->all()), $this->session->loadMissing('user')->user, 'agent'));
         } catch (ApiException $e) {
             return "Couldn't start it: {$e->getMessage()}";
         }
 
-        return "Started \"{$this->workflow->name}\"; run id {$run->id}.";
+        if (! $run->status->isTerminal()) {
+            return "Started \"{$this->workflow->name}\"; run id {$run->id}. It is {$run->status->value} and has no result yet. Look again with ".CheckPlaybookRunTool::NAME.' before you say how it went.';
+        }
+
+        return "Ran \"{$this->workflow->name}\"; run id {$run->id}. Status: {$run->status->value}".($run->error === null ? '' : ". Error: {$run->error}")
+            .($run->output === null ? '' : "\n".UntrustedContent::wrap('playbook_output', Str::limit(json_encode($run->output, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '', self::OUTPUT_CHARS)));
     }
 
     /**
@@ -91,6 +120,19 @@ final readonly class PlaybookTool implements ActsWithEffect, Tool
             summary: $this->workflow->description,
             contentPreview: $input === [] ? null : (json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: null),
         );
+    }
+
+    /** Give a quick run time to finish, so its result can be used in this reply. */
+    private function wait(Run $run): Run
+    {
+        $deadline = now()->addSeconds(self::WAIT_SECONDS);
+
+        while (in_array($run->status, [RunStatus::Pending, RunStatus::Running], true) && now()->lt($deadline)) {
+            Sleep::for(500)->milliseconds();
+            $run->refresh();
+        }
+
+        return $run;
     }
 
     /**

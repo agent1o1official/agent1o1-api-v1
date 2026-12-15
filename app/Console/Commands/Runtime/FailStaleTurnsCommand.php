@@ -6,18 +6,19 @@ namespace App\Console\Commands\Runtime;
 
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Runtime\Turn;
+use App\Services\Runtime\Loop\TurnLoop;
 use App\Services\Runtime\Loop\TurnRunner;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-/** Fail turns whose worker died, so their sessions take messages again. */
+/** Fail turns whose worker died, so their sessions take messages again, and start waiting ones that were missed. */
 #[Signature('runtime:fail-stale-turns')]
 #[Description('Fail runtime turns that stopped without finishing')]
 final class FailStaleTurnsCommand extends Command
 {
     /** Execute the console command. */
-    public function handle(TurnRunner $runner): int
+    public function handle(TurnRunner $runner, TurnLoop $loop): int
     {
         $stale = Turn::query()
             ->whereIn('status', TurnStatus::inFlight())
@@ -28,7 +29,8 @@ final class FailStaleTurnsCommand extends Command
             $runner->failLost($turn);
         }
 
-        $this->components->info("{$stale->count()} stale turns failed.");
+        $started = $loop->startMissed();
+        $this->components->info("{$stale->count()} stale turns failed, {$started} waiting turns started.");
 
         return self::SUCCESS;
     }

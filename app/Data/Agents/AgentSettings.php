@@ -22,6 +22,9 @@ final readonly class AgentSettings
         public bool $editInstructions = false,
         public bool $editSkills = false,
         public ?float $temperature = null,
+        public ?float $topP = null,
+        public ?int $maxTokens = null,
+        public ?int $maxSteps = null,
     ) {}
 
     /**
@@ -43,13 +46,16 @@ final readonly class AgentSettings
             editInstructions: ($saved['edit_instructions'] ?? false) === true,
             editSkills: ($saved['edit_skills'] ?? false) === true,
             temperature: is_numeric($temperature) ? Cast::float($temperature) : null,
+            topP: is_numeric($saved['top_p'] ?? null) ? Cast::float($saved['top_p']) : null,
+            maxTokens: is_numeric($saved['max_tokens'] ?? null) ? Cast::int($saved['max_tokens']) : null,
+            maxSteps: is_numeric($saved['max_steps'] ?? null) ? Cast::int($saved['max_steps']) : null,
         );
     }
 
     /**
      * Get them as saved and shown.
      *
-     * @return array<string, bool|float|null>
+     * @return array<string, bool|float|int|null>
      */
     public function toArray(): array
     {
@@ -63,6 +69,9 @@ final readonly class AgentSettings
             'edit_instructions' => $this->editInstructions,
             'edit_skills' => $this->editSkills,
             'temperature' => $this->temperature,
+            'top_p' => $this->topP,
+            'max_tokens' => $this->maxTokens,
+            'max_steps' => $this->maxSteps,
         ];
     }
 }

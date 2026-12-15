@@ -8,6 +8,7 @@ use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -101,7 +102,9 @@ final class EmailDriver implements ChannelDriver, RoutesByPayload
         $email = Str::lower(Cast::string($from['Email'] ?? $request->input('From')));
         $text = trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody')));
 
-        if ($email === '' || $text === '' || $email === $account->external_id) {
+        $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
+
+        if ($email === '' || ($text === '' && $files === []) || $email === $account->external_id) {
             return [];
         }
 
@@ -116,6 +119,7 @@ final class EmailDriver implements ChannelDriver, RoutesByPayload
             email: $email,
             externalMessageId: $messageId,
             context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId],
+            files: $files,
         )];
     }
 

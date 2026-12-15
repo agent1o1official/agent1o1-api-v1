@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Agents;
 
 use App\Actions\Agents\CreateAgent;
+use App\Actions\Agents\TrashAgent;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Agents\AgentRequest;
@@ -84,13 +85,13 @@ final class AgentController extends Controller
         return ApiResponse::success(['agent' => AgentResource::make($agent->load(['tools', 'currentVersion']))], 'Saved.');
     }
 
-    /** Move it to the trash. */
-    public function destroy(Workspace $workspace, Agent $agent): Response
+    /** Move it to the trash, with its triggers switched off. */
+    public function destroy(Workspace $workspace, Agent $agent, TrashAgent $trash): Response
     {
         Gate::authorize('perform', [$workspace, Permission::AgentManage]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
 
-        $agent->delete();
+        $trash->handle($agent);
 
         return ApiResponse::noContent();
     }

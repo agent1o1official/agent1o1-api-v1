@@ -17,6 +17,8 @@ return [
 
     'max_upload_kilobytes' => (int) env('KNOWLEDGE_MAX_UPLOAD_KILOBYTES', 5120),
 
+    'always_characters' => (int) env('KNOWLEDGE_ALWAYS_CHARACTERS', 24000),
+
     'sync_ingest_max_characters' => (int) env('KNOWLEDGE_SYNC_INGEST_MAX_CHARACTERS', 20000),
 
     'allowed_extensions' => ['txt', 'md', 'markdown', 'csv', 'json', 'xml', 'yaml', 'yml', 'html', 'htm'],
