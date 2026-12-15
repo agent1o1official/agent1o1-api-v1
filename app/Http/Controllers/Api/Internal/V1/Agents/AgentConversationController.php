@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Agents;
 
 use App\Actions\Agents\SendAgentMessage;
 use App\Actions\Agents\StartAgentConversation;
+use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -15,12 +16,14 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /** Conversations with an agent: a member's own chats and tests, and every conversation for those who manage agents. */
 final class AgentConversationController extends Controller
@@ -51,7 +54,7 @@ final class AgentConversationController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::AgentChat]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
-        $request->validate(['draft' => ['sometimes', 'boolean'], 'text' => ['nullable', 'string', 'max:20000']]);
+        $request->validate(['draft' => ['sometimes', 'boolean'], 'autonomy' => $this->autonomyRules($workspace, $agent, $user), 'text' => ['nullable', 'string', 'max:20000']]);
         $draft = $request->boolean('draft');
 
         if ($draft) {
@@ -59,6 +62,10 @@ final class AgentConversationController extends Controller
         }
 
         $conversation = $start->handle($agent, $user, ConversationSource::Test, onDraft: $draft);
+
+        if ($request->filled('autonomy')) {
+            $conversation->update(['autonomy' => $request->string('autonomy')->toString()]);
+        }
 
         if ($request->filled('text')) {
             $send->handle($conversation, $request->string('text')->toString());
@@ -75,13 +82,13 @@ final class AgentConversationController extends Controller
         return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))]);
     }
 
-    /** Rename one. */
+    /** Rename one, or change how freely the agent acts in it. */
     public function update(Request $request, Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user): JsonResponse
     {
         $this->authorizeConversation($workspace, $agent, $conversation, $user);
-        $request->validate(['title' => ['required', 'string', 'max:255']]);
+        $request->validate(['title' => ['sometimes', 'required', 'string', 'max:255'], 'autonomy' => $this->autonomyRules($workspace, $agent, $user)]);
 
-        $conversation->update(['title' => $request->string('title')->toString()]);
+        $conversation->update(Cast::array($request->only(['title', 'autonomy'])));
 
         return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))], 'Saved.');
     }
@@ -95,6 +102,20 @@ final class AgentConversationController extends Controller
         $conversation->delete();
 
         return ApiResponse::noContent();
+    }
+
+    /**
+     * Get the rules for a conversation's own mode: any for those who manage agents, else none freer than the agent's.
+     *
+     * @return list<mixed>
+     */
+    private function autonomyRules(Workspace $workspace, Agent $agent, User $user): array
+    {
+        $manages = $workspace->roleOf($user)?->has(Permission::AgentManage) ?? false;
+        $agentMode = AgentAutonomy::tryFrom(Cast::string($agent->currentVersion->snapshot['autonomy'] ?? '')) ?? $agent->autonomy;
+        $allowed = array_values(array_filter(AgentAutonomy::cases(), fn (AgentAutonomy $mode): bool => $manages || $mode->rank() <= $agentMode->rank()));
+
+        return ['sometimes', 'nullable', Rule::enum(AgentAutonomy::class)->only($allowed)];
     }
 
     /** Check the member may see the conversation. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Channels\Drivers;
 
+use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
@@ -43,7 +44,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
 {
     private const string API = 'https://slack.com/api/';
 
@@ -137,6 +138,10 @@ final class SlackDriver implements ChannelDriver, EditsMessages, PostsToPlaces, 
             return $this->buttonPress($payload);
         }
 
+        if (isset($payload['command'])) {
+            return $this->command($payload);
+        }
+
         $event = Cast::array($payload['event'] ?? []);
 
         if (($payload['type'] ?? null) === 'event_callback' && ($event['type'] ?? null) === 'function_executed') {
@@ -181,6 +186,22 @@ final class SlackDriver implements ChannelDriver, EditsMessages, PostsToPlaces, 
             externalMessageId: Cast::string($event['ts']),
             context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread],
         )];
+    }
+
+    /**
+     * Answer the call: a slash command with a note only its sender sees, how to use it when it came with nothing.
+     *
+     * @param  list<InboundMessage>  $messages
+     */
+    public function acknowledge(Request $request, array $messages): JsonResponse
+    {
+        $command = Cast::string($request->input('command'));
+
+        return match (true) {
+            $command === '' => new JsonResponse(['ok' => true]),
+            $messages === [] => new JsonResponse(['response_type' => 'ephemeral', 'text' => "Ask anything: `{$command} what's on today?`\nSee who can answer here: `{$command} agents`\nPick who answers here: `{$command} use Sales bot`, and `{$command} clear` to go back."]),
+            default => new JsonResponse(['response_type' => 'ephemeral', 'text' => 'On it: '.mb_substr($messages[0]->text, 0, 500)]),
+        };
     }
 
     /** Post a message, in its thread, with buttons as an actions block. */
@@ -390,6 +411,35 @@ final class SlackDriver implements ChannelDriver, EditsMessages, PostsToPlaces, 
         }
 
         return isset($event['thread_ts']) && $account->conversations()->where('thread_key', Cast::string($event['channel']).':'.Cast::string($event['thread_ts']))->exists();
+    }
+
+    /**
+     * Read a slash command as a message; the answer opens a thread in the channel, so replies carry on.
+     *
+     * @param  array<mixed>  $payload
+     *
+     * @return list<InboundMessage>
+     */
+    private function command(array $payload): array
+    {
+        $channel = Cast::string($payload['channel_id'] ?? null);
+        $text = trim(Cast::string($payload['text'] ?? null));
+        $user = Cast::string($payload['user_id'] ?? null);
+
+        if ($channel === '' || $user === '' || $text === '' || mb_strtolower($text) === 'help') {
+            return [];
+        }
+
+        $id = Cast::string($payload['trigger_id'] ?? null);
+        $direct = str_starts_with($channel, 'D');
+
+        return [new InboundMessage(
+            eventId: "command:{$id}",
+            externalUserId: $user,
+            threadKey: $direct ? $channel : "{$channel}:command:{$id}",
+            text: $text,
+            context: $direct ? ['channel' => $channel, 'thread_ts' => null] : ['channel' => $channel, 'opens_thread' => true],
+        )];
     }
 
     /**

@@ -63,7 +63,7 @@ return [
         'client_id' => env('CHANNELS_SLACK_CLIENT_ID'),
         'client_secret' => env('CHANNELS_SLACK_CLIENT_SECRET'),
         'signing_secret' => env('CHANNELS_SLACK_SIGNING_SECRET'),
-        'scopes' => 'app_mentions:read,channels:history,chat:write,groups:history,im:history,im:read,im:write,mpim:history,users:read,users:read.email,links:read,links:write,canvases:write,files:read,assistant:write',
+        'scopes' => 'commands,chat:write.public,app_mentions:read,channels:history,chat:write,groups:history,im:history,im:read,im:write,mpim:history,users:read,users:read.email,links:read,links:write,canvases:write,files:read,assistant:write',
         'canvas_min_chars' => (int) env('CHANNELS_SLACK_CANVAS_MIN_CHARS', 4000),
     ],
 

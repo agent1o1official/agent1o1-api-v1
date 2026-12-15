@@ -25,6 +25,12 @@ final readonly class AgentDefinition
         public AgentSettings $settings = new AgentSettings,
     ) {}
 
+    /** Get it acting more or less freely, for one conversation. */
+    public function acting(AgentAutonomy $autonomy): self
+    {
+        return new self($this->agentId, $this->name, $this->description, $this->instructions, $this->modelCatalogId, $autonomy, $this->tools, $this->version, $this->settings);
+    }
+
     /**
      * Get the tools of one kind.
      *

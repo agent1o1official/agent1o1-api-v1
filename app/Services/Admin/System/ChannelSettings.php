@@ -7,6 +7,7 @@ namespace App\Services\Admin\System;
 use App\Actions\Notifications\SendNotification;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\ChannelStatus;
+use App\Jobs\Admin\TellChannelUsersJob;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
@@ -107,6 +108,13 @@ final readonly class ChannelSettings
 
             if (in_array($status, [ChannelStatus::Enabled, ChannelStatus::Beta], true)) {
                 $this->notifyWaiting($kind, $status);
+            }
+
+            $wasPaused = in_array($from, [ChannelStatus::Maintenance, ChannelStatus::Disabled], true);
+            $isPaused = in_array($status, [ChannelStatus::Maintenance, ChannelStatus::Disabled], true);
+
+            if ($wasPaused !== $isPaused) {
+                dispatch(new TellChannelUsersJob($kind, $isPaused, $message));
             }
         }
 

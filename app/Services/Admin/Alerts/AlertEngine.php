@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Alerts;
 
+use App\Contracts\Admin\ActsOnFindings;
 use App\Contracts\Admin\AlertEvaluator;
 use App\Data\Admin\AlertSignal;
 use App\Enums\Admin\AlertSeverity;
@@ -66,6 +67,24 @@ final class AlertEngine
         $summary['notified'] = $this->flush();
 
         return $summary;
+    }
+
+    /**
+     * Get what a rule would report now, and whether each is already an open alert, without recording, sending or doing anything.
+     *
+     * @return list<array{title: string, severity: string, context: array<string, mixed>, already_open: bool}>
+     */
+    public function dryRun(AlertRule $rule): array
+    {
+        $evaluator = $this->rules->evaluatorFor($rule);
+        $signals = match (true) {
+            $evaluator instanceof ActsOnFindings => $evaluator->preview($rule),
+            $evaluator instanceof AlertEvaluator => $evaluator->evaluate($rule),
+            default => [],
+        };
+        $open = AlertEvent::query()->where('alert_rule_id', $rule->id)->where('status', '!=', AlertStatus::Resolved)->pluck('fingerprint')->all();
+
+        return array_map(fn (AlertSignal $signal): array => ['title' => $signal->title, 'severity' => ($signal->severity ?? $rule->severity)->value, 'context' => $signal->context, 'already_open' => in_array($signal->fingerprint, $open, true)], $signals);
     }
 
     /** Send a test of a rule's notification, so delivery can be checked. */

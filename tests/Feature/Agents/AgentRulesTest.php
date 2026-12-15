@@ -13,6 +13,7 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentPlan;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
+use App\Models\Auth\User;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
@@ -176,3 +177,35 @@ it('matches conditions on a call\'s arguments', function (string $operator, mixe
     ['eq', null, [], false],
     ['exists', null, ['f' => 0], true],
 ]);
+
+it('lets a chat have its own mode: any for those who manage agents, only stricter for others', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Read only.', new ToolCall('c2', 'send_note', ['to' => 'sam@example.com']), 'Waiting.']);
+    $agent = ruledAgent($this, ['autonomy' => 'ask'], 'Hi');
+    $this->postJson("{$this->api}/agents/{$agent->id}/versions")->assertCreated();
+    $chats = "{$this->api}/agents/{$agent->id}/conversations";
+    FakeActionTool::$ran = [];
+    RuntimeAgent::fake([new ToolCall('c3', 'send_note', ['to' => 'sam@example.com']), 'Sent.']);
+    $this->postJson($chats, ['text' => 'Go', 'autonomy' => 'autopilot'])->assertCreated()->assertJsonPath('data.conversation.autonomy', 'autopilot');
+    expect(FakeActionTool::$ran)->toBe(['send_note']);
+
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member', 'joined_at' => now()]);
+    Passport::actingAs($member);
+    $this->postJson($chats, ['autonomy' => 'autopilot'])->assertUnprocessable();
+    RuntimeAgent::fake([new ToolCall('c4', 'send_note', ['to' => 'sam@example.com']), 'I can only look.']);
+    $id = $this->postJson($chats, ['text' => 'Go', 'autonomy' => 'read_only'])->assertCreated()->json('data.conversation.id');
+    expect(FakeActionTool::$ran)->toHaveCount(1)
+        ->and(ToolCallRecord::query()->where('tool_call_id', 'c4')->value('result'))->toContain('read-only');
+    $this->patchJson("{$chats}/{$id}", ['autonomy' => null])->assertOk()->assertJsonPath('data.conversation.autonomy', null);
+});
+
+it('takes several answers to one question', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which days?', 'options' => ['Mon', 'Tue', 'Wed'], 'multiple' => true]), '', 'Noted.']);
+    ruledAgent($this);
+
+    decide($this, ['decision' => 'approve', 'inputs' => ['answer' => ['Mon', 'Sun']]])->assertUnprocessable();
+    decide($this, ['decision' => 'approve', 'inputs' => ['answer' => []]])->assertUnprocessable();
+    decide($this, ['decision' => 'approve', 'inputs' => ['answer' => ['Mon', 'Wed']]])->assertOk()->assertJsonPath('data.approval.inputs.answer', ['Mon', 'Wed']);
+
+    expect(Message::query()->where('role', 'decision')->value('content'))->toContain("they answered:\nMon, Wed");
+});

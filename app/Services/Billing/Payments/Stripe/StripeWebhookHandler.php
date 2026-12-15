@@ -20,6 +20,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     public function __construct(
         private StripeSubscriptionMapper $mapper,
         private StripeCardLookup $cards,
+        private StripeChargeLookup $charges,
     ) {}
 
     /** Determine whether the webhook signing secret is set. */
@@ -100,7 +101,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             'checkout.session.completed' => data_get($object, 'payment_status') === 'unpaid' ? [] : $this->checkoutPaid($object),
             'checkout.session.async_payment_succeeded' => $this->checkoutPaid($object),
             'charge.refunded' => $this->reversal($object, 'Payment refunded'),
-            'charge.dispute.created' => $this->reversal($object, 'Payment disputed'),
+            'charge.dispute.created' => $this->reversal([...$object, 'customer' => $this->disputedCustomer($object)], 'Payment disputed'),
             default => [],
         };
     }
@@ -143,6 +144,19 @@ final readonly class StripeWebhookHandler implements WebhookHandler
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
         return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null))];
+    }
+
+    /**
+     * Find who paid a disputed charge, which the dispute itself doesn't say.
+     *
+     * @param  array<array-key, mixed>  $dispute
+     */
+    private function disputedCustomer(array $dispute): ?string
+    {
+        $charge = $dispute['charge'] ?? null;
+        $chargeId = $this->id($charge);
+
+        return (is_array($charge) ? $this->id($charge['customer'] ?? null) : null) ?? ($chargeId === null ? null : $this->charges->customer($chargeId));
     }
 
     /** Read an id Stripe sends either as a string or as an expanded object. */

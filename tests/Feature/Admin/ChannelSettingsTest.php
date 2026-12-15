@@ -9,6 +9,8 @@ use App\Models\Channels\ChannelMessage;
 use App\Models\Channels\ChannelSetting;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Channels\ChannelOpened;
+use App\Notifications\Channels\ChannelPaused;
+use App\Notifications\Channels\ChannelResumed;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -79,4 +81,20 @@ it('opens a channel at its set time, and pauses and brings back one whose messag
     $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => 'maintenance', 'reason' => 'Planned work tonight'], superAdminHeaders($this->admin))->assertOk();
     $this->artisan('super-admin:watch-channels')->assertSuccessful();
     expect($status('telegram'))->toBe('maintenance');
+});
+
+it('tells the owners and admins using a channel when it is paused and when it is back', function (): void {
+    Notification::fake();
+    $unaffected = Workspace::factory()->create()->owner;
+    ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => 'Bot', 'external_id' => '1', 'webhook_secret' => 'x']);
+    $set = fn (string $status, ?string $message = null) => $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => $status, 'message' => $message, 'reason' => 'Telegram has an outage'], $this->headers)->assertOk();
+
+    $set('maintenance', 'Telegram is having trouble.');
+    $set('disabled');
+    Notification::assertSentToTimes($this->member, ChannelPaused::class, 1);
+    Notification::assertSentTo($this->member, ChannelPaused::class, fn (ChannelPaused $alert): bool => str_starts_with((string) $alert->body, 'Telegram is having trouble.'));
+
+    $set('enabled');
+    Notification::assertSentToTimes($this->member, ChannelResumed::class, 1);
+    Notification::assertNothingSentTo($unaffected);
 });

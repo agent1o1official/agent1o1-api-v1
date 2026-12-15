@@ -27,7 +27,9 @@ final class ApprovalForm
     /**
      * @var list<string>
      */
-    public const array TYPES = ['text', 'textarea', 'number', 'boolean', 'select', 'email', 'date'];
+    public const array TYPES = ['text', 'textarea', 'number', 'boolean', 'select', 'multiselect', 'email', 'date'];
+
+    private const array WITH_OPTIONS = ['select', 'multiselect'];
 
     private const string KEY_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]{0,63}$/';
 
@@ -85,7 +87,7 @@ final class ApprovalForm
                 $problems[] = "The field “{$key}” has an unknown type “{$type}”. Use one of: ".implode(', ', self::TYPES).'.';
             }
 
-            if ($type === 'select' && self::options($field) === []) {
+            if (in_array($type, self::WITH_OPTIONS, true) && self::options($field) === []) {
                 $problems[] = "The dropdown “{$key}” needs at least one option.";
             }
 
@@ -127,7 +129,7 @@ final class ApprovalForm
                 'label' => trim(Cast::string($field['label'] ?? '')) ?: ucfirst(str_replace('_', ' ', $key)),
                 'type' => $type,
                 'required' => (bool) ($field['required'] ?? false),
-                'options' => $type === 'select' ? self::options($field) : [],
+                'options' => in_array($type, self::WITH_OPTIONS, true) ? self::options($field) : [],
                 'help' => filled($field['help'] ?? null) ? trim(Cast::string($field['help'])) : null,
                 'default' => $field['default'] ?? null,
             ];
@@ -204,6 +206,7 @@ final class ApprovalForm
             'email' => [$presence, 'email', 'max:254'],
             'date' => [$presence, 'date'],
             'select' => [$presence, 'string', Rule::in($field['options'])],
+            'multiselect' => [$presence, 'array', fn (string $attribute, mixed $value, Closure $fail): mixed => is_array($value) && array_diff(Cast::strings($value), $field['options']) === [] && count(Cast::strings($value)) === count($value) ? null : $fail('Pick only from the choices for :attribute.')],
             'textarea' => [$presence, 'string', 'max:'.self::MAX_TEXT],
             default => [$presence, 'string', 'max:500'],
         };
@@ -217,12 +220,17 @@ final class ApprovalForm
     private static function cast(array $field, mixed $value): mixed
     {
         if ($value === null || $value === '') {
-            return $field['type'] === 'boolean' ? false : null;
+            return match ($field['type']) {
+                'boolean' => false,
+                'multiselect' => [],
+                default => null,
+            };
         }
 
         return match ($field['type']) {
             'number' => is_numeric($value) ? $value + 0 : $value,
             'boolean' => filter_var($value, FILTER_VALIDATE_BOOLEAN),
+            'multiselect' => array_values(array_unique(Cast::strings(is_array($value) ? $value : []))),
             default => is_string($value) ? trim($value) : $value,
         };
     }

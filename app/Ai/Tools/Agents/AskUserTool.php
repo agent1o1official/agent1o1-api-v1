@@ -30,7 +30,7 @@ final readonly class AskUserTool implements AsksPerson, Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Asks the person a question and waits for their answer. Use it when you can\'t go on well without something only they know, or when a wrong guess would be costly. Give `options` when there are a few likely answers, or `fields` for a small form when you need several values at once. Ask one clear thing at a time, never what you can look up or were already told, and don\'t repeat the question in your reply: it is shown to them as a card.';
+        return 'Asks the person a question and waits for their answer. Use it when you can\'t go on well without something only they know, or when a wrong guess would be costly. Give `options` when there are a few likely answers (with `multiple` when several can apply), or `fields` for a small form when you need several values at once. Ask one clear thing at a time, never what you can look up or were already told, and don\'t repeat the question in your reply: it is shown to them as a card.';
     }
 
     /** Execute the tool; the answer comes through answered(). */
@@ -71,6 +71,8 @@ final readonly class AskUserTool implements AsksPerson, Tool
         $lines = [];
 
         foreach ($answers as $key => $answer) {
+            $answer = is_array($answer) ? implode(', ', Cast::strings($answer)) : $answer;
+
             if ($answer !== null && $answer !== '') {
                 $lines[] = (count($labels) === 1 ? '' : ($labels[$key] ?? $key).': ').(is_bool($answer) ? ($answer ? 'yes' : 'no') : Cast::string($answer));
             }
@@ -89,13 +91,14 @@ final readonly class AskUserTool implements AsksPerson, Tool
         return [
             'question' => $schema->string()->required(),
             'options' => $schema->array()->items($schema->string())->description('Likely answers to pick one of.'),
+            'multiple' => $schema->boolean()->description('With options: let them pick several.'),
             'allow_other' => $schema->boolean()->description('With options: also let them type their own answer.'),
             'fields' => $schema->array()->items($schema->object([
                 'key' => $schema->string()->required()->description('A short snake_case name.'),
                 'label' => $schema->string()->required(),
                 'type' => $schema->string()->enum(ApprovalForm::TYPES),
                 'required' => $schema->boolean(),
-                'options' => $schema->array()->items($schema->string())->description('For a select.'),
+                'options' => $schema->array()->items($schema->string())->description('For a select or multiselect.'),
             ]))->description('A small form, instead of options.'),
         ];
     }
@@ -124,7 +127,7 @@ final readonly class AskUserTool implements AsksPerson, Tool
         $other = ($arguments['allow_other'] ?? false) === true;
 
         return ApprovalForm::fields(['fields' => [
-            ['key' => 'answer', 'label' => 'Your answer', 'type' => 'select', 'required' => ! $other, 'options' => $options],
+            ['key' => 'answer', 'label' => 'Your answer', 'type' => ($arguments['multiple'] ?? false) === true ? 'multiselect' : 'select', 'required' => ! $other, 'options' => $options],
             ...($other ? [['key' => self::OTHER, 'label' => 'Something else', 'type' => 'text', 'required' => false]] : []),
         ]]);
     }

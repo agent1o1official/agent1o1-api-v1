@@ -277,3 +277,25 @@ it('never counts sign-ups from a blocked domain, or one under it', function (): 
     expect(joinWith($this->code->code, ['email' => 'a@mail.farm.test'])->status)->toBe(ReferralStatus::Rejected)
         ->and(joinWith($this->code->code, ['email' => 'a@notfarm.test'])->status)->toBe(ReferralStatus::Verified);
 });
+
+it('takes back the reward for a subscription payment the customer disputed, finding who paid from the charge', function (): void {
+    fakePayments(['GET /v1/charges/ch_1' => ['id' => 'ch_1', 'object' => 'charge', 'customer' => 'cus_referred']]);
+    config()->set('payments.gateways.stripe.webhook.secret', 'whsec_test');
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, []);
+    $referral = joinWith($this->code->code);
+    $subscription = payFor($referral);
+    BillingCustomer::query()->create(['workspace_id' => $subscription->workspace_id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_referred']);
+    resolve(Referrals::class)->advanceAll();
+    expect(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Granted);
+
+    $body = (string) json_encode(['id' => 'evt_dispute', 'type' => 'charge.dispute.created', 'data' => ['object' => ['id' => 'dp_1', 'object' => 'dispute', 'charge' => 'ch_1', 'payment_intent' => 'pi_sub']]]);
+    $at = time();
+    $this->call('POST', '/api/stripe/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => "t={$at},v1=".hash_hmac('sha256', "{$at}.{$body}", 'whsec_test')], $body)->assertOk();
+    $subscription->update(['status' => SubscriptionStatus::Canceled]);
+    resolve(Referrals::class)->advanceAll();
+
+    expect($referral->refresh()->refunded_at)->not->toBeNull()
+        ->and(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Revoked);
+    ApiRequestor::setHttpClient(null);
+});

@@ -34,12 +34,14 @@ final readonly class AgentSnapshots
         ];
     }
 
-    /** Get what a conversation's agent is: its pinned version, else the draft. */
+    /** Get what a conversation's agent is: its pinned version, else the draft, acting as freely as the conversation says. */
     public function forConversation(AgentConversation $conversation): AgentDefinition
     {
         $version = $conversation->version;
 
-        return $version instanceof AgentVersion ? $this->fromVersion($version) : $this->fromDraft($conversation->agent);
+        $agent = $version instanceof AgentVersion ? $this->fromVersion($version) : $this->fromDraft($conversation->agent);
+
+        return $conversation->autonomy === null ? $agent : $agent->acting($conversation->autonomy);
     }
 
     /** Get what an agent is when another agent hands it a task: its published version, else its draft. */

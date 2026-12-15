@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Agents;
 
+use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelConversation;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One conversation with an agent, on the version it started with (or the draft, for a test), answered by a runtime session.
  *
  * @property ConversationSource $source
+ * @property ?AgentAutonomy $autonomy how freely the agent acts in this conversation, instead of its own setting
  * @property ?CarbonImmutable $last_message_at
  * @property ?CarbonImmutable $handed_off_at
  * @property-read Workspace $workspace
@@ -30,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?AgentDeployment $deployment
  * @property-read ?ChannelConversation $channelConversation
  */
-#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id'])]
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id', 'autonomy'])]
 #[Table(name: 'agent_threads')]
 class AgentConversation extends Model
 {
@@ -121,6 +123,7 @@ class AgentConversation extends Model
     {
         return [
             'source' => ConversationSource::class,
+            'autonomy' => AgentAutonomy::class,
             'last_message_at' => 'datetime',
             'handed_off_at' => 'datetime',
         ];

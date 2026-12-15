@@ -280,6 +280,13 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
 
         $agent = Agent::query()->with('currentVersion')->find($session->host_id);
 
-        return $agent instanceof Agent ? $this->snapshots->forAgent($agent) : null;
+        if (! $agent instanceof Agent) {
+            return null;
+        }
+
+        $definition = $this->snapshots->forAgent($agent);
+        $asked = $session->parent_session_id === null ? null : AgentConversation::query()->where('runtime_session_id', $session->parent_session_id)->first()?->autonomy;
+
+        return $asked !== null && $asked->rank() < $definition->autonomy->rank() ? $definition->acting($asked) : $definition;
     }
 }

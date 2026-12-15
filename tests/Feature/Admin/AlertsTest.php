@@ -9,9 +9,11 @@ use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelUsageDaily;
+use App\Models\Billing\Subscription;
 use App\Models\Billing\WebhookFailure;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\SecurityAlert;
+use App\Services\Admin\Alerts\AlertRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
@@ -103,4 +105,25 @@ it('reports a free workspace whose model spend spikes and pauses it for the day'
 
     expect(AlertEvent::query()->where('fingerprint', 'workspace_spend_spike:'.$workspace->id)->exists())->toBeTrue()
         ->and(Cache::has("spend-controls:throttle:{$workspace->id}"))->toBeTrue();
+});
+
+it('tries a rule with other thresholds without recording, sending, saving or pausing anything', function (): void {
+    Notification::fake();
+    resolve(AlertRules::class)->sync();
+    $headers = superAdminHeaders(superAdmin());
+    Subscription::factory()->for(Workspace::factory()->create())->create(['status' => 'past_due']);
+    $rule = AlertRule::query()->where('key', 'payment_failures')->sole();
+
+    $this->postJson("/api/super-admin/v1/alerts/rules/{$rule->id}/dry-run", [], $headers)->assertOk()->assertJsonPath('data.would_fire', false);
+    $this->postJson("/api/super-admin/v1/alerts/rules/{$rule->id}/dry-run", ['config' => ['min_past_due' => 1]], $headers)->assertOk()->assertJsonPath('data.would_fire', true)->assertJsonPath('data.findings.0.already_open', false);
+
+    $workspace = Workspace::factory()->create();
+    $spike = AlertRule::query()->where('key', 'workspace_spend_spike')->sole();
+    ModelUsageDaily::query()->create(['date' => today(), 'workspace_id' => $workspace->id, 'provider' => 'anthropic', 'model' => 'm', 'calls' => 1, 'provider_cost_usd' => 9999]);
+    $this->postJson("/api/super-admin/v1/alerts/rules/{$spike->id}/dry-run", [], $headers)->assertOk()->assertJsonPath('data.would_fire', true);
+
+    expect(Cache::has("spend-controls:throttle:{$workspace->id}"))->toBeFalse()
+        ->and(AlertEvent::query()->count())->toBe(0)
+        ->and($rule->refresh()->config['min_past_due'])->toBe(5);
+    Notification::assertNothingSent();
 });

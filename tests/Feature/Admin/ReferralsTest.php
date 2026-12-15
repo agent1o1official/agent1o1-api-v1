@@ -80,3 +80,20 @@ it('blocks email domains and tries a programme without anyone joining', function
         ->assertJsonPath('data.results.0.applies', true)->assertJsonPath('data.results.0.credits', 200)->assertJsonPath('data.results.0.given_after_days', 7);
     expect(ReferralReward::query()->count())->toBe(0);
 });
+
+it('changes and switches off someone\'s code, and copies a programme with its rules', function (): void {
+    $member = Workspace::factory()->create()->owner->refresh();
+    $taken = resolve(ReferralCodes::class)->for(User::factory()->create())->refresh()->code;
+    $code = resolve(ReferralCodes::class)->for($member)->refresh();
+
+    $this->getJson("{$this->base}/codes?search=".urlencode($member->email), $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $code->id);
+    $this->patchJson("{$this->base}/codes/{$code->id}", ['code' => $taken, 'reason' => 'They asked for it'], $this->headers)->assertStatus(422);
+    $this->patchJson("{$this->base}/codes/{$code->id}", ['code' => 'ravi-2026', 'is_active' => false, 'reason' => 'They asked for it'], $this->headers)->assertOk()->assertJsonPath('data.code', 'RAVI-2026');
+    expect(resolve(ReferralCodes::class)->find('ravi-2026'))->toBeNull();
+
+    $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true, 'hold_days' => 3], $this->headers)->json('data.id');
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Join', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 400], $this->headers)->assertCreated();
+    $this->postJson("{$this->base}/programs/{$program}/duplicate", [], $this->headers)->assertCreated()
+        ->assertJsonPath('data.name', 'Launch (copy)')->assertJsonPath('data.is_active', false)->assertJsonPath('data.hold_days', 3)->assertJsonPath('data.rules.0.credits', 400);
+    $this->getJson("{$this->base}/programs", $this->headers)->assertJsonPath('data.live', $program)->assertJsonCount(2, 'data.programs');
+});

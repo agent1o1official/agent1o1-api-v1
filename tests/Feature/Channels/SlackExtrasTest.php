@@ -143,3 +143,26 @@ it('works in Slack\'s Agents panel: prompts, thinking, a title, and each chat ap
         ->and(array_column(slackCalls('chat.postMessage'), 'thread_ts'))->toBe(['10.0', '20.0'])
         ->and(AgentConversation::query()->count())->toBe(2);
 });
+
+it('answers a slash command in a thread of its own, switches agents with it, and explains itself', function (): void {
+    RuntimeAgent::fake(['Two orders.', 'Anything else?']);
+    $command = function (string $text, string $trigger) {
+        $fields = ['command' => '/agent1o1', 'text' => $text, 'user_id' => 'U1', 'team_id' => 'T1', 'channel_id' => 'C1', 'trigger_id' => $trigger];
+        $body = http_build_query($fields);
+        $at = time();
+
+        return $this->call('POST', route('hooks.channels', ['account' => $this->account->id, 'secret' => $this->account->webhook_secret]), $fields, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_SLACK_REQUEST_TIMESTAMP' => (string) $at, 'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$at}:{$body}", $this->secret)], $body)->assertOk()->assertJsonPath('response_type', 'ephemeral');
+    };
+
+    expect($command('help', 't0')->json('text'))->toContain('/agent1o1 use Sales bot')->and(AgentConversation::query()->count())->toBe(0);
+    expect($command('orders today?', 't1')->json('text'))->toBe('On it: orders today?')
+        ->and(slackCalls('chat.postMessage')[0])->toMatchArray(['channel' => 'C1', 'text' => 'Two orders.'])
+        ->and(slackCalls('chat.postMessage')[0])->not->toHaveKey('thread_ts');
+
+    slackEvent($this, ['type' => 'message', 'channel_type' => 'channel', 'channel' => 'C1', 'ts' => '1701.0', 'thread_ts' => '1700.1', 'text' => 'thanks']);
+    expect(AgentConversation::query()->count())->toBe(1)->and(slackCalls('chat.postMessage')[1]['thread_ts'])->toBe('1700.1');
+
+    $this->email = $this->workspace->owner->email;
+    $command('use Sales bot', 't2');
+    expect(AgentPlaceChoice::query()->sole()->agent_id)->toBe($this->agents[1]->id);
+});

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Alerts\Evaluators;
 
+use App\Contracts\Admin\ActsOnFindings;
 use App\Contracts\Admin\AlertEvaluator;
 use App\Data\Admin\AlertSignal;
 use App\Models\Admin\AlertRule;
 use App\Services\Admin\Alerts\SpendGuard;
 
 /** Notice model spend that looks wrong, and pause a free or trial workspace that spikes. */
-final readonly class WorkspaceSpendSpike implements AlertEvaluator
+final readonly class WorkspaceSpendSpike implements ActsOnFindings, AlertEvaluator
 {
     public function __construct(private SpendGuard $guard) {}
 
@@ -45,5 +46,15 @@ final readonly class WorkspaceSpendSpike implements AlertEvaluator
         }
 
         return $signals;
+    }
+
+    /**
+     * Look without pausing anyone.
+     *
+     * @return list<AlertSignal>
+     */
+    public function preview(AlertRule $rule): array
+    {
+        return array_map(fn (array $finding): AlertSignal => new AlertSignal($finding['code'].':'.($finding['workspace_id'] ?? 'platform'), $finding['message'], ['workspace_id' => $finding['workspace_id'], 'code' => $finding['code']]), $this->guard->findings());
     }
 }

@@ -32,6 +32,8 @@ enum NotificationType: string
     case PlanEnding = 'billing.plan_ending';
     case OverageCapReached = 'billing.overage_cap_reached';
     case RunFailed = 'run.failed';
+    case ChannelPaused = 'channel.paused';
+    case ChannelResumed = 'channel.resumed';
     case AccountNeedsReconnect = 'connector.needs_reconnect';
     case ChannelDisabled = 'integration.channel_disabled';
     case RunApprovalRequested = 'run.approval_requested';
@@ -71,6 +73,8 @@ enum NotificationType: string
             self::PlanEnding => 'Paid plan ending soon',
             self::OverageCapReached => 'Overage limit reached',
             self::RunFailed => 'A run failed',
+            self::ChannelPaused => 'A channel you use is paused',
+            self::ChannelResumed => 'A paused channel is back',
             self::AccountNeedsReconnect => 'A connected account needs reconnecting',
             self::ChannelDisabled => 'A notification channel was switched off',
             self::RunApprovalRequested => 'Run approval requested',
@@ -160,6 +164,18 @@ enum NotificationType: string
                 severity: NotificationSeverity::Critical,
                 grouping: new NotificationGrouping(by: 'target_id', windowMinutes: 60),
                 actionLabel: 'View run',
+            ),
+            self::ChannelPaused => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                actionLabel: 'Open channels',
+            ),
+            self::ChannelResumed => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Success,
+                defaultEmail: true,
+                actionLabel: 'Open channels',
             ),
             self::AccountNeedsReconnect => new NotificationDefinition(
                 category: NotificationCategory::Connections,
@@ -318,6 +334,7 @@ enum NotificationType: string
             self::SubscriptionCanceled, self::TrialEnding, self::PlanEnding => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
+            self::ChannelPaused, self::ChannelResumed => "{$workspace}/settings/channels",
             self::AccountNeedsReconnect => "{$workspace}/apps",
             self::RunFailed => "{$workspace}/runs/".rawurlencode(is_string($data['run_id'] ?? null) ? $data['run_id'] : ''),
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
