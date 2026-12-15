@@ -24,7 +24,7 @@ final readonly class CreateWorkflow
      *
      * @throws PlanLimitExceeded
      */
-    public function handle(Workspace $workspace, array $data, User $creator): Workflow
+    public function handle(Workspace $workspace, array $data, ?User $creator = null): Workflow
     {
         $this->limits->assertCanCreate($workspace, PlanLimit::Workflows);
 
@@ -34,7 +34,7 @@ final readonly class CreateWorkflow
             ...$data,
             'workspace_id' => $workspace->id,
             'slug' => $slug !== '' ? $slug : Str::slug($data['name']).'-'.Str::lower(Str::random(6)),
-            'created_by' => $creator->id,
+            'created_by' => $creator?->id,
         ]);
     }
 }

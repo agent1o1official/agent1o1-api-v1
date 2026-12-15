@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enums\Agents;
 
-/** How an agent conversation started: a member testing it, a trigger, a customer on a channel, Orb asking it, an eval case, or a workflow step. */
+/** How an agent conversation started: a member testing it, a trigger, a customer on a channel, Orb asking it, an eval case, a workflow step, or the public API. */
 enum ConversationSource: string
 {
     case Test = 'test';
@@ -13,4 +13,5 @@ enum ConversationSource: string
     case Orb = 'orb';
     case Eval = 'eval';
     case Workflow = 'workflow';
+    case Api = 'api';
 }

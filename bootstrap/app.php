@@ -24,6 +24,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -58,6 +59,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class, BlockWritesDuringMaintenance::class]);
+
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: AuthenticateApiKey::class);
+        $middleware->prependToPriorityList(before: AuthenticateApiKey::class, prepend: EnsurePublicApiEnabled::class);
 
         $middleware->redirectGuestsTo(fn (Request $request): ?string => $request->is('api/*') ? null : '/');
     })

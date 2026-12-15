@@ -27,7 +27,7 @@ final readonly class ConnectAccount
      *
      * @throws ConnectorFailed
      */
-    public function handle(Workspace $workspace, User $user, Connector $connector, string $name, array $data, ConnectorCredentialScope $scope, bool $makeDefault = false): ConnectorCredential
+    public function handle(Workspace $workspace, ?User $user, Connector $connector, string $name, array $data, ConnectorCredentialScope $scope, bool $makeDefault = false): ConnectorCredential
     {
         if ($connector->isOAuth()) {
             throw new ConnectorFailed("{$connector->name} connects through OAuth: use the connect button instead.");
@@ -42,7 +42,7 @@ final readonly class ConnectAccount
         $credential = ConnectorCredential::query()->create([
             'workspace_id' => $workspace->id,
             'connector_id' => $connector->id,
-            'created_by' => $user->id,
+            'created_by' => $user?->id,
             'name' => $name,
             'scope' => $scope,
             'data' => $data,
