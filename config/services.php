@@ -49,6 +49,10 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI'),
     ],
 
+    'tavily' => [
+        'key' => env('TAVILY_API_KEY'),
+    ],
+
     'posthog' => [
         'token' => env('POSTHOG_PROJECT_TOKEN'),
         'host' => env('POSTHOG_HOST', 'https://us.i.posthog.com'),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Orb;
 
+use App\Enums\Ai\ModelEffort;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -17,8 +18,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?array<string, string> $delivery_routes
  * @property bool $chat_search_enabled
  * @property ?bool $style_learning
+ * @property ?string $model_catalog_id the model the member chose, else the workspace's default
+ * @property ?ModelEffort $effort
+ * @property ?CarbonImmutable $proactive_started_at when their brief and check-ins were first set up
  */
-#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes', 'chat_search_enabled', 'style_learning'])]
+#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes', 'chat_search_enabled', 'style_learning', 'model_catalog_id', 'effort', 'proactive_started_at'])]
 #[Table(name: 'orb_settings')]
 class OrbSettings extends Model
 {
@@ -48,6 +52,8 @@ class OrbSettings extends Model
             'delivery_routes' => 'array',
             'chat_search_enabled' => 'boolean',
             'style_learning' => 'boolean',
+            'effort' => ModelEffort::class,
+            'proactive_started_at' => 'datetime',
         ];
     }
 }

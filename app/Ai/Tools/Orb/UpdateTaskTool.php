@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools\Orb;
 
+use App\Actions\Orb\StartTask;
 use App\Actions\Orb\UpdateTask;
 use App\Enums\Orb\TaskStatus;
 use App\Exceptions\ApiException;
@@ -15,7 +16,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
-/** Change one of the member's tasks: its details, list, steps, whether it needs them, and its schedule; never marks it done. */
+/** Change one of the member's tasks: its details, list, steps, whether it needs them, and its schedule. */
 final readonly class UpdateTaskTool implements Tool
 {
     public const string NAME = 'update_task';
@@ -34,7 +35,7 @@ final readonly class UpdateTaskTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Changes one of the person\'s tasks (this chat\'s task when task_id is left out): title, instructions, status (active, saved for later, or stopped), whether it needs their input, its steps, and its schedule. Only the person can mark a task done; tell them when you think it is finished.';
+        return 'Changes one of the person\'s tasks (this chat\'s task when task_id is left out): title, instructions, status (active, saved for later, stopped, or done), whether it needs their input, its steps, and its schedule. Mark a one-off task done once its work is finished and nothing waits on them; they can reopen it. Make a suggested task active only when they accepted it in this chat, which starts it.';
     }
 
     /** Execute the tool. */
@@ -60,6 +61,12 @@ final readonly class UpdateTaskTool implements Tool
             $changes['schedule'] = array_filter(['cron' => $request->string('schedule_cron')->toString(), 'run_once_at' => $request->string('run_once_at')->toString(), 'timezone' => $request->string('timezone')->toString()], filled(...));
         }
 
+        $accepting = $task->status === TaskStatus::Suggested && ($changes['status'] ?? null) === TaskStatus::Active;
+
+        if ($accepting && $this->currentTaskId !== null) {
+            return 'Only the person can accept a suggestion; leave it for them.';
+        }
+
         try {
             resolve(UpdateTask::class)->handle($task, $changes, byMember: false);
         } catch (ApiException $e) {
@@ -73,6 +80,10 @@ final readonly class UpdateTaskTool implements Tool
         }
 
         $task->steps()->whereKey(Cast::strings($request->array('complete_steps')))->whereNull('done_at')->update(['done_at' => now()]);
+
+        if ($accepting) {
+            resolve(StartTask::class)->handle($task);
+        }
 
         return 'Task now: '.resolve(TaskSummary::class)->full($task->fresh(['steps', 'trigger']) ?? $task);
     }
@@ -88,7 +99,7 @@ final readonly class UpdateTaskTool implements Tool
             'task_id' => $schema->string(),
             'title' => $schema->string(),
             'instructions' => $schema->string(),
-            'status' => $schema->string()->enum(['active', 'saved', 'stopped']),
+            'status' => $schema->string()->enum(['active', 'saved', 'stopped', 'done']),
             'needs_input' => $schema->boolean()->description('True when the task is waiting on the person.'),
             'add_steps' => $schema->array()->items($schema->string()),
             'complete_steps' => $schema->array()->items($schema->string())->description('Ids of steps that are now done.'),

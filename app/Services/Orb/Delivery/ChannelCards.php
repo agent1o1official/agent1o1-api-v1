@@ -22,6 +22,8 @@ final readonly class ChannelCards
 
     private const int CONTENT_CHARS = 600;
 
+    private const string MORE = "…\n\nThe rest is in the app.";
+
     /** Get the button id for a decision on an approval. */
     public static function buttonId(string $choice, string $approvalId): string
     {
@@ -48,11 +50,11 @@ final readonly class ChannelCards
         };
     }
 
-    /** Get the message to send for an Orb message. */
-    public function render(Message $message): OutgoingMessage
+    /** Get the message to send for an Orb message; one too long for the service ends by pointing to the app. */
+    public function render(Message $message, int $maxLength): OutgoingMessage
     {
         if ($message->kind !== MessageKind::Decision) {
-            return new OutgoingMessage($message->content);
+            return new OutgoingMessage(mb_strlen($message->content) <= $maxLength ? $message->content : mb_substr($message->content, 0, $maxLength - mb_strlen(self::MORE)).self::MORE);
         }
 
         $card = $message->card ?? [];

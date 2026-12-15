@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace App\Ai\Agents\Runtime;
 
 use App\Data\Runtime\ModelSettings;
+use App\Services\Runtime\Loop\TurnClock;
+use App\Services\Runtime\Tools\ToolShelf;
 use Laravel\Ai\AiManager;
 use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Attributes\RepairToolCalls;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
+use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\Providers\SupportsWebFetch;
 use Laravel\Ai\Contracts\Providers\SupportsWebSearch;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Providers\Tools\ProviderTool;
@@ -26,26 +31,32 @@ use Laravel\Ai\Providers\Tools\WebSearch;
 #[CacheInstructions]
 #[CacheToolDefinitions]
 #[RepairToolCalls]
-final class RuntimeAgent implements Agent, Conversational, HasTools
+final class RuntimeAgent implements Agent, Conversational, HasMiddleware, HasProviderOptions, HasTools
 {
     use Promptable;
 
-    /** @var list<ProviderTool> */
+    /** @var list<ProviderTool|Tool> */
     private array $webTools = [];
 
     /**
      * @param  list<Tool>  $tools
      * @param  list<Message>  $history
+     * @param  ?Tool  $ownSearch  the search to use when a provider has none
+     * @param  ?Tool  $ownFetch  the page reader to use when a provider has none
      */
     public function __construct(
         private readonly string $instructions,
         private readonly array $tools,
         private readonly array $history = [],
         private readonly ModelSettings $settings = new ModelSettings,
+        private readonly ?ToolShelf $shelf = null,
+        private readonly ?TurnClock $clock = null,
+        private readonly ?Tool $ownSearch = null,
+        private readonly ?Tool $ownFetch = null,
     ) {}
 
     /**
-     * Get the agent ready for the providers a call may run on: web tools are added only when every one of them has them, since a provider without them refuses the whole call.
+     * Get the agent ready for the providers a call may run on: their own web tools are used only when every one of them has them, since a provider without them refuses the whole call, and ours otherwise.
      *
      * @param  array<string, string>  $providers  provider name to model id
      */
@@ -53,11 +64,44 @@ final class RuntimeAgent implements Agent, Conversational, HasTools
     {
         $instances = array_map(resolve(AiManager::class)->textProvider(...), array_keys($providers));
         $this->webTools = array_values(array_filter([
-            $this->settings->webSearch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebSearch) ? new WebSearch : null,
-            $this->settings->webFetch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebFetch) ? new WebFetch : null,
+            $this->settings->webSearch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebSearch) ? new WebSearch : ($this->settings->webSearch ? $this->ownSearch : null),
+            $this->settings->webFetch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebFetch) ? new WebFetch : ($this->settings->webFetch ? $this->ownFetch : null),
         ]));
 
         return $this;
+    }
+
+    /**
+     * Get what wraps each step: the turn's clock, then the tools it may see.
+     *
+     * @return list<TurnClock|ToolShelf>
+     */
+    public function middleware(): array
+    {
+        return array_values(array_filter([$this->clock, $this->shelf]));
+    }
+
+    /**
+     * Get the effort in the provider's own words, where it has any.
+     *
+     * @return array<string, mixed>
+     */
+    public function providerOptions(Lab|string $provider): array
+    {
+        $effort = $this->settings->effort?->value;
+
+        return match (true) {
+            $effort === null => [],
+            $provider === Lab::Anthropic => ['output_config' => ['effort' => $effort]],
+            in_array($provider, [Lab::OpenAI, Lab::OpenRouter], true) => ['reasoning' => ['effort' => $effort]],
+            default => [],
+        };
+    }
+
+    /** Determine whether the turn stopped for lack of time with work left. */
+    public function ranOutOfTime(): bool
+    {
+        return $this->clock?->ranOut() ?? false;
     }
 
     /** Get the temperature the model runs at, or null for its own. */

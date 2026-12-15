@@ -11,6 +11,7 @@ use App\Events\Orb\MessageCreated;
 use App\Events\Orb\MessageUpdated;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Orb\Message;
+use App\Services\Channels\ChannelManager;
 use App\Services\Channels\ChannelOutbox;
 use App\Services\Channels\Push\PushSender;
 use App\Services\Integrations\Nodes\Cast;
@@ -30,6 +31,7 @@ final readonly class Delivery
         private DeliveryRoutes $routes,
         private ChannelCards $cards,
         private PushSender $push,
+        private ChannelManager $channels,
     ) {}
 
     /** Show a changed message, such as a decided card, in the member's apps. */
@@ -50,7 +52,7 @@ final readonly class Delivery
         $conversation = $this->routes->for($message);
 
         if ($conversation instanceof ChannelConversation) {
-            $this->outbox->send($conversation, $this->cards->render($message), "orb:{$message->id}");
+            $this->outbox->send($conversation, $this->cards->render($message, $this->channels->for($conversation->loadMissing('account')->account->kind)->capabilities()->maxTextLength), "orb:{$message->id}");
         }
 
         if (in_array($message->kind, DeliveryRoutes::ROUTABLE, true)) {

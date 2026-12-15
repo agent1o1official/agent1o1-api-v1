@@ -30,6 +30,7 @@ use PhpOffice\PhpWord\Shared\Html;
  *   (a bare list of rows is one sheet). A value that starts with `=` stays
  *   text rather than becoming a live formula.
  * - `docx`: Markdown. Raw HTML in it is stripped, not passed through.
+ * - `pptx`: Markdown, with slides separated by `---`: see `SlideDeck`.
  */
 class DocumentRenderer
 {
@@ -37,6 +38,7 @@ class DocumentRenderer
         'pdf' => 'application/pdf',
         'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
 
     public function render(string $format, string $content): string
@@ -45,6 +47,7 @@ class DocumentRenderer
             'pdf' => $this->pdf($content),
             'xlsx' => $this->xlsx($content),
             'docx' => $this->docx($content),
+            'pptx' => new SlideDeck()->render($content),
             default => throw new InvalidArgumentException("Unsupported format [{$format}]."),
         };
     }

@@ -13,7 +13,7 @@ use Illuminate\Queue\Attributes\Tries;
 use Throwable;
 
 /** Run one runtime turn on the long-running queue; never retried, since its tools may already have acted. */
-#[Timeout(300)]
+#[Timeout(880)]
 #[Tries(1)]
 final class RunTurnJob implements ShouldQueue
 {

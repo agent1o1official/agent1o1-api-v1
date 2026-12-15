@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Orb\Tasks;
 
 use App\Actions\Orb\RunTask;
+use App\Contracts\Triggers\ForgivesMissedRuns;
 use App\Contracts\Triggers\TriggerTarget;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Permission;
@@ -18,7 +19,7 @@ use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Let schedules start Orb's tasks: an active task runs while its member can use Orb and hasn't paused their scheduled tasks. */
-final readonly class OrbTaskTriggerTarget implements TriggerTarget
+final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, TriggerTarget
 {
     public function __construct(private RunTask $run) {}
 
@@ -40,7 +41,7 @@ final readonly class OrbTaskTriggerTarget implements TriggerTarget
         return $this->task($trigger)?->title;
     }
 
-    /** Determine whether the task can run: active, its member can use Orb, and their schedules aren't paused. */
+    /** Determine whether the task can run: active, its member can use Orb, and their schedules aren't paused; a one-time reminder comes through a pause. */
     public function canRun(Trigger $trigger): bool
     {
         $task = $this->task($trigger);
@@ -48,7 +49,7 @@ final readonly class OrbTaskTriggerTarget implements TriggerTarget
         return $task instanceof Task
             && $task->isActive()
             && ($task->workspace->roleOf($task->user)?->has(Permission::AssistantUse) ?? false)
-            && ! OrbSettings::schedulesPaused($task->workspace_id, $task->user_id);
+            && (filled($trigger->config['run_once_at'] ?? null) || ! OrbSettings::schedulesPaused($task->workspace_id, $task->user_id));
     }
 
     /** Determine whether the task has a run that hasn't finished. */

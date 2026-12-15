@@ -13,7 +13,7 @@ return [
             'slug' => 'claude-fable-5',
             'display_name' => 'Claude Fable 5',
             'brand' => 'anthropic',
-            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-fable-5', 'priority' => 0, 'is_enabled' => true],
                 ['execution_provider' => 'openrouter', 'execution_model_id' => 'anthropic/claude-fable-5', 'priority' => 1, 'is_enabled' => false],
@@ -24,7 +24,7 @@ return [
             'slug' => 'claude-opus-5',
             'display_name' => 'Claude Opus 5',
             'brand' => 'anthropic',
-            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-opus-5', 'priority' => 0, 'is_enabled' => true],
                 ['execution_provider' => 'openrouter', 'execution_model_id' => 'anthropic/claude-opus-5', 'priority' => 1, 'is_enabled' => false],
@@ -35,7 +35,7 @@ return [
             'slug' => 'claude-sonnet-5',
             'display_name' => 'Claude Sonnet 5',
             'brand' => 'anthropic',
-            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 200000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-sonnet-5', 'priority' => 0, 'is_enabled' => true],
                 ['execution_provider' => 'openrouter', 'execution_model_id' => 'anthropic/claude-sonnet-5', 'priority' => 1, 'is_enabled' => false],
@@ -62,7 +62,7 @@ return [
             'slug' => 'gpt-5.6-sol',
             'display_name' => 'GPT-5.6 Sol',
             'brand' => 'openai',
-            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'openai', 'execution_model_id' => 'gpt-5.6-sol', 'priority' => 0, 'is_enabled' => true],
                 ['execution_provider' => 'openrouter', 'execution_model_id' => 'openai/gpt-5.6-sol', 'priority' => 1, 'is_enabled' => false],
@@ -73,7 +73,7 @@ return [
             'slug' => 'gpt-5.6-terra',
             'display_name' => 'GPT-5.6 Terra',
             'brand' => 'openai',
-            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'openai', 'execution_model_id' => 'gpt-5.6-terra', 'priority' => 0, 'is_enabled' => true],
             ],
@@ -83,7 +83,7 @@ return [
             'slug' => 'gpt-5.6-luna',
             'display_name' => 'GPT-5.6 Luna',
             'brand' => 'openai',
-            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true],
+            'capabilities' => ['context_window' => 1050000, 'vision' => true, 'tool_use' => true, 'effort' => ['low', 'medium', 'high']],
             'routes' => [
                 ['execution_provider' => 'openai', 'execution_model_id' => 'gpt-5.6-luna', 'priority' => 0, 'is_enabled' => true],
             ],

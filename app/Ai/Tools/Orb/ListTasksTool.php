@@ -12,7 +12,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
-/** List the member's tasks on one list: active, saved for later, or history. */
+/** List the member's tasks on one list: active, suggested, saved for later, or history. */
 final readonly class ListTasksTool implements Tool
 {
     public const string NAME = 'list_tasks';
@@ -30,7 +30,7 @@ final readonly class ListTasksTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Lists the person\'s tasks with their ids, status, steps and schedules. The active list is the default; ask for saved or history (done and stopped) when needed.';
+        return 'Lists the person\'s tasks with their ids, status, steps and schedules. The active list is the default; ask for suggested, saved or history (done and stopped) when needed.';
     }
 
     /** Execute the tool. */
@@ -59,7 +59,7 @@ final readonly class ListTasksTool implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'list' => $schema->string()->enum(['active', 'saved', 'history']),
+            'list' => $schema->string()->enum(['active', 'suggested', 'saved', 'history']),
         ];
     }
 }

@@ -25,6 +25,14 @@ final class WorkspaceModels
         return $id === null || ! $this->allows($workspaceId, $id) ? null : ModelCatalog::query()->whereKey($id)->where('is_active', true)->where('is_internal', false)->first();
     }
 
+    /** Get a model people can pick, when the workspace offers it and its plan includes it. */
+    public function offered(string $workspaceId, string $modelCatalogId): ?ModelCatalog
+    {
+        $model = ModelCatalog::query()->whereKey($modelCatalogId)->where('is_active', true)->where('is_internal', false)->first();
+
+        return $model instanceof ModelCatalog && ! $model->isRetired() && $this->allows($workspaceId, $model->id) ? $model : null;
+    }
+
     /** Determine whether the workspace offers a model and its plan includes it. */
     public function allows(string $workspaceId, string $modelCatalogId): bool
     {

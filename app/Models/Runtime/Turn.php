@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Override;
 
 /**
  * One answer to one member message: queued, run with tools, then settled.
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property TurnStatus $status
  * @property ?string $run_id
  * @property int $credits
+ * @property int $continuations how many times it carried on in another job
  * @property ?array<string, mixed> $usage
  * @property ?TurnErrorCode $error_code
  * @property ?CarbonImmutable $cancel_requested_at
@@ -29,11 +31,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Message $userMessage
  * @property-read ?Message $replyMessage
  */
-#[Fillable(['session_id', 'run_id', 'user_message_id', 'reply_message_id', 'status', 'model', 'credits', 'usage', 'error_code', 'error', 'cancel_requested_at', 'started_at', 'finished_at'])]
+#[Fillable(['session_id', 'run_id', 'user_message_id', 'reply_message_id', 'status', 'model', 'credits', 'usage', 'error_code', 'error', 'cancel_requested_at', 'continuations', 'started_at', 'finished_at'])]
 #[Table(name: 'runtime_turns')]
 class Turn extends Model
 {
     use HasUuids;
+
+    /** @var array<string, mixed> */
+    #[Override]
+    protected $attributes = ['continuations' => 0];
 
     /**
      * Get the session.
@@ -91,6 +97,7 @@ class Turn extends Model
         return [
             'status' => TurnStatus::class,
             'credits' => 'integer',
+            'continuations' => 'integer',
             'usage' => 'array',
             'error_code' => TurnErrorCode::class,
             'cancel_requested_at' => 'datetime',

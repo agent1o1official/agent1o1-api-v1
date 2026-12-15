@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Orb;
 
 use App\Actions\Orb\CreateTask;
+use App\Actions\Orb\StartTask;
 use App\Actions\Orb\UpdateTask;
 use App\Data\Orb\NewTask;
 use App\Enums\Orb\TaskPreset;
@@ -37,7 +38,7 @@ final class TaskController extends Controller
 
     private const int RECENT_RUNS = 10;
 
-    /** List one list: active (the default), saved, or history; tasks that need the member come first. */
+    /** List one list: active (the default), suggested, saved, or history; tasks that need the member come first. */
     public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
@@ -54,12 +55,13 @@ final class TaskController extends Controller
 
         return ApiResponse::success([
             'tasks' => TaskResource::collection($tasks),
+            'suggested_count' => Task::query()->whereBelongsTo($workspace)->whereBelongsTo($user)->where('status', TaskStatus::Suggested)->count(),
             'schedules_paused' => OrbSettings::schedulesPaused($workspace->id, $user->id),
         ]);
     }
 
-    /** Add a task, from scratch or from a preset. */
-    public function store(StoreTaskRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateTask $create): JsonResponse
+    /** Add a task, from scratch or from a preset, and start on it unless it has its own time or start is false. */
+    public function store(StoreTaskRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateTask $create, StartTask $start): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
 
@@ -78,7 +80,9 @@ final class TaskController extends Controller
             options: $request->filled('options') ? Cast::array($request->validated('options')) : null,
         ));
 
-        return ApiResponse::created(['task' => TaskResource::make($task->load(['steps', 'trigger']))], 'Task added.');
+        $run = $request->boolean('start', true) ? $start->handle($task) : null;
+
+        return ApiResponse::created(['run_id' => $run?->id, 'task' => TaskResource::make($task->refresh()->load(['steps', 'trigger']))], $run instanceof Run ? 'Task added; Orb has started.' : 'Task added.');
     }
 
     /** Show a task's page: the task, its steps and schedule, its recent runs, and the work made for it. */
@@ -111,12 +115,17 @@ final class TaskController extends Controller
         ]);
     }
 
-    /** Change a task; only here, by the member, can it be marked done. */
-    public function update(UpdateTaskRequest $request, Workspace $workspace, Task $task, #[CurrentUser] User $user, UpdateTask $update): JsonResponse
+    /** Change a task; accepting a suggestion, by making it active, starts it. */
+    public function update(UpdateTaskRequest $request, Workspace $workspace, Task $task, #[CurrentUser] User $user, UpdateTask $update, StartTask $start): JsonResponse
     {
         $this->authorizeTask($workspace, $task, $user);
 
+        $suggested = $task->status === TaskStatus::Suggested;
         $update->handle($task->load('trigger'), $request->changes(), byMember: true);
+
+        if ($suggested) {
+            $start->handle($task);
+        }
 
         return ApiResponse::success(['task' => TaskResource::make($task->load(['steps', 'trigger']))], 'Saved.');
     }

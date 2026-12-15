@@ -16,6 +16,7 @@ use App\Events\Runtime\TurnFinished;
 use App\Exceptions\Ai\ModelUnavailable;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
@@ -79,12 +80,19 @@ final readonly class TurnRunner
             $agent = $this->context->agentFor($turn, $host, $model);
 
             $outcome = $this->calls->run(
-                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn, reason: $host->chargeReason()),
+                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason()),
                 fn (array $providers): array => $this->consume($turn, $host, $agent->on($providers)->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
             );
 
             [$text, $cancelled, $calls, $results] = $outcome->result;
-            $turn->forceFill(['credits' => $outcome->credits, 'usage' => $outcome->usage->toArray()])->save();
+            $turn->forceFill(['credits' => $turn->credits + $outcome->credits, 'usage' => $this->addUsage($turn->usage ?? [], $outcome->usage->toArray())])->save();
+
+            if (! $cancelled && $agent->ranOutOfTime()) {
+                $this->carryOn($turn, $text, $calls, $results);
+
+                return;
+            }
+
             $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results);
         } catch (Throwable $exception) {
             if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable) {
@@ -93,6 +101,44 @@ final readonly class TurnRunner
 
             $this->fail($turn, $exception);
         }
+    }
+
+    /**
+     * Save what a turn did so far and queue it to carry on, as the same turn, so nobody is told it finished.
+     *
+     * @param  list<array<mixed>>  $calls
+     * @param  list<array<mixed>>  $results
+     */
+    private function carryOn(Turn $turn, string $text, array $calls, array $results): void
+    {
+        $session = $turn->session;
+        $session->messages()->create(['turn_id' => $turn->id, 'role' => MessageRole::Assistant, 'content' => trim($text), 'tool_calls' => $calls ?: null, 'tool_results' => $results ?: null]);
+        $next = $session->messages()->create([
+            'turn_id' => $turn->id,
+            'role' => MessageRole::Decision,
+            'content' => 'You are partway through a long job; carry on from where you stopped, without repeating what is done. The person hasn\'t seen what you wrote so far, so your final reply must make sense on its own.',
+            'attachments' => $turn->userMessage->attachments,
+        ]);
+        $turn->forceFill(['status' => TurnStatus::Queued, 'user_message_id' => $next->id, 'continuations' => $turn->continuations + 1])->save();
+        $this->loop->changed($turn);
+        dispatch(new RunTurnJob($turn->id));
+    }
+
+    /**
+     * Add one stretch's usage to the turn's.
+     *
+     * @param  array<string, mixed>  $total
+     * @param  array<string, mixed>  $usage
+     *
+     * @return array<string, mixed>
+     */
+    private function addUsage(array $total, array $usage): array
+    {
+        foreach ($usage as $key => $value) {
+            $total[$key] = is_int($value) && is_int($total[$key] ?? null) ? $total[$key] + $value : $value;
+        }
+
+        return $total;
     }
 
     /** Fail a turn whose worker died, so its session is free again. */

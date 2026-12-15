@@ -7,6 +7,7 @@ namespace App\Actions\Integrations;
 use App\Actions\Workspaces\RecordAuditEvent;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
+use App\Events\Integrations\AccountConnected;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
@@ -76,6 +77,8 @@ final readonly class CompleteOAuthConnection
         ]);
 
         $this->recordAuditEvent->handle($pending->workspace, AuditAction::ConnectorCredentialCreated, $credential, ['connector' => $pending->connector->key, 'name' => $credential->name]);
+
+        event(new AccountConnected($credential));
 
         return $credential;
     }

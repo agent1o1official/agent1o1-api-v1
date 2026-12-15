@@ -74,6 +74,7 @@ it('acts in the member\'s connected apps through their own or the team\'s accoun
         ->and($bindings->contains(fn ($binding): bool => str_starts_with($binding->type, 'slack_')))->toBeFalse();
 
     RuntimeAgent::fake([
+        new ToolCall('call_0', 'find_actions', ['query' => 'gmail profile, send email']),
         new ToolCall('call_1', 'gmail_get_profile', ['credential_id' => $theirs->id]),
         new ToolCall('call_2', 'gmail_send_email', ['to' => 'ana@example.com', 'subject' => 'Hi', 'body' => 'Hello']),
         'You have 3 messages; the email to Ana is waiting for you.',

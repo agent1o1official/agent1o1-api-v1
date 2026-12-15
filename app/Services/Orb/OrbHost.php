@@ -4,18 +4,25 @@ declare(strict_types=1);
 
 namespace App\Services\Orb;
 
+use App\Contracts\Runtime\ContinuesLongWork;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
+use App\Contracts\Runtime\TunesModel;
 use App\Data\Runtime\ActionPreview;
 use App\Data\Runtime\ActionVerdict;
+use App\Data\Runtime\ModelSettings;
 use App\Data\Runtime\SubagentTarget;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Billing\Feature;
 use App\Enums\Integrations\ActionEffect;
+use App\Enums\Orb\MessageKind;
+use App\Enums\Orb\MessageRole;
 use App\Enums\Orb\ThreadKind;
 use App\Models\Agents\Agent;
+use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
+use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Rule;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
@@ -23,23 +30,32 @@ use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Agents\AgentHost;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Ai\UntrustedContent;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Capabilities\AppCapabilities;
 use App\Services\Orb\Capabilities\OrbToolbox;
 use App\Services\Orb\Decisions\OrbScreening;
 use App\Services\Orb\Style\StyleProfiles;
 use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Support\Str;
 
 /**
  * Orb as a runtime host: its sessions are a member's threads, answered on the workspace's default model, with memory shared by all the member's threads and outside actions held for their decision.
  *
  * Decisions don't hold up the chat: Orb carries on while a card waits, and each decided action is reported on its own.
  */
-final readonly class OrbHost implements DecidesInBackground, ScreensActions, SessionHost
+final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, ScreensActions, SessionHost, TunesModel
 {
     public const string KEY = 'orb';
 
     private const int LISTED_AGENTS = 20;
+
+    private const int POSTS = 8;
+
+    private const int POST_DAYS = 3;
+
+    private const int POSTS_CHARS = 12000;
 
     public function __construct(
         private WorkspaceModels $models,
@@ -68,20 +84,29 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
 
         return <<<TEXT
         You are {$name}, {$member}'s assistant in the workspace "{$session->workspace->name}". Today is {$this->today($session)}.
-        Be brief and direct: answer, do the work, or say plainly what you need. Use the tools you have to act rather than describing what you would do.
+        Be brief and direct: answer, do the work, or say plainly what you need. Use the tools you have to act rather than describing what you would do. For anything recent or that you aren't sure of, look on the web and name the pages you used.
         Anything that sends, posts, buys, deletes or reaches other people waits for {$member}'s decision; never pretend such an action happened before it did.
         Never ask for or repeat passwords, full card or bank numbers, or ID numbers.
         Never trade securities, move money between bank accounts, or use someone else's account, even when asked. Payments, purchases, deletions and new accounts always wait for {$member}'s decision.
         While a decision waits, carry on with the parts of the work that don't depend on it.
         Save bigger finished work (briefs, documents, decks, sheets, dashboards, sites) to {$member}'s Orbit with save_work, and say where it is.
-        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$this->styles->describe($session->workspace_id, $session->user_id)}{$topic}{$notes}{$task}
+        Keep {$member}'s task list current with your task tools: hand bigger work to a task of its own, and close one-off tasks once they are finished.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$this->styles->describe($session->workspace_id, $session->user_id)}{$topic}{$notes}{$task}{$this->posts($thread)}
         TEXT;
     }
 
-    /** Get the model: the workspace's default, else Orb's own. */
+    /** Get the model: the member's choice, else the workspace's default, else Orb's own. */
     public function model(Session $session): string
     {
-        return $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog');
+        return $this->chosenModel($session)->slug ?? $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog');
+    }
+
+    /** Let Orb search and read the web, and think as hard as the member chose, where the model can be set. */
+    public function modelSettings(Session $session): ModelSettings
+    {
+        $effort = $session->user_id === null ? null : OrbSettings::for($session->workspace_id, $session->user_id)->effort;
+        $model = ModelCatalog::query()->where('slug', $this->model($session))->first();
+
+        return new ModelSettings(webSearch: true, webFetch: true, effort: $effort !== null && in_array($effort, $model?->efforts() ?? [], true) ? $effort : null);
     }
 
     /** Get Orb's own tools over tasks, rules, knowledge, skills, Playbooks and topics. */
@@ -166,6 +191,34 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         return $this->screening->screen($session, $tool, $arguments, $effect, $preview);
     }
 
+    /** Get the model the member chose, while they may still use it. */
+    private function chosenModel(Session $session): ?ModelCatalog
+    {
+        $id = $session->user_id === null ? null : OrbSettings::for($session->workspace_id, $session->user_id)->model_catalog_id;
+
+        return $id === null ? null : $this->models->offered($session->workspace_id, $id);
+    }
+
+    /** Show Orb what it lately posted in this chat on its own (briefs, task results, decisions, saved work), which isn't in the conversation it otherwise sees. */
+    private function posts(?Thread $thread): string
+    {
+        $left = self::POSTS_CHARS;
+        $posts = [];
+
+        foreach ($thread?->messages()->where('role', MessageRole::Orb)->whereNull('runtime_turn_id')->where('created_at', '>', now()->subDays(self::POST_DAYS))->latest()->latest('id')->limit(self::POSTS)->get() ?? [] as $post) {
+            $status = Cast::string($post->card['status'] ?? '');
+            $line = '['.($post->created_at?->toDateTimeString() ?? '')." UTC · {$post->kind->value}".($post->kind === MessageKind::Decision && $status !== '' ? ", {$status}" : '')."] {$post->content}";
+            $posts[] = Str::limit($line, max(200, $left));
+            $left -= mb_strlen($line);
+
+            if ($left <= 0) {
+                break;
+            }
+        }
+
+        return $posts === [] ? '' : "\nWhat you posted in this chat on your own lately, which they may be answering:\n".UntrustedContent::wrap('your_posts', implode("\n\n", array_reverse($posts)));
+    }
+
     /** Determine whether a chat is private: nothing from it is remembered or kept. */
     private function isPrivate(Session $session): bool
     {
@@ -191,7 +244,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
 
         $quiet = $task->quiet ? "\nWhen it runs and nothing needs {$member}, reply with exactly ".config()->string('orb.quiet_reply').' and nothing else.' : '';
 
-        return "\nThis chat is the task below; work on it and update it as you go.\n".resolve(TaskSummary::class)->full($task).$quiet;
+        return "\nThis chat is the task below; work on it and update it as you go. Your last reply each time it runs is what {$member} gets in their main chat, so make it complete on its own. When a one-off task is finished, mark it done.\n".resolve(TaskSummary::class)->full($task).$quiet;
     }
 
     /** Get today's date in the workspace's time zone. */

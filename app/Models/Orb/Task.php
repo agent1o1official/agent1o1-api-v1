@@ -22,7 +22,7 @@ use Override;
 /**
  * Something a member and Orb are working on, with its own steps and chat; a scheduled task repeats through its trigger.
  *
- * Only the member marks a task done.
+ * Orb may close a one-off task when its work is done; the member can reopen it.
  *
  * @property TaskStatus $status
  * @property bool $needs_input

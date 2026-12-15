@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Change a task: its title, instructions, list, whether it needs the member, and its schedule.
  *
- * Only the member marks a task done; Orb can save, stop or bring one back.
+ * Orb may close a one-off task once its work is done, which the member can undo; only the member ends one that repeats.
  */
 final readonly class UpdateTask
 {
@@ -30,8 +30,8 @@ final readonly class UpdateTask
     {
         $status = $changes['status'] ?? null;
 
-        if ($status === TaskStatus::Done && ! $byMember) {
-            throw new TaskChangeRefused('Only the member can mark a task done.');
+        if ($status === TaskStatus::Done && ! $byMember && ($task->trigger->is_active ?? false) && filled($task->trigger->config['cron'] ?? null)) {
+            throw new TaskChangeRefused('This task repeats, so only the member can mark it done.');
         }
 
         return DB::transaction(function () use ($task, $changes, $status): Task {

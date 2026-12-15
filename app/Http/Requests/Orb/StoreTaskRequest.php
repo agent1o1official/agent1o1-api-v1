@@ -41,6 +41,7 @@ final class StoreTaskRequest extends FormRequest
             'steps.*' => ['string', 'max:255'],
             'preset' => ['nullable', Rule::enum(TaskPreset::class)],
             'quiet' => ['nullable', 'boolean'],
+            'start' => ['sometimes', 'boolean'],
             'options' => ['sometimes', 'nullable', 'array:minutes_before,external_only'],
             'options.minutes_before' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'options.external_only' => ['sometimes', 'boolean'],

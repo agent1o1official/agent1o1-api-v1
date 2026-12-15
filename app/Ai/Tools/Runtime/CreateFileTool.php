@@ -15,7 +15,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Throwable;
 
-/** Make a file for the person: text, a web page, data, or a PDF, Word or Excel document, kept with the workspace's work; the same name again is a new version. */
+/** Make a file for the person: text, a web page, data, or a PDF, Word, Excel or PowerPoint document, kept with the workspace's work; the same name again is a new version. */
 final readonly class CreateFileTool implements Tool
 {
     public const string NAME = 'create_file';
@@ -36,7 +36,7 @@ final readonly class CreateFileTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Makes a file and saves it to the workspace: md, txt, csv, json or html as written, pdf or docx from Markdown, or xlsx from rows. Use it when they ask for a file or the result is too long for a reply. Saving the same filename again in this conversation makes a new version.';
+        return 'Makes a file and saves it to the workspace: md, txt, csv, json or html as written, pdf, docx or pptx from Markdown, or xlsx from rows. Use it when they ask for a file or the result is too long for a reply. Saving the same filename again in this conversation makes a new version.';
     }
 
     /** Execute the tool. */
@@ -78,7 +78,7 @@ final readonly class CreateFileTool implements Tool
     {
         return [
             'filename' => $schema->string()->required()->description('With its extension, such as report.pdf.'),
-            'content' => $schema->string()->required()->description('The text. For pdf and docx: Markdown. For xlsx: JSON, either a list of rows (objects or lists) or {"sheets": [{"name": "...", "rows": [[...]]}]}.'),
+            'content' => $schema->string()->required()->description('The text. For pdf and docx: Markdown. For pptx: Markdown with slides separated by a line with ---, each with a # title and a few short bullets. For xlsx: JSON, either a list of rows (objects or lists) or {"sheets": [{"name": "...", "rows": [[...]]}]}.'),
             'title' => $schema->string(),
         ];
     }

@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 final readonly class TaskAnnouncer
 {
-    private const int EXCERPT_LENGTH = 280;
+    private const int MAX_CHARS = 12000;
 
     public function __construct(
         private Threads $threads,
@@ -37,7 +37,7 @@ final readonly class TaskAnnouncer
             return;
         }
 
-        $summary = $failed ? "\"{$task->title}\" couldn't finish: {$text}" : "{$task->title}: ".Str::limit(Str::squish($text), self::EXCERPT_LENGTH);
+        $summary = $failed ? "\"{$task->title}\" couldn't finish: {$text}" : "{$task->title}:".(str_contains(trim($text), "\n") ? "\n\n" : ' ').Str::limit(trim($text), self::MAX_CHARS);
 
         $message = $main->messages()->create([
             'role' => MessageRole::Orb,

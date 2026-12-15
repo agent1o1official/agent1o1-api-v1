@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Ai;
 
+use App\Enums\Ai\ModelEffort;
 use App\Enums\Ai\ModelSpeed;
 use App\Models\Billing\Plan;
 use App\Services\Ai\Catalog\ModelCatalogResolver;
@@ -90,6 +91,18 @@ class ModelCatalog extends Model
     public function hasHandedOver(): bool
     {
         return $this->isRetired() && filled($this->replacement_slug);
+    }
+
+    /**
+     * Get the effort levels it can be set to; none when it can't.
+     *
+     * @return list<ModelEffort>
+     */
+    public function efforts(): array
+    {
+        $levels = $this->capabilities['effort'] ?? null;
+
+        return array_values(array_filter(ModelEffort::cases(), fn (ModelEffort $effort): bool => is_array($levels) && in_array($effort->value, $levels, true)));
     }
 
     /** Get its context window in tokens, when known. */

@@ -17,7 +17,7 @@ use App\Models\Orb\Thread;
 use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Support\Facades\DB;
 
-/** Make a task with its own chat and steps, and its schedule when it repeats. */
+/** Make a task with its own chat and steps, and its schedule when it repeats; one Orb suggests waits for the member to accept it. */
 final readonly class CreateTask
 {
     public function __construct(private TaskSchedules $schedules) {}
@@ -54,6 +54,7 @@ final readonly class CreateTask
                 'thread_id' => $thread->id,
                 'title' => $title,
                 'instructions' => $new->instructions ?? $new->preset?->instructions(),
+                'status' => $new->origin === TaskOrigin::Suggestion ? TaskStatus::Suggested : TaskStatus::Active,
                 'needs_input' => $new->needsInput,
                 'origin' => $new->origin ?? ($schedule === null && $new->preset !== TaskPreset::MeetingPrep ? TaskOrigin::Ask : TaskOrigin::Schedule),
                 'preset' => $new->preset,

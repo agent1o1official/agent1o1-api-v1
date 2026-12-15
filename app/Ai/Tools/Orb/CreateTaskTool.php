@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Ai\Tools\Orb;
 
 use App\Actions\Orb\CreateTask;
+use App\Actions\Orb\StartTask;
 use App\Data\Orb\NewTask;
 use App\Enums\Orb\TaskOrigin;
 use App\Enums\Orb\TaskPreset;
+use App\Enums\Orb\TaskStatus;
 use App\Exceptions\ApiException;
 use App\Models\Auth\User;
+use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSummary;
@@ -22,7 +25,8 @@ final readonly class CreateTaskTool implements Tool
 {
     public const string NAME = 'create_task';
 
-    public function __construct(private Session $session) {}
+    /** @param  bool  $starts  whether a new task starts at once; one added while working on another waits, so tasks can't set each other off */
+    public function __construct(private Session $session, private bool $starts = true) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -33,7 +37,7 @@ final readonly class CreateTaskTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Adds a task to the person\'s task list, with its own page and chat. Use it for work that takes more than one reply, that they want tracked, or that repeats: a morning brief, check-ins, a follow-up at a set time, or a routine. A preset fills in a sensible title, instructions and schedule. Schedules are cron expressions in the workspace time zone, or run_once_at for a single time.';
+        return 'Adds a task to the person\'s task list, with its own page and chat. Use it for work that takes more than one reply, that they want tracked, or that repeats: a morning brief, check-ins, a follow-up at a set time, or a routine. It starts at once in its own chat, and its result comes to their main chat, so don\'t do the same work here too. A preset fills in a sensible title, instructions and schedule. Schedules are cron expressions in the workspace time zone, or run_once_at for a single time.';
     }
 
     /** Execute the tool. */
@@ -64,7 +68,13 @@ final readonly class CreateTaskTool implements Tool
             return "Couldn't add the task: {$e->getMessage()}";
         }
 
-        return 'Task added: '.resolve(TaskSummary::class)->line($task);
+        $line = resolve(TaskSummary::class)->line($task);
+
+        return match (true) {
+            $task->status === TaskStatus::Suggested => "Suggested, for them to accept: {$line}",
+            $this->starts && resolve(StartTask::class)->handle($task) instanceof Run => "Task added and started; its result will come to their main chat: {$line}",
+            default => "Task added: {$line}",
+        };
     }
 
     /**
@@ -83,7 +93,7 @@ final readonly class CreateTaskTool implements Tool
             'run_once_at' => $schema->string()->description('ISO date and time for a one-off run, such as a follow-up.'),
             'timezone' => $schema->string(),
             'quiet' => $schema->boolean()->description('Only report when something needs the person.'),
-            'suggested' => $schema->boolean()->description('True when you are suggesting it rather than they asked.'),
+            'suggested' => $schema->boolean()->description('True when you are suggesting it rather than they asked; it waits on their suggestions until they accept it.'),
         ];
     }
 }

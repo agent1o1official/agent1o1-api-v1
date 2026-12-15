@@ -8,6 +8,10 @@ return [
 
     'turn_timeout' => (int) env('RUNTIME_TURN_TIMEOUT', 280),
 
+    'stretch_seconds' => (int) env('RUNTIME_STRETCH_SECONDS', 480),
+
+    'max_continuations' => (int) env('RUNTIME_MAX_CONTINUATIONS', 8),
+
     'history_messages' => (int) env('RUNTIME_HISTORY_MESSAGES', 40),
 
     'turn_stale_after_minutes' => (int) env('RUNTIME_TURN_STALE_AFTER_MINUTES', 15),
@@ -18,6 +22,7 @@ return [
         'default_window_tokens' => 128_000,
         'history_share' => 0.6,
         'chars_per_token' => 3,
+        'shelve_tools_above' => (int) env('RUNTIME_SHELVE_TOOLS_ABOVE', 60),
         'tokens_per_tool' => 400,
         'output_tokens' => 8_192,
         'min_history_tokens' => 4_000,

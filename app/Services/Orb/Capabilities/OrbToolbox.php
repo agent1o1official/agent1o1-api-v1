@@ -71,7 +71,7 @@ final readonly class OrbToolbox
             ...$handoff,
             ...$imports,
             ...$search,
-            new CreateTaskTool($session),
+            new CreateTaskTool($session, starts: ! $task instanceof Task),
             new UpdateTaskTool($session, is_string($taskId) ? $taskId : null),
             new ListTasksTool($session),
             new AddRuleTool($session),

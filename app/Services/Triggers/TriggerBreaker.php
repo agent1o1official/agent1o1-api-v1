@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Triggers;
 
 use App\Actions\Notifications\SendNotification;
+use App\Contracts\Triggers\ForgivesMissedRuns;
 use App\Enums\Triggers\TriggerDisabledReason;
 use App\Models\Triggers\Trigger;
 use App\Notifications\Triggers\TriggerDisabled;
@@ -27,9 +28,13 @@ final readonly class TriggerBreaker
         }
     }
 
-    /** Count one more event in a row dropped without running, which is not the trigger's fault but still means it fires more than the workspace can run. */
+    /** Count one more event in a row dropped without running, which is not the trigger's fault but still means it fires more than the workspace can run; a target that forgives missed runs keeps its schedule. */
     public function recordSkip(Trigger $trigger): void
     {
+        if ($this->targets->find($trigger->target_type) instanceof ForgivesMissedRuns) {
+            return;
+        }
+
         $trigger->increment('consecutive_skip_count');
 
         if ($trigger->consecutive_skip_count >= config()->integer('triggers.skips_before_disable')) {

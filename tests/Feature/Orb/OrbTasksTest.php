@@ -128,7 +128,7 @@ it('stops scheduled runs when the task leaves the active list or all scheduled t
     $this->patchJson("{$this->base}/tasks/{$task->id}", ['schedule' => null])->assertOk()->assertJsonPath('data.task.schedule', null);
 });
 
-it('lets Orb add and update tasks with its tools, but never mark one done', function (): void {
+it('lets Orb add and update tasks with its tools, and close a one-off one', function (): void {
     RuntimeAgent::fake([
         new ToolCall('call_1', 'create_task', ['title' => 'Plan the offsite', 'steps' => ['Pick dates', 'Book venue']]),
         'Added it.',
@@ -150,10 +150,15 @@ it('lets Orb add and update tasks with its tools, but never mark one done', func
         ->and($task->steps)->toHaveCount(3)
         ->and($task->steps->first()?->done_at)->not->toBeNull();
     $this->getJson("{$this->base}/tasks")->assertJsonPath('data.tasks.0.needs_input', true);
+
+    RuntimeAgent::fake([new ToolCall('call_3', 'update_task', ['task_id' => $task->id, 'status' => 'done']), 'All done.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'The offsite is booked'])->assertCreated();
+    expect($task->refresh()->status)->toBe(TaskStatus::Done);
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['status' => 'active'])->assertOk()->assertJsonPath('data.task.status', 'active')->assertJsonPath('data.task.completed_at', null);
 });
 
 it('manages steps on the task page and keeps tasks to their member', function (): void {
-    $taskId = $this->postJson("{$this->base}/tasks", ['title' => 'Taxes', 'steps' => ['Gather receipts']])->json('data.task.id');
+    $taskId = $this->postJson("{$this->base}/tasks", ['title' => 'Taxes', 'start' => false, 'steps' => ['Gather receipts']])->json('data.task.id');
     $step = $this->postJson("{$this->base}/tasks/{$taskId}/steps", ['title' => 'File return'])->assertCreated()->assertJsonPath('data.step.position', 1)->json('data.step.id');
     $this->patchJson("{$this->base}/tasks/{$taskId}/steps/{$step}", ['done' => true])->assertOk()->assertJsonPath('data.step.done', true);
 

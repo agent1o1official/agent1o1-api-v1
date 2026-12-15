@@ -50,7 +50,7 @@ final readonly class SaveWorkTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Saves a finished piece of work to the person\'s Orbit, where they find it again: a brief or document (markdown), a deck (markdown, slides separated by a line with ---), a sheet (CSV), or a dashboard or site (one self-contained HTML page). Use it for anything bigger than a chat reply. Name the sources you used. To improve something you saved before, pass its id as replaces; that makes a new version.';
+        return 'Saves a finished piece of work to the person\'s Orbit, where they find it again: a brief or document (markdown), a deck (markdown, slides separated by a line with ---), a sheet (CSV), or a dashboard or site (one self-contained HTML page). Use it for anything bigger than a chat reply. When they want a PowerPoint, Word, Excel or PDF file to use elsewhere, make it with create_file as well. Name the sources you used. To improve something you saved before, pass its id as replaces; that makes a new version.';
     }
 
     /** Execute the tool. */
