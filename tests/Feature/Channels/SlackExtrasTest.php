@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Models\Agents\Agent;
+use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentPlaceChoice;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelMessage;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
+    config()->set('ai.pricing.price_enforcement', 'off');
+    config()->set('app.frontend_url', 'https://app.example.test');
+    $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    $this->email = 'customer@example.com';
+    Http::fake([
+        'slack.com/api/auth.test' => Http::response(['ok' => true, 'team_id' => 'T1', 'team' => 'Acme', 'user_id' => 'UBOT']),
+        'slack.com/api/chat.postMessage' => Http::response(['ok' => true, 'ts' => '1700.1']),
+        'slack.com/api/users.info' => fn () => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->email]]]),
+        'slack.com/api/canvases.create' => fn () => Http::response($this->canvases ?? ['ok' => false, 'error' => 'team_tier_cannot_create_channel_canvases']),
+        'slack.com/api/files.info*' => Http::response(['ok' => true, 'file' => ['permalink' => 'https://acme.slack.com/docs/F1']]),
+        'slack.com/api/*' => Http::response(['ok' => true]),
+    ]);
+    $this->workspace = Workspace::factory()->create();
+    $this->api = "/api/v1/workspaces/{$this->workspace->id}";
+    Passport::actingAs($this->workspace->owner);
+    $this->secret = str_repeat('s', 32);
+    $this->account = ChannelAccount::query()->findOrFail($this->postJson("{$this->api}/channels/accounts", ['kind' => 'slack', 'credentials' => ['bot_token' => 'xoxb-123', 'signing_secret' => $this->secret]])->assertCreated()->json('data.account.id'));
+    $this->agents = array_map(function (string $name): Agent {
+        $id = $this->postJson("{$this->api}/agents", ['name' => $name, 'instructions' => "You are {$name}."])->json('data.agent.id');
+        $this->postJson("{$this->api}/agents/{$id}/versions")->assertCreated();
+
+        return Agent::query()->findOrFail($id);
+    }, ['Support', 'Sales bot']);
+    $this->postJson("{$this->api}/agents/{$this->agents[0]->id}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
+});
+
+/** Send a signed Slack event. */
+function slackEvent(object $test, array $event): void
+{
+    static $number = 0;
+    $body = (string) json_encode(['type' => 'event_callback', 'event_id' => 'Ev'.$number++, 'event' => ['user' => 'U1', ...$event]]);
+    $at = time();
+    $test->call('POST', route('hooks.channels', ['account' => $test->account->id, 'secret' => $test->account->webhook_secret]), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SLACK_REQUEST_TIMESTAMP' => (string) $at, 'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$at}:{$body}", $test->secret)], $body)->assertOk();
+}
+
+/** Get what was sent to a Slack method. */
+function slackCalls(string $method): array
+{
+    return Http::recorded(fn (HttpRequest $request): bool => str_ends_with($request->url(), "/api/{$method}"))->map(fn (array $pair): array => $pair[0]->data())->values()->all();
+}
+
+it('shows a long reply while it is written, then puts the finished one in its place', function (): void {
+    RuntimeAgent::fake([str_repeat('All about shipping. ', 60), 'Short.']);
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> shipping?']);
+
+    expect(slackCalls('chat.postMessage'))->toHaveCount(1)
+        ->and(slackCalls('chat.postMessage')[0]['text'])->toEndWith(' …')
+        ->and(slackCalls('chat.update')[0])->toMatchArray(['channel' => 'C1', 'ts' => '1700.1', 'text' => trim(str_repeat('All about shipping. ', 60))])
+        ->and(ChannelMessage::query()->where('direction', 'out')->sole()->external_message_id)->toBe('1700.1');
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C2', 'ts' => '2.0', 'text' => '<@UBOT> ok?']);
+    expect(slackCalls('chat.postMessage')[1]['text'])->toBe('Short.')->and(slackCalls('chat.update'))->toHaveCount(1);
+});
+
+it('lets a member who manages agents pick who answers in a channel, and takes the words from anyone else as a message', function (): void {
+    RuntimeAgent::fake(['From support.', 'From sales.', 'From support again.', 'Elsewhere.']);
+    $say = fn (string $channel, string $ts, string $text) => slackEvent($this, ['type' => 'app_mention', 'channel' => $channel, 'ts' => $ts, 'text' => "<@UBOT> {$text}"]);
+
+    $say('C1', '1.0', 'use Sales bot');
+    expect(AgentPlaceChoice::query()->count())->toBe(0)->and(slackCalls('chat.postMessage')[0]['text'])->toBe('From support.');
+
+    $this->email = $this->workspace->owner->email;
+    $say('C1', '2.0', 'use sales bot');
+    expect(slackCalls('chat.postMessage')[1]['text'])->toBe('Sales bot answers here from now on.');
+
+    $say('C1', '3.0', 'hello');
+    expect(AgentConversation::query()->latest('id')->first()->agent_id)->toBe($this->agents[1]->id);
+    $say('C1', '4.0', 'agents');
+    expect(slackCalls('chat.postMessage')[3]['text'])->toContain('- Sales bot (answering now)')->toContain('- Support');
+
+    $say('C1', '5.0', 'clear');
+    $say('C1', '6.0', 'hello again');
+    $say('C2', '7.0', 'hello there');
+    expect(AgentConversation::query()->latest('id')->first()->agent_id)->toBe($this->agents[0]->id)
+        ->and(AgentConversation::query()->where('agent_id', $this->agents[1]->id)->count())->toBe(1);
+});
+
+it('puts a long answer in a canvas, or posts it whole when Slack won\'t', function (): void {
+    config()->set('channels.slack.canvas_min_chars', 200);
+    $answer = "# Plan\n\n".str_repeat('Do this. ', 40);
+    RuntimeAgent::fake([$answer, $answer]);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> plan']);
+    expect(slackCalls('chat.postMessage')[0]['text'])->toBe(trim($answer));
+
+    $this->canvases = ['ok' => true, 'canvas_id' => 'F1'];
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '2.0', 'text' => '<@UBOT> plan']);
+    expect(slackCalls('chat.postMessage')[1]['text'])->toContain('<https://acme.slack.com/docs/F1|Read the full answer>')
+        ->and(slackCalls('canvases.create')[1])->toMatchArray(['title' => 'Plan'])
+        ->and(slackCalls('canvases.access.set')[0]['channel_ids'])->toBe(['C1']);
+});
+
+it('previews links to its own workspace only', function (): void {
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Invoices <all>', 'slug' => 'invoices', 'description' => 'Sends them']);
+    $other = Workspace::factory()->create();
+    $theirs = Workflow::query()->create(['workspace_id' => $other->id, 'name' => 'Secret', 'slug' => 'secret']);
+    $link = fn (string $workspace, string $path): array => ['domain' => 'app.example.test', 'url' => "https://app.example.test/{$workspace}/{$path}"];
+
+    slackEvent($this, ['type' => 'link_shared', 'channel' => 'C1', 'message_ts' => '9.0', 'links' => [
+        $link($this->workspace->id, "workflows/{$workflow->id}"), $link($this->workspace->id, "agents/{$this->agents[0]->id}"),
+        $link($other->id, "workflows/{$theirs->id}"), $link($this->workspace->id, "workflows/{$theirs->id}"),
+        ['url' => "https://evil.test/{$this->workspace->id}/workflows/{$workflow->id}"],
+    ]]);
+
+    $unfurls = slackCalls('chat.unfurl')[0]['unfurls'];
+    expect($unfurls)->toHaveCount(2)->and(json_encode($unfurls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))->toContain('Invoices &lt;all&gt;')->toContain('Playbook · Draft')->not->toContain('Secret');
+});
+
+it('works in Slack\'s Agents panel: prompts, thinking, a title, and each chat apart', function (): void {
+    RuntimeAgent::fake(['One.', 'Two.']);
+    foreach (['10.0', '20.0'] as $thread) {
+        slackEvent($this, ['type' => 'assistant_thread_started', 'assistant_thread' => ['user_id' => 'U1', 'channel_id' => 'D1', 'thread_ts' => $thread]]);
+        slackEvent($this, ['type' => 'message', 'channel_type' => 'im', 'channel' => 'D1', 'ts' => "{$thread}1", 'thread_ts' => $thread, 'text' => "Question in {$thread}"]);
+    }
+
+    expect(slackCalls('assistant.threads.setSuggestedPrompts'))->toHaveCount(2)
+        ->and(slackCalls('assistant.threads.setStatus')[0])->toMatchArray(['channel_id' => 'D1', 'thread_ts' => '10.0'])
+        ->and(slackCalls('assistant.threads.setTitle')[1]['title'])->toBe('Question in 20.0')
+        ->and(array_column(slackCalls('chat.postMessage'), 'thread_ts'))->toBe(['10.0', '20.0'])
+        ->and(AgentConversation::query()->count())->toBe(2);
+});

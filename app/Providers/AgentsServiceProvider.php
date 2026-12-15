@@ -8,11 +8,15 @@ use App\Services\Agents\AgentChannelDestination;
 use App\Services\Agents\AgentCredentialUse;
 use App\Services\Agents\AgentCreditUse;
 use App\Services\Agents\AgentHost;
+use App\Services\Agents\AgentLinkPreview;
+use App\Services\Agents\AgentPersonalData;
 use App\Services\Agents\AgentTriggerTarget;
 use App\Services\Agents\Nodes\AgentNode;
 use App\Services\Agents\Nodes\AgentOptions;
 use App\Services\Agents\Nodes\AiRouteToAgentNode;
+use App\Services\Auth\PersonalData;
 use App\Services\Channels\ChannelDestinations;
+use App\Services\Channels\LinkPreviews;
 use App\Services\Integrations\Credentials\CredentialUsage;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Runtime\Hosts\SessionHosts;
@@ -26,6 +30,14 @@ final class AgentsServiceProvider extends ServiceProvider
     /** Register any application services. */
     public function register(): void
     {
+        $this->app->afterResolving(LinkPreviews::class, function (LinkPreviews $previews): void {
+            $previews->register($this->app->make(AgentLinkPreview::class));
+        });
+
+        $this->app->afterResolving(PersonalData::class, function (PersonalData $data): void {
+            $data->register($this->app->make(AgentPersonalData::class));
+        });
+
         $this->app->afterResolving(SessionHosts::class, function (SessionHosts $hosts): void {
             $hosts->register($this->app->make(AgentHost::class));
         });

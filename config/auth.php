@@ -151,4 +151,18 @@ return [
         'escalation_window_hours' => (int) env('AUTH_LOCKOUT_ESCALATION_WINDOW', 24),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Data Exports
+    |--------------------------------------------------------------------------
+    |
+    | How many days the file with someone's data can be downloaded before it
+    | is deleted.
+    |
+    */
+
+    'data_exports' => [
+        'keep_days' => (int) env('DATA_EXPORT_KEEP_DAYS', 7),
+    ],
+
 ];

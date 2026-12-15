@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\SuperAdmin\V1\System\ChannelBetaWorkspaceController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\ChannelHealthController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\ChannelInterestController;
+use App\Http\Controllers\Api\SuperAdmin\V1\System\ChannelPlanController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\ChannelSettingController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\FailedJobController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\FailedJobFlushController;
@@ -48,6 +49,7 @@ Route::prefix('system')->as('system.')->middleware($full)->group(function (): vo
         Route::post('maintenance/horizon/pause', [HorizonController::class, 'store'])->name('horizon.pause');
         Route::post('maintenance/horizon/continue', [HorizonController::class, 'destroy'])->name('horizon.continue');
         Route::post('maintenance/workers/restart', [WorkerRestartController::class, 'store'])->name('workers.restart');
+        Route::patch('channel-settings/{channel}/plan', [ChannelPlanController::class, 'update'])->where('channel', '[a-z]+')->name('channel-settings.plan');
         Route::patch('channel-settings/{channel}', [ChannelSettingController::class, 'update'])->where('channel', '[a-z]+')->name('channel-settings.update');
         Route::post('channel-settings/{channel}/beta-workspaces', [ChannelBetaWorkspaceController::class, 'store'])->where('channel', '[a-z]+')->name('channel-settings.beta.store');
         Route::delete('channel-settings/{channel}/beta-workspaces/{workspace}', [ChannelBetaWorkspaceController::class, 'destroy'])->where('channel', '[a-z]+')->whereUuid('workspace')->name('channel-settings.beta.destroy');

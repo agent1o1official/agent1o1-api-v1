@@ -16,7 +16,7 @@ final readonly class AgentChannelDestination implements ChannelDestination
 {
     public const string KEY = 'agent';
 
-    public function __construct(private ReceiveCustomerMessage $receive) {}
+    public function __construct(private ReceiveCustomerMessage $receive, private PlaceCommands $commands) {}
 
     /** Get the key accounts name it by. */
     public function key(): string
@@ -29,7 +29,7 @@ final readonly class AgentChannelDestination implements ChannelDestination
     {
         $deployment = AgentDeployment::query()->with('agent')->find($conversation->destination_id ?? $conversation->account->destination_id);
 
-        if ($deployment instanceof AgentDeployment) {
+        if ($deployment instanceof AgentDeployment && ! $this->commands->handle($deployment, $conversation, $message, $inbound)) {
             $this->receive->handle($deployment, $conversation, $message, $inbound);
         }
     }

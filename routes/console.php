@@ -15,6 +15,8 @@ Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping(
 
 Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->withoutOverlapping();
 
+Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
@@ -72,6 +74,8 @@ Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->
 Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.nightly_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled'));
 
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
+
+Schedule::command('super-admin:watch-channels')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 

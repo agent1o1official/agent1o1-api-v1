@@ -6,6 +6,7 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
@@ -29,7 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Discord through the platform's app: installed in a server by OAuth with an `/ask` command, its interactions arriving at one URL signed with Ed25519 and naming their server; replies go to the channel as the bot, with buttons.
  */
-final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, PostsToPlaces, RoutesByPayload
+final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
 {
     public const string COMMAND = 'ask';
 
@@ -164,6 +165,17 @@ final class DiscordDriver implements AcknowledgesEvents, ChannelDriver, PostsToP
         }
 
         return Cast::string($response->json('id'));
+    }
+
+    /** Change a message's text. */
+    public function edit(ChannelConversation $conversation, string $messageId, string $text): void
+    {
+        $response = Http::withHeaders(['Authorization' => 'Bot '.Cast::string(config('channels.discord.bot_token'))])->timeout(15)->asJson()
+            ->patch(self::API.'channels/'.Cast::string(($conversation->context ?? [])['channel_id'] ?? null)."/messages/{$messageId}", ['content' => mb_substr($text, 0, 2000), 'allowed_mentions' => ['parse' => []]]);
+
+        if ($response->failed()) {
+            throw new RuntimeException("Discord refused the change (HTTP {$response->status()}).");
+        }
     }
 
     /** Get what Discord can show. */

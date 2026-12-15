@@ -44,6 +44,7 @@ enum NotificationType: string
     case AgentChatNeedsAttention = 'agent.chat_needs_attention';
     case AgentReportReady = 'agent.report_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
+    case DataExportReady = 'auth.data_export_ready';
     case SecurityAlert = 'auth.security_alert';
     case ReferralJoined = 'referral.joined';
     case ReferralRewardGranted = 'referral.reward_granted';
@@ -82,6 +83,7 @@ enum NotificationType: string
             self::AgentChatNeedsAttention => 'A chat with an agent needs attention',
             self::AgentReportReady => 'A scheduled agent report',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
+            self::DataExportReady => 'Your data export is ready',
             self::SecurityAlert => 'Security alerts',
             self::ReferralJoined => 'Someone joins with your link',
             self::ReferralRewardGranted => 'You earn a referral reward',
@@ -246,6 +248,14 @@ enum NotificationType: string
                 mandatory: true,
                 actionLabel: 'Review your sessions',
             ),
+            self::DataExportReady => new NotificationDefinition(
+                category: NotificationCategory::Security,
+                severity: NotificationSeverity::Success,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+                mandatory: true,
+                actionLabel: 'Download your data',
+            ),
             self::ReferralJoined => new NotificationDefinition(
                 category: NotificationCategory::Referrals,
                 severity: NotificationSeverity::Info,
@@ -282,6 +292,10 @@ enum NotificationType: string
     {
         if ($this === self::SecurityAlert) {
             return '/settings/security';
+        }
+
+        if ($this === self::DataExportReady) {
+            return '/settings/privacy';
         }
 
         if ($this === self::ReferralJoined || $this === self::ReferralRewardGranted) {

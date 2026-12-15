@@ -6,9 +6,11 @@ namespace App\Models\Channels;
 
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\ChannelStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Override;
 
 /**
  * Whether one messaging channel is offered across the platform, and the note people see.
@@ -16,11 +18,19 @@ use Illuminate\Database\Eloquent\Model;
  * @property ChannelKind $kind
  * @property ChannelStatus $status
  * @property ?string $message
+ * @property bool $auto_pause whether it goes into maintenance by itself when its messages keep failing
+ * @property bool $paused_by_system
+ * @property ?string $scheduled_status
+ * @property ?CarbonImmutable $scheduled_for
  */
-#[Fillable(['kind', 'status', 'message'])]
+#[Fillable(['kind', 'status', 'message', 'auto_pause', 'paused_by_system', 'scheduled_status', 'scheduled_for', 'scheduled_by'])]
 class ChannelSetting extends Model
 {
     use HasUuids;
+
+    /** @var array<string, mixed> */
+    #[Override]
+    protected $attributes = ['status' => 'enabled', 'message' => null, 'auto_pause' => false, 'paused_by_system' => false, 'scheduled_status' => null, 'scheduled_for' => null, 'scheduled_by' => null];
 
     /**
      * Get the attributes that should be cast.
@@ -29,6 +39,6 @@ class ChannelSetting extends Model
      */
     protected function casts(): array
     {
-        return ['kind' => ChannelKind::class, 'status' => ChannelStatus::class];
+        return ['kind' => ChannelKind::class, 'status' => ChannelStatus::class, 'auto_pause' => 'boolean', 'paused_by_system' => 'boolean', 'scheduled_for' => 'datetime'];
     }
 }

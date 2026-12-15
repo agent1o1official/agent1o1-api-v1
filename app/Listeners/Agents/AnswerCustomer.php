@@ -13,11 +13,12 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\Turn;
 use App\Services\Agents\AgentHost;
+use App\Services\Channels\LiveReplies;
 
 /** When a deployed agent finishes a turn, send its reply to the customer; a failed turn sends the fallback message. */
 final readonly class AnswerCustomer
 {
-    public function __construct(private ReplyToCustomer $reply) {}
+    public function __construct(private ReplyToCustomer $reply, private LiveReplies $live) {}
 
     /** Handle the event. */
     public function handle(TurnFinished $event): void
@@ -39,7 +40,11 @@ final readonly class AnswerCustomer
             ? ($conversation->deployment->fallback_message ?? ReceiveCustomerMessage::DEFAULT_FALLBACK)
             : $this->answer($turn);
 
-        $this->reply->handle($conversation, $text, "agent:{$turn->id}");
+        $channel = $conversation->channelConversation;
+
+        if ($channel === null || trim($text) === '' || ! $this->live->finish($channel, "agent:{$turn->id}", $text)) {
+            $this->reply->handle($conversation, $text, "agent:{$turn->id}");
+        }
     }
 
     /** Get the reply without its source numbers, which a chat app has nothing to show for. */

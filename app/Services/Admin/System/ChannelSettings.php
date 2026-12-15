@@ -39,6 +39,9 @@ final readonly class ChannelSettings
             'label' => $kind->label(),
             'status' => ($settings->get($kind->value)->status ?? ChannelStatus::Enabled)->value,
             'message' => $settings->get($kind->value)?->message,
+            'auto_pause' => $settings->get($kind->value)->auto_pause ?? false,
+            'scheduled_status' => $settings->get($kind->value)?->scheduled_status,
+            'scheduled_for' => $settings->get($kind->value)?->scheduled_for,
             ...$this->impact($kind),
         ], ChannelKind::cases());
     }
@@ -64,20 +67,48 @@ final readonly class ChannelSettings
     /** Change a channel's status or note; opening it tells everyone waiting. */
     public function change(SuperAdmin $actor, ChannelKind $kind, ChannelStatus $status, ?string $message, string $reason): ChannelSetting
     {
+        $from = $this->settingStatus($kind);
+        $setting = $this->apply($kind, $status, $message, $reason, $actor);
+        $this->audit->record($actor, 'system.channel.updated', $setting, ['status' => $from->value], ['status' => $status->value, 'message' => $message], $reason);
+
+        return $setting;
+    }
+
+    /**
+     * Set what a channel does by itself: go into maintenance when its messages keep failing, and open at a set time.
+     *
+     * @param  array{auto_pause?: bool, scheduled_status?: ?string, scheduled_for?: ?string}  $changes
+     */
+    public function plan(SuperAdmin $actor, ChannelKind $kind, array $changes): ChannelSetting
+    {
+        $setting = ChannelSetting::query()->firstOrNew(['kind' => $kind->value]);
+        $before = $setting->only(array_keys($changes));
+
+        if (array_key_exists('scheduled_status', $changes)) {
+            $changes['scheduled_by'] = $changes['scheduled_status'] === null ? null : $actor->id;
+        }
+
+        $setting->fill($changes)->save();
+        $this->audit->record($actor, 'system.channel.planned', $setting, $before, $setting->only(array_keys($changes)));
+
+        return $setting;
+    }
+
+    /** Put a channel in a status, recording it and telling everyone waiting when it opens; by an admin, or by itself. */
+    public function apply(ChannelKind $kind, ChannelStatus $status, ?string $message, string $reason, ?SuperAdmin $actor, bool $bySystem = false): ChannelSetting
+    {
         $setting = ChannelSetting::query()->firstOrNew(['kind' => $kind->value]);
         $from = $setting->exists ? $setting->status : ChannelStatus::Enabled;
-        $setting->fill(['status' => $status, 'message' => $message])->save();
+        $setting->fill(['status' => $status, 'message' => $message, 'paused_by_system' => $bySystem])->save();
 
         if ($from !== $status) {
-            ChannelStatusChange::query()->create(['kind' => $kind->value, 'from_status' => $from->value, 'to_status' => $status->value, 'reason' => $reason, 'super_admin_id' => $actor->id]);
-            $this->alerter->raise('channel_status_changed', "{$kind->label()} is now {$status->value}: {$reason}", ['by' => $actor->email]);
+            ChannelStatusChange::query()->create(['kind' => $kind->value, 'from_status' => $from->value, 'to_status' => $status->value, 'reason' => $reason, 'super_admin_id' => $actor?->id]);
+            $this->alerter->raise('channel_status_changed', "{$kind->label()} is now {$status->value}: {$reason}", ['by' => $actor->email ?? 'system']);
 
             if (in_array($status, [ChannelStatus::Enabled, ChannelStatus::Beta], true)) {
                 $this->notifyWaiting($kind, $status);
             }
         }
-
-        $this->audit->record($actor, 'system.channel.updated', $setting, ['status' => $from->value], ['status' => $status->value, 'message' => $message], $reason);
 
         return $setting;
     }

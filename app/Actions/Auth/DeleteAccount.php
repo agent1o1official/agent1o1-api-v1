@@ -44,7 +44,9 @@ final readonly class DeleteAccount
         }
 
         $avatar = $user->avatarPath();
+        $exports = "data-exports/{$user->id}";
         $user->delete();
+        Storage::deleteDirectory($exports);
 
         if (is_string($avatar)) {
             Storage::delete($avatar);

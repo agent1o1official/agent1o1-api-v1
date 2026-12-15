@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Auth\PersonalData;
+use App\Services\Channels\LinkPreviews;
 use App\Services\Channels\SlackSteps;
 use App\Services\Integrations\Credentials\CredentialUsage;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Triggers\TriggerTargets;
+use App\Services\Workflows\RunLinkPreview;
 use App\Services\Workflows\RunWorkflowSlackStep;
 use App\Services\Workflows\WorkflowCredentialUse;
+use App\Services\Workflows\WorkflowLinkPreview;
 use App\Services\Workflows\WorkflowOptions;
+use App\Services\Workflows\WorkflowPersonalData;
 use App\Services\Workflows\WorkflowTriggerTarget;
 use Illuminate\Support\ServiceProvider;
 
@@ -20,6 +25,15 @@ final class WorkflowsServiceProvider extends ServiceProvider
     /** Register any application services. */
     public function register(): void
     {
+        $this->app->afterResolving(LinkPreviews::class, function (LinkPreviews $previews): void {
+            $previews->register($this->app->make(WorkflowLinkPreview::class));
+            $previews->register($this->app->make(RunLinkPreview::class));
+        });
+
+        $this->app->afterResolving(PersonalData::class, function (PersonalData $data): void {
+            $data->register($this->app->make(WorkflowPersonalData::class));
+        });
+
         $this->app->afterResolving(TriggerTargets::class, function (TriggerTargets $targets): void {
             $targets->register($this->app->make(WorkflowTriggerTarget::class));
         });

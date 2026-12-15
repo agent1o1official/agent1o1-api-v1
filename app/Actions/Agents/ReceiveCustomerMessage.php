@@ -15,6 +15,7 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
+use App\Services\Agents\PlaceCommands;
 use App\Services\Channels\ChannelOutbox;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -33,6 +34,7 @@ final readonly class ReceiveCustomerMessage
         private StartAgentConversation $start,
         private SendAgentMessage $send,
         private ChannelOutbox $outbox,
+        private PlaceCommands $places,
     ) {}
 
     /** Receive it. */
@@ -68,7 +70,9 @@ final readonly class ReceiveCustomerMessage
     /** Find the customer's ongoing conversation, or start one on the agent's published version. */
     private function conversation(AgentDeployment $deployment, ChannelConversation $channel, InboundMessage $inbound): AgentConversation
     {
+        $agent = $this->places->agentFor($deployment, $channel);
         $ongoing = AgentConversation::query()
+            ->where(fn (Builder $query): Builder => $query->where('agent_id', $agent->id)->orWhere('source', ConversationSource::Trigger))
             ->where('deployment_id', $deployment->id)
             ->where('channel_conversation_id', $channel->id)
             ->where(fn (Builder $query): Builder => $query->whereNotNull('handed_off_at')->orWhere('last_message_at', '>=', now()->subMinutes($deployment->idle_minutes)))
@@ -79,7 +83,7 @@ final readonly class ReceiveCustomerMessage
             return $ongoing;
         }
 
-        $conversation = $this->start->handle($deployment->agent, $channel->identity?->user, ConversationSource::Channel, title: $inbound->displayName ?? $channel->account->name);
+        $conversation = $this->start->handle($agent, $channel->identity?->user, ConversationSource::Channel, title: $inbound->displayName ?? $channel->account->name);
         $conversation->forceFill(['deployment_id' => $deployment->id, 'channel_conversation_id' => $channel->id])->save();
 
         return $conversation;

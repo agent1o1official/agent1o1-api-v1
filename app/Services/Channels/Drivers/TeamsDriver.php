@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -32,7 +33,7 @@ use Throwable;
  * `connect CODE` with a code from the app; replies go through the Bot
  * Connector API, with buttons on a card.
  */
-final class TeamsDriver implements ChannelDriver, RoutesByPayload
+final class TeamsDriver implements ChannelDriver, EditsMessages, RoutesByPayload
 {
     public const int CODE_MINUTES = 30;
 
@@ -152,6 +153,18 @@ final class TeamsDriver implements ChannelDriver, RoutesByPayload
         }
 
         return $this->activity(Cast::string($context['service_url'] ?? null), Cast::string($context['conversation_id'] ?? null), $activity);
+    }
+
+    /** Change a message's text. */
+    public function edit(ChannelConversation $conversation, string $messageId, string $text): void
+    {
+        $context = $conversation->context ?? [];
+        $response = Http::withToken($this->botToken())->timeout(15)->asJson()
+            ->put(rtrim(Cast::string($context['service_url'] ?? null), '/').'/v3/conversations/'.rawurlencode(Cast::string($context['conversation_id'] ?? null)).'/activities/'.rawurlencode($messageId), ['type' => 'message', 'id' => $messageId, 'text' => mb_substr($text, 0, 28000)]);
+
+        if ($response->failed()) {
+            throw new RuntimeException("Teams refused the change (HTTP {$response->status()}).");
+        }
     }
 
     /** Get what Teams can show. */

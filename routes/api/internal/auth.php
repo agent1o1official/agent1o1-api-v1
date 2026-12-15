@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Internal\V1\Auth\AuthEventController;
 use App\Http\Controllers\Api\Internal\V1\Auth\AvatarController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ChangePasswordController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ConfirmEmailChangeController;
+use App\Http\Controllers\Api\Internal\V1\Auth\DataExportController;
 use App\Http\Controllers\Api\Internal\V1\Auth\DeletionBlockerController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ForgotPasswordController;
 use App\Http\Controllers\Api\Internal\V1\Auth\LoginController;
@@ -74,6 +75,9 @@ Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): v
     Route::delete('pending-email', [PendingEmailController::class, 'destroy'])->name('pending-email.destroy');
     Route::post('avatar', [AvatarController::class, 'store'])->middleware('throttle:10,1')->name('avatar.store');
     Route::delete('avatar', [AvatarController::class, 'destroy'])->name('avatar.destroy');
+    Route::get('data-exports', [DataExportController::class, 'index'])->name('data-exports.index');
+    Route::post('data-exports', [DataExportController::class, 'store'])->middleware('throttle:5,60')->name('data-exports.store');
+    Route::get('data-exports/{export}/download', [DataExportController::class, 'show'])->whereUuid('export')->middleware('throttle:20,1')->name('data-exports.download');
     Route::get('deletion-blockers', [DeletionBlockerController::class, 'index'])->name('deletion-blockers');
     Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
     Route::post('dismiss-onboarding', [OnboardingController::class, 'destroy'])->name('onboarding.dismiss');

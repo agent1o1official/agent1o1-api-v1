@@ -5,27 +5,32 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
+use App\Data\Channels\LinkPreview;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Jobs\Channels\StartSlackStepJob;
+use App\Jobs\Channels\TouchSlackJob;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\SlackWorkflowStep;
+use App\Services\Channels\LinkPreviews;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -38,7 +43,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
+final class SlackDriver implements ChannelDriver, EditsMessages, PostsToPlaces, RoutesByPayload
 {
     private const string API = 'https://slack.com/api/';
 
@@ -140,13 +145,31 @@ final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
             return [];
         }
 
+        if (($payload['type'] ?? null) === 'event_callback' && in_array($event['type'] ?? null, ['link_shared', 'assistant_thread_started'], true)) {
+            $panel = Cast::array($event['assistant_thread'] ?? []);
+
+            if ($panel !== []) {
+                Cache::put($this->panelKey($account, Cast::string($panel['channel_id'] ?? null), Cast::string($panel['thread_ts'] ?? null)), true, now()->addDays(30));
+            }
+
+            dispatch(new TouchSlackJob($account->id, $event));
+
+            return [];
+        }
+
         if (($payload['type'] ?? null) !== 'event_callback' || ! $this->isForUs($account, $event)) {
             return [];
         }
 
         $channel = Cast::string($event['channel']);
         $thread = Cast::string($event['thread_ts'] ?? $event['ts']);
-        $direct = ($event['channel_type'] ?? null) === 'im';
+        $inPanel = isset($event['thread_ts']) && Cache::has($this->panelKey($account, $channel, $thread));
+        $direct = ($event['channel_type'] ?? null) === 'im' && ! $inPanel;
+
+        if ($inPanel) {
+            dispatch(new TouchSlackJob($account->id, $event));
+        }
+
         $botUser = Cast::string($account->settings['bot_user_id'] ?? null);
         $text = $botUser === '' ? Cast::string($event['text'] ?? null) : str_replace("<@{$botUser}>", '', Cast::string($event['text'] ?? null));
 
@@ -165,6 +188,11 @@ final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
     {
         $context = $conversation->context ?? [];
         $text = mb_substr($message->text, 0, $this->capabilities()->maxTextLength);
+
+        if ($message->buttons === [] && mb_strlen($text) >= config()->integer('channels.slack.canvas_min_chars', 4000)) {
+            $text = $this->asCanvas($conversation->account, Cast::string($context['channel'] ?? null), $text) ?? $text;
+        }
+
         $blocks = $message->buttons === [] ? null : [
             ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr($text, 0, 3000)]],
             ['type' => 'actions', 'elements' => array_map(fn (Button $button): array => ['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => mb_substr($button->label, 0, 75)], 'action_id' => substr($button->id, 0, 255), 'value' => substr($button->id, 0, 2000)], array_slice($message->buttons, 0, $this->capabilities()->maxButtons))],
@@ -179,6 +207,73 @@ final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
         ], fn (mixed $value): bool => $value !== null));
 
         return Cast::string($response->json('ts'));
+    }
+
+    /** Change a message's text; a long one becomes a canvas, as when it is sent. */
+    public function edit(ChannelConversation $conversation, string $messageId, string $text): void
+    {
+        $channel = Cast::string(($conversation->context ?? [])['channel'] ?? null);
+        $finished = ! str_ends_with($text, ' …');
+        $canvas = $finished && mb_strlen($text) >= config()->integer('channels.slack.canvas_min_chars', 4000) ? $this->asCanvas($conversation->account, $channel, $text) : null;
+
+        $this->call($conversation->account->credential('bot_token') ?? '', 'chat.update', ['channel' => $channel, 'ts' => $messageId, 'text' => mb_substr($canvas ?? $text, 0, $this->capabilities()->maxTextLength)]);
+    }
+
+    /**
+     * Show cards for the app's links shared in a channel.
+     *
+     * @param  array<array-key, mixed>  $event
+     */
+    public function previewLinks(ChannelAccount $account, array $event, LinkPreviews $previews): void
+    {
+        $unfurls = [];
+
+        foreach (Cast::rows($event['links'] ?? []) as $link) {
+            $url = Cast::string($link['url'] ?? null);
+            $preview = $previews->for($account->workspace, $url);
+
+            if ($preview instanceof LinkPreview) {
+                $unfurls[$url] = ['blocks' => [
+                    ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*<{$url}|".$this->escape($preview->title).'>*'.($preview->description === null ? '' : "\n".$this->escape(Str::limit($preview->description, 200)))]],
+                    ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => $this->escape($preview->kind)]]],
+                ]];
+            }
+        }
+
+        if ($unfurls !== []) {
+            $this->call($account->credential('bot_token') ?? '', 'chat.unfurl', ['channel' => Cast::string($event['channel'] ?? null), 'ts' => Cast::string($event['message_ts'] ?? null), 'unfurls' => $unfurls]);
+        }
+    }
+
+    /**
+     * Offer something to ask when someone opens a chat in Slack's Agents panel.
+     *
+     * @param  array<array-key, mixed>  $event
+     */
+    public function greet(ChannelAccount $account, array $event): void
+    {
+        $thread = Cast::array($event['assistant_thread'] ?? []);
+        $prompts = array_map(fn (string $prompt): array => ['title' => $prompt, 'message' => $prompt], array_slice(Cast::strings(is_array($account->settings['suggested_prompts'] ?? null) ? $account->settings['suggested_prompts'] : ['What can you help me with?']), 0, 4));
+
+        $this->call($account->credential('bot_token') ?? '', 'assistant.threads.setSuggestedPrompts', ['channel_id' => Cast::string($thread['channel_id'] ?? null), 'thread_ts' => Cast::string($thread['thread_ts'] ?? null), 'prompts' => $prompts]);
+    }
+
+    /**
+     * Show that an answer is on its way in the Agents panel, and title a new chat by its first message.
+     *
+     * @param  array<array-key, mixed>  $event
+     */
+    public function showThinking(ChannelAccount $account, array $event): void
+    {
+        $token = $account->credential('bot_token') ?? '';
+        $thread = ['channel_id' => Cast::string($event['channel'] ?? null), 'thread_ts' => Cast::string($event['thread_ts'] ?? null)];
+        $title = Str::limit(Str::squish(Cast::string($event['text'] ?? null)), 60);
+
+        $this->call($token, 'assistant.threads.setStatus', [...$thread, 'status' => 'is thinking…']);
+
+        if ($title !== '' && Cache::add($this->panelKey($account, $thread['channel_id'], $thread['thread_ts']).':titled', true, now()->addDays(30))) {
+            $this->call($token, 'assistant.threads.setTitle', [...$thread, 'title' => $title]);
+        }
     }
 
     /** Get what Slack can show. */
@@ -338,6 +433,35 @@ final class SlackDriver implements ChannelDriver, PostsToPlaces, RoutesByPayload
         }
 
         return $request->all();
+    }
+
+    /** Put a long answer in a canvas and get its opening with a link to the rest; null when Slack won't, which free plans don't. */
+    private function asCanvas(ChannelAccount $account, string $channel, string $text): ?string
+    {
+        $token = $account->credential('bot_token') ?? '';
+        $title = Str::limit(trim(ltrim(Str::before(trim($text), "\n"), '# ')), 80);
+
+        try {
+            $canvas = Cast::string($this->call($token, 'canvases.create', ['title' => $title, 'document_content' => ['type' => 'markdown', 'markdown' => $text]])->json('canvas_id'));
+            $this->call($token, 'canvases.access.set', ['canvas_id' => $canvas, 'access_level' => 'read', 'channel_ids' => [$channel]]);
+            $link = Cast::string(Http::withToken($token)->timeout(15)->get(self::API.'files.info', ['file' => $canvas])->json('file.permalink'));
+        } catch (RuntimeException) {
+            return null;
+        }
+
+        return $link === '' ? null : Str::limit($text, 600)."\n\n<{$link}|Read the full answer>";
+    }
+
+    /** Keep text from being read as Slack markup. */
+    private function escape(string $text): string
+    {
+        return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
+    }
+
+    /** Name the mark that a thread is in Slack's Agents panel; Slack doesn't say so on its messages. */
+    private function panelKey(ChannelAccount $account, string $channel, string $thread): string
+    {
+        return "slack-panel:{$account->id}:{$channel}:{$thread}";
     }
 
     /** Get the secret an account's events are signed with. */

@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelInterest;
+use App\Models\Channels\ChannelMessage;
+use App\Models\Channels\ChannelSetting;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Channels\ChannelOpened;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,4 +53,30 @@ it('answers the system health views', function (): void {
     }
 
     $this->postJson('/api/super-admin/v1/system/failed-jobs/flush', stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.deleted', 0);
+});
+
+it('opens a channel at its set time, and pauses and brings back one whose messages fail', function (): void {
+    Notification::fake();
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/discord', ['status' => 'coming_soon', 'reason' => 'Not ready for launch yet'], $this->headers)->assertOk();
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/discord/plan', ['scheduled_status' => 'enabled', 'scheduled_for' => now()->addHour()->toIso8601String()], $this->headers)->assertOk();
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram/plan', ['auto_pause' => true], $this->headers)->assertOk()->assertJsonPath('data.auto_pause', true);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => 'Bot', 'external_id' => '1', 'webhook_secret' => 'x']);
+    $status = fn (string $kind): string => ChannelSetting::query()->where('kind', $kind)->sole()->status->value;
+
+    $this->artisan('super-admin:watch-channels')->assertSuccessful();
+    expect($status('discord'))->toBe('coming_soon')->and($status('telegram'))->toBe('enabled');
+
+    foreach (range(1, 20) as $number) {
+        ChannelMessage::query()->create(['account_id' => $account->id, 'direction' => 'out', 'status' => $number > 5 ? 'failed' : 'sent', 'idempotency_key' => "m{$number}", 'text' => 'x']);
+    }
+    $this->artisan('super-admin:watch-channels')->assertSuccessful();
+    expect($status('telegram'))->toBe('maintenance');
+
+    $this->travel(61)->minutes();
+    $this->artisan('super-admin:watch-channels')->assertSuccessful();
+    expect($status('discord'))->toBe('enabled')->and($status('telegram'))->toBe('enabled');
+
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => 'maintenance', 'reason' => 'Planned work tonight'], superAdminHeaders($this->admin))->assertOk();
+    $this->artisan('super-admin:watch-channels')->assertSuccessful();
+    expect($status('telegram'))->toBe('maintenance');
 });

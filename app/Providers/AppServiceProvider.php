@@ -35,6 +35,7 @@ use App\Models\Agents\AgentEvalCase;
 use App\Models\Agents\AgentEvalResult;
 use App\Models\Agents\AgentEvalRun;
 use App\Models\Agents\AgentEvalSuite;
+use App\Models\Agents\AgentPlaceChoice;
 use App\Models\Agents\AgentPlan;
 use App\Models\Agents\AgentPolicy;
 use App\Models\Agents\AgentReflection;
@@ -63,6 +64,7 @@ use App\Models\Artifacts\Artifact;
 use App\Models\Artifacts\ArtifactShare;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
+use App\Models\Auth\DataExport;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
@@ -179,11 +181,15 @@ use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
+use App\Services\Auth\AccountPersonalData;
+use App\Services\Auth\PersonalData;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Guardrails\CostGuard;
 use App\Services\Billing\PlanLimits;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Knowledge\KnowledgePersonalData;
+use App\Services\Notifications\NotificationPersonalData;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
@@ -211,6 +217,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->afterResolving(PersonalData::class, function (PersonalData $data): void {
+            $data->register($this->app->make(AccountPersonalData::class));
+            $data->register($this->app->make(NotificationPersonalData::class));
+            $data->register($this->app->make(KnowledgePersonalData::class));
+        });
+
         //
     }
 
@@ -271,6 +283,8 @@ class AppServiceProvider extends ServiceProvider
             'subscription_cancellation' => SubscriptionCancellation::class,
             'free_credit_claim' => FreeCreditClaim::class,
             'trial_claim' => TrialClaim::class,
+            'data_export' => DataExport::class,
+            'agent_place_choice' => AgentPlaceChoice::class,
             'agent_score' => AgentScore::class,
             'agent_scoring_settings' => AgentScoringSettings::class,
             'agent_plan' => AgentPlan::class,

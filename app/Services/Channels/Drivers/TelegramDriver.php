@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -31,7 +32,7 @@ use Throwable;
  * In a group the bot answers only a command or a message that names it, and
  * the group is one conversation (a forum topic its own).
  */
-final class TelegramDriver implements ChannelDriver, PostsToPlaces
+final class TelegramDriver implements ChannelDriver, EditsMessages, PostsToPlaces
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -145,6 +146,12 @@ final class TelegramDriver implements ChannelDriver, PostsToPlaces
         ], fn (mixed $value): bool => $value !== null));
 
         return Cast::string($response->json('result.message_id'));
+    }
+
+    /** Change a message's text. */
+    public function edit(ChannelConversation $conversation, string $messageId, string $text): void
+    {
+        $this->call($conversation->account->credential('token') ?? '', 'editMessageText', ['chat_id' => Cast::string($conversation->context['chat_id'] ?? null), 'message_id' => (int) $messageId, 'text' => mb_substr($text, 0, self::MAX_TEXT), 'link_preview_options' => ['is_disabled' => true]]);
     }
 
     /** Get what Telegram can show. */

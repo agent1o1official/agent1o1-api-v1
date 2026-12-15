@@ -6,8 +6,10 @@ namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
 use App\Models\Workspaces\Workspace;
+use App\Services\Auth\PersonalData;
 use App\Services\Billing\Guardrails\CostGuard;
 use App\Services\Billing\PlanLimits;
+use App\Services\Billing\Referrals\ReferralPersonalData;
 use Illuminate\Support\ServiceProvider;
 use Stripe\StripeClient;
 
@@ -19,6 +21,10 @@ class BillingServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->afterResolving(PersonalData::class, function (PersonalData $data): void {
+            $data->register($this->app->make(ReferralPersonalData::class));
+        });
+
         $this->app->singleton(PlanLimits::class);
         $this->app->singleton(CostGuard::class);
 
