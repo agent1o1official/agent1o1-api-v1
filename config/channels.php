@@ -20,6 +20,18 @@ return [
         ],
     ],
 
+    'web' => [
+        'daily_message_limit' => (int) env('CHAT_PAGE_DAILY_MESSAGES', 500),
+        'messages_per_conversation' => 50,
+        'max_message_chars' => 4000,
+        'files_per_message' => 3,
+        'files_per_conversation' => 10,
+        'max_file_kilobytes' => 10240,
+        'starts_per_address_per_day' => (int) env('CHAT_PAGE_STARTS_PER_ADDRESS', 30),
+        'messages_per_address_per_day' => (int) env('CHAT_PAGE_MESSAGES_PER_ADDRESS', 150),
+        'turnstile_secret' => env('CHAT_PAGE_TURNSTILE_SECRET'),
+    ],
+
     'email' => [
         'inbound_domain' => env('CHANNELS_EMAIL_INBOUND_DOMAIN'),
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),

@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Actions\Orb\ReceiveMessage;
+use App\Http\Controllers\Api\Internal\V1\Runtime\SessionController;
 use App\Models\Auth\User;
+use App\Models\Orb\Thread;
 use App\Providers\AppServiceProvider;
+use App\Services\Runtime\Loop\TurnLoop;
 
 /*
 |--------------------------------------------------------------------------
@@ -84,22 +88,22 @@ function layerViolations(string $class, array $uses): array
 it('finds the area in every folder', function (string $class, ?string $area): void {
     expect(areaOf($class))->toBe($area);
 })->with([
-    ['App\Actions\Orb\ReceiveMessage', 'Orb'],
+    [ReceiveMessage::class, 'Orb'],
     ['App\Ai\Agents\Orb\OrbAgent', 'Orb'],
     ['App\Models\Notifications\InboxItem', 'Notifications'],
     ['App\Notifications\Billing\InvoicePaid', 'Billing'],
-    ['App\Http\Controllers\Api\Internal\V1\Runtime\SessionController', 'Runtime'],
+    [SessionController::class, 'Runtime'],
     ['App\Http\Controllers\Api\SuperAdmin\V1\Customers\CustomerController', 'Admin'],
     [AppServiceProvider::class, null],
     ['App\Models\Auth', null],
 ]);
 
 it('flags a lower layer that uses a higher one', function (): void {
-    expect(layerViolations('App\Services\Runtime\Loop\TurnLoop', ['App\Models\Orb\Thread', User::class]))
-        ->toBe(['App\Models\Orb\Thread'])
+    expect(layerViolations(TurnLoop::class, [Thread::class, User::class]))
+        ->toBe([Thread::class])
         ->and(layerViolations('App\Actions\Billing\ChargeCredits', ['App\Services\Admin\Alerts\RaiseAlert']))
         ->toBe(['App\Services\Admin\Alerts\RaiseAlert'])
-        ->and(layerViolations('App\Actions\Orb\ReceiveMessage', ['App\Services\Runtime\Loop\TurnLoop']))
+        ->and(layerViolations(ReceiveMessage::class, [TurnLoop::class]))
         ->toBe([]);
 });
 

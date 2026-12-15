@@ -17,11 +17,13 @@ final readonly class SendAgentMessage
     public function __construct(private TurnLoop $loop) {}
 
     /**
-     * Send it.
+     * Send it, with the files that came with it.
+     *
+     * @param  list<string>  $attachments  artifact ids
      *
      * @throws InsufficientCredits
      */
-    public function handle(AgentConversation $conversation, string $text, ?string $runId = null): Turn
+    public function handle(AgentConversation $conversation, string $text, ?string $runId = null, array $attachments = []): Turn
     {
         $session = $conversation->runtimeSession;
 
@@ -29,7 +31,7 @@ final readonly class SendAgentMessage
             throw new RuntimeException('The conversation has no session.');
         }
 
-        $turn = $this->loop->send($session, $text, $runId);
+        $turn = $this->loop->send($session, $text, $runId, $attachments);
         $conversation->forceFill(['last_message_at' => now(), 'title' => $conversation->title ?? $session->refresh()->title])->save();
 
         return $turn;

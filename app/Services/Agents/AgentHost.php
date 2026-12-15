@@ -20,6 +20,7 @@ use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Channels\ChannelKind;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Runtime\Screening;
 use App\Enums\Workspaces\Permission;
@@ -31,6 +32,7 @@ use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
+use App\Services\Agents\ChatPages\ChatPages;
 use App\Services\Agents\Trust\AgentTrust;
 use App\Services\Agents\Versions\AgentSnapshots;
 use App\Services\Ai\Catalog\WorkspaceModels;
@@ -47,6 +49,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         private AgentSnapshots $snapshots,
         private WorkspaceModels $models,
         private AgentTrust $trust,
+        private ChatPages $chatPages,
     ) {}
 
     /** Get the key sessions name this host by. */
@@ -198,7 +201,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     }
 
     /**
-     * Refuse every change for a read-only agent, and in an eval case; let a tool a person trusted run without asking.
+     * Refuse every change for a read-only agent, in an eval case, and for a visitor on a chat page that doesn't allow actions; let a tool a person trusted run without asking.
      *
      * @param  array<string, mixed>  $arguments
      */
@@ -218,6 +221,10 @@ final readonly class AgentHost implements ScreensActions, SessionHost
             return new ActionVerdict(Screening::Refuse, 'this agent is read-only');
         }
 
+        if ($this->isForReadOnlyVisitor($session)) {
+            return new ActionVerdict(Screening::Refuse, 'visitors on this chat page can\'t set off actions');
+        }
+
         return $agent instanceof AgentDefinition && $this->trust->allows($agent->agentId, $tool) ? new ActionVerdict(Screening::Allow, 'a person trusted this agent to run it without asking') : null;
     }
 
@@ -234,6 +241,14 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         $name = $channel->identity->display_name ?? null;
 
         return "\nYou are talking with a customer".($name === null ? '' : " ({$name})")." on {$channel->account->kind->label()}. They are not a member of the workspace: share only what your instructions allow, and keep replies short enough for a chat.";
+    }
+
+    /** Determine whether the session answers a visitor whose chat page only lets the agent read. */
+    private function isForReadOnlyVisitor(Session $session): bool
+    {
+        $account = AgentConversation::query()->with('channelConversation.account')->find($session->host_id)?->channelConversation?->account;
+
+        return $account?->kind === ChannelKind::Web && ! $this->chatPages->allowsActions($account);
     }
 
     /** Determine whether the session answers an eval case. */

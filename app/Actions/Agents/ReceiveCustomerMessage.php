@@ -59,7 +59,7 @@ final readonly class ReceiveCustomerMessage
         }
 
         try {
-            $this->send->handle($conversation, $inbound->text);
+            $this->send->handle($conversation, $inbound->text, attachments: $inbound->attachments);
         } catch (InsufficientCredits) {
             $this->fallback($deployment, $channel, $message);
         }

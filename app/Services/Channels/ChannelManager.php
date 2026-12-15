@@ -13,6 +13,7 @@ use App\Services\Channels\Drivers\SlackDriver;
 use App\Services\Channels\Drivers\SmsDriver;
 use App\Services\Channels\Drivers\TeamsDriver;
 use App\Services\Channels\Drivers\TelegramDriver;
+use App\Services\Channels\Drivers\WebDriver;
 use App\Services\Channels\Drivers\WhatsAppDriver;
 use Illuminate\Support\Manager;
 use InvalidArgumentException;
@@ -82,6 +83,12 @@ final class ChannelManager extends Manager
     protected function createWhatsappDriver(): ChannelDriver
     {
         return new WhatsAppDriver;
+    }
+
+    /** Create the chat page driver. */
+    protected function createWebDriver(): ChannelDriver
+    {
+        return new WebDriver;
     }
 
     /** Determine whether a service has a driver. */

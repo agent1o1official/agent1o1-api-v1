@@ -14,6 +14,7 @@ enum ChannelKind: string
     case Discord = 'discord';
     case Email = 'email';
     case Sms = 'sms';
+    case Web = 'web';
 
     /** Get its name for people. */
     public function label(): string
@@ -26,6 +27,7 @@ enum ChannelKind: string
             self::Discord => 'Discord',
             self::Email => 'Email',
             self::Sms => 'SMS',
+            self::Web => 'Chat page',
         };
     }
 }

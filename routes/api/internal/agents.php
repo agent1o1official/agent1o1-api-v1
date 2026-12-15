@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Agents\AgentChatPageController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentConversationController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentConversationMessageController;
@@ -22,6 +23,11 @@ use App\Http\Controllers\Api\Internal\V1\Agents\AgentToolController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentTrustController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentVersionController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentVersionRestoreController;
+use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatAttachmentController;
+use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatConversationController;
+use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatMessageController;
+use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatPageController;
+use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatUnlockController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('agents.')->group(function (): void {
@@ -68,8 +74,21 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::delete('agents/{agent}/memories/{memory}', [AgentMemoryController::class, 'destroy'])->whereUuid(['agent', 'memory'])->name('memories.destroy');
     Route::get('agent-reflections/{reflection}', [AgentReflectionController::class, 'show'])->whereUuid('reflection')->name('reflections.show');
     Route::get('agent-reflection-runs/{run}', [AgentReflectionRunController::class, 'show'])->whereUuid('run')->name('reflection-runs.show');
+    Route::get('agents/{agent}/chat-page', [AgentChatPageController::class, 'show'])->whereUuid('agent')->name('chat-page.show');
+    Route::post('agents/{agent}/chat-page', [AgentChatPageController::class, 'store'])->whereUuid('agent')->name('chat-page.store');
+    Route::patch('agents/{agent}/chat-page', [AgentChatPageController::class, 'update'])->whereUuid('agent')->name('chat-page.update');
+    Route::delete('agents/{agent}/chat-page', [AgentChatPageController::class, 'destroy'])->whereUuid('agent')->name('chat-page.destroy');
     Route::get('agents/{agent}/deployments', [AgentDeploymentController::class, 'index'])->whereUuid('agent')->name('deployments.index');
     Route::post('agents/{agent}/deployments', [AgentDeploymentController::class, 'store'])->whereUuid('agent')->name('deployments.store');
     Route::patch('agent-deployments/{deployment}', [AgentDeploymentController::class, 'update'])->whereUuid('deployment')->name('deployments.update');
     Route::delete('agent-deployments/{deployment}', [AgentDeploymentController::class, 'destroy'])->whereUuid('deployment')->name('deployments.destroy');
+});
+
+Route::prefix('a/{slug}')->where(['slug' => '[A-Za-z0-9-]{3,64}'])->as('public-chat.')->group(function (): void {
+    Route::get('/', [PublicChatPageController::class, 'show'])->middleware('throttle:chat-page-reads')->name('show');
+    Route::post('unlock', [PublicChatUnlockController::class, 'store'])->middleware('throttle:chat-page-unlock')->name('unlock');
+    Route::post('conversation', [PublicChatConversationController::class, 'store'])->middleware('throttle:chat-page-starts')->name('conversation.store');
+    Route::get('conversation', [PublicChatConversationController::class, 'show'])->middleware('throttle:chat-page-reads')->name('conversation.show');
+    Route::post('conversation/messages', [PublicChatMessageController::class, 'store'])->middleware('throttle:chat-page-messages')->name('messages.store');
+    Route::get('conversation/attachments/{attachment}', [PublicChatAttachmentController::class, 'show'])->whereUuid('attachment')->middleware('throttle:chat-page-reads')->name('attachments.show');
 });

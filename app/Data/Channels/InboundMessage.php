@@ -12,6 +12,7 @@ final readonly class InboundMessage
     /**
      * @param  array<string, mixed>  $context  what the driver needs to answer in place (chat id, thread ts...)
      * @param  array<string, mixed>  $raw
+     * @param  list<string>  $attachments  artifact ids
      */
     public function __construct(
         public string $eventId,
@@ -25,5 +26,6 @@ final readonly class InboundMessage
         public ?string $externalMessageId = null,
         public array $context = [],
         public array $raw = [],
+        public array $attachments = [],
     ) {}
 }

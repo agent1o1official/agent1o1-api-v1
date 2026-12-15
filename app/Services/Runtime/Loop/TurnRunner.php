@@ -19,6 +19,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runtime\Context\PromptFiles;
 use App\Services\Runtime\Context\TurnContext;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Runtime\SubAgents\SubagentTasks;
@@ -48,6 +49,7 @@ final readonly class TurnRunner
         private CreditGate $creditGate,
         private TurnLoop $loop,
         private SubagentTasks $subagents,
+        private PromptFiles $files,
     ) {}
 
     /** Run the turn. */
@@ -76,7 +78,7 @@ final readonly class TurnRunner
 
             $outcome = $this->calls->run(
                 new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn, reason: $host->chargeReason()),
-                fn (array $providers): array => $this->consume($turn, $host, $agent->stream($turn->userMessage->content, provider: $providers)),
+                fn (array $providers): array => $this->consume($turn, $host, $agent->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
             );
 
             [$text, $cancelled, $calls, $results] = $outcome->result;

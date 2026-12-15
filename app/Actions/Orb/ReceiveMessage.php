@@ -44,21 +44,22 @@ final readonly class ReceiveMessage
         }
 
         $thread = $this->thread($incoming);
+        $files = $this->files($incoming);
         $session = $this->threads->session($thread);
 
-        $message = DB::transaction(function () use ($incoming, $thread): Message {
+        $message = DB::transaction(function () use ($incoming, $thread, $files): Message {
             $thread->forceFill(['reply_to_conversation_id' => $incoming->replyTo, 'last_message_at' => now()])->save();
 
             return $thread->messages()->create([
                 'role' => MessageRole::User,
                 'content' => $incoming->text,
-                'attachments' => $incoming->attachments === [] ? null : $incoming->attachments,
+                'attachments' => $files === [] ? null : array_keys($files),
                 'source' => $incoming->source,
             ]);
         });
 
         $this->delivery->send($message);
-        $turn = $this->loop->send($session, $this->prompt($incoming));
+        $turn = $this->loop->send($session, $this->prompt($incoming->text, $files), attachments: array_keys($files));
         $message->forceFill(['runtime_turn_id' => $turn->id])->save();
 
         return $message;
@@ -79,15 +80,30 @@ final readonly class ReceiveMessage
         return $this->threads->main($incoming->workspace->id, $incoming->user->id);
     }
 
-    /** Get what Orb is asked: the text, with the files that came with it named. */
-    private function prompt(IncomingMessage $incoming): string
+    /**
+     * Get the files sent that the member may open, by id, with their titles.
+     *
+     * @return array<string, string>
+     */
+    private function files(IncomingMessage $incoming): array
     {
         if ($incoming->attachments === []) {
-            return $incoming->text;
+            return [];
         }
 
-        $files = Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->pluck('title')->implode(', ');
+        $canManage = $incoming->workspace->roleOf($incoming->user)?->has(Permission::ArtifactManage) ?? false;
 
-        return $files === '' ? $incoming->text : "{$incoming->text}\n\n(Files attached: {$files})";
+        /** @var array<string, string> */
+        return Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->accessibleBy($incoming->user, $canManage)->pluck('title', 'id')->all();
+    }
+
+    /**
+     * Get what Orb is asked: the text, with the files that came with it named.
+     *
+     * @param  array<string, string>  $files
+     */
+    private function prompt(string $text, array $files): string
+    {
+        return $files === [] ? $text : "{$text}\n\n(Files attached: ".implode(', ', $files).')';
     }
 }

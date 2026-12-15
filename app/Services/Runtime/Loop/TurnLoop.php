@@ -42,18 +42,20 @@ final readonly class TurnLoop
     /**
      * Send a member's message, getting its turn; a turn made for a run settles that run when it finishes.
      *
+     * @param  list<string>  $attachments  artifact ids the model reads with the message
+     *
      * @throws InsufficientCredits
      */
-    public function send(Session $session, string $content, ?string $runId = null): Turn
+    public function send(Session $session, string $content, ?string $runId = null, array $attachments = []): Turn
     {
         $this->creditGate->assertCanSpend($session->workspace);
 
         $this->abandonPaused($session);
 
         /** @var Turn $turn */
-        $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content, $runId): Turn {
+        $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content, $runId, $attachments): Turn {
             $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->where('status', TurnStatus::Waiting)->exists();
-            $message = $session->messages()->create(['role' => MessageRole::User, 'content' => $content]);
+            $message = $session->messages()->create(['role' => MessageRole::User, 'content' => $content, 'attachments' => $attachments === [] ? null : $attachments]);
             $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
             $session->forceFill(['title' => $session->title ?? Str::limit(Str::squish($content), self::TITLE_LENGTH), 'last_activity_at' => now()])->save();
