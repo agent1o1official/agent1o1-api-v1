@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Safety;
 
+use App\Contracts\Runtime\AsksPerson;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\ToolCallStatus;
@@ -55,6 +56,10 @@ final readonly class ActionResumer
 
         if ($status === null || ToolCall::query()->whereKey($call->id)->where('status', ToolCallStatus::AwaitingApproval)->update(['status' => $status, 'updated_at' => now()]) !== 1) {
             return null;
+        }
+
+        if ($status === ToolCallStatus::Approved && $approval->edited_arguments !== null) {
+            $call->update(['arguments' => [...$call->arguments ?? [], ...$approval->edited_arguments]]);
         }
 
         $turn = $call->turn;
@@ -130,11 +135,20 @@ final readonly class ActionResumer
             return "- {$call->tool} ({$call->tool_call_id}): approved, but the tool is no longer available, so it did not run.";
         }
 
+        if ($tool instanceof AsksPerson) {
+            $answer = $tool->answered($call->arguments ?? [], $call->approval->decision_inputs ?? []);
+            $call->forceFill(['status' => ToolCallStatus::Succeeded, 'result' => $answer, 'finished_at' => now()])->save();
+
+            return "- {$call->tool} ({$call->tool_call_id}): they answered:\n{$answer}";
+        }
+
+        $edited = $call->approval?->edited_arguments;
+
         try {
             $result = (string) $tool->handle(new Request($call->arguments ?? [], $call->tool_call_id));
             $call->forceFill(['status' => ToolCallStatus::Succeeded, 'result' => $result, 'started_at' => now(), 'finished_at' => now()])->save();
 
-            return "- {$call->tool} ({$call->tool_call_id}): approved and done.".($note !== null ? " Their note: {$note}." : '')."\n".UntrustedContent::wrap("tool_result:{$call->tool}", Str::limit($result, self::RESULT_CHARS));
+            return "- {$call->tool} ({$call->tool_call_id}): approved and done.".($edited !== null ? ' They changed it first to: '.json_encode($edited, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE).'.' : '').($note !== null ? " Their note: {$note}." : '')."\n".UntrustedContent::wrap("tool_result:{$call->tool}", Str::limit($result, self::RESULT_CHARS));
         } catch (Throwable $exception) {
             report($exception);
             $call->forceFill(['status' => ToolCallStatus::Failed, 'result' => 'The action failed.', 'finished_at' => now()])->save();

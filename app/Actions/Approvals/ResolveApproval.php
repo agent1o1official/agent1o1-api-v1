@@ -18,10 +18,11 @@ final readonly class ResolveApproval
      * Approve or reject it once; two people deciding at the same moment get one winner, and a repeat of the same decision is a no-op.
      *
      * @param  array<string, mixed>  $inputs  the answers to its form, already checked
+     * @param  array<string, mixed>  $edits  the arguments changed before approving an action
      *
      * @throws ApprovalClosed
      */
-    public function handle(Approval $approval, bool $approved, ?User $decidedBy = null, ?string $note = null, array $inputs = [], string $channel = 'web'): Approval
+    public function handle(Approval $approval, bool $approved, ?User $decidedBy = null, ?string $note = null, array $inputs = [], string $channel = 'web', array $edits = []): Approval
     {
         $status = $approved ? ApprovalStatus::Approved : ApprovalStatus::Rejected;
 
@@ -36,6 +37,7 @@ final readonly class ResolveApproval
                 'decision_note' => $note === null || trim($note) === '' ? null : $note,
                 'decision_inputs' => $approved && $inputs !== [] ? json_encode($inputs) : null,
                 'decision_channel' => $channel,
+                'edited_arguments' => $approved && $edits !== [] ? json_encode($edits) : null,
                 'updated_at' => now(),
             ]);
 

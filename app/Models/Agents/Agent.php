@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Models\Agents;
 
+use App\Data\Agents\AgentSettings;
 use App\Enums\Agents\AgentAutonomy;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Workflows\Folder;
+use App\Models\Workflows\Tag;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Override;
@@ -22,16 +25,26 @@ use Override;
  *
  * @property AgentAutonomy $autonomy
  * @property ?array<string, mixed> $settings
+ * @property bool $test_mode whether what it would do is only simulated, live and unpublished alike
  * @property-read Workspace $workspace
  * @property-read ?Folder $folder
  * @property-read ?ModelCatalog $modelCatalog
  * @property-read ?AgentVersion $currentVersion
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'folder_id', 'name', 'slug', 'description', 'instructions', 'model_catalog_id', 'autonomy', 'settings', 'icon', 'color', 'created_by'])]
+#[Fillable(['workspace_id', 'folder_id', 'name', 'slug', 'description', 'instructions', 'model_catalog_id', 'autonomy', 'settings', 'test_mode', 'icon', 'color', 'created_by'])]
 class Agent extends Model
 {
     use HasUuids, SoftDeletes;
+
+    /** @var list<string> */
+    public const array ICONS = [
+        'bot', 'brain', 'sparkles', 'search', 'target', 'shield', 'rocket', 'layers', 'flame', 'sliders-horizontal',
+        'users', 'database', 'calendar-days', 'file-text', 'mail', 'megaphone', 'chart-line', 'headphones', 'code',
+    ];
+
+    /** @var list<string> */
+    public const array COLORS = ['purple', 'green', 'blue', 'teal', 'orange', 'red', 'rainbow'];
 
     /** @var array<string, mixed> */
     #[Override]
@@ -114,6 +127,22 @@ class Agent extends Model
     }
 
     /**
+     * Get the tags labelling it.
+     *
+     * @return BelongsToMany<Tag, $this>
+     */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'agent_tag');
+    }
+
+    /** Get its draft's abilities and model settings. */
+    public function abilities(): AgentSettings
+    {
+        return AgentSettings::from($this->settings ?? []);
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -123,6 +152,7 @@ class Agent extends Model
         return [
             'autonomy' => AgentAutonomy::class,
             'settings' => 'array',
+            'test_mode' => 'boolean',
         ];
     }
 }

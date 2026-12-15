@@ -58,7 +58,7 @@ final readonly class AgentTrust
     public function suggestions(Agent $agent): array
     {
         $trustable = $this->trustableTools($agent);
-        $calls = ToolCall::query()->with('approval')->whereIn('session_id', $this->sessionIds($agent))->whereNotNull('approval_id')
+        $calls = ToolCall::query()->with('approval')->whereIn('session_id', $this->sessions($agent->id))->whereNotNull('approval_id')
             ->whereIn('tool', $trustable)->where('created_at', '>=', now()->subDays(self::WINDOW_DAYS))->get(['tool', 'status', 'approval_id']);
         $suggestions = [];
 
@@ -67,7 +67,7 @@ final readonly class AgentTrust
                 continue;
             }
 
-            $approved = $group->filter(fn (ToolCall $call): bool => in_array($call->status, [ToolCallStatus::Approved, ToolCallStatus::Succeeded], true) && ($call->approval->decision_inputs ?? []) === [])->count();
+            $approved = $group->filter(fn (ToolCall $call): bool => in_array($call->status, [ToolCallStatus::Approved, ToolCallStatus::Succeeded], true) && ($call->approval->decision_inputs ?? []) === [] && $call->approval?->edited_arguments === null)->count();
 
             if ($approved >= self::SUGGEST_AFTER_APPROVALS) {
                 $suggestions[] = ['tool' => (string) $tool, 'approvals' => $approved];
@@ -110,13 +110,13 @@ final readonly class AgentTrust
     }
 
     /**
-     * Get the ids of the agent's runtime sessions.
+     * Get the ids of an agent's runtime sessions.
      *
      * @return list<string>
      */
-    private function sessionIds(Agent $agent): array
+    public function sessions(string $agentId): array
     {
-        $hosts = [$agent->id, ...AgentConversation::query()->where('agent_id', $agent->id)->pluck('id')->all()];
+        $hosts = [$agentId, ...AgentConversation::query()->where('agent_id', $agentId)->pluck('id')->all()];
 
         return Cast::strings(Session::query()->where('host', AgentHost::KEY)->whereIn('host_id', $hosts)->pluck('id')->all());
     }

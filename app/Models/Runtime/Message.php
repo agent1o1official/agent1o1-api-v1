@@ -19,9 +19,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?list<array<string, mixed>> $tool_results
  * @property ?array<string, mixed> $usage
  * @property ?list<string> $attachments
+ * @property ?list<array{number: int, ref: string, source: string, url: ?string, snippet: string}> $citations
  * @property-read Session $session
  */
-#[Fillable(['session_id', 'turn_id', 'role', 'content', 'tool_calls', 'tool_results', 'usage', 'compacted_into_id', 'attachments'])]
+#[Fillable(['session_id', 'turn_id', 'role', 'content', 'tool_calls', 'tool_results', 'usage', 'compacted_into_id', 'attachments', 'citations'])]
 #[Table(name: 'runtime_messages')]
 class Message extends Model
 {
@@ -50,6 +51,7 @@ class Message extends Model
             'tool_results' => 'array',
             'usage' => 'array',
             'attachments' => 'array',
+            'citations' => 'array',
         ];
     }
 }

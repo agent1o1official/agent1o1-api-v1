@@ -6,6 +6,8 @@ namespace App\Services\Runtime\Context;
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\SessionHost;
+use App\Contracts\Runtime\TunesModel;
+use App\Data\Runtime\ModelSettings;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\UntrustedContent;
@@ -53,6 +55,6 @@ final readonly class TurnContext
         $tools = $this->gate->guard($this->tools->forTurn($turn, $host), $turn, $host);
         $window = ModelCatalog::query()->where('slug', $model)->first()?->contextWindow();
 
-        return new RuntimeAgent($instructions, $tools, $this->transcript->for($session, ContextBudget::historyTokens($window, $instructions, count($tools)), $turn->user_message_id));
+        return new RuntimeAgent($instructions, $tools, $this->transcript->for($session, ContextBudget::historyTokens($window, $instructions, count($tools)), $turn->user_message_id), $host instanceof TunesModel ? $host->modelSettings($session) : new ModelSettings);
     }
 }

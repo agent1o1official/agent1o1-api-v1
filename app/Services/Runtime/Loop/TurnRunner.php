@@ -19,6 +19,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runtime\Context\KnowledgeCitations;
 use App\Services\Runtime\Context\PromptFiles;
 use App\Services\Runtime\Context\TurnContext;
 use App\Services\Runtime\Hosts\SessionHosts;
@@ -50,6 +51,7 @@ final readonly class TurnRunner
         private TurnLoop $loop,
         private SubagentTasks $subagents,
         private PromptFiles $files,
+        private KnowledgeCitations $citations,
     ) {}
 
     /** Run the turn. */
@@ -78,7 +80,7 @@ final readonly class TurnRunner
 
             $outcome = $this->calls->run(
                 new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn, reason: $host->chargeReason()),
-                fn (array $providers): array => $this->consume($turn, $host, $agent->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
+                fn (array $providers): array => $this->consume($turn, $host, $agent->on($providers)->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
             );
 
             [$text, $cancelled, $calls, $results] = $outcome->result;
@@ -174,6 +176,8 @@ final readonly class TurnRunner
      */
     private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = []): void
     {
+        [$text, $citations] = $this->citations->number($turn->session, $text, $results);
+
         $reply = trim($text) === '' && $calls === [] ? null : $turn->session->messages()->create([
             'turn_id' => $turn->id,
             'role' => MessageRole::Assistant,
@@ -181,6 +185,7 @@ final readonly class TurnRunner
             'tool_calls' => $calls ?: null,
             'tool_results' => $results ?: null,
             'usage' => $turn->usage,
+            'citations' => $citations ?: null,
         ]);
 
         if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {

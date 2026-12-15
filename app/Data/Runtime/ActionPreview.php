@@ -9,6 +9,7 @@ final readonly class ActionPreview
 {
     /**
      * @param  list<string>  $recipients
+     * @param  ?array<string, mixed>  $form  questions to answer when approving
      */
     public function __construct(
         public string $title,
@@ -16,5 +17,6 @@ final readonly class ActionPreview
         public ?string $destination = null,
         public array $recipients = [],
         public ?string $contentPreview = null,
+        public ?array $form = null,
     ) {}
 }

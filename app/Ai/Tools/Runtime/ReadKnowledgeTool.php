@@ -8,6 +8,7 @@ use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Knowledge\KnowledgeBase;
+use App\Services\Runtime\Context\KnowledgeCitations;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -19,10 +20,12 @@ final readonly class ReadKnowledgeTool implements Tool
 
     /**
      * @param  ?list<string>  $collections  null for every collection the member can see
+     * @param  bool  $cites  whether replies name their sources
      */
     public function __construct(
         private Session $session,
         private ?array $collections = null,
+        private bool $cites = false,
     ) {}
 
     /** Get the tool's name. */
@@ -44,7 +47,7 @@ final readonly class ReadKnowledgeTool implements Tool
         $source = $request->string('source')->toString();
         $text = resolve(KnowledgeBase::class)->readDocument($session->workspace, $source, $this->collections, $this->collections === null && $session->user instanceof User ? $session->user : null);
 
-        return $text === null ? "There is no document called \"{$source}\"." : UntrustedContent::wrap("knowledge:{$source}", $text);
+        return $text === null ? "There is no document called \"{$source}\"." : UntrustedContent::wrap("knowledge:{$source}", $this->cites ? KnowledgeCitations::entry('D', $source, $source, null, $text) : $text);
     }
 
     /**

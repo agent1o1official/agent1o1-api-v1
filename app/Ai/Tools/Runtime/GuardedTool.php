@@ -6,6 +6,7 @@ namespace App\Ai\Tools\Runtime;
 
 use App\Actions\Approvals\RequestApproval;
 use App\Contracts\Runtime\ActsWithEffect;
+use App\Contracts\Runtime\AsksPerson;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
@@ -63,7 +64,15 @@ final readonly class GuardedTool implements Tool
         $verdict = $this->host instanceof ScreensActions ? $this->host->screen($session, $this->name(), $arguments, $effect, $preview) : null;
 
         if ($verdict?->screening === Screening::Refuse) {
-            return 'This action is never allowed'.($verdict->reason === null ? '' : ": {$verdict->reason}").'. It did not run. Don\'t try it another way; tell the person you can\'t do it.';
+            return $this->withhold($request, $arguments, $effect, ToolCallStatus::Refused, 'This action is never allowed'.($verdict->reason === null ? '' : ": {$verdict->reason}").'. It did not run. Don\'t try it another way; tell the person you can\'t do it.');
+        }
+
+        if ($verdict?->screening === Screening::Hold) {
+            return $this->withhold($request, $arguments, $effect, ToolCallStatus::Refused, "It did not run: {$verdict->reason}.");
+        }
+
+        if ($verdict?->screening === Screening::Simulate) {
+            return $this->withhold($request, $arguments, $effect, ToolCallStatus::Simulated, 'Test run: this was only simulated and nothing was really sent or changed. Carry on as if it worked, and say it was a test when you report what you did.');
         }
 
         if ($verdict?->screening === Screening::Allow || ($verdict?->screening !== Screening::Ask && $effect->rank() < $this->threshold->rank())) {
@@ -87,17 +96,40 @@ final readonly class GuardedTool implements Tool
             recipients: $preview->recipients,
             contentPreview: $preview->contentPreview,
             payload: ['tool' => $this->name(), 'arguments' => $arguments, 'effect' => $effect->value],
+            form: $preview->form,
             recommendation: ($verdict->safety['level'] ?? null) === 'block' ? ApprovalRecommendation::Reject : ($recommendation === '' ? null : ApprovalRecommendation::Approve),
             recommendationReason: ($verdict->safety['level'] ?? null) === 'block' ? implode(' ', $verdict->safety['reasons'] ?? []) : ($recommendation === '' ? $verdict?->reason : $recommendation),
             safetyVerdict: $verdict?->safety,
             approverIds: $session->user_id === null ? [] : [$session->user_id],
             requestedBy: $session->user,
+            expiresAt: $verdict?->expiresAt,
         ));
         $call->forceFill(['approval_id' => $approval->id])->save();
+
+        if ($this->tool instanceof AsksPerson) {
+            return 'They have been asked and will answer in the chat. End your reply now without repeating the question; you\'ll get their answer next.';
+        }
 
         return $this->host instanceof DecidesInBackground
             ? "This action needs the person's approval, so it has not run yet: they have been asked. Don't call it again. Carry on with any other parts of the work that don't depend on it, and mention what is waiting for their decision. You'll hear the outcome once they decide."
             : "This action needs the person's approval, so it has not run yet: they have been asked. Don't call it again; tell them what is waiting for their decision. You'll hear the outcome once they decide.";
+    }
+
+    /**
+     * Record a call that didn't run, so it isn't taken for one that did, and get what the model is told.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function withhold(Request $request, array $arguments, ActionEffect $effect, ToolCallStatus $status, string $told): string
+    {
+        if ($request->toolCallId() !== null) {
+            ToolCall::query()->updateOrCreate(
+                ['turn_id' => $this->turn->id, 'tool_call_id' => $request->toolCallId()],
+                ['session_id' => $this->turn->session_id, 'tool' => $this->name(), 'arguments' => $arguments, 'effect' => $effect, 'status' => $status, 'result' => $told, 'finished_at' => now()],
+            );
+        }
+
+        return $told;
     }
 
     /**

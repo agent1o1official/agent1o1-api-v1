@@ -30,6 +30,7 @@ final class AgentToolResource extends JsonResource
             'ref' => $this->ref,
             'config' => $this->config,
             'exposed_fields' => $this->exposed_fields,
+            'rule' => $this->rule,
         ];
     }
 }

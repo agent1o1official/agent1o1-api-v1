@@ -37,6 +37,7 @@ use Override;
  * @property ?array{level: string, reasons: list<string>} $safety_verdict
  * @property ?list<string> $approver_ids
  * @property ?array<string, mixed> $decision_inputs
+ * @property ?array<string, mixed> $edited_arguments
  * @property CarbonImmutable $requested_at
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $decided_at
@@ -169,6 +170,7 @@ class Approval extends Model
             'safety_verdict' => 'array',
             'approver_ids' => 'array',
             'decision_inputs' => 'array',
+            'edited_arguments' => 'array',
             'requested_at' => 'datetime',
             'expires_at' => 'datetime',
             'decided_at' => 'datetime',

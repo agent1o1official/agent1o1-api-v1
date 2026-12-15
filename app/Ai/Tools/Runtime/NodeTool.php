@@ -34,6 +34,9 @@ use Throwable;
  */
 final readonly class NodeTool implements ActsWithEffect, Tool
 {
+    /** How the result of a step that failed starts. */
+    public const string FAILED = 'The step failed:';
+
     public function __construct(
         private Node $node,
         private NodeBinding $binding,
@@ -64,7 +67,7 @@ final readonly class NodeTool implements ActsWithEffect, Tool
             $resolved = resolve(TemplateResolver::class)->resolve($config, $secrets->context());
             $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), Cast::array($resolved));
         } catch (Throwable $exception) {
-            return 'The step failed: '.resolve(SecretRedactor::class)->redactString($exception->getMessage(), $secrets->sensitiveValues());
+            return self::FAILED.' '.resolve(SecretRedactor::class)->redactString($exception->getMessage(), $secrets->sensitiveValues());
         }
 
         $output = resolve(SecretRedactor::class)->redact($output, $secrets->sensitiveValues());

@@ -10,6 +10,7 @@ use App\Models\Agents\Agent;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
+use App\Rules\Agents\ActionRuleConditions;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Closure;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -22,7 +23,7 @@ final class AgentToolRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, list<mixed>>
+     * @return array<string, mixed>
      */
     public function rules(): array
     {
@@ -35,6 +36,13 @@ final class AgentToolRequest extends FormRequest
             'config.credential_id' => ['sometimes', 'nullable', 'uuid', $this->ownAccount(...)],
             'exposed_fields' => ['sometimes', 'nullable', 'array'],
             'exposed_fields.*' => ['string', 'max:255'],
+            'rule' => ['sometimes', 'nullable', 'array:mode,conditions,limit'],
+            'rule.mode' => ['sometimes', 'nullable', Rule::in(ActionRuleConditions::OUTCOMES)],
+            'rule.limit' => ['sometimes', 'nullable', 'array:max,per,then'],
+            'rule.limit.max' => ['required_with:rule.limit', 'integer', 'min:1', 'max:100000'],
+            'rule.limit.per' => ['required_with:rule.limit', Rule::in(['minute', 'hour', 'day'])],
+            'rule.limit.then' => ['required_with:rule.limit', Rule::in(['ask', 'deny'])],
+            ...ActionRuleConditions::rules('rule.conditions', withOutcome: true),
         ];
     }
 

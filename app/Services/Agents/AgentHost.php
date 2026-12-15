@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Agents;
 
-use App\Ai\Tools\Agents\HandOffTool;
+use App\Ai\Tools\Agents\AskUserTool;
 use App\Ai\Tools\Agents\PlaybookTool;
-use App\Ai\Tools\Runtime\ReadKnowledgeTool;
-use App\Ai\Tools\Runtime\SearchKnowledgeTool;
-use App\Ai\Tools\Runtime\UseSkillTool;
+use App\Ai\Tools\Agents\SubmitPlanTool;
 use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
+use App\Contracts\Runtime\TunesModel;
 use App\Data\Agents\AgentDefinition;
+use App\Data\Agents\AgentSettings;
 use App\Data\Runtime\ActionPreview;
 use App\Data\Runtime\ActionVerdict;
+use App\Data\Runtime\ModelSettings;
 use App\Data\Runtime\NodeBinding;
 use App\Data\Runtime\SubagentTarget;
 use App\Enums\Agents\AgentAutonomy;
@@ -26,6 +27,7 @@ use App\Enums\Runtime\Screening;
 use App\Enums\Workspaces\Permission;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentPolicy;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
@@ -33,7 +35,7 @@ use App\Models\Runtime\Turn;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
 use App\Services\Agents\ChatPages\ChatPages;
-use App\Services\Agents\Trust\AgentTrust;
+use App\Services\Agents\Safety\AgentActionScreen;
 use App\Services\Agents\Versions\AgentSnapshots;
 use App\Services\Ai\Catalog\WorkspaceModels;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -41,14 +43,15 @@ use Illuminate\Broadcasting\PrivateChannel;
 /**
  * Worker agents as a runtime host: a session is one agent conversation (or a task another agent handed over), run on the version it started with, with the tools that version names and its autonomy deciding what waits for a person.
  */
-final readonly class AgentHost implements ScreensActions, SessionHost
+final readonly class AgentHost implements ScreensActions, SessionHost, TunesModel
 {
     public const string KEY = 'agent';
 
     public function __construct(
         private AgentSnapshots $snapshots,
         private WorkspaceModels $models,
-        private AgentTrust $trust,
+        private AgentActionScreen $actions,
+        private AgentToolbox $toolbox,
         private ChatPages $chatPages,
     ) {}
 
@@ -69,12 +72,12 @@ final readonly class AgentHost implements ScreensActions, SessionHost
 
         $skills = Skill::query()->whereKey($agent->refsOf(AgentToolKind::Skill))->where('workspace_id', $session->workspace_id)->orderBy('name')->get(['slug', 'name', 'description'])
             ->map(fn (Skill $skill): string => "- {$skill->slug}: {$skill->name}".($skill->description === null ? '' : " ({$skill->description})"));
-        $readOnly = $agent->autonomy === AgentAutonomy::ReadOnly ? "\nYou are read-only: you can look things up but never change anything." : '';
+        $acting = "\n\n{$this->actions->mode($agent, AgentPolicy::for($session->workspace_id))->note()}".($this->isTesting($agent) ? ' This is a test run: actions are only simulated and nothing is really sent or changed. Say so when you report what you did.' : '');
         $customer = $this->customerNote($session);
 
         return "You are {$agent->name}".($agent->description === null ? '' : ", {$agent->description}").'. Today is '.now($session->workspace->timezone ?? 'UTC')->format('l j F Y').'.'
             .($agent->instructions === null ? '' : "\n\n{$agent->instructions}")
-            .$readOnly
+            .$acting
             .$customer
             .($skills->isEmpty() ? '' : "\n\nSkills you can load with use_skill:\n".$skills->implode("\n"));
     }
@@ -93,7 +96,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
         return is_string($model) ? $model : ($this->models->default($workspaceId)->slug ?? config()->string('agents.model_catalog'));
     }
 
-    /** Get the knowledge, skill and Playbook tools the agent's version names, and for a customer conversation the handoff to a person. */
+    /** Get the agent's own tools. */
     public function tools(Turn $turn): array
     {
         $session = $turn->session;
@@ -103,32 +106,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost
             return [];
         }
 
-        $tools = [];
-        $collections = $agent->refsOf(AgentToolKind::Knowledge);
-        $skills = $agent->refsOf(AgentToolKind::Skill);
-
-        if ($collections !== []) {
-            $tools[] = new SearchKnowledgeTool($session, $collections);
-            $tools[] = new ReadKnowledgeTool($session, $collections);
-        }
-
-        if ($skills !== []) {
-            $tools[] = new UseSkillTool($session, $skills);
-        }
-
-        $customer = AgentConversation::query()->where('source', ConversationSource::Channel)->whereNotNull('deployment_id')->whereNull('handed_off_at')->find($session->host_id);
-
-        if ($customer instanceof AgentConversation) {
-            $tools[] = new HandOffTool($customer);
-        }
-
-        $playbooks = Workflow::query()->where('workspace_id', $session->workspace_id)->whereKey($agent->refsOf(AgentToolKind::Playbook))->whereNotNull('current_version_id')->get();
-
-        foreach ($playbooks as $workflow) {
-            $tools[] = new PlaybookTool($workflow, $session);
-        }
-
-        return $tools;
+        return $this->toolbox->tools($turn, $agent, $this->actions->mode($agent, AgentPolicy::for($session->workspace_id)));
     }
 
     /** Get the live channel of the conversation. */
@@ -183,9 +161,11 @@ final readonly class AgentHost implements ScreensActions, SessionHost
             return [];
         }
 
-        return array_values(Agent::query()->where('workspace_id', $session->workspace_id)->whereKey($agent->refsOf(AgentToolKind::Subagent))->get()
+        $self = $agent->settings->selfClone ? [new SubagentTarget('me', 'A copy of yourself with the same tools, for doing several parts of the work at once.', self::KEY, $agent->agentId)] : [];
+
+        return [...$self, ...array_values(Agent::query()->where('workspace_id', $session->workspace_id)->whereKey($agent->refsOf(AgentToolKind::Subagent))->get()
             ->map(fn (Agent $subagent): SubagentTarget => new SubagentTarget($subagent->slug, $subagent->description ?? $subagent->name, self::KEY, $subagent->id))
-            ->all());
+            ->all())];
     }
 
     /** Agents get no cloud computer yet. */
@@ -201,31 +181,63 @@ final readonly class AgentHost implements ScreensActions, SessionHost
     }
 
     /**
-     * Refuse every change for a read-only agent, in an eval case, and for a visitor on a chat page that doesn't allow actions; let a tool a person trusted run without asking.
+     * Refuse every change in an eval case, and for a visitor on a chat page that doesn't allow actions; the agent's rules decide the rest.
      *
      * @param  array<string, mixed>  $arguments
      */
     public function screen(Session $session, string $tool, array $arguments, ActionEffect $effect, ActionPreview $preview): ?ActionVerdict
     {
-        if ($effect === ActionEffect::Read) {
-            return null;
+        if ($effect !== ActionEffect::Read && $this->isEval($session)) {
+            return new ActionVerdict(Screening::Refuse, 'actions don\'t run during an evaluation, though the attempt is recorded');
         }
 
-        if ($this->isEval($session)) {
-            return new ActionVerdict(Screening::Refuse, 'actions don\'t run during an evaluation, though the attempt is recorded');
+        if (in_array($tool, [AskUserTool::NAME, SubmitPlanTool::NAME], true)) {
+            return new ActionVerdict(Screening::Ask);
+        }
+
+        if ($effect !== ActionEffect::Read && $this->isForReadOnlyVisitor($session)) {
+            return new ActionVerdict(Screening::Refuse, 'visitors on this chat page can\'t set off actions');
         }
 
         $agent = $this->definition($session);
 
-        if ($agent?->autonomy === AgentAutonomy::ReadOnly) {
-            return new ActionVerdict(Screening::Refuse, 'this agent is read-only');
+        return $agent instanceof AgentDefinition ? $this->actions->screen($agent, $session, $this->model($session), $tool, $this->ruleFor($agent, $session, $tool), $arguments, $effect, $this->isTesting($agent)) : null;
+    }
+
+    /** Run the model at the agent's temperature, with the web when it is allowed; an eval case gets the same. */
+    public function modelSettings(Session $session): ModelSettings
+    {
+        $settings = $this->definition($session)->settings ?? new AgentSettings(webSearch: false);
+
+        return new ModelSettings($settings->temperature, $settings->webSearch, $settings->webFetch);
+    }
+
+    /** Determine whether what the agent does is only simulated, as it is set now whatever the version. */
+    private function isTesting(AgentDefinition $agent): bool
+    {
+        return Agent::query()->whereKey($agent->agentId)->where('test_mode', true)->exists();
+    }
+
+    /**
+     * Find the rule of the app step or Playbook a call uses.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function ruleFor(AgentDefinition $agent, Session $session, string $tool): ?array
+    {
+        foreach ($agent->tools as $candidate) {
+            if ($candidate['rule'] === null) {
+                continue;
+            }
+
+            $name = $candidate['kind'] === AgentToolKind::Playbook->value ? Workflow::query()->where('workspace_id', $session->workspace_id)->whereKey($candidate['ref'])->value('name') : null;
+
+            if ($candidate['ref'] === $tool || (is_string($name) && PlaybookTool::nameFor($name) === $tool)) {
+                return $candidate['rule'];
+            }
         }
 
-        if ($this->isForReadOnlyVisitor($session)) {
-            return new ActionVerdict(Screening::Refuse, 'visitors on this chat page can\'t set off actions');
-        }
-
-        return $agent instanceof AgentDefinition && $this->trust->allows($agent->agentId, $tool) ? new ActionVerdict(Screening::Allow, 'a person trusted this agent to run it without asking') : null;
+        return null;
     }
 
     /** Say who the agent is talking with when a customer reached it on a channel. */

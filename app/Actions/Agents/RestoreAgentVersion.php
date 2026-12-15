@@ -22,6 +22,7 @@ final readonly class RestoreAgentVersion
                 'instructions' => is_string($snapshot['instructions'] ?? null) ? $snapshot['instructions'] : null,
                 'model_catalog_id' => is_string($snapshot['model_catalog_id'] ?? null) ? $snapshot['model_catalog_id'] : null,
                 'autonomy' => Cast::string($snapshot['autonomy'] ?? 'ask'),
+                'settings' => [...$agent->settings ?? [], ...Cast::array($snapshot['settings'] ?? [])],
                 'description' => is_string($snapshot['description'] ?? null) ? $snapshot['description'] : $agent->description,
             ])->save();
 
@@ -33,6 +34,7 @@ final readonly class RestoreAgentVersion
                     'ref' => Cast::string($tool['ref'] ?? ''),
                     'config' => is_array($tool['config'] ?? null) ? $tool['config'] : null,
                     'exposed_fields' => is_array($tool['exposed_fields'] ?? null) ? $tool['exposed_fields'] : null,
+                    'rule' => is_array($tool['rule'] ?? null) ? $tool['rule'] : null,
                 ]);
             }
 

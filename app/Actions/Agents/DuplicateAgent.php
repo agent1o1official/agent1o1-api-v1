@@ -20,7 +20,7 @@ final readonly class DuplicateAgent
         return DB::transaction(function () use ($agent, $user): Agent {
             $copy = $this->create->handle($agent->workspace, $user, "{$agent->name} (copy)", $agent->only(['folder_id', 'description', 'instructions', 'model_catalog_id', 'autonomy', 'settings', 'icon', 'color']));
 
-            $agent->tools()->get()->each(fn (AgentTool $tool): AgentTool => $copy->tools()->create($tool->only(['kind', 'ref', 'config', 'exposed_fields'])));
+            $agent->tools()->get()->each(fn (AgentTool $tool): AgentTool => $copy->tools()->create($tool->only(['kind', 'ref', 'config', 'exposed_fields', 'rule'])));
 
             return $copy;
         });

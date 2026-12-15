@@ -52,6 +52,7 @@ final class ApprovalResource extends JsonResource
             'decision' => in_array($this->status, [ApprovalStatus::Approved, ApprovalStatus::Rejected], true) ? $this->status->value : null,
             'message' => $this->decision_note,
             'inputs' => $this->decision_inputs,
+            'edited_arguments' => $this->edited_arguments,
             'decision_channel' => $this->decision_channel,
         ];
     }

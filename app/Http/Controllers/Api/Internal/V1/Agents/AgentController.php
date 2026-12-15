@@ -25,7 +25,7 @@ final class AgentController extends Controller
 {
     private const int PER_PAGE = 50;
 
-    /** List them, newest change first, by folder or a search. */
+    /** List them, newest change first, by folder, tag or a search. */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
@@ -37,7 +37,8 @@ final class AgentController extends Controller
             ->when($request->boolean('trashed'), fn (Builder $query): Builder => $query->onlyTrashed())
             ->when($request->filled('folder_id'), fn (Builder $query): Builder => $query->where('folder_id', $request->string('folder_id')->toString()))
             ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
-            ->with('currentVersion')
+            ->when($request->filled('tag_id'), fn (Builder $query): Builder => $query->whereHas('tags', fn (Builder $tags): Builder => $tags->whereKey($request->string('tag_id')->toString())))
+            ->with(['currentVersion', 'tags'])
             ->latest('updated_at')
             ->cursorPaginate(self::PER_PAGE);
 
@@ -62,7 +63,7 @@ final class AgentController extends Controller
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
 
-        return ApiResponse::success(['agent' => AgentResource::make($agent->load(['tools', 'currentVersion']))]);
+        return ApiResponse::success(['agent' => AgentResource::make($agent->load(['tools', 'tags', 'currentVersion']))]);
     }
 
     /** Change its draft. */
@@ -73,6 +74,11 @@ final class AgentController extends Controller
 
         /** @var array<string, mixed> $changes */
         $changes = $request->validated();
+
+        if (is_array($changes['settings'] ?? null)) {
+            $changes['settings'] = [...$agent->settings ?? [], ...$changes['settings']];
+        }
+
         $agent->update($changes);
 
         return ApiResponse::success(['agent' => AgentResource::make($agent->load(['tools', 'currentVersion']))], 'Saved.');

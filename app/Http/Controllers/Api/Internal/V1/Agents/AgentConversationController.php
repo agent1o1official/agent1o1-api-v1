@@ -75,6 +75,17 @@ final class AgentConversationController extends Controller
         return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))]);
     }
 
+    /** Rename one. */
+    public function update(Request $request, Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user): JsonResponse
+    {
+        $this->authorizeConversation($workspace, $agent, $conversation, $user);
+        $request->validate(['title' => ['required', 'string', 'max:255']]);
+
+        $conversation->update(['title' => $request->string('title')->toString()]);
+
+        return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))], 'Saved.');
+    }
+
     /** Delete one with its messages. */
     public function destroy(Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user): Response
     {

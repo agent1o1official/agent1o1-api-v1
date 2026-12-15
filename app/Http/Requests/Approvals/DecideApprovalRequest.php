@@ -33,6 +33,7 @@ final class DecideApprovalRequest extends FormRequest
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'message' => ['nullable', 'string', 'max:1000'],
             'inputs' => ['nullable', 'array'],
+            'arguments' => ['nullable', 'array'],
         ];
     }
 
@@ -48,6 +49,12 @@ final class DecideApprovalRequest extends FormRequest
 
             if (! $approval instanceof Approval || ! $this->approves() || $validator->errors()->isNotEmpty()) {
                 return;
+            }
+
+            $editable = is_array($approval->payload['arguments'] ?? null) && $approval->form === null ? array_keys($approval->payload['arguments']) : [];
+
+            if (array_diff(array_keys($this->edits()), $editable) !== []) {
+                $validator->errors()->add('arguments', 'Only the values the action already has can be changed.');
             }
 
             $fields = $approval->form['fields'] ?? [];
@@ -78,6 +85,18 @@ final class DecideApprovalRequest extends FormRequest
         $inputs = $this->input('inputs');
 
         return is_array($inputs) ? array_filter($inputs, is_string(...), ARRAY_FILTER_USE_KEY) : [];
+    }
+
+    /**
+     * Get the arguments changed before approving.
+     *
+     * @return array<string, mixed>
+     */
+    public function edits(): array
+    {
+        $arguments = $this->input('arguments');
+
+        return is_array($arguments) ? array_filter($arguments, is_string(...), ARRAY_FILTER_USE_KEY) : [];
     }
 
     /** Determine whether the decision is to approve. */

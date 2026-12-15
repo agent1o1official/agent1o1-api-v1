@@ -41,6 +41,8 @@ enum NotificationType: string
     case PublishRequestDecided = 'workflow.publish_request_decided';
     case AgentEvalRegressed = 'agent.eval_regressed';
     case AgentReflectionsReady = 'agent.reflections_ready';
+    case AgentChatNeedsAttention = 'agent.chat_needs_attention';
+    case AgentReportReady = 'agent.report_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
     case ReferralJoined = 'referral.joined';
@@ -77,6 +79,8 @@ enum NotificationType: string
             self::PublishRequestDecided => 'Workflow change reviewed',
             self::AgentEvalRegressed => 'An agent did worse in its tests',
             self::AgentReflectionsReady => 'An agent suggested improvements',
+            self::AgentChatNeedsAttention => 'A chat with an agent needs attention',
+            self::AgentReportReady => 'A scheduled agent report',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
             self::ReferralJoined => 'Someone joins with your link',
@@ -199,6 +203,19 @@ enum NotificationType: string
                 needsAction: true,
                 actionLabel: 'Review suggestions',
             ),
+            self::AgentChatNeedsAttention => new NotificationDefinition(
+                category: NotificationCategory::Agents,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Open the chat',
+            ),
+            self::AgentReportReady => new NotificationDefinition(
+                category: NotificationCategory::Agents,
+                severity: NotificationSeverity::Info,
+                defaultEmail: true,
+                actionLabel: 'Open the report',
+            ),
             self::TriggerDisabled => new NotificationDefinition(
                 category: NotificationCategory::Triggers,
                 severity: NotificationSeverity::Critical,
@@ -295,6 +312,7 @@ enum NotificationType: string
             self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
+            self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
             self::AgentReflectionsReady => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
         };
     }

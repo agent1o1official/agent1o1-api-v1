@@ -24,6 +24,6 @@ final class ApprovalDecisionController extends Controller
         abort_if($approval->workspace_id !== $workspace->id, 404);
         abort_unless($approval->canBeDecidedBy($user), 403, 'You are not one of the people who can decide this.');
 
-        return ApiResponse::success(['approval' => ApprovalResource::make($resolve->handle($approval, $request->approves(), $user, $request->note(), $request->approvalInputs()))]);
+        return ApiResponse::success(['approval' => ApprovalResource::make($resolve->handle($approval, $request->approves(), $user, $request->note(), $request->approvalInputs(), edits: $request->edits()))]);
     }
 }

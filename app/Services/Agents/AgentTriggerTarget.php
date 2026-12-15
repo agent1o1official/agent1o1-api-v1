@@ -28,6 +28,8 @@ use Throwable;
  */
 final readonly class AgentTriggerTarget implements TriggerTarget
 {
+    public const string TYPE = AgentHost::KEY;
+
     public function __construct(
         private StartAgentConversation $start,
         private SendAgentMessage $send,
@@ -37,7 +39,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     /** Get the target type. */
     public function type(): string
     {
-        return AgentHost::KEY;
+        return self::TYPE;
     }
 
     /** Determine whether the workspace has the agent. */
@@ -52,9 +54,13 @@ final readonly class AgentTriggerTarget implements TriggerTarget
         return $this->agent($trigger)?->name;
     }
 
-    /** Determine whether the agent can run: it is there and published. */
+    /** Determine whether the agent can run: it is there and published; a follow-up needs only the conversation it carries on. */
     public function canRun(Trigger $trigger): bool
     {
+        if (AgentFollowUps::of($trigger) !== null) {
+            return $this->followedUp($trigger) instanceof AgentConversation;
+        }
+
         return $this->agent($trigger)?->isPublished() ?? false;
     }
 
@@ -80,8 +86,12 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     public function start(Trigger $trigger, array $payload): string
     {
         $agent = $this->agent($trigger) ?? throw new TriggerTargetMissing($trigger->id);
-        $conversation = $this->start->handle($agent, $trigger->actingUser(), ConversationSource::Trigger, title: "{$trigger->type->value} trigger");
-        $this->postTo($trigger, $agent, $conversation);
+        $followUp = AgentFollowUps::of($trigger);
+        $conversation = $followUp === null ? $this->start->handle($agent, $trigger->actingUser(), ConversationSource::Trigger, title: "{$trigger->type->value} trigger") : ($this->followedUp($trigger) ?? throw new TriggerTargetMissing($trigger->id));
+
+        if ($followUp === null) {
+            $this->postTo($trigger, $agent, $conversation);
+        }
 
         $run = Run::query()->create([
             'workspace_id' => $agent->workspace_id,
@@ -92,13 +102,13 @@ final readonly class AgentTriggerTarget implements TriggerTarget
             'input' => $payload === [] ? null : $payload,
             'triggered_by' => $trigger->actingUser()?->id,
             'started_at' => now(),
-            'agent_context' => ['agent_id' => $agent->id],
+            'agent_context' => ['agent_id' => $agent->id, ...(is_array($trigger->config['email_report'] ?? null) ? ['email_report' => $trigger->config['email_report']] : [])],
         ]);
 
         $instruction = is_string($trigger->config['prompt'] ?? null) && $trigger->config['prompt'] !== '' ? $trigger->config['prompt'] : 'Something you watch for happened. Handle it.';
 
         try {
-            $this->send->handle($conversation, "{$instruction}\n\nEvent:\n".json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), $run->id);
+            $this->send->handle($conversation, $followUp === null ? "{$instruction}\n\nEvent:\n".json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) : '[Scheduled follow-up] You set this yourself on '.substr($followUp['set_at'], 0, 10).". Do it now and report what you found or did:\n\n{$followUp['task']}", $run->id);
         } catch (Throwable $e) {
             $run->update(['status' => RunStatus::Failed, 'error' => $e->getMessage(), 'finished_at' => now()]);
 
@@ -117,6 +127,12 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     {
         return [
             'config.prompt' => ['nullable', 'string', 'max:5000'],
+            'config.follow_up' => ['prohibited'],
+            'config.email_report' => ['sometimes', 'nullable', 'array:recipients,subject,attach_pdf'],
+            'config.email_report.recipients' => ['required_with:config.email_report', 'array', 'min:1', 'max:20'],
+            'config.email_report.recipients.*' => ['uuid', 'exists:users,id'],
+            'config.email_report.subject' => ['nullable', 'string', 'max:200'],
+            'config.email_report.attach_pdf' => ['nullable', 'boolean'],
             'config.post_to' => ['sometimes', 'nullable', 'array:deployment_id,place'],
             'config.post_to.deployment_id' => ['required_with:config.post_to', 'uuid', 'exists:agent_deployments,id'],
             'config.post_to.place' => ['required_with:config.post_to', 'string', 'max:128'],
@@ -150,6 +166,12 @@ final readonly class AgentTriggerTarget implements TriggerTarget
             ['workspace_id' => $agent->workspace_id, 'context' => $start['context'], 'destination' => AgentChannelDestination::KEY, 'destination_id' => $deployment->id],
         );
         $conversation->forceFill(['deployment_id' => $deployment->id, 'channel_conversation_id' => $channel->id])->save();
+    }
+
+    /** Find the conversation a follow-up carries on. */
+    private function followedUp(Trigger $trigger): ?AgentConversation
+    {
+        return AgentConversation::query()->where('workspace_id', $trigger->workspace_id)->where('agent_id', $trigger->target_id)->find(AgentFollowUps::of($trigger)['conversation_id'] ?? null);
     }
 
     /** Find the trigger's agent in its own workspace. */

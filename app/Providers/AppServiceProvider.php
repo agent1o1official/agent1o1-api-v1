@@ -35,9 +35,13 @@ use App\Models\Agents\AgentEvalCase;
 use App\Models\Agents\AgentEvalResult;
 use App\Models\Agents\AgentEvalRun;
 use App\Models\Agents\AgentEvalSuite;
+use App\Models\Agents\AgentPlan;
+use App\Models\Agents\AgentPolicy;
 use App\Models\Agents\AgentReflection;
 use App\Models\Agents\AgentReflectionRun;
 use App\Models\Agents\AgentReflectionSettings;
+use App\Models\Agents\AgentScore;
+use App\Models\Agents\AgentScoringSettings;
 use App\Models\Agents\AgentTool;
 use App\Models\Agents\AgentVersion;
 use App\Models\Ai\AiCallEvent;
@@ -267,6 +271,10 @@ class AppServiceProvider extends ServiceProvider
             'subscription_cancellation' => SubscriptionCancellation::class,
             'free_credit_claim' => FreeCreditClaim::class,
             'trial_claim' => TrialClaim::class,
+            'agent_score' => AgentScore::class,
+            'agent_scoring_settings' => AgentScoringSettings::class,
+            'agent_plan' => AgentPlan::class,
+            'agent_policy' => AgentPolicy::class,
             'inbox_notification' => InboxNotification::class,
             'notification_digest_item' => NotificationDigestItem::class,
             'notification_preference' => NotificationPreference::class,

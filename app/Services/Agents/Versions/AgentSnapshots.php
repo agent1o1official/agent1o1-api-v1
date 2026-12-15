@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Agents\Versions;
 
 use App\Data\Agents\AgentDefinition;
+use App\Data\Agents\AgentSettings;
 use App\Enums\Agents\AgentAutonomy;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
@@ -28,6 +29,7 @@ final readonly class AgentSnapshots
             'instructions' => $agent->instructions,
             'model_catalog_id' => $agent->model_catalog_id,
             'autonomy' => $agent->autonomy->value,
+            'settings' => $agent->abilities()->toArray(),
             'tools' => $agent->tools()->orderBy('kind')->orderBy('ref')->get()->map(fn (AgentTool $tool): array => $tool->toSnapshot())->all(),
         ];
     }
@@ -76,6 +78,7 @@ final readonly class AgentSnapshots
                 'ref' => Cast::string($tool['ref'] ?? ''),
                 'config' => is_array($tool['config'] ?? null) ? Cast::array($tool['config']) : null,
                 'exposed_fields' => is_array($exposed) ? Cast::strings($exposed) : null,
+                'rule' => is_array($tool['rule'] ?? null) ? Cast::array($tool['rule']) : null,
             ];
         }
 
@@ -88,6 +91,7 @@ final readonly class AgentSnapshots
             autonomy: AgentAutonomy::tryFrom(Cast::string($snapshot['autonomy'] ?? '')) ?? AgentAutonomy::Ask,
             tools: $tools,
             version: $version,
+            settings: AgentSettings::from(Cast::array($snapshot['settings'] ?? [])),
         );
     }
 }

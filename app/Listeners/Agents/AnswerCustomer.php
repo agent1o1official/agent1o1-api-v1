@@ -11,8 +11,8 @@ use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnFinished;
 use App\Models\Agents\AgentConversation;
 use App\Models\Runtime\Message;
+use App\Models\Runtime\Turn;
 use App\Services\Agents\AgentHost;
-use App\Services\Integrations\Nodes\Cast;
 
 /** When a deployed agent finishes a turn, send its reply to the customer; a failed turn sends the fallback message. */
 final readonly class AnswerCustomer
@@ -37,8 +37,17 @@ final readonly class AnswerCustomer
 
         $text = $turn->status === TurnStatus::Failed
             ? ($conversation->deployment->fallback_message ?? ReceiveCustomerMessage::DEFAULT_FALLBACK)
-            : Cast::string(Message::query()->whereKey($turn->reply_message_id)->value('content'));
+            : $this->answer($turn);
 
         $this->reply->handle($conversation, $text, "agent:{$turn->id}");
+    }
+
+    /** Get the reply without its source numbers, which a chat app has nothing to show for. */
+    private function answer(Turn $turn): string
+    {
+        $message = Message::query()->find($turn->reply_message_id);
+        $text = $message->content ?? '';
+
+        return ($message->citations ?? []) === [] ? $text : (string) preg_replace('/ ?(?:\[\d+\])+/', '', $text);
     }
 }

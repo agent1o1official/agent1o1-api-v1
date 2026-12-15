@@ -7,6 +7,7 @@ namespace App\Actions\Templates;
 use App\Actions\Agents\CreateAgent;
 use App\Actions\Workflows\CreateWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Data\Agents\AgentSettings;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Templates\TemplateType;
@@ -104,6 +105,7 @@ final readonly class UseTemplate
             'instructions' => is_string($content['instructions'] ?? null) ? $content['instructions'] : null,
             'model_catalog_id' => $model,
             'autonomy' => AgentAutonomy::tryFrom(Cast::string($content['autonomy'] ?? '')) ?? AgentAutonomy::Ask,
+            'settings' => AgentSettings::from(Cast::array($content['settings'] ?? []))->toArray(),
             'icon' => is_string($content['icon'] ?? null) ? $content['icon'] : $template->icon,
             'color' => is_string($content['color'] ?? null) ? $content['color'] : $template->color,
         ]);
@@ -113,7 +115,7 @@ final readonly class UseTemplate
             $ref = Cast::string($tool['ref'] ?? '');
 
             if ($kind !== null && $this->existsHere($kind, $ref, $workspace)) {
-                $agent->tools()->create(['kind' => $kind, 'ref' => $ref, 'config' => is_array($tool['config'] ?? null) ? $tool['config'] : null, 'exposed_fields' => is_array($tool['exposed_fields'] ?? null) ? $tool['exposed_fields'] : null]);
+                $agent->tools()->create(['kind' => $kind, 'ref' => $ref, 'config' => is_array($tool['config'] ?? null) ? $tool['config'] : null, 'exposed_fields' => is_array($tool['exposed_fields'] ?? null) ? $tool['exposed_fields'] : null, 'rule' => is_array($tool['rule'] ?? null) ? $tool['rule'] : null]);
             }
         }
 

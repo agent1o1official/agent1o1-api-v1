@@ -14,4 +14,6 @@ enum ToolCallStatus: string
     case Expired = 'expired';
     case Succeeded = 'succeeded';
     case Failed = 'failed';
+    case Refused = 'refused';
+    case Simulated = 'simulated';
 }

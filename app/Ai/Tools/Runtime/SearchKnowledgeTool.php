@@ -8,6 +8,7 @@ use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Knowledge\KnowledgeBase;
+use App\Services\Runtime\Context\KnowledgeCitations;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -21,10 +22,12 @@ final readonly class SearchKnowledgeTool implements Tool
 
     /**
      * @param  ?list<string>  $collections  null for every collection the member can see
+     * @param  bool  $cites  whether replies name their sources
      */
     public function __construct(
         private Session $session,
         private ?array $collections = null,
+        private bool $cites = false,
     ) {}
 
     /** Get the tool's name. */
@@ -36,7 +39,7 @@ final readonly class SearchKnowledgeTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Searches the knowledge base you have access to. Use it before answering questions it may cover, and don\'t guess when it has nothing.';
+        return 'Searches the knowledge base you have access to. Use it before answering questions it may cover, and don\'t guess when it has nothing.'.($this->cites ? ' After each sentence you take from it, put the ref of the result that supports it, such as [K1A2B3C].' : '');
     }
 
     /** Execute the tool. */
@@ -50,7 +53,7 @@ final readonly class SearchKnowledgeTool implements Tool
             return 'Nothing in the knowledge base matches. Try other words, or say it isn\'t covered: don\'t guess.';
         }
 
-        $lines = $hits->map(fn (array $hit): string => "[{$hit['source']}] {$hit['text']}")->implode("\n\n");
+        $lines = $hits->map(fn (array $hit): string => $this->cites ? KnowledgeCitations::entry('K', $hit['id'], $hit['source'], is_string($hit['url']) ? $hit['url'] : null, $hit['text']) : "[{$hit['source']}] {$hit['text']}")->implode("\n\n");
 
         return UntrustedContent::wrap('knowledge', $lines);
     }
