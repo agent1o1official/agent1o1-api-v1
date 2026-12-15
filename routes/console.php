@@ -84,3 +84,5 @@ Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapp
 Schedule::command('orb:prepare-meetings')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('referrals:advance')->everyTenMinutes()->onOneServer()->withoutOverlapping();

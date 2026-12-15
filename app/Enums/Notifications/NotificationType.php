@@ -35,6 +35,8 @@ enum NotificationType: string
     case AgentReflectionsReady = 'agent.reflections_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
     case SecurityAlert = 'auth.security_alert';
+    case ReferralJoined = 'referral.joined';
+    case ReferralRewardGranted = 'referral.reward_granted';
     case PlatformMessage = 'admin.message';
     case ProductNews = 'admin.product_news';
 
@@ -61,6 +63,8 @@ enum NotificationType: string
             self::AgentReflectionsReady => 'An agent suggested improvements',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
             self::SecurityAlert => 'Security alerts',
+            self::ReferralJoined => 'Someone joins with your link',
+            self::ReferralRewardGranted => 'You earn a referral reward',
             self::PlatformMessage => 'Messages from the team',
             self::ProductNews => 'Product news and offers',
         };
@@ -170,6 +174,17 @@ enum NotificationType: string
                 mandatory: true,
                 actionLabel: 'Review your sessions',
             ),
+            self::ReferralJoined => new NotificationDefinition(
+                category: NotificationCategory::Referrals,
+                severity: NotificationSeverity::Info,
+                scope: NotificationScope::Account,
+            ),
+            self::ReferralRewardGranted => new NotificationDefinition(
+                category: NotificationCategory::Referrals,
+                severity: NotificationSeverity::Info,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+            ),
             self::PlatformMessage => new NotificationDefinition(
                 category: NotificationCategory::ProductUpdates,
                 severity: NotificationSeverity::Info,
@@ -195,6 +210,10 @@ enum NotificationType: string
     {
         if ($this === self::SecurityAlert) {
             return '/settings/security';
+        }
+
+        if ($this === self::ReferralJoined || $this === self::ReferralRewardGranted) {
+            return '/settings/referrals';
         }
 
         if ($this === self::PlatformMessage || $this === self::ProductNews) {

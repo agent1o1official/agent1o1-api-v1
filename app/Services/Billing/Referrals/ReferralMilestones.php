@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing\Referrals;
+
+use App\Enums\Billing\CreditPackStatus;
+use App\Enums\Billing\PlanGrantStatus;
+use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Auth\User;
+use App\Models\Billing\CreditPack;
+use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\PlanGrant;
+use App\Models\Billing\Referral;
+use App\Models\Billing\Subscription;
+use App\Models\Billing\TrialClaim;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * What a person who joined has done, read from the billing records rather than from payment webhooks, so it is the same on every gateway and nothing missed can lose a reward.
+ *
+ * Only workspaces they own count: joining someone else's team earns nothing.
+ */
+final readonly class ReferralMilestones
+{
+    /** Determine whether they have used the product: any work charged to a workspace of theirs. */
+    public function hasUsed(User $user): bool
+    {
+        return CreditTransaction::query()->whereIn('workspace_id', $this->owned($user))->exists();
+    }
+
+    /** Determine whether they are paying or have bought something that wasn't refunded; a trial isn't paying. */
+    public function hasPaid(User $user): bool
+    {
+        return Subscription::query()->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->exists()
+            || CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->exists()
+            || PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->exists();
+    }
+
+    /** Determine whether what they paid was refunded and they pay for nothing else; a subscription that merely ended still counts. */
+    public function wasRefunded(Referral $referral): bool
+    {
+        $user = $referral->referred;
+
+        if ($this->hasPaid($user)) {
+            return false;
+        }
+
+        if ($referral->refunded_at !== null) {
+            return true;
+        }
+
+        if (Subscription::query()->whereIn('workspace_id', $this->owned($user))->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])->exists()) {
+            return false;
+        }
+
+        return CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Refunded)->exists()
+            || PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Revoked)->where('price_cents', '>', 0)->exists();
+    }
+
+    /** Determine whether two people have started trials with the same card. */
+    public function shareACard(User $first, User $second): bool
+    {
+        return TrialClaim::query()->where('user_id', $first->id)->whereNotNull('card_fingerprint')->whereIn('card_fingerprint', TrialClaim::query()->where('user_id', $second->id)->whereNotNull('card_fingerprint')->select('card_fingerprint'))->exists();
+    }
+
+    /**
+     * Get the workspaces a person owns.
+     *
+     * @return Builder<Workspace>
+     */
+    private function owned(User $user): Builder
+    {
+        return Workspace::query()->where('owner_id', $user->id)->select('id');
+    }
+}

@@ -142,7 +142,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     {
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
-        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason)];
+        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null))];
     }
 
     /** Read an id Stripe sends either as a string or as an expanded object. */

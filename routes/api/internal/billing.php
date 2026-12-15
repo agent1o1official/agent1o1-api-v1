@@ -18,6 +18,9 @@ use App\Http\Controllers\Api\Internal\V1\Billing\PlanChangePreviewController;
 use App\Http\Controllers\Api\Internal\V1\Billing\PlanController;
 use App\Http\Controllers\Api\Internal\V1\Billing\PurchasedCreditPackController;
 use App\Http\Controllers\Api\Internal\V1\Billing\RazorpayConfirmationController;
+use App\Http\Controllers\Api\Internal\V1\Billing\ReferralClaimController;
+use App\Http\Controllers\Api\Internal\V1\Billing\ReferralController;
+use App\Http\Controllers\Api\Internal\V1\Billing\ReferralVisitController;
 use App\Http\Controllers\Api\Internal\V1\Billing\ResumeSubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\SubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\UpcomingInvoiceController;
@@ -52,3 +55,13 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::post('portal', [BillingPortalController::class, 'store'])->name('portal.store');
         Route::post('razorpay/confirm', [RazorpayConfirmationController::class, 'store'])->name('razorpay.confirm');
     });
+
+Route::prefix('referrals')->as('referrals.')->group(function (): void {
+    Route::post('visits', [ReferralVisitController::class, 'store'])->middleware('throttle:referral-visits')->name('visits.store');
+
+    Route::middleware('auth:api')->group(function (): void {
+        Route::get('/', [ReferralController::class, 'show'])->name('show');
+        Route::patch('/', [ReferralController::class, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::post('claim', [ReferralClaimController::class, 'store'])->middleware('throttle:10,1')->name('claim');
+    });
+});

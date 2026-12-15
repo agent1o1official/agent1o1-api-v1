@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing\Referrals;
+
+use App\Actions\Notifications\SendNotification;
+use App\Enums\Billing\ReferralRewardStatus;
+use App\Enums\Billing\ReferralStatus;
+use App\Enums\Billing\ReferralTrigger;
+use App\Exceptions\Billing\ReferralRefused;
+use App\Models\Auth\User;
+use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralProgram;
+use App\Models\Billing\ReferralReward;
+use App\Notifications\Billing\ReferralJoined;
+use App\Services\Billing\Abuse\IdentitySignals;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A referral from link to paying customer. Steps only ever go forward, and each earns its rewards once.
+ *
+ * A link that doesn't count is still recorded, as rejected with the reason,
+ * so the team can see and overrule it; the person who joined isn't told why.
+ */
+final readonly class Referrals
+{
+    /** How long someone who joined may take to start paying. */
+    private const int FOLLOW_DAYS = 365;
+
+    public function __construct(
+        private ReferralCodes $codes,
+        private ReferralFraud $fraud,
+        private ReferralMilestones $milestones,
+        private ReferralRewards $rewards,
+        private IdentitySignals $signals,
+        private SendNotification $send,
+    ) {}
+
+    /**
+     * Join a new member to the person whose link they used.
+     *
+     * @param  array<string, mixed>  $source
+     *
+     * @throws ReferralRefused
+     */
+    public function claim(User $joined, string $code, array $source = []): Referral
+    {
+        $program = ReferralProgram::live() ?? throw new ReferralRefused('There is no referral programme right now.');
+        $link = $this->codes->find($code) ?? throw new ReferralRefused('That referral link isn\'t valid.');
+
+        if ($joined->created_at?->lt(now()->subHours($program->claim_hours)) === true) {
+            throw new ReferralRefused('Referral links only work for new accounts.');
+        }
+
+        $reason = $this->fraud->reason($program, $link->user, $joined);
+
+        $referral = Referral::query()->createOrFirst(['referred_id' => $joined->id], [
+            'program_id' => $program->id,
+            'referrer_id' => $link->user_id,
+            'status' => $reason === null ? ReferralStatus::Pending : ReferralStatus::Rejected,
+            'rejection_reason' => $reason,
+            'rejected_at' => $reason === null ? null : now(),
+            'network_hash' => $this->signals->networkHash($joined),
+            'source' => $source === [] ? null : $source,
+        ]);
+
+        if (! $referral->wasRecentlyCreated) {
+            throw new ReferralRefused('A referral link was already used for this account.');
+        }
+
+        if ($reason === null) {
+            $this->send->handle([$link->user], new ReferralJoined($joined));
+            $this->advance($referral);
+        }
+
+        return $referral->refresh();
+    }
+
+    /** Move every open referral on and settle rewards, getting how many were given. */
+    public function advanceAll(): int
+    {
+        foreach (Referral::query()->with(['program', 'referrer', 'referred'])->whereIn('status', [ReferralStatus::Pending, ReferralStatus::Verified, ReferralStatus::Activated])->where('created_at', '>=', now()->subDays(self::FOLLOW_DAYS))->lazyById(100) as $referral) {
+            $this->advance($referral);
+        }
+
+        $this->withdrawRefunded();
+
+        return $this->rewards->grantDue();
+    }
+
+    /** Move one referral as far as it has come. */
+    public function advance(Referral $referral): void
+    {
+        if ($referral->status === ReferralStatus::Pending && $referral->referred->hasVerifiedEmail()) {
+            $this->reach($referral, ReferralStatus::Pending, ReferralStatus::Verified, 'verified_at', ReferralTrigger::Verified);
+        }
+
+        if ($referral->status === ReferralStatus::Verified && ($this->milestones->hasUsed($referral->referred) || $this->milestones->hasPaid($referral->referred))) {
+            $this->reach($referral, ReferralStatus::Verified, ReferralStatus::Activated, 'activated_at', ReferralTrigger::Activated);
+        }
+
+        if ($referral->status === ReferralStatus::Activated && $this->milestones->hasPaid($referral->referred)) {
+            if ($this->milestones->shareACard($referral->referrer, $referral->referred)) {
+                $this->reject($referral, 'Both accounts use the same card.');
+
+                return;
+            }
+
+            $this->reach($referral, ReferralStatus::Activated, ReferralStatus::Converted, 'converted_at', ReferralTrigger::FirstPayment, ReferralTrigger::Milestone);
+        }
+    }
+
+    /** Rule a referral out and take back everything it earned. */
+    public function reject(Referral $referral, string $reason): void
+    {
+        $referral->update(['status' => ReferralStatus::Rejected, 'rejected_at' => now(), 'rejection_reason' => mb_substr($reason, 0, 250)]);
+
+        foreach ($referral->rewards()->where('status', '!=', ReferralRewardStatus::Revoked)->get() as $reward) {
+            $this->rewards->revoke($reward, $reason);
+        }
+    }
+
+    /** Put a rejected referral back where it had come to; rewards taken back stay back, and it earns from here on. */
+    public function restore(Referral $referral): void
+    {
+        $referral->update([
+            'status' => match (true) {
+                $referral->converted_at !== null => ReferralStatus::Converted,
+                $referral->activated_at !== null => ReferralStatus::Activated,
+                $referral->verified_at !== null => ReferralStatus::Verified,
+                default => ReferralStatus::Pending,
+            },
+            'rejected_at' => null,
+            'rejection_reason' => null,
+        ]);
+    }
+
+    /** Make one step, unless another worker already did. */
+    private function reach(Referral $referral, ReferralStatus $from, ReferralStatus $to, string $column, ReferralTrigger ...$triggers): void
+    {
+        DB::transaction(function () use ($referral, $from, $to, $column, $triggers): void {
+            $moved = Referral::query()->whereKey($referral->id)->where('status', $from)->update(['status' => $to, $column => now(), 'updated_at' => now()]) === 1;
+            $referral->refresh()->load(['program', 'referrer', 'referred']);
+
+            foreach ($moved ? $triggers : [] as $trigger) {
+                $this->rewards->earn($referral, $trigger);
+            }
+        });
+    }
+
+    /** Take back rewards given for payments that were refunded since. */
+    private function withdrawRefunded(): void
+    {
+        $recent = ReferralReward::query()->with('referral.referred')->whereIn('trigger', [ReferralTrigger::FirstPayment, ReferralTrigger::Milestone])->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', now()->subDays(90));
+
+        foreach ($recent->lazyById(100) as $reward) {
+            if ($reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
+                $this->rewards->revoke($reward, 'The payment was refunded.');
+            }
+        }
+    }
+}

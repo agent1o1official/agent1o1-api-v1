@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Billing\CreditGrantSource;
+use App\Models\Admin\SuperAdminAuditLog;
+use App\Models\Auth\User;
+use App\Models\Billing\CreditGrant;
+use App\Models\Billing\Plan;
+use App\Models\Billing\ReferralReward;
+use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Referrals\ReferralCodes;
+use App\Services\Billing\Referrals\Referrals;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Notification::fake();
+    Plan::factory()->free()->create();
+    $this->admin = superAdmin(SuperAdminRole::Owner);
+    $this->headers = superAdminHeaders($this->admin);
+    $this->base = '/api/super-admin/v1/referrals';
+});
+
+it('builds a programme, approves and takes back its rewards, and rejects and restores a referral', function (): void {
+    $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true, 'manual_approval' => true], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Bad', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits'], $this->headers)->assertUnprocessable();
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Join', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 400], $this->headers)->assertCreated();
+
+    $referrer = Workspace::factory()->create()->owner->refresh();
+    $referral = resolve(Referrals::class)->claim(User::factory()->create(['email' => 'new@person-studio.test'])->refresh(), resolve(ReferralCodes::class)->for($referrer)->refresh()->code);
+    resolve(Referrals::class)->advanceAll();
+    $reward = ReferralReward::query()->sole();
+    expect($reward->status->value)->toBe('awaiting_approval');
+
+    $this->postJson("{$this->base}/rewards/{$reward->id}/approve", stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.status', 'granted');
+    $this->travel(1)->minutes();
+    $this->postJson("{$this->base}/rewards/{$reward->id}/approve", stepUp($this->admin), $this->headers)->assertConflict();
+    expect(CreditGrant::query()->where('source', CreditGrantSource::Referral)->sole()->amount)->toBe(400);
+
+    $this->deleteJson("{$this->base}/programs/{$program}", ['reason' => 'Clearing out old ones'], $this->headers)->assertConflict();
+    $this->postJson("{$this->base}/{$referral->id}/reject", ['reason' => 'Looks like the same person'], $this->headers)->assertOk()->assertJsonPath('data.status', 'rejected');
+    expect($reward->refresh()->status->value)->toBe('revoked');
+    $this->postJson("{$this->base}/{$referral->id}/restore", ['reason' => 'They were two people'], $this->headers)->assertOk()->assertJsonPath('data.status', 'verified');
+
+    $this->getJson($this->base, $this->headers)->assertOk()->assertJsonPath('data.total', 1);
+    $this->getJson("{$this->base}/rewards?status=revoked", $this->headers)->assertOk()->assertJsonPath('data.total', 1);
+    $this->getJson("{$this->base}/programs", $this->headers)->assertOk()->assertJsonPath('data.live', $program)->assertJsonPath('data.programs.0.results.joined', 1);
+    expect(SuperAdminAuditLog::query()->where('action', 'like', 'referrals.%')->count())->toBe(5);
+});
+
+it('gives credits by hand only with a step-up, and shuts out roles without the ability', function (): void {
+    $member = Workspace::factory()->create()->owner;
+    $headers = [...$this->headers, 'Idempotency-Key' => 'referral-manual-reward-1'];
+
+    $this->postJson("{$this->base}/rewards", ['user_id' => $member->id, 'credits' => 100, 'reason' => 'Thanks for the help'], $headers)->assertStatus(422);
+    $this->postJson("{$this->base}/rewards", stepUp($this->admin, ['user_id' => $member->id, 'credits' => 100]), [...$headers, 'Idempotency-Key' => 'referral-manual-reward-2'])->assertCreated()->assertJsonPath('data.status', 'granted');
+
+    $this->app['auth']->forgetGuards();
+    $this->getJson($this->base, superAdminHeaders(superAdmin(SuperAdminRole::Viewer)))->assertForbidden();
+});

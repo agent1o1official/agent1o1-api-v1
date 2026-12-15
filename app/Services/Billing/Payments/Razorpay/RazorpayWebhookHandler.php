@@ -73,8 +73,8 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
             'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
             'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
             'order.paid' => $this->orderPaid($payload),
-            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded'),
-            'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed'),
+            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id')),
+            'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed', data_get($payload, 'payload.payment.entity.customer_id')),
             default => [],
         };
     }
@@ -143,8 +143,8 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
      *
      * @return list<PaymentReversed>
      */
-    private function reversal(mixed $paymentId, string $reason): array
+    private function reversal(mixed $paymentId, string $reason, mixed $customerId): array
     {
-        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason)] : [];
+        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason, is_string($customerId) ? $customerId : null)] : [];
     }
 }

@@ -18,6 +18,10 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogAreaController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogEntryController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogPreviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogPublishController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralProgramController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralReviewController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRewardController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleController;
 use Illuminate\Support\Facades\Route;
 
 /** @var list<string> $full */
@@ -73,5 +77,22 @@ Route::middleware($full)->group(function (): void {
             Route::post('{entry}/publish', [ChangelogPublishController::class, 'store'])->whereUuid('entry')->name('publish');
             Route::post('{entry}/unpublish', [ChangelogPublishController::class, 'destroy'])->whereUuid('entry')->name('unpublish');
         });
+    });
+
+    Route::prefix('referrals')->as('referrals.')->middleware('super-admin.can:referrals.manage')->group(function (): void {
+        Route::get('/', [ReferralReviewController::class, 'index'])->name('index');
+        Route::post('{referral}/reject', [ReferralReviewController::class, 'destroy'])->whereUuid('referral')->name('reject');
+        Route::post('{referral}/restore', [ReferralReviewController::class, 'update'])->whereUuid('referral')->name('restore');
+        Route::get('programs', [ReferralProgramController::class, 'index'])->name('programs.index');
+        Route::post('programs', [ReferralProgramController::class, 'store'])->name('programs.store');
+        Route::patch('programs/{program}', [ReferralProgramController::class, 'update'])->whereUuid('program')->name('programs.update');
+        Route::delete('programs/{program}', [ReferralProgramController::class, 'destroy'])->whereUuid('program')->name('programs.destroy');
+        Route::post('programs/{program}/rules', [ReferralRuleController::class, 'store'])->whereUuid('program')->name('rules.store');
+        Route::patch('rules/{rule}', [ReferralRuleController::class, 'update'])->whereUuid('rule')->name('rules.update');
+        Route::delete('rules/{rule}', [ReferralRuleController::class, 'destroy'])->whereUuid('rule')->name('rules.destroy');
+        Route::get('rewards', [ReferralRewardController::class, 'index'])->name('rewards.index');
+        Route::post('rewards', [ReferralRewardController::class, 'store'])->middleware(['throttle:super-admin-sensitive', 'super-admin.idempotent'])->name('rewards.store');
+        Route::post('rewards/{reward}/approve', [ReferralRewardController::class, 'update'])->whereUuid('reward')->middleware('throttle:super-admin-sensitive')->name('rewards.approve');
+        Route::post('rewards/{reward}/revoke', [ReferralRewardController::class, 'destroy'])->whereUuid('reward')->middleware('throttle:super-admin-sensitive')->name('rewards.revoke');
     });
 });

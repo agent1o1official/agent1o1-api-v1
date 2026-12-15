@@ -77,6 +77,11 @@ use App\Models\Billing\PlanGrant;
 use App\Models\Billing\PlanPriceHistory;
 use App\Models\Billing\PricingCoupon;
 use App\Models\Billing\ProcessedWebhookEvent;
+use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralCode;
+use App\Models\Billing\ReferralProgram;
+use App\Models\Billing\ReferralReward;
+use App\Models\Billing\ReferralRule;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
@@ -362,6 +367,11 @@ class AppServiceProvider extends ServiceProvider
             'pricing_coupon' => PricingCoupon::class,
             'billing_setting' => BillingSetting::class,
             'experiment_assignment' => ExperimentAssignment::class,
+            'referral_reward' => ReferralReward::class,
+            'referral' => Referral::class,
+            'referral_code' => ReferralCode::class,
+            'referral_rule' => ReferralRule::class,
+            'referral_program' => ReferralProgram::class,
             'experiment' => Experiment::class,
             'catalog_node_override' => CatalogNodeOverride::class,
             'catalog_vendor' => CatalogVendor::class,
@@ -472,6 +482,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('chat-page-unlock', fn (Request $request): Limit => Limit::perMinute(5)->by('chat-unlock:'.Cast::string($request->route('slug')).'|'.$request->ip()));
         RateLimiter::for('chat-page-starts', fn (Request $request): array => [Limit::perMinute(10)->by('chat-start:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.starts_per_address_per_day'))->by('chat-start-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
         RateLimiter::for('chat-page-messages', fn (Request $request): array => [Limit::perMinute(10)->by('chat-send:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.messages_per_address_per_day'))->by('chat-send-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
+        RateLimiter::for('referral-visits', fn (Request $request): Limit => Limit::perMinute(20)->by('referral-visit:'.$request->ip()));
         RateLimiter::for('workflow-builder-messages', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('workflow-builder-assist', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

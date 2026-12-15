@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Notifications\Billing;
+
+use App\Enums\Notifications\NotificationType;
+use App\Models\Billing\ReferralReward;
+use App\Notifications\AppNotification;
+
+/** Tell someone a referral reward is theirs. */
+final class ReferralRewardGranted extends AppNotification
+{
+    public function __construct(ReferralReward $reward, string $workspaceId)
+    {
+        parent::__construct(
+            type: NotificationType::ReferralRewardGranted,
+            title: 'You earned a referral reward',
+            body: $reward->plan_grant_id !== null ? "{$reward->days} days on ".($reward->plan->name ?? 'a paid plan').' were added to your workspace.' : number_format((int) $reward->credits).' credits were added to your workspace.',
+            data: ['reward_id' => $reward->id],
+            workspaceId: $workspaceId,
+        );
+    }
+}

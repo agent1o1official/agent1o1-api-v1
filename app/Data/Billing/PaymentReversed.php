@@ -13,5 +13,6 @@ final readonly class PaymentReversed
         public PaymentGateway $gateway,
         public string $paymentReference,
         public string $reason,
+        public ?string $customerId = null,
     ) {}
 }
