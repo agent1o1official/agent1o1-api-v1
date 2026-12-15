@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Auth\SuperAdminGuard;
 use App\Services\Admin\Auth\SuperAdminTokens;
+use App\Services\Admin\Growth\ProductTracking;
 use App\Services\Admin\System\ScheduledCommands;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -34,6 +35,8 @@ final class AdminServiceProvider extends ServiceProvider
         Event::listen(fn (ScheduledTaskStarting $event) => $this->app->make(ScheduledCommands::class)->starting($event));
         Event::listen(fn (ScheduledTaskFinished $event) => $this->app->make(ScheduledCommands::class)->finished($event));
         Event::listen(fn (ScheduledTaskFailed $event) => $this->app->make(ScheduledCommands::class)->failed($event));
+
+        Event::subscribe(ProductTracking::class);
 
         Auth::extend('super-admin-token', function (Application $app, string $name, array $config): SuperAdminGuard {
             $provider = $config['provider'] ?? null;

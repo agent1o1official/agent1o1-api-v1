@@ -46,7 +46,7 @@ final readonly class ReferralController
                 'description' => $program->getAttribute('description'),
                 'hold_days' => $program->hold_days,
                 'ends_at' => $program->ends_at,
-                'rules' => $program->rules()->with('plan')->where('is_active', true)->orderBy('sort_order')->get()->map(fn (ReferralRule $rule): array => [...$rule->only(['name', 'trigger', 'recipient', 'reward', 'credits', 'days', 'milestone']), 'plan' => $rule->plan?->name])->all(),
+                'rules' => $program->rules()->with('plan')->where('is_active', true)->orderBy('sort_order')->get()->map(fn (ReferralRule $rule): array => [...$rule->only(['name', 'trigger', 'recipient', 'reward', 'credits', 'days', 'amount_cents', 'milestone']), 'plan' => $rule->plan?->name])->all(),
             ] : null,
             'totals' => [
                 'visits' => $code->visits,
@@ -56,7 +56,7 @@ final readonly class ReferralController
                 'credits_coming' => (int) (clone $rewards)->whereIn('status', [ReferralRewardStatus::Held, ReferralRewardStatus::AwaitingApproval])->where('reward', ReferralRewardType::Credits)->sum('credits'),
             ],
             'referrals' => $referrals->latest()->limit(self::LIMIT)->get()->map(fn (Referral $referral): array => ['id' => $referral->id, 'name' => Str::before(trim($referral->referred->name), ' '), 'status' => $referral->status->value, 'joined_at' => $referral->created_at])->all(),
-            'rewards' => $rewards->with('plan')->latest()->limit(self::LIMIT)->get()->map(fn (ReferralReward $reward): array => [...$reward->only(['id', 'trigger', 'reward', 'credits', 'days', 'status', 'grant_after', 'granted_at']), 'plan' => $reward->plan?->name])->all(),
+            'rewards' => $rewards->with('plan')->latest()->limit(self::LIMIT)->get()->map(fn (ReferralReward $reward): array => [...$reward->only(['id', 'trigger', 'reward', 'credits', 'days', 'amount_cents', 'status', 'grant_after', 'granted_at']), 'plan' => $reward->plan?->name])->all(),
         ]);
     }
 

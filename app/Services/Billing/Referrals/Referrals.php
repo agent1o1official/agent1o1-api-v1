@@ -152,7 +152,7 @@ final readonly class Referrals
     /** Take back rewards given for payments that were refunded since. */
     private function withdrawRefunded(): void
     {
-        $recent = ReferralReward::query()->with('referral.referred')->whereIn('trigger', [ReferralTrigger::FirstPayment, ReferralTrigger::Milestone])->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', now()->subDays(90));
+        $recent = ReferralReward::query()->with('referral.referred')->whereIn('trigger', [ReferralTrigger::FirstPayment, ReferralTrigger::RepeatPayment, ReferralTrigger::Milestone])->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', now()->subDays(90));
 
         foreach ($recent->lazyById(100) as $reward) {
             if ($reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {

@@ -32,6 +32,7 @@ final class ThreadResource extends JsonResource
             'runtime_session_id' => $this->runtime_session_id,
             'archived_at' => $this->archived_at,
             'last_message_at' => $this->last_message_at,
+            'expires_at' => $this->expires_at,
             'created_at' => $this->created_at,
         ];
     }

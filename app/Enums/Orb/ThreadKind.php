@@ -10,4 +10,5 @@ enum ThreadKind: string
     case Main = 'main';
     case Topic = 'topic';
     case Task = 'task';
+    case Private = 'private';
 }

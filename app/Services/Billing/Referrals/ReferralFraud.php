@@ -7,6 +7,7 @@ namespace App\Services\Billing\Referrals;
 use App\Enums\Billing\ReferralStatus;
 use App\Models\Auth\User;
 use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Billing\Abuse\IdentitySignals;
@@ -32,6 +33,10 @@ final readonly class ReferralFraud
         }
 
         $domain = Str::lower(Str::after($joined->email, '@'));
+
+        if (ReferralBlockedDomain::covers($domain)) {
+            return 'Sign-ups from this email domain don\'t count.';
+        }
 
         if ($program->block_same_domain && $domain === Str::lower(Str::after($referrer->email, '@')) && ! in_array($domain, self::PUBLIC_DOMAINS, true)) {
             return 'They are from the same company.';

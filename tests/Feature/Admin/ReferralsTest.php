@@ -62,3 +62,21 @@ it('gives credits by hand only with a step-up, and shuts out roles without the a
     $this->app['auth']->forgetGuards();
     $this->getJson($this->base, superAdminHeaders(superAdmin(SuperAdminRole::Viewer)))->assertForbidden();
 });
+
+it('blocks email domains and tries a programme without anyone joining', function (): void {
+    $id = $this->postJson("{$this->base}/blocked-domains", ['domain' => 'Someone@Farm.test', 'reason' => 'Fake sign-ups'], $this->headers)->assertCreated()->assertJsonPath('data.domain', 'farm.test')->json('data.id');
+    $this->postJson("{$this->base}/blocked-domains", ['domain' => 'farm.test'], $this->headers)->assertUnprocessable();
+    $this->deleteJson("{$this->base}/blocked-domains/{$id}", [], $this->headers)->assertNoContent();
+    $this->getJson("{$this->base}/blocked-domains", $this->headers)->assertOk()->assertJsonCount(0, 'data.domains');
+
+    $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => false, 'monthly_credit_cap' => 500, 'hold_days' => 7], $this->headers)->assertCreated()->json('data.id');
+    foreach ([['name' => 'Ten', 'trigger' => 'milestone', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 400, 'milestone' => 10], ['name' => 'Pays', 'trigger' => 'first_payment', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 400]] as $rule) {
+        $this->postJson("{$this->base}/programs/{$program}/rules", $rule, $this->headers)->assertCreated();
+    }
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Money', 'trigger' => 'repeat_payment', 'recipient' => 'referrer', 'reward' => 'invoice_credit'], $this->headers)->assertUnprocessable();
+
+    $this->postJson("{$this->base}/programs/{$program}/simulate", ['trigger' => 'milestone', 'paying_referrals' => 3], $this->headers)->assertOk()->assertJsonPath('data.results.0.why_not', 'Needs 10 paying people.');
+    $this->postJson("{$this->base}/programs/{$program}/simulate", ['trigger' => 'first_payment', 'credits_this_month' => 300], $this->headers)->assertOk()
+        ->assertJsonPath('data.results.0.applies', true)->assertJsonPath('data.results.0.credits', 200)->assertJsonPath('data.results.0.given_after_days', 7);
+    expect(ReferralReward::query()->count())->toBe(0);
+});

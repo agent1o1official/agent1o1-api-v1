@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\Internal\V1\Orb\MessageController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MessageFeedbackController;
 use App\Http\Controllers\Api\Internal\V1\Orb\OrbitController;
 use App\Http\Controllers\Api\Internal\V1\Orb\PrivacySettingsController;
+use App\Http\Controllers\Api\Internal\V1\Orb\ReplyWatchController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
 use App\Http\Controllers\Api\Internal\V1\Orb\StyleController;
@@ -66,6 +67,8 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::post('inbox/labels', [InboxLabelController::class, 'store'])->name('inbox.labels.store');
     Route::patch('inbox/labels/{label}', [InboxLabelController::class, 'update'])->whereUuid('label')->name('inbox.labels.update');
     Route::delete('inbox/labels/{label}', [InboxLabelController::class, 'destroy'])->whereUuid('label')->name('inbox.labels.destroy');
+    Route::get('reply-watches', [ReplyWatchController::class, 'index'])->name('reply-watches.index');
+    Route::delete('reply-watches/{watch}', [ReplyWatchController::class, 'destroy'])->whereUuid('watch')->name('reply-watches.destroy');
     Route::delete('history', [ChatHistoryController::class, 'destroy'])->name('history.destroy');
     Route::get('memories', [MemoryController::class, 'index'])->name('memories.index');
     Route::delete('memories', [MemoryResetController::class, 'destroy'])->name('memories.reset');

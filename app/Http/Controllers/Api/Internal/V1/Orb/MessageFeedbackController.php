@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Orb;
 use App\Enums\Orb\FeedbackRating;
 use App\Enums\Orb\FeedbackStatus;
 use App\Enums\Orb\MessageRole;
+use App\Enums\Orb\ThreadKind;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -31,7 +32,7 @@ final class MessageFeedbackController extends Controller
     {
         $this->authorizeMessage($workspace, $message, $user);
         $request->validate(['rating' => ['required', Rule::enum(FeedbackRating::class)], 'comment' => ['nullable', 'string', 'max:2000']]);
-        $learns = $request->filled('comment') && OrbSettings::for($workspace->id, $user->id)->style_learning === true;
+        $learns = $request->filled('comment') && $message->thread->kind !== ThreadKind::Private && OrbSettings::for($workspace->id, $user->id)->style_learning === true;
 
         $feedback = MessageFeedback::query()->updateOrCreate(['message_id' => $message->id], [
             'workspace_id' => $workspace->id,

@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * @property ThreadKind $kind
  * @property ?CarbonImmutable $archived_at
+ * @property ?CarbonImmutable $expires_at when a private chat is forgotten
  * @property ?CarbonImmutable $last_message_at
  * @property-read Workspace $workspace
  * @property-read User $user
@@ -32,7 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ?ChannelConversation $replyTo
  * @property-read ?Task $task
  */
-#[Fillable(['workspace_id', 'user_id', 'kind', 'title', 'notes', 'runtime_session_id', 'reply_to_conversation_id', 'archived_at', 'last_message_at'])]
+#[Fillable(['workspace_id', 'user_id', 'kind', 'title', 'notes', 'runtime_session_id', 'reply_to_conversation_id', 'archived_at', 'last_message_at', 'expires_at'])]
 #[Table(name: 'orb_threads')]
 class Thread extends Model
 {
@@ -109,6 +110,7 @@ class Thread extends Model
             'kind' => ThreadKind::class,
             'archived_at' => 'datetime',
             'last_message_at' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 }

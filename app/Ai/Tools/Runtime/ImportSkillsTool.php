@@ -48,13 +48,13 @@ final readonly class ImportSkillsTool implements ActsWithEffect, Tool
     }
 
     /**
-     * It changes something that lasts.
+     * It brings in instructions from outside, so a person looks first.
      *
      * @param  array<string, mixed>  $arguments
      */
     public function effect(array $arguments): ActionEffect
     {
-        return ActionEffect::Write;
+        return ActionEffect::External;
     }
 
     /**

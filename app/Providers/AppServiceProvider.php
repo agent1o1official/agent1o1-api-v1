@@ -84,6 +84,7 @@ use App\Models\Billing\PlanPriceHistory;
 use App\Models\Billing\PricingCoupon;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
@@ -133,6 +134,7 @@ use App\Models\Orb\MeetingPrep;
 use App\Models\Orb\Message as OrbMessage;
 use App\Models\Orb\MessageFeedback;
 use App\Models\Orb\OrbSettings;
+use App\Models\Orb\ReplyWatch;
 use App\Models\Orb\Rule as OrbRule;
 use App\Models\Orb\StyleRevision;
 use App\Models\Orb\Task as OrbTask;
@@ -285,6 +287,8 @@ class AppServiceProvider extends ServiceProvider
             'trial_claim' => TrialClaim::class,
             'data_export' => DataExport::class,
             'agent_place_choice' => AgentPlaceChoice::class,
+            'orb_reply_watch' => ReplyWatch::class,
+            'referral_blocked_domain' => ReferralBlockedDomain::class,
             'agent_score' => AgentScore::class,
             'agent_scoring_settings' => AgentScoringSettings::class,
             'agent_plan' => AgentPlan::class,

@@ -29,7 +29,7 @@ enum TaskPreset: string
     public function instructions(): ?string
     {
         return match ($this) {
-            self::Brief => 'Write my brief for today: my priorities, decisions I can make quickly, prep for today\'s meetings, what changed overnight in my apps and messages, and any calendar clashes. Lead with what needs me and keep it short.',
+            self::Brief => 'Write my brief for today: my priorities, decisions I can make quickly, prep for today\'s meetings, what changed overnight in my apps and messages, and any calendar clashes. Lead with what needs me and keep it short. For each thing that takes real work, add a suggested task with its steps, unless it is already on my list, so I can tick it off or hand it to you.',
             self::CheckIn => 'Look through my apps and messages for anything that needs me now: replies I owe, things waiting on me, changes to today\'s plans. Tell me only about what needs me.',
             self::FollowUp => 'Check whether this has had a reply or moved forward, and tell me what to do next.',
             self::Routine => null,

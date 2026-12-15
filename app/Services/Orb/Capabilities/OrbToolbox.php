@@ -16,12 +16,18 @@ use App\Ai\Tools\Orb\RunPlaybookTool;
 use App\Ai\Tools\Orb\SaveToKnowledgeTool;
 use App\Ai\Tools\Orb\SaveWorkTool;
 use App\Ai\Tools\Orb\SearchChatsTool;
+use App\Ai\Tools\Orb\StopWatchingTool;
 use App\Ai\Tools\Orb\UpdateTaskTool;
+use App\Ai\Tools\Orb\WatchForReplyTool;
+use App\Ai\Tools\Runtime\CreateFileTool;
+use App\Ai\Tools\Runtime\ImportSkillsTool;
 use App\Ai\Tools\Runtime\ReadKnowledgeTool;
 use App\Ai\Tools\Runtime\SearchKnowledgeTool;
 use App\Ai\Tools\Runtime\UseSkillTool;
 use App\Enums\Orb\TaskOrigin;
 use App\Enums\Orb\ThreadKind;
+use App\Enums\Workspaces\Permission;
+use App\Models\Auth\User;
 use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
@@ -50,12 +56,20 @@ final readonly class OrbToolbox
     {
         $session = $turn->session;
         $task = Task::query()->where('thread_id', $session->host_id)->first();
+        if (Thread::query()->whereKey($session->host_id)->where('kind', ThreadKind::Private)->exists()) {
+            return [new SearchKnowledgeTool($session), new ReadKnowledgeTool($session), new UseSkillTool($session)];
+        }
+
         $taskId = $task?->id;
         $handoff = $task instanceof Task && $task->origin === TaskOrigin::Handoff ? [new ReplyToCustomerTool($task)] : [];
         $search = $session->user_id !== null && OrbSettings::for($session->workspace_id, $session->user_id)->chat_search_enabled ? [new SearchChatsTool($session)] : [];
 
+        $member = $session->user;
+        $imports = $member instanceof User && ($session->workspace->roleOf($member)?->has(Permission::AgentSkillManage) ?? false) ? [new ImportSkillsTool($session->workspace, $member)] : [];
+
         return [
             ...$handoff,
+            ...$imports,
             ...$search,
             new CreateTaskTool($session),
             new UpdateTaskTool($session, is_string($taskId) ? $taskId : null),
@@ -65,6 +79,9 @@ final readonly class OrbToolbox
             new ReadKnowledgeTool($session),
             new SaveToKnowledgeTool($session),
             new SaveWorkTool($session),
+            new CreateFileTool($session),
+            new WatchForReplyTool($session),
+            new StopWatchingTool($session),
             new UseSkillTool($session),
             new ListPlaybooksTool($session),
             new RunPlaybookTool($session),

@@ -49,4 +49,9 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI'),
     ],
 
+    'posthog' => [
+        'token' => env('POSTHOG_PROJECT_TOKEN'),
+        'host' => env('POSTHOG_HOST', 'https://us.i.posthog.com'),
+    ],
+
 ];

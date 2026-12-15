@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools\Orb;
 
+use App\Enums\Orb\ThreadKind;
 use App\Models\Orb\Message;
 use App\Models\Runtime\Session;
 use App\Services\Ai\UntrustedContent;
@@ -46,7 +47,7 @@ final readonly class SearchChatsTool implements Tool
         }
 
         $hits = Message::query()
-            ->whereHas('thread', fn (Builder $threads): Builder => $threads->where('workspace_id', $this->session->workspace_id)->where('user_id', $this->session->user_id))
+            ->whereHas('thread', fn (Builder $threads): Builder => $threads->where('workspace_id', $this->session->workspace_id)->where('user_id', $this->session->user_id)->where('kind', '!=', ThreadKind::Private))
             ->where(function (Builder $query) use ($words): void {
                 foreach ($words as $word) {
                     $query->whereLike('content', '%'.addcslashes($word, '\\%_').'%');

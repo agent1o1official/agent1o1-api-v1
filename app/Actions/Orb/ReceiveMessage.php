@@ -15,6 +15,7 @@ use App\Models\Orb\Thread;
 use App\Services\Orb\Delivery;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -73,7 +74,7 @@ final readonly class ReceiveMessage
     private function thread(IncomingMessage $incoming): Thread
     {
         if ($incoming->topicId !== null) {
-            return Thread::query()->whereKey($incoming->topicId)->where('workspace_id', $incoming->workspace->id)->where('user_id', $incoming->user->id)->whereNull('archived_at')->first()
+            return Thread::query()->whereKey($incoming->topicId)->where('workspace_id', $incoming->workspace->id)->where('user_id', $incoming->user->id)->whereNull('archived_at')->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->first()
                 ?? throw new OrbUnavailable('That topic isn\'t one of yours.');
         }
 

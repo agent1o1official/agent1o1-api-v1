@@ -20,7 +20,7 @@ final class ReferralPersonalData implements PersonalDataSource
             'referrals' => [
                 'code' => ReferralCode::query()->where('user_id', $user->id)->value('code'),
                 'made' => Referral::query()->where('referrer_id', $user->id)->get()->map(fn (Referral $referral): array => $referral->only(['status', 'created_at']))->all(),
-                'rewards' => ReferralReward::query()->where('user_id', $user->id)->get()->map(fn (ReferralReward $reward): array => $reward->only(['reward', 'status', 'credits', 'days', 'created_at']))->all(),
+                'rewards' => ReferralReward::query()->where('user_id', $user->id)->get()->map(fn (ReferralReward $reward): array => $reward->only(['reward', 'status', 'credits', 'days', 'amount_cents', 'created_at']))->all(),
             ],
         ];
     }

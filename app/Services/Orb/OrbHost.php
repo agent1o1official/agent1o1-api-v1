@@ -62,6 +62,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         $name = config()->string('orb.name');
         $member = $session->user->name ?? 'the person';
         $topic = $thread instanceof Thread && $thread->kind === ThreadKind::Topic ? "\nThis chat is the topic \"{$thread->title}\"; keep to it unless {$member} changes the subject." : '';
+        $topic .= $thread instanceof Thread && $thread->kind === ThreadKind::Private ? "\nThis chat is private: nothing from it is remembered or saved, and it is deleted after a day. If {$member} asks you to remember or save something, say it needs an ordinary chat." : '';
         $notes = $thread instanceof Thread && filled($thread->notes) ? "\nNotes {$member} keeps for this chat:\n{$thread->notes}" : '';
         $task = $thread instanceof Thread && $thread->kind === ThreadKind::Task ? $this->taskContext($thread, $member) : '';
 
@@ -107,9 +108,13 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         return $session->user_id === $user->id;
     }
 
-    /** Share one memory across all the member's threads in the workspace. */
-    public function memoryScope(Session $session): string
+    /** Share one memory across all the member's threads in the workspace; a private chat has none. */
+    public function memoryScope(Session $session): ?string
     {
+        if ($this->isPrivate($session)) {
+            return null;
+        }
+
         return "orb:{$session->workspace_id}";
     }
 
@@ -142,7 +147,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
     /** Give Orb its cloud computer when the plan includes it. */
     public function usesSandbox(Session $session): bool
     {
-        return $session->workspace->currentPlan()?->hasFeature(Feature::AssistantSandbox) ?? false;
+        return ! $this->isPrivate($session) && ($session->workspace->currentPlan()?->hasFeature(Feature::AssistantSandbox) ?? false);
     }
 
     /** Get the label Orb's charges carry. */
@@ -159,6 +164,12 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
     public function screen(Session $session, string $tool, array $arguments, ActionEffect $effect, ActionPreview $preview): ?ActionVerdict
     {
         return $this->screening->screen($session, $tool, $arguments, $effect, $preview);
+    }
+
+    /** Determine whether a chat is private: nothing from it is remembered or kept. */
+    private function isPrivate(Session $session): bool
+    {
+        return Thread::query()->whereKey($session->host_id)->where('kind', ThreadKind::Private)->exists();
     }
 
     /** List the member's rules, so Orb knows what it may do without asking. */

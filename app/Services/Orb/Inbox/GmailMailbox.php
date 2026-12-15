@@ -107,6 +107,12 @@ final class GmailMailbox implements Mailbox
         }
     }
 
+    /** Determine whether someone else wrote in an email thread since a moment. */
+    public function hasReplySince(string $threadId, CarbonInterface $since): bool
+    {
+        return array_any(Cast::rows($this->get('/threads/'.rawurlencode($threadId), ['format' => 'minimal'])['messages'] ?? []), fn (array $message): bool => (int) Cast::string($message['internalDate'] ?? '0') > $since->getTimestampMs() && array_intersect(['SENT', 'DRAFT'], Cast::strings(is_array($message['labelIds'] ?? null) ? $message['labelIds'] : [])) === []);
+    }
+
     /** Determine whether the member has written to an address before. */
     public function hasSentTo(string $address): bool
     {

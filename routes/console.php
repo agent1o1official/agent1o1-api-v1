@@ -81,6 +81,8 @@ Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 
 Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
+Schedule::command('models:sync-prices')->dailyAt('03:40')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_operations.price_sync.enabled'));
+
 Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
 Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
@@ -92,6 +94,10 @@ Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneSer
 Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('orb:prepare-meetings')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('orb:check-reply-watches')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('orb:forget-private-chats')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 

@@ -18,10 +18,12 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogAreaController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogEntryController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogPreviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ChangelogPublishController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralBlockedDomainController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralProgramController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralReviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRewardController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralSimulationController;
 use Illuminate\Support\Facades\Route;
 
 /** @var list<string> $full */
@@ -83,6 +85,10 @@ Route::middleware($full)->group(function (): void {
         Route::get('/', [ReferralReviewController::class, 'index'])->name('index');
         Route::post('{referral}/reject', [ReferralReviewController::class, 'destroy'])->whereUuid('referral')->name('reject');
         Route::post('{referral}/restore', [ReferralReviewController::class, 'update'])->whereUuid('referral')->name('restore');
+        Route::get('blocked-domains', [ReferralBlockedDomainController::class, 'index'])->name('blocked-domains.index');
+        Route::post('blocked-domains', [ReferralBlockedDomainController::class, 'store'])->name('blocked-domains.store');
+        Route::delete('blocked-domains/{domain}', [ReferralBlockedDomainController::class, 'destroy'])->whereUuid('domain')->name('blocked-domains.destroy');
+        Route::post('programs/{program}/simulate', [ReferralSimulationController::class, 'store'])->whereUuid('program')->name('programs.simulate');
         Route::get('programs', [ReferralProgramController::class, 'index'])->name('programs.index');
         Route::post('programs', [ReferralProgramController::class, 'store'])->name('programs.store');
         Route::patch('programs/{program}', [ReferralProgramController::class, 'update'])->whereUuid('program')->name('programs.update');

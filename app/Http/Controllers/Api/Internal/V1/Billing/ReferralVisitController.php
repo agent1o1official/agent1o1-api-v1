@@ -33,7 +33,7 @@ final readonly class ReferralVisitController
         return ApiResponse::success([
             'valid' => true,
             'invited_by' => Str::before(trim($code->user->name), ' '),
-            'rewards' => $program->rules()->where('is_active', true)->where('recipient', ReferralRecipient::Referred)->orderBy('sort_order')->get()->map(fn (ReferralRule $rule): array => $rule->only(['name', 'trigger', 'reward', 'credits', 'days']))->all(),
+            'rewards' => $program->rules()->where('is_active', true)->where('recipient', ReferralRecipient::Referred)->orderBy('sort_order')->get()->map(fn (ReferralRule $rule): array => $rule->only(['name', 'trigger', 'reward', 'credits', 'days', 'amount_cents']))->all(),
         ]);
     }
 }

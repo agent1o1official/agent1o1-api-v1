@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $credits
  * @property ?string $plan_id
  * @property ?int $days
+ * @property ?int $amount_cents
+ * @property ?string $balance_transaction_id
  * @property ReferralRewardStatus $status
  * @property ?CarbonImmutable $grant_after
  * @property ?CarbonImmutable $granted_at
@@ -35,7 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User $user
  * @property-read ?Plan $plan
  */
-#[Fillable(['referral_id', 'rule_id', 'user_id', 'workspace_id', 'trigger', 'reward', 'credits', 'plan_id', 'days', 'status', 'grant_after', 'granted_at', 'revoked_at', 'reason', 'credit_grant_id', 'plan_grant_id', 'idempotency_key'])]
+#[Fillable(['referral_id', 'rule_id', 'user_id', 'workspace_id', 'trigger', 'reward', 'credits', 'plan_id', 'days', 'amount_cents', 'status', 'grant_after', 'granted_at', 'revoked_at', 'reason', 'credit_grant_id', 'plan_grant_id', 'balance_transaction_id', 'idempotency_key'])]
 class ReferralReward extends Model
 {
     use HasUuids;
@@ -77,6 +79,6 @@ class ReferralReward extends Model
      */
     protected function casts(): array
     {
-        return ['trigger' => ReferralTrigger::class, 'reward' => ReferralRewardType::class, 'credits' => 'integer', 'days' => 'integer', 'status' => ReferralRewardStatus::class, 'grant_after' => 'datetime', 'granted_at' => 'datetime', 'revoked_at' => 'datetime'];
+        return ['trigger' => ReferralTrigger::class, 'reward' => ReferralRewardType::class, 'credits' => 'integer', 'days' => 'integer', 'amount_cents' => 'integer', 'status' => ReferralRewardStatus::class, 'grant_after' => 'datetime', 'granted_at' => 'datetime', 'revoked_at' => 'datetime'];
     }
 }

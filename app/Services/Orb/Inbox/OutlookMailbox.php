@@ -121,6 +121,16 @@ final class OutlookMailbox implements Mailbox
         }
     }
 
+    /** Determine whether someone else wrote in an email thread since a moment. */
+    public function hasReplySince(string $threadId, CarbonInterface $since): bool
+    {
+        $found = $this->get('/messages', ['$filter' => "conversationId eq '".str_replace("'", "''", $threadId)."'", '$select' => 'id,from,isDraft,receivedDateTime', '$top' => 50]);
+
+        return array_any(Cast::rows($found['value'] ?? []), fn (array $message): bool => ($message['isDraft'] ?? false) !== true
+            && is_string($message['receivedDateTime'] ?? null) && CarbonImmutable::parse($message['receivedDateTime'])->gt($since)
+            && Str::lower(Cast::string(data_get($message, 'from.emailAddress.address', ''))) !== $this->ownAddress());
+    }
+
     /** Determine whether the member has written to an address before. */
     public function hasSentTo(string $address): bool
     {

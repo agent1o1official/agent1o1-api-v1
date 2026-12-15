@@ -10,6 +10,8 @@ return [
 
     'quiet_reply' => 'NOTHING_TO_REPORT',
 
+    'private_chat_hours' => (int) env('ORB_PRIVATE_CHAT_HOURS', 24),
+
     'safety_check' => (bool) env('ORB_SAFETY_CHECK', true),
 
     'meeting_prep_minutes' => (int) env('ORB_MEETING_PREP_MINUTES', 30),

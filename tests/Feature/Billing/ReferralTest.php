@@ -8,6 +8,7 @@ use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralStatus;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
+use App\Events\Billing\SubscriptionPaidAgain;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
@@ -15,6 +16,7 @@ use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\Subscription;
@@ -22,11 +24,13 @@ use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\ReferralJoined;
 use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Referrals\ReferralCodes;
+use App\Services\Billing\Referrals\ReferralRewards;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
+use Stripe\ApiRequestor;
 
 uses(RefreshDatabase::class);
 
@@ -226,4 +230,50 @@ it('lets a member choose free words and only a workspace they own', function ():
     $this->patchJson('/api/v1/referrals', ['code' => $taken->code])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => Workspace::factory()->create()->id])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id);
+});
+
+it('rewards each later payment once, with money off the next Stripe invoice that can be taken back', function (): void {
+    $stripe = fakePayments(['POST /v1/customers/cus_ravi/balance_transactions' => ['id' => 'cbtxn_1', 'object' => 'customer_balance_transaction']]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'repeat_payment', 'recipient' => 'referrer', 'reward' => 'invoice_credit', 'credits' => null, 'amount_cents' => 900]);
+    $referral = joinWith($this->code->code);
+    $subscription = payFor($referral, ['plan_id' => Plan::factory()->create()->id, 'status' => SubscriptionStatus::Active, 'current_period_starts_at' => now()]);
+    resolve(Referrals::class)->advanceAll();
+    expect($referral->refresh()->status)->toBe(ReferralStatus::Converted);
+
+    event(new SubscriptionPaidAgain($subscription));
+    event(new SubscriptionPaidAgain($subscription));
+    resolve(Referrals::class)->advanceAll();
+    expect(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Held);
+
+    BillingCustomer::query()->create(['workspace_id' => $this->home->id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_ravi']);
+    resolve(Referrals::class)->advanceAll();
+    $reward = ReferralReward::query()->sole();
+    expect($reward->status)->toBe(ReferralRewardStatus::Granted)->and($reward->balance_transaction_id)->toBe('cbtxn_1');
+
+    resolve(ReferralRewards::class)->revoke($reward, 'Mistake');
+    $subscription->update(['current_period_starts_at' => now()->addMonth()]);
+    event(new SubscriptionPaidAgain($subscription));
+
+    expect(array_map(fn (array $call): int => (int) $call['params']['amount'], array_values(array_filter($stripe->requests, fn (array $call): bool => str_contains($call['path'] ?? $call['url'] ?? '', 'balance_transactions')))))->toBe([-900, 900])
+        ->and(ReferralReward::query()->count())->toBe(2);
+    ApiRequestor::setHttpClient(null);
+});
+
+it('makes the free trial longer by the days earned', function (): void {
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'recipient' => 'referred', 'reward' => 'trial_days', 'credits' => null, 'days' => 10]);
+    $referral = joinWith($this->code->code);
+    $workspace = Workspace::factory()->create(['owner_id' => $referral->referred_id]);
+    resolve(Referrals::class)->advanceAll();
+
+    expect(resolve(ReferralRewards::class)->trialDays($workspace))->toBe(10)
+        ->and(resolve(ReferralRewards::class)->trialDays($this->home))->toBe(0);
+});
+
+it('never counts sign-ups from a blocked domain, or one under it', function (): void {
+    ReferralBlockedDomain::query()->create(['domain' => 'farm.test']);
+
+    expect(joinWith($this->code->code, ['email' => 'a@mail.farm.test'])->status)->toBe(ReferralStatus::Rejected)
+        ->and(joinWith($this->code->code, ['email' => 'a@notfarm.test'])->status)->toBe(ReferralStatus::Verified);
 });

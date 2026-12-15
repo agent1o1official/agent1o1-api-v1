@@ -23,12 +23,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $credits
  * @property ?string $plan_id
  * @property ?int $days
+ * @property ?int $amount_cents
  * @property ?int $milestone
  * @property ?int $max_per_person
  * @property-read ReferralProgram $program
  * @property-read ?Plan $plan
  */
-#[Fillable(['program_id', 'name', 'is_active', 'trigger', 'recipient', 'reward', 'credits', 'plan_id', 'days', 'milestone', 'max_per_person', 'sort_order'])]
+#[Fillable(['program_id', 'name', 'is_active', 'trigger', 'recipient', 'reward', 'credits', 'plan_id', 'days', 'amount_cents', 'milestone', 'max_per_person', 'sort_order'])]
 class ReferralRule extends Model
 {
     use HasUuids;
@@ -60,6 +61,6 @@ class ReferralRule extends Model
      */
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'trigger' => ReferralTrigger::class, 'recipient' => ReferralRecipient::class, 'reward' => ReferralRewardType::class, 'credits' => 'integer', 'days' => 'integer', 'milestone' => 'integer', 'max_per_person' => 'integer', 'sort_order' => 'integer'];
+        return ['is_active' => 'boolean', 'trigger' => ReferralTrigger::class, 'recipient' => ReferralRecipient::class, 'reward' => ReferralRewardType::class, 'credits' => 'integer', 'days' => 'integer', 'amount_cents' => 'integer', 'milestone' => 'integer', 'max_per_person' => 'integer', 'sort_order' => 'integer'];
     }
 }

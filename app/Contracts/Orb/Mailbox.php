@@ -46,6 +46,9 @@ interface Mailbox
      */
     public function file(string $messageId, array $labelIds, bool $archive): void;
 
+    /** Determine whether someone else wrote in an email thread since a moment. */
+    public function hasReplySince(string $threadId, CarbonInterface $since): bool;
+
     /** Determine whether the member has written to an address before. */
     public function hasSentTo(string $address): bool;
 

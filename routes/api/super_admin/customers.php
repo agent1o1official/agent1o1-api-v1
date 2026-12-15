@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunCancelController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunFailureController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunRetryController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunShareController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\RunStepController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\StatsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\StatsSeriesController;
@@ -81,6 +82,9 @@ Route::middleware($full)->group(function (): void {
         Route::post('{run}/retry', [RunRetryController::class, 'store'])->middleware(['super-admin.can:runs.retry', 'throttle:super-admin-sensitive'])->whereUuid('run')->name('retry');
         Route::post('{run}/cancel', [RunCancelController::class, 'store'])->middleware(['super-admin.can:runs.cancel', 'throttle:super-admin-sensitive'])->whereUuid('run')->name('cancel');
     });
+
+    Route::get('run-shares', [RunShareController::class, 'index'])->middleware('super-admin.can:runs.view')->name('run-shares.index');
+    Route::delete('run-shares/{share}', [RunShareController::class, 'destroy'])->middleware(['super-admin.can:runs.cancel', 'throttle:super-admin-sensitive'])->whereUuid('share')->name('run-shares.destroy');
 
     Route::prefix('stats')->as('stats.')->middleware('super-admin.can:stats.view')->group(function (): void {
         Route::get('overview', [StatsController::class, 'index'])->name('overview');

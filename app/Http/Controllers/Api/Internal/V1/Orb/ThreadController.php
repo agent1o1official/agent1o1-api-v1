@@ -33,6 +33,7 @@ final class ThreadController extends Controller
             ->whereBelongsTo($workspace)
             ->whereBelongsTo($user)
             ->where('kind', '!=', ThreadKind::Task)
+            ->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->unless($request->boolean('archived'), fn (Builder $query): Builder => $query->whereNull('archived_at'))
             ->orderByRaw("case when kind = 'main' then 0 else 1 end")
             ->latest('last_message_at')
@@ -42,20 +43,22 @@ final class ThreadController extends Controller
         return ApiResponse::success(['threads' => ThreadResource::collection($threads)]);
     }
 
-    /** Start a topic. */
+    /** Start a topic, or a private chat that leaves nothing behind and is forgotten after a day. */
     public function store(StoreTopicRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
 
+        $private = $request->boolean('private');
         $topic = Thread::query()->create([
             'workspace_id' => $workspace->id,
             'user_id' => $user->id,
-            'kind' => ThreadKind::Topic,
-            'title' => $request->string('title')->toString(),
+            'kind' => $private ? ThreadKind::Private : ThreadKind::Topic,
+            'title' => $request->filled('title') ? $request->string('title')->toString() : 'Private chat',
+            'expires_at' => $private ? now()->addHours(config()->integer('orb.private_chat_hours')) : null,
             'notes' => $request->filled('notes') ? $request->string('notes')->toString() : null,
         ]);
 
-        return ApiResponse::created(['thread' => ThreadResource::make($topic)], 'Topic started.');
+        return ApiResponse::created(['thread' => ThreadResource::make($topic)], $private ? 'Private chat started.' : 'Topic started.');
     }
 
     /** Rename a topic, change a thread's notes, or archive or bring back a topic. */

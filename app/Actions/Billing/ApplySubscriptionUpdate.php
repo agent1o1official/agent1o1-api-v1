@@ -8,6 +8,7 @@ use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\PaymentCard;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Events\Billing\SubscriptionPaidAgain;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
@@ -121,6 +122,7 @@ final readonly class ApplySubscriptionUpdate
 
         if ($before instanceof Subscription && $this->renewed($before, $after)) {
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionRenewed($workspace));
+            event(new SubscriptionPaidAgain($after));
         }
 
         if ($ended) {

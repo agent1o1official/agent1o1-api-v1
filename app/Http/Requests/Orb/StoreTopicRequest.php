@@ -17,7 +17,8 @@ final class StoreTopicRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:255'],
+            'private' => ['sometimes', 'boolean'],
+            'title' => ['required_unless:private,true,1', 'nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }
