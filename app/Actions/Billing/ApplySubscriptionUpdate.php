@@ -11,8 +11,11 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\PaymentFailed;
+use App\Notifications\Billing\PaymentRecovered;
 use App\Notifications\Billing\PlanPurchased;
 use App\Notifications\Billing\SubscriptionCanceled;
+use App\Notifications\Billing\SubscriptionRenewed;
 use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\PaymentManager;
@@ -57,7 +60,13 @@ final readonly class ApplySubscriptionUpdate
 
             $attributes = array_filter($update->attributes, fn (mixed $value, string $key): bool => $value !== null || $key === 'ends_at', ARRAY_FILTER_USE_BOTH);
 
-            $subscription->forceFill($attributes)->save();
+            $subscription->forceFill($attributes);
+
+            if ($subscription->exists && $subscription->isDirty('ends_at')) {
+                $subscription->forceFill(['end_reminded_at' => null]);
+            }
+
+            $subscription->save();
 
             return $subscription;
         });
@@ -89,19 +98,45 @@ final readonly class ApplySubscriptionUpdate
         return BillingCustomer::query()->where('gateway', $update->gateway)->where('gateway_customer_id', $customerId)->first()?->workspace;
     }
 
-    /** Tell owners and admins when the subscription starts entitling the workspace, or ends. */
+    /** Tell owners and admins when the subscription starts entitling the workspace, renews or ends, or its payment fails or recovers. */
     private function announce(Workspace $workspace, ?Subscription $before, Subscription $after): void
     {
-        $started = $after->isEntitling() && (! $before instanceof Subscription || ! $before->isEntitling());
+        $unpaid = [SubscriptionStatus::PastDue, SubscriptionStatus::Unpaid];
+        $wasUnpaid = $before instanceof Subscription && in_array($before->status, $unpaid, true);
+        $recovered = $wasUnpaid && $after->isEntitling();
+        $started = ! $recovered && $after->isEntitling() && (! $before instanceof Subscription || ! $before->isEntitling());
         $ended = $after->status === SubscriptionStatus::Canceled && $before instanceof Subscription && $before->status !== SubscriptionStatus::Canceled;
 
         if ($started && $after->plan !== null) {
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new PlanPurchased($workspace, $after->plan->name));
         }
 
+        if ($before instanceof Subscription && ! $wasUnpaid && in_array($after->status, $unpaid, true)) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentFailed($workspace));
+        }
+
+        if ($recovered) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentRecovered($workspace));
+        }
+
+        if ($before instanceof Subscription && $this->renewed($before, $after)) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionRenewed($workspace));
+        }
+
         if ($ended) {
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionCanceled($workspace));
         }
+    }
+
+    /** Determine whether a paid subscription moved on to its next period, rather than changing plan. */
+    private function renewed(Subscription $before, Subscription $after): bool
+    {
+        return $before->status === SubscriptionStatus::Active
+            && $after->status === SubscriptionStatus::Active
+            && $before->plan_id === $after->plan_id
+            && $before->interval === $after->interval
+            && $before->current_period_starts_at !== null
+            && ($after->current_period_starts_at?->gt($before->current_period_starts_at) ?? false);
     }
 
     /** Check the card a trial started with; a refused card ends the trial now, or cancels it where the gateway can't. */

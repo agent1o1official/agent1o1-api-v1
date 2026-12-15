@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Integrations\Credentials;
 
+use App\Actions\Integrations\AlertAccountNeedsReconnect;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\ConnectorCredential;
 use App\Services\Integrations\OAuth\OAuthTokens;
@@ -23,6 +24,7 @@ final readonly class CredentialTokens
 
     public function __construct(
         private OAuthTokens $oauth,
+        private AlertAccountNeedsReconnect $alert,
     ) {}
 
     /**
@@ -78,6 +80,7 @@ final readonly class CredentialTokens
                 return $current;
             } catch (ConnectorFailed) {
                 $current->forceFill(['data' => [...$current->data, 'refresh_rejected_at' => now()->toIso8601String()]])->save();
+                $this->alert->handle($current);
             } catch (Throwable $exception) {
                 report($exception);
             }

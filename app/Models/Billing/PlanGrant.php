@@ -25,6 +25,7 @@ use Override;
  * @property ?PaymentGateway $gateway
  * @property ?CarbonImmutable $granted_at
  * @property ?CarbonImmutable $expires_at
+ * @property ?CarbonImmutable $end_reminded_at
  * @property-read Workspace $workspace
  * @property-read ?Plan $plan
  */
@@ -96,6 +97,7 @@ class PlanGrant extends Model
             'price_cents' => 'integer',
             'granted_at' => 'datetime',
             'expires_at' => 'datetime',
+            'end_reminded_at' => 'datetime',
         ];
     }
 }

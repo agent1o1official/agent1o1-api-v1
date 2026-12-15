@@ -9,6 +9,7 @@ use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\CreditsRunningLow;
 use App\Notifications\Billing\OutOfCredits;
+use App\Notifications\Billing\OverageCapReached;
 use App\Services\Billing\Credits\CreditOverage;
 use App\Services\Billing\Credits\CreditWallet;
 
@@ -45,8 +46,9 @@ final readonly class NotifyCreditUsage
 
         if ($outOfCredits && $workspace->out_of_credits_notification_enabled && $period->out_of_credits_notified_at === null) {
             $period->update(['out_of_credits_notified_at' => now()]);
+            $overageLimit = $this->overage->isEnabledFor($workspace) ? (int) $this->overage->effectiveLimitFor($workspace) : 0;
 
-            $this->sendNotification->handle($workspace->ownersAndAdmins(), new OutOfCredits($workspace->id, $workspace->name));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), $overageLimit > 0 ? new OverageCapReached($workspace, $overageLimit) : new OutOfCredits($workspace->id, $workspace->name));
         }
     }
 }

@@ -37,13 +37,14 @@ final class UpdateNotificationPreferencesRequest extends FormRequest
             }],
             'preferences.*.in_app' => ['sometimes', 'boolean'],
             'preferences.*.email' => ['sometimes', 'boolean'],
+            'preferences.*.email_digest' => ['sometimes', 'boolean'],
         ];
     }
 
     /**
      * Get the changes.
      *
-     * @return list<array{key: string, in_app?: bool, email?: bool}>
+     * @return list<array{key: string, in_app?: bool, email?: bool, email_digest?: bool}>
      */
     public function changes(): array
     {
@@ -55,6 +56,7 @@ final class UpdateNotificationPreferencesRequest extends FormRequest
                 'key' => is_string($preference['key'] ?? null) ? $preference['key'] : '',
                 'in_app' => isset($preference['in_app']) ? (bool) $preference['in_app'] : null,
                 'email' => isset($preference['email']) ? (bool) $preference['email'] : null,
+                'email_digest' => isset($preference['email_digest']) ? (bool) $preference['email_digest'] : null,
             ], fn (mixed $value): bool => $value !== null);
         }
 

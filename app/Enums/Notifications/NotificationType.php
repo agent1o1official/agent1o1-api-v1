@@ -25,6 +25,14 @@ enum NotificationType: string
     case SubscriptionCanceled = 'billing.subscription_canceled';
     case CreditsLow = 'billing.credits_low';
     case CreditsExhausted = 'billing.credits_exhausted';
+    case PaymentFailed = 'billing.payment_failed';
+    case PaymentRecovered = 'billing.payment_recovered';
+    case SubscriptionRenewed = 'billing.subscription_renewed';
+    case TrialEnding = 'billing.trial_ending';
+    case PlanEnding = 'billing.plan_ending';
+    case OverageCapReached = 'billing.overage_cap_reached';
+    case RunFailed = 'run.failed';
+    case AccountNeedsReconnect = 'connector.needs_reconnect';
     case ChannelDisabled = 'integration.channel_disabled';
     case RunApprovalRequested = 'run.approval_requested';
     case AgentActionApprovalRequested = 'agent.action_approval_requested';
@@ -53,6 +61,14 @@ enum NotificationType: string
             self::SubscriptionCanceled => 'Subscription cancelled',
             self::CreditsLow => 'Credits running low',
             self::CreditsExhausted => 'Out of credits',
+            self::PaymentFailed => 'A payment failed',
+            self::PaymentRecovered => 'A failed payment went through',
+            self::SubscriptionRenewed => 'Subscription renewed',
+            self::TrialEnding => 'Trial ending soon',
+            self::PlanEnding => 'Paid plan ending soon',
+            self::OverageCapReached => 'Overage limit reached',
+            self::RunFailed => 'A run failed',
+            self::AccountNeedsReconnect => 'A connected account needs reconnecting',
             self::ChannelDisabled => 'A notification channel was switched off',
             self::RunApprovalRequested => 'Run approval requested',
             self::AgentActionApprovalRequested => 'Agent action needs approval',
@@ -107,6 +123,45 @@ enum NotificationType: string
                 defaultEmail: true,
                 needsAction: true,
                 actionLabel: 'Top up credits',
+            ),
+            self::PaymentFailed => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Critical,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Update payment',
+            ),
+            self::PaymentRecovered, self::SubscriptionRenewed => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Success,
+                actionLabel: 'Open billing',
+            ),
+            self::TrialEnding, self::PlanEnding => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                actionLabel: 'View plans',
+            ),
+            self::OverageCapReached => new NotificationDefinition(
+                category: NotificationCategory::Billing,
+                severity: NotificationSeverity::Critical,
+                defaultEmail: true,
+                needsAction: true,
+                actionLabel: 'Open credits',
+            ),
+            self::RunFailed => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Critical,
+                grouping: new NotificationGrouping(by: 'target_id', windowMinutes: 60),
+                actionLabel: 'View run',
+            ),
+            self::AccountNeedsReconnect => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                needsAction: true,
+                grouping: new NotificationGrouping(by: 'connector_credential_id', windowMinutes: 24 * 60),
+                actionLabel: 'Reconnect',
             ),
             self::RunApprovalRequested => new NotificationDefinition(
                 category: NotificationCategory::Runs,
@@ -228,10 +283,12 @@ enum NotificationType: string
 
         return match ($this) {
             self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged => "{$workspace}/settings/members",
-            self::PlanPurchased => "{$workspace}/settings/billing",
-            self::SubscriptionCanceled => "{$workspace}/settings/billing/plans",
-            self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted => "{$workspace}/settings/billing/credits",
+            self::PlanPurchased, self::PaymentFailed, self::PaymentRecovered, self::SubscriptionRenewed => "{$workspace}/settings/billing",
+            self::SubscriptionCanceled, self::TrialEnding, self::PlanEnding => "{$workspace}/settings/billing/plans",
+            self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
+            self::AccountNeedsReconnect => "{$workspace}/apps",
+            self::RunFailed => "{$workspace}/runs/".rawurlencode(is_string($data['run_id'] ?? null) ? $data['run_id'] : ''),
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::TriggerDisabled => "{$workspace}/settings/triggers",

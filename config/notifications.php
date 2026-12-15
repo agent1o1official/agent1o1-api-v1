@@ -23,4 +23,19 @@ return [
         'payload_version' => 1,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Daily Summary
+    |--------------------------------------------------------------------------
+    |
+    | Emails people chose to get as a summary are sent together once a day at
+    | send_at, in UTC. Past max_items the summary only says how many more.
+    |
+    */
+
+    'digest' => [
+        'send_at' => env('NOTIFICATIONS_DIGEST_SEND_AT', '07:10'),
+        'max_items' => 50,
+    ],
+
 ];

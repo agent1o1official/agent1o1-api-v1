@@ -14,6 +14,7 @@ use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\CreditsRunningLow;
 use App\Notifications\Billing\OutOfCredits;
+use App\Notifications\Billing\OverageCapReached;
 use App\Services\Billing\Credits\CreditGate;
 use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,6 +71,16 @@ it('charges what overage can not cover as debt', function (): void {
     spend($this->workspace, 4500 + 150);
 
     expect($this->workspace->fresh()?->credit_debt)->toBe(50);
+});
+
+it('names the overage limit, once, when that is what ran out', function (): void {
+    $this->workspace->forceFill(['credit_overage_enabled' => true, 'credit_overage_limit' => 100])->save();
+
+    spend($this->workspace, 4500 + 100);
+    spend($this->workspace->fresh() ?? $this->workspace, 10);
+
+    Notification::assertSentToTimes($this->workspace->owner, OverageCapReached::class, 1);
+    Notification::assertNotSentTo($this->workspace->owner, OutOfCredits::class);
 });
 
 it('refuses overage on a plan without it', function (): void {

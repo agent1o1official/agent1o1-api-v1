@@ -36,6 +36,6 @@ final class PreferenceResolver
 
         $row = $rows->firstWhere('key', $event->value) ?? $rows->firstWhere('key', $definition->category->preferenceKey());
 
-        return $row === null ? $defaults : new ResolvedPreference($row->in_app, $row->email);
+        return $row === null ? $defaults : new ResolvedPreference($row->in_app, $row->email, $row->email_digest);
     }
 }

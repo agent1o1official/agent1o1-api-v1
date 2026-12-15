@@ -15,6 +15,12 @@ Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping(
 
 Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
+
+Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
+
+Schedule::command('notifications:send-summaries')->dailyAt(config()->string('notifications.digest.send_at'))->onOneServer()->withoutOverlapping();
+
 Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverlapping();

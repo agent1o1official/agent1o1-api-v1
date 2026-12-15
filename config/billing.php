@@ -51,6 +51,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Reminders
+    |--------------------------------------------------------------------------
+    |
+    | How many days before a trial turns into a charge, or paid time runs
+    | out, owners and admins are reminded.
+    |
+    */
+
+    'reminders' => [
+        'trial_days' => (int) env('BILLING_TRIAL_ENDING_WARNING_DAYS', 3),
+        'ending_days' => (int) env('BILLING_SUBSCRIPTION_ENDING_WARNING_DAYS', 3),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Billing Intervals
     |--------------------------------------------------------------------------
     |

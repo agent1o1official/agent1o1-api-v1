@@ -29,6 +29,8 @@ use Override;
  * @property ?CarbonImmutable $ends_at
  * @property ?CarbonImmutable $current_period_starts_at
  * @property ?CarbonImmutable $current_period_ends_at
+ * @property ?CarbonImmutable $trial_reminded_at
+ * @property ?CarbonImmutable $end_reminded_at
  * @property-read ?Plan $plan
  * @property-read Workspace $workspace
  */
@@ -122,6 +124,8 @@ class Subscription extends Model
             'ends_at' => 'datetime',
             'current_period_starts_at' => 'datetime',
             'current_period_ends_at' => 'datetime',
+            'trial_reminded_at' => 'datetime',
+            'end_reminded_at' => 'datetime',
         ];
     }
 }

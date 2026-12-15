@@ -15,12 +15,12 @@ final readonly class UpdateNotificationPreferences
     /**
      * Save each change; a field left out keeps its current value.
      *
-     * @param  list<array{key: string, in_app?: bool, email?: bool}>  $changes
+     * @param  list<array{key: string, in_app?: bool, email?: bool, email_digest?: bool}>  $changes
      */
     public function handle(User $user, ?Workspace $workspace, array $changes): void
     {
         foreach ($changes as $change) {
-            $values = array_intersect_key($change, ['in_app' => true, 'email' => true]);
+            $values = array_intersect_key($change, ['in_app' => true, 'email' => true, 'email_digest' => true]);
 
             $workspace instanceof Workspace
                 ? NotificationPreference::query()->updateOrCreate(['workspace_id' => $workspace->id, 'user_id' => $user->id, 'key' => $change['key']], $values)

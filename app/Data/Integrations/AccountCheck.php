@@ -6,13 +6,14 @@ namespace App\Data\Integrations;
 
 use Illuminate\Http\Client\Response;
 
-/** The result of checking a connected account: whether it works, a message, and who it signed in as. */
+/** The result of checking a connected account: whether it works, a message, who it signed in as, and whether only reconnecting will fix it. */
 final readonly class AccountCheck
 {
     public function __construct(
         public bool $ok,
         public string $message,
         public ?string $account = null,
+        public bool $rejected = false,
     ) {}
 
     /** Read the result from the app's answer to an identity request. */
@@ -32,7 +33,7 @@ final readonly class AccountCheck
     /** Make the result for an account the app refused. */
     public static function rejected(string $appName): self
     {
-        return new self(false, "{$appName} rejected this account's access. Reconnect it to keep it working.");
+        return new self(false, "{$appName} rejected this account's access. Reconnect it to keep it working.", rejected: true);
     }
 
     /**

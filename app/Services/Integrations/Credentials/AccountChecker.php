@@ -31,7 +31,7 @@ final readonly class AccountChecker
         try {
             $token = $credential->connector->isOAuth() ? $this->tokens->accessToken($credential) : $this->key($credential);
         } catch (ConnectorFailed $exception) {
-            return new AccountCheck(false, $exception->getMessage());
+            return new AccountCheck(false, $exception->getMessage(), rejected: true);
         }
 
         $class = $this->discovery->accountChecks()[$credential->connector->key] ?? null;

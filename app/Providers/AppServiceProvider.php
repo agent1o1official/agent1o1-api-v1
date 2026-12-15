@@ -117,6 +117,7 @@ use App\Models\Notifications\ChangelogRead;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
+use App\Models\Notifications\NotificationDigestItem;
 use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
 use App\Models\Orb\Inbox as OrbInbox;
@@ -267,6 +268,7 @@ class AppServiceProvider extends ServiceProvider
             'free_credit_claim' => FreeCreditClaim::class,
             'trial_claim' => TrialClaim::class,
             'inbox_notification' => InboxNotification::class,
+            'notification_digest_item' => NotificationDigestItem::class,
             'notification_preference' => NotificationPreference::class,
             'account_notification_preference' => AccountNotificationPreference::class,
             'notification_channel' => NotificationChannel::class,

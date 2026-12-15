@@ -9,6 +9,7 @@ use App\Enums\Notifications\NotificationSeverity;
 use App\Enums\Notifications\NotificationType;
 use App\Models\Auth\User;
 use App\Services\Notifications\DeliveryGate;
+use App\Services\Notifications\DigestChannel;
 use App\Services\Notifications\InboxChannel;
 use App\Services\Notifications\NotificationLinks;
 use App\Services\Notifications\PreferenceResolver;
@@ -55,13 +56,13 @@ abstract class AppNotification extends Notification implements ShouldQueue
 
         $preference = resolve(PreferenceResolver::class)->resolve($notifiable, $this->type, $this->workspaceId);
 
-        return array_values(array_filter([$preference->inApp ? InboxChannel::class : null, $preference->email ? 'mail' : null]));
+        return array_values(array_filter([$preference->inApp ? InboxChannel::class : null, $preference->email ? ($preference->digest ? DigestChannel::class : 'mail') : null]));
     }
 
     /** Hold back an email that was already sent, or whose group was emailed within its window. */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $channel !== 'mail' || resolve(DeliveryGate::class)->allows($this, 'mail:'.($notifiable instanceof User ? $notifiable->id : 'anonymous'));
+        return ! in_array($channel, ['mail', DigestChannel::class], true) || resolve(DeliveryGate::class)->allows($this, 'mail:'.($notifiable instanceof User ? $notifiable->id : 'anonymous'));
     }
 
     /** Get a key that makes the notification send once per person, or null. */
