@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call([PlanSeeder::class, CreditPackSeeder::class, ConnectorSeeder::class, NodeCategorySeeder::class, ModelCatalogSeeder::class, ModelPriceSeeder::class]);
+        $this->call([PlanSeeder::class, CreditPackSeeder::class, ConnectorSeeder::class, NodeCategorySeeder::class, ModelCatalogSeeder::class, ModelPriceSeeder::class, TemplateSeeder::class]);
 
         User::factory()->create([
             'name' => 'Test User',
