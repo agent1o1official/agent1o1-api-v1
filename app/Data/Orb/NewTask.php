@@ -14,6 +14,7 @@ final readonly class NewTask
 {
     /**
      * @param  list<string>  $steps
+     * @param  ?array<string, mixed>  $options  what a preset lets the member set
      * @param  ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}  $schedule
      */
     public function __construct(
@@ -27,5 +28,6 @@ final readonly class NewTask
         public ?bool $quiet = null,
         public ?TaskOrigin $origin = null,
         public bool $needsInput = false,
+        public ?array $options = null,
     ) {}
 }

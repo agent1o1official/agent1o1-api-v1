@@ -7,6 +7,7 @@ namespace App\Actions\Orb;
 use App\Data\Orb\NewTask;
 use App\Enums\Orb\TaskOrigin;
 use App\Enums\Orb\TaskPreset;
+use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Orb\OrbUnavailable;
@@ -40,6 +41,10 @@ final readonly class CreateTask
             throw new TaskChangeRefused("A {$new->preset->title()} task needs a time or a schedule.");
         }
 
+        if ($new->preset === TaskPreset::MeetingPrep && Task::query()->where('workspace_id', $new->workspace->id)->where('user_id', $new->user->id)->where('preset', TaskPreset::MeetingPrep)->where('status', TaskStatus::Active)->exists()) {
+            throw new TaskChangeRefused('You already have a Meeting prep task.');
+        }
+
         return DB::transaction(function () use ($new, $title, $schedule): Task {
             $thread = Thread::query()->create(['workspace_id' => $new->workspace->id, 'user_id' => $new->user->id, 'kind' => ThreadKind::Task, 'title' => $title]);
 
@@ -50,9 +55,10 @@ final readonly class CreateTask
                 'title' => $title,
                 'instructions' => $new->instructions ?? $new->preset?->instructions(),
                 'needs_input' => $new->needsInput,
-                'origin' => $new->origin ?? ($schedule === null ? TaskOrigin::Ask : TaskOrigin::Schedule),
+                'origin' => $new->origin ?? ($schedule === null && $new->preset !== TaskPreset::MeetingPrep ? TaskOrigin::Ask : TaskOrigin::Schedule),
                 'preset' => $new->preset,
                 'quiet' => $new->quiet ?? $new->preset?->quiet() ?? false,
+                'options' => $new->options,
             ]);
 
             foreach ($new->steps as $position => $step) {

@@ -29,6 +29,7 @@ use Override;
  * @property TaskOrigin $origin
  * @property ?TaskPreset $preset
  * @property bool $quiet
+ * @property ?array<string, mixed> $options
  * @property ?CarbonImmutable $last_run_at
  * @property ?CarbonImmutable $completed_at
  * @property-read Workspace $workspace
@@ -36,7 +37,7 @@ use Override;
  * @property-read ?Thread $thread
  * @property-read ?Trigger $trigger
  */
-#[Fillable(['workspace_id', 'user_id', 'thread_id', 'title', 'instructions', 'status', 'needs_input', 'origin', 'preset', 'quiet', 'trigger_id', 'last_run_at', 'completed_at'])]
+#[Fillable(['workspace_id', 'user_id', 'thread_id', 'title', 'instructions', 'status', 'needs_input', 'origin', 'preset', 'quiet', 'trigger_id', 'last_run_at', 'completed_at', 'options'])]
 #[Table(name: 'orb_tasks')]
 class Task extends Model
 {
@@ -44,7 +45,7 @@ class Task extends Model
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['status' => 'active', 'needs_input' => false, 'origin' => 'ask', 'quiet' => false];
+    protected $attributes = ['status' => 'active', 'needs_input' => false, 'origin' => 'ask', 'quiet' => false, 'options' => null];
 
     /** Determine whether it is on the Active list. */
     public function isActive(): bool
@@ -115,6 +116,7 @@ class Task extends Model
             'origin' => TaskOrigin::class,
             'preset' => TaskPreset::class,
             'quiet' => 'boolean',
+            'options' => 'array',
             'last_run_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

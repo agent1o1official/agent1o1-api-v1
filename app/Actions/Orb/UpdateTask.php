@@ -35,7 +35,7 @@ final readonly class UpdateTask
         }
 
         return DB::transaction(function () use ($task, $changes, $status): Task {
-            $task->fill(array_intersect_key($changes, array_flip(['title', 'instructions', 'needs_input', 'quiet'])));
+            $task->fill(array_intersect_key($changes, array_flip(['title', 'instructions', 'needs_input', 'quiet', 'options'])));
 
             if ($status instanceof TaskStatus && $status !== $task->status) {
                 $task->status = $status;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orb;
 
 use App\Enums\Orb\TaskStatus;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,6 +25,9 @@ final class UpdateTaskRequest extends FormRequest
             'status' => ['sometimes', Rule::enum(TaskStatus::class)],
             'needs_input' => ['sometimes', 'boolean'],
             'quiet' => ['sometimes', 'boolean'],
+            'options' => ['sometimes', 'nullable', 'array:minutes_before,external_only'],
+            'options.minutes_before' => ['sometimes', 'integer', 'min:5', 'max:240'],
+            'options.external_only' => ['sometimes', 'boolean'],
             ...StoreTaskRequest::scheduleRules(),
         ];
     }
@@ -31,11 +35,15 @@ final class UpdateTaskRequest extends FormRequest
     /**
      * Get the changes for UpdateTask.
      *
-     * @return array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}}
+     * @return array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, options?: ?array<string, mixed>, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}}
      */
     public function changes(): array
     {
         $changes = [];
+
+        if ($this->has('options')) {
+            $changes['options'] = $this->filled('options') ? Cast::array($this->validated('options')) : null;
+        }
 
         if ($this->has('title')) {
             $changes['title'] = $this->string('title')->toString();

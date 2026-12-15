@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Enums\Orb;
 
-/** The ready-made scheduled tasks: the brief, check-ins, follow-ups and routines are tasks like any other, made from these. */
+/** The ready-made scheduled tasks: the brief, check-ins, follow-ups, routines and meeting prep are tasks like any other, made from these. */
 enum TaskPreset: string
 {
     case Brief = 'brief';
     case CheckIn = 'check_in';
     case FollowUp = 'follow_up';
     case Routine = 'routine';
+    case MeetingPrep = 'meeting_prep';
 
     /** Get the title a new task gets when none is given. */
     public function title(): string
@@ -20,6 +21,7 @@ enum TaskPreset: string
             self::CheckIn => 'Check-ins',
             self::FollowUp => 'Follow up',
             self::Routine => 'Routine',
+            self::MeetingPrep => 'Meeting prep',
         };
     }
 
@@ -31,16 +33,17 @@ enum TaskPreset: string
             self::CheckIn => 'Look through my apps and messages for anything that needs me now: replies I owe, things waiting on me, changes to today\'s plans. Tell me only about what needs me.',
             self::FollowUp => 'Check whether this has had a reply or moved forward, and tell me what to do next.',
             self::Routine => null,
+            self::MeetingPrep => 'Before each meeting, write me a short brief: who the guests are and how I know them, what we last said to each other in my email and files, what is still open, and what I should raise. Don\'t repeat the time, place or guest list, and say so when there is little history.',
         };
     }
 
-    /** Get the cron it repeats on when no schedule is given; follow-ups and routines need their own. */
+    /** Get the cron it repeats on when no schedule is given; follow-ups and routines need their own, and meeting prep follows the calendar. */
     public function cron(): ?string
     {
         return match ($this) {
             self::Brief => '0 8 * * 1-5',
             self::CheckIn => '0 9-18/3 * * 1-5',
-            self::FollowUp, self::Routine => null,
+            self::FollowUp, self::Routine, self::MeetingPrep => null,
         };
     }
 

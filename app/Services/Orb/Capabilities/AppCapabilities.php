@@ -28,7 +28,7 @@ final readonly class AppCapabilities
      */
     public function bindings(Session $session): array
     {
-        $accounts = $this->accounts($session);
+        $accounts = $this->accounts($session->workspace_id, $session->user_id);
 
         if ($accounts->isEmpty()) {
             return [];
@@ -54,7 +54,27 @@ final readonly class AppCapabilities
      */
     public function appNames(Session $session): array
     {
-        return array_values($this->accounts($session)->map(fn (ConnectorCredential $account): string => $account->connector->name)->sort()->all());
+        return array_values($this->accounts($session->workspace_id, $session->user_id)->map(fn (ConnectorCredential $account): string => $account->connector->name)->sort()->all());
+    }
+
+    /**
+     * Get the member's account for the first of some apps they have connected; their own only when asked.
+     *
+     * @param  list<string>  $apps
+     */
+    public function accountFor(string $workspaceId, string $userId, array $apps, bool $ownOnly = false): ?ConnectorCredential
+    {
+        $accounts = $this->accounts($workspaceId, $userId);
+
+        foreach ($apps as $app) {
+            $account = $accounts->get($app);
+
+            if ($account instanceof ConnectorCredential && (! $ownOnly || $account->created_by === $userId)) {
+                return $account;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -62,17 +82,17 @@ final readonly class AppCapabilities
      *
      * @return Collection<string, ConnectorCredential>
      */
-    private function accounts(Session $session): Collection
+    private function accounts(string $workspaceId, ?string $userId): Collection
     {
-        if ($session->user_id === null) {
+        if ($userId === null) {
             return new Collection;
         }
 
         $usable = ConnectorCredential::query()
             ->with('connector')
-            ->where('workspace_id', $session->workspace_id)
+            ->where('workspace_id', $workspaceId)
             ->where(fn (Builder $query): Builder => $query->where('scope', ConnectorCredentialScope::Team)
-                ->orWhere(fn (Builder $query): Builder => $query->where('scope', ConnectorCredentialScope::Personal)->where('created_by', $session->user_id)))
+                ->orWhere(fn (Builder $query): Builder => $query->where('scope', ConnectorCredentialScope::Personal)->where('created_by', $userId)))
             ->latest()
             ->get()
             ->filter(fn (ConnectorCredential $account): bool => $account->connector->is_active && (! $account->isExpired() || $account->canRefresh()));

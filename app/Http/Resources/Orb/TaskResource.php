@@ -34,6 +34,7 @@ final class TaskResource extends JsonResource
             'origin' => $this->origin->value,
             'preset' => $this->preset?->value,
             'quiet' => $this->quiet,
+            'options' => $this->options,
             'thread_id' => $this->thread_id,
             'steps' => TaskStepResource::collection($this->whenLoaded('steps')),
             'schedule' => $this->when($this->relationLoaded('trigger'), fn (): ?array => $this->resource instanceof Task ? resolve(TaskSchedules::class)->describe($this->resource) : null),

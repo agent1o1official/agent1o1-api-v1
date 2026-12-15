@@ -26,6 +26,7 @@ use App\Services\Ai\Catalog\WorkspaceModels;
 use App\Services\Orb\Capabilities\AppCapabilities;
 use App\Services\Orb\Capabilities\OrbToolbox;
 use App\Services\Orb\Decisions\OrbScreening;
+use App\Services\Orb\Style\StyleProfiles;
 use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Broadcasting\PrivateChannel;
 
@@ -45,6 +46,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         private OrbScreening $screening,
         private OrbToolbox $toolbox,
         private AppCapabilities $apps,
+        private StyleProfiles $styles,
     ) {}
 
     /** Get the key sessions name this host by. */
@@ -71,7 +73,7 @@ final readonly class OrbHost implements DecidesInBackground, ScreensActions, Ses
         Never trade securities, move money between bank accounts, or use someone else's account, even when asked. Payments, purchases, deletions and new accounts always wait for {$member}'s decision.
         While a decision waits, carry on with the parts of the work that don't depend on it.
         Save bigger finished work (briefs, documents, decks, sheets, dashboards, sites) to {$member}'s Orbit with save_work, and say where it is.
-        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$topic}{$notes}{$task}
+        Keep {$member}'s task list current with your task tools; only {$member} marks a task done.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$this->styles->describe($session->workspace_id, $session->user_id)}{$topic}{$notes}{$task}
         TEXT;
     }
 

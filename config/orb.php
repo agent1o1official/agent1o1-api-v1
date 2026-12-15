@@ -12,6 +12,7 @@ return [
 
     'safety_check' => (bool) env('ORB_SAFETY_CHECK', true),
 
+    'meeting_prep_minutes' => (int) env('ORB_MEETING_PREP_MINUTES', 30),
     'chat_pause_minutes' => (int) env('ORB_CHAT_PAUSE_MINUTES', 5),
 
     'max_announce_waits' => (int) env('ORB_MAX_ANNOUNCE_WAITS', 6),

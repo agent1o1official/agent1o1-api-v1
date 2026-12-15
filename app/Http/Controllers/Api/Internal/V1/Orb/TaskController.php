@@ -22,6 +22,7 @@ use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -74,6 +75,7 @@ final class TaskController extends Controller
             preset: $request->enum('preset', TaskPreset::class),
             schedule: $request->schedule(),
             quiet: $request->has('quiet') ? $request->boolean('quiet') : null,
+            options: $request->filled('options') ? Cast::array($request->validated('options')) : null,
         ));
 
         return ApiResponse::created(['task' => TaskResource::make($task->load(['steps', 'trigger']))], 'Task added.');

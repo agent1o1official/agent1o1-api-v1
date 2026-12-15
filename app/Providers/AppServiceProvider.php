@@ -114,9 +114,15 @@ use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationPreference;
 use App\Models\Notifications\NotificationRoute;
+use App\Models\Orb\Inbox as OrbInbox;
+use App\Models\Orb\InboxLabel;
+use App\Models\Orb\InboxMessage;
+use App\Models\Orb\MeetingPrep;
 use App\Models\Orb\Message as OrbMessage;
+use App\Models\Orb\MessageFeedback;
 use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Rule as OrbRule;
+use App\Models\Orb\StyleRevision;
 use App\Models\Orb\Task as OrbTask;
 use App\Models\Orb\TaskStep as OrbTaskStep;
 use App\Models\Orb\Thread as OrbThread;
@@ -317,6 +323,12 @@ class AppServiceProvider extends ServiceProvider
             'orb_task_step' => OrbTaskStep::class,
             'orb_settings' => OrbSettings::class,
             'orb_rule' => OrbRule::class,
+            'orb_style_revision' => StyleRevision::class,
+            'orb_message_feedback' => MessageFeedback::class,
+            'orb_meeting_prep' => MeetingPrep::class,
+            'orb_inbox' => OrbInbox::class,
+            'orb_inbox_label' => InboxLabel::class,
+            'orb_inbox_message' => InboxMessage::class,
             'agent' => Agent::class,
             'agent_tool' => AgentTool::class,
             'agent_version' => AgentVersion::class,
