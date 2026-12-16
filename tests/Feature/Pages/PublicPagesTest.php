@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Pages\CreatePage;
+use App\Actions\Pages\PublishPage;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Workspaces\Role;
@@ -10,7 +12,6 @@ use App\Models\Billing\Plan;
 use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -31,12 +32,11 @@ beforeEach(function (): void {
     resolve(PublishWorkflow::class)->handle($workflow);
 
     $owner = $this->workspace->owner;
-    $pages = resolve(Pages::class);
-    $this->page = $pages->create($workflow, $owner);
+    $this->page = resolve(CreatePage::class)->handle($workflow, $owner);
     $content = $this->page->content;
     $content['blocks'] = array_values(array_filter($content['blocks'], fn (array $block): bool => $block['type'] !== 'output' || $block['props']['output_name'] !== 'internal'));
     $this->page->update(['content' => $content]);
-    $pages->publish($this->page->refresh(), $owner);
+    resolve(PublishPage::class)->handle($this->page->refresh(), $owner);
     $this->page->forceFill(['access' => 'link'])->save();
     $this->public = "/api/v1/p/{$this->page->public_token}";
 });

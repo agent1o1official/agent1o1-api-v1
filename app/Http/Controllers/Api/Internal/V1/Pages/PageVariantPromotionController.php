@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\PromotePageVariant;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Pages\PageChangeRefused;
 use App\Http\Controllers\Controller;
@@ -11,7 +12,6 @@ use App\Http\Resources\Pages\PageResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Pages\Page;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,11 +23,11 @@ final class PageVariantPromotionController extends Controller
      *
      * @throws PageChangeRefused
      */
-    public function store(Workspace $workspace, Page $page, Pages $pages): JsonResponse
+    public function store(Workspace $workspace, Page $page, PromotePageVariant $promote): JsonResponse
     {
         $this->authorizePage($workspace, $page);
 
-        return ApiResponse::success(['page' => PageResource::make($pages->promoteVariant($page))], 'Version B is now the draft. Publish it to make it live.');
+        return ApiResponse::success(['page' => PageResource::make($promote->handle($page))], 'Version B is now the draft. Publish it to make it live.');
     }
 
     /** Check the member manages pages and the page is the workspace's. */

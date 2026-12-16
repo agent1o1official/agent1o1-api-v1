@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\CreatePage;
+use App\Actions\Pages\DeletePage;
+use App\Actions\Pages\UpdatePage;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Billing\FeatureNotAvailable;
 use App\Exceptions\Pages\PageChangeRefused;
@@ -16,7 +19,6 @@ use App\Models\Auth\User;
 use App\Models\Pages\Page;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -46,12 +48,12 @@ final class PageController extends Controller
     }
 
     /** Make one for a Playbook, starting from a layout of its inputs and outputs. */
-    public function store(StorePageRequest $request, Workspace $workspace, #[CurrentUser] User $user, Pages $pages): JsonResponse
+    public function store(StorePageRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreatePage $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
 
         $workflow = Workflow::query()->where('workspace_id', $workspace->id)->findOrFail($request->string('workflow_id')->toString());
-        $page = $pages->create($workflow, $user, $request->filled('name') ? $request->string('name')->toString() : null, $request->filled('description') ? $request->string('description')->toString() : null);
+        $page = $create->handle($workflow, $user, $request->filled('name') ? $request->string('name')->toString() : null, $request->filled('description') ? $request->string('description')->toString() : null);
 
         return ApiResponse::created(['page' => PageResource::make($page)], 'Page created.');
     }
@@ -71,7 +73,7 @@ final class PageController extends Controller
      * @throws PageChangeRefused
      * @throws FeatureNotAvailable
      */
-    public function update(UpdatePageRequest $request, Workspace $workspace, Page $page, Pages $pages): JsonResponse
+    public function update(UpdatePageRequest $request, Workspace $workspace, Page $page, UpdatePage $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
@@ -79,16 +81,16 @@ final class PageController extends Controller
         /** @var array<string, mixed> $changes */
         $changes = $request->validated();
 
-        return ApiResponse::success(['page' => PageResource::make($pages->update($page, $changes)->load('workflow'))], 'Saved.');
+        return ApiResponse::success(['page' => PageResource::make($update->handle($page, $changes)->load('workflow'))], 'Saved.');
     }
 
     /** Delete one. */
-    public function destroy(Workspace $workspace, Page $page, Pages $pages): Response
+    public function destroy(Workspace $workspace, Page $page, DeletePage $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
-        $pages->delete($page);
+        $delete->handle($page);
 
         return ApiResponse::noContent();
     }

@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\SavePageVersion;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Pages\PageVersionResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Pages\Page;
-use App\Models\Pages\PageVersion;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\PageVersions;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,13 +30,13 @@ final class PageVersionController extends Controller
     }
 
     /** Save the draft as a version, with an optional label. */
-    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, PageVersions $versions): JsonResponse
+    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, SavePageVersion $save): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
         $request->validate(['label' => ['nullable', 'string', 'max:120']]);
 
-        $version = $versions->snapshot($page, PageVersion::SAVED, $user, $request->filled('label') ? $request->string('label')->toString() : null);
+        $version = $save->handle($page, $user, $request->filled('label') ? $request->string('label')->toString() : null);
 
         return ApiResponse::created(['version' => PageVersionResource::make($version)], 'Version saved.');
     }

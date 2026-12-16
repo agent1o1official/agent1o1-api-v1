@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\StartPageGeneration;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Pages\PageChangeRefused;
 use App\Http\Controllers\Controller;
@@ -13,7 +14,6 @@ use App\Models\Auth\User;
 use App\Models\Pages\Page;
 use App\Models\Pages\PageGeneration;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\PageGenerations;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,12 +28,12 @@ final class PageGenerationController extends Controller
      *
      * @throws PageChangeRefused
      */
-    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, PageGenerations $generations): JsonResponse
+    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, StartPageGeneration $start): JsonResponse
     {
         $this->authorizePage($workspace, $page);
         $request->validate(['prompt' => ['required', 'string', 'max:4000'], 'variant' => ['sometimes', Rule::in(['a', 'b'])], 'keep_theme' => ['sometimes', 'boolean']]);
 
-        $generation = $generations->start($page, $user, $request->string('prompt')->toString(), $request->string('variant', 'a')->toString(), $request->boolean('keep_theme', true));
+        $generation = $start->handle($page, $user, $request->string('prompt')->toString(), $request->string('variant', 'a')->toString(), $request->boolean('keep_theme', true));
 
         return ApiResponse::success(['generation' => PageGenerationResource::make($generation)], 'Designing your page…', 202);
     }

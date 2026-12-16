@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Pages;
 
+use App\Actions\Pages\SubmitPage;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Pages\PageLimitReached;
 use App\Exceptions\Workflows\WorkflowNotPublished;
@@ -33,7 +34,7 @@ final class PublicPageSubmissionController extends Controller
      *
      * @throws PageLimitReached
      */
-    public function store(Request $request, string $token, PublicPages $pages, PageSubmissions $submissions, PageInsights $insights): JsonResponse
+    public function store(Request $request, string $token, PublicPages $pages, SubmitPage $submit, PageSubmissions $submissions, PageInsights $insights): JsonResponse
     {
         $page = $pages->find($token);
         abort_unless($pages->unlocked($page, $request), 403, 'Enter the password to use this page.');
@@ -41,7 +42,7 @@ final class PublicPageSubmissionController extends Controller
         $variant = $insights->variantFor($page, $insights->visitor($page, $request));
 
         try {
-            [$submission, $secret] = $submissions->submit($page, Cast::array($request->input('input')), null, hash_hmac('sha256', (string) $request->ip(), config()->string('app.key')), variant: $variant);
+            [$submission, $secret] = $submit->handle($page, Cast::array($request->input('input')), null, hash_hmac('sha256', (string) $request->ip(), config()->string('app.key')), variant: $variant);
         } catch (InsufficientCredits|WorkflowNotPublished) {
             return ApiResponse::error('This page can\'t run right now. Please try again later.', 503);
         }

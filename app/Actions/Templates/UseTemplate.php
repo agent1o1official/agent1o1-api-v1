@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Templates;
 
 use App\Actions\Agents\CreateAgent;
+use App\Actions\Pages\CreatePage;
 use App\Actions\Workflows\CreateWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Data\Agents\AgentSettings;
@@ -22,7 +23,6 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Catalog\WorkspaceModels;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
-use App\Services\Pages\Pages;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,7 +39,7 @@ final readonly class UseTemplate
         private CreateWorkflow $createWorkflow,
         private ReplaceWorkflowGraph $replaceGraph,
         private CreateAgent $createAgent,
-        private Pages $pages,
+        private CreatePage $createPage,
         private WorkspaceModels $models,
         private NodeRegistry $nodes,
     ) {}
@@ -135,7 +135,7 @@ final readonly class UseTemplate
             throw new TemplateNotUsable('Pick the Playbook this page runs.');
         }
 
-        return $this->pages->create($workflow, $user, $name, $template->description, $template->content);
+        return $this->createPage->handle($workflow, $user, $name, $template->description, $template->content);
     }
 
     /** Determine whether what an agent tool names exists in the workspace. */

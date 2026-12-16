@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\AddPageComment;
+use App\Actions\Pages\DeletePageComment;
+use App\Actions\Pages\UpdatePageComment;
 use App\Enums\Workspaces\Permission;
-use App\Events\Pages\PageActivity;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Pages\PageCommentResource;
 use App\Http\Responses\ApiResponse;
@@ -35,25 +37,19 @@ final class PageCommentController extends Controller
     }
 
     /** Start a thread, about the page or one block, or reply in one. */
-    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user): JsonResponse
+    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, AddPageComment $add): JsonResponse
     {
         $this->authorizePage($workspace, $page);
         $request->validate(['body' => ['required', 'string', 'max:5000'], 'parent_id' => ['nullable', 'uuid'], 'block_id' => ['nullable', 'string', 'max:64']]);
 
         $parent = $request->filled('parent_id') ? $page->comments()->whereNull('parent_id')->findOrFail($request->string('parent_id')->toString()) : null;
-        $comment = $page->comments()->create([
-            'parent_id' => $parent?->id,
-            'block_id' => $parent === null ? ($request->filled('block_id') ? $request->string('block_id')->toString() : null) : $parent->block_id,
-            'user_id' => $user->id,
-            'body' => $request->string('body')->trim()->toString(),
-        ]);
-        event(new PageActivity($page, 'comments', ['thread_id' => $parent->id ?? $comment->id]));
+        $comment = $add->handle($page, $user, $request->string('body')->toString(), $parent, $request->filled('block_id') ? $request->string('block_id')->toString() : null);
 
         return ApiResponse::created(['comment' => PageCommentResource::make($comment->load('author'))]);
     }
 
     /** Edit a comment's text, or resolve or reopen a thread. */
-    public function update(Request $request, Workspace $workspace, Page $page, PageComment $comment, #[CurrentUser] User $user): JsonResponse
+    public function update(Request $request, Workspace $workspace, Page $page, PageComment $comment, #[CurrentUser] User $user, UpdatePageComment $update): JsonResponse
     {
         $this->authorizePage($workspace, $page);
         abort_if($comment->page_id !== $page->id, 404);
@@ -61,31 +57,26 @@ final class PageCommentController extends Controller
 
         if ($request->has('body')) {
             abort_if($comment->user_id !== $user->id, 403, 'You can only edit your own comments.');
-            $comment->body = $request->string('body')->trim()->toString();
         }
 
         if ($request->has('resolved')) {
             abort_if($comment->parent_id !== null, 422, 'Resolve the thread, not a reply.');
             $this->authorizeModerating($workspace, $comment, $user);
-            $comment->forceFill($request->boolean('resolved') ? ['resolved_at' => now(), 'resolved_by' => $user->id] : ['resolved_at' => null, 'resolved_by' => null]);
         }
 
-        $comment->save();
-        event(new PageActivity($page, 'comments', ['thread_id' => $comment->parent_id ?? $comment->id]));
+        $comment = $update->handle($page, $comment, $user, $request->has('body') ? $request->string('body')->toString() : null, $request->has('resolved') ? $request->boolean('resolved') : null);
 
         return ApiResponse::success(['comment' => PageCommentResource::make($comment->load(['author', 'resolver', 'replies.author']))]);
     }
 
     /** Delete a comment, or a thread with its replies. */
-    public function destroy(Workspace $workspace, Page $page, PageComment $comment, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Page $page, PageComment $comment, #[CurrentUser] User $user, DeletePageComment $delete): Response
     {
         $this->authorizePage($workspace, $page);
         abort_if($comment->page_id !== $page->id, 404);
         $this->authorizeModerating($workspace, $comment, $user);
 
-        $thread = $comment->parent_id ?? $comment->id;
-        $comment->delete();
-        event(new PageActivity($page, 'comments', ['thread_id' => $thread]));
+        $delete->handle($page, $comment);
 
         return ApiResponse::noContent();
     }

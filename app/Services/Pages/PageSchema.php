@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Pages;
 
 use App\Enums\Pages\PageBlockType;
+use App\Exceptions\Pages\PageChangeRefused;
 use App\Models\Workflows\Workflow;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Workflows\WorkflowInterface;
@@ -62,6 +63,26 @@ final readonly class PageSchema
     private const string ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
 
     public function __construct(private WorkflowInterface $interface) {}
+
+    /**
+     * Shape a block the way a page keeps it at the top level, for a saved section.
+     *
+     * @param  array<string, mixed>  $block
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PageChangeRefused
+     */
+    public function section(array $block): array
+    {
+        $blocks = $this->normalize(['blocks' => [$block]])['blocks'];
+
+        if ($blocks === []) {
+            throw new PageChangeRefused('That block can\'t sit at the top of a page.');
+        }
+
+        return $blocks[0];
+    }
 
     /**
      * @param  array<string, mixed>  $content
