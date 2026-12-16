@@ -14,18 +14,24 @@ use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Workflows\WorkflowInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Start a Playbook run from a page, checked against the Playbook's inputs so a page can't start a run the Playbook would refuse.
  *
  * A visitor's run goes as whoever published the page, as a trigger runs as
- * its creator; once they have left the workspace, it goes as its owner.
+ * its creator; once they have left the workspace, it goes as its owner. The
+ * daily limit is counted and the submission kept under one lock, so a burst
+ * of visitors can't go past it.
  */
 final readonly class SubmitPage
 {
+    private const int LOCK_SECONDS = 10;
+
     /** Create a new action instance. */
     public function __construct(private WorkflowInterface $interface, private StartWorkflowRun $start) {}
 
@@ -46,24 +52,27 @@ final readonly class SubmitPage
         $workflow = $page->workflow;
         abort_if(! $workflow instanceof Workflow || $workflow->trashed(), 404, 'This page is not available.');
 
-        if (! $test) {
-            $this->assertUnderDailyLimit($page);
-        }
-
         $input = $this->validated($workflow, $input);
-        $run = $this->start->handle($workflow, $input, $user ?? $page->actingUser(), 'page');
         $secret = Str::random(40);
-
-        $submission = $page->submissions()->create([
+        $submission = $this->reserve($page, [
             'workspace_id' => $page->workspace_id,
-            'run_id' => $run->id,
             'user_id' => $user?->id,
             'visitor_hash' => $visitorHash,
             'secret_hash' => hash('sha256', $secret),
             'is_test' => $test,
             'variant' => $variant === 'b' ? 'b' : 'a',
             'input' => $input,
-        ]);
+        ], $test);
+
+        try {
+            $run = $this->start->handle($workflow, $input, $user ?? $page->actingUser(), 'page');
+        } catch (Throwable $e) {
+            $submission->delete();
+
+            throw $e;
+        }
+
+        $submission->forceFill(['run_id' => $run->id])->save();
 
         return [$submission->setRelation('run', $run), $secret];
     }
@@ -91,20 +100,27 @@ final readonly class SubmitPage
     }
 
     /**
-     * Refuse a run past the page's daily limit.
+     * Keep the submission, once the page is under its daily limit; a test doesn't count.
+     *
+     * @param  array<string, mixed>  $attributes
      *
      * @throws PageLimitReached
      */
-    private function assertUnderDailyLimit(Page $page): void
+    private function reserve(Page $page, array $attributes, bool $test): PageSubmission
     {
-        if ($page->max_runs_per_day === null) {
-            return;
+        if ($test || $page->max_runs_per_day === null) {
+            return $page->submissions()->create($attributes);
         }
 
-        $used = $page->submissions()->where('is_test', false)->where('created_at', '>=', now()->subDay())->count();
+        /** @var PageSubmission */
+        return Cache::lock("page-runs:{$page->id}", self::LOCK_SECONDS)->block(self::LOCK_SECONDS, function () use ($page, $attributes): PageSubmission {
+            $used = $page->submissions()->where('is_test', false)->where('created_at', '>=', now()->subDay())->count();
 
-        if ($used >= $page->max_runs_per_day) {
-            throw new PageLimitReached('This page has reached its limit for today. Try again tomorrow.');
-        }
+            if ($used >= $page->max_runs_per_day) {
+                throw new PageLimitReached('This page has reached its limit for today. Try again tomorrow.');
+            }
+
+            return $page->submissions()->create($attributes);
+        });
     }
 }

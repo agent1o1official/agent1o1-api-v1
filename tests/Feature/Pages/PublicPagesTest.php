@@ -126,3 +126,17 @@ it('runs a visitor\'s submission as the owner once the member who published the 
     expect(PageSubmission::query()->findOrFail($first)->run?->triggered_by)->toBe($member->id)
         ->and(PageSubmission::query()->findOrFail($second)->run?->triggered_by)->toBe($this->workspace->owner_id);
 });
+
+it('keeps the day\'s allowance for runs that never started', function (): void {
+    $this->page->update(['max_runs_per_day' => 1]);
+    $workflow = $this->page->workflow;
+    $version = $workflow->current_version_id;
+    $workflow->forceFill(['current_version_id' => null])->save();
+
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(503);
+    expect(PageSubmission::query()->count())->toBe(0);
+
+    $workflow->forceFill(['current_version_id' => $version])->save();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(429);
+});
