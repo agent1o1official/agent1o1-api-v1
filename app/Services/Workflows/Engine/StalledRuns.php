@@ -19,7 +19,8 @@ use Throwable;
  * Find workflow runs nothing is moving any more, because their jobs were lost with the queue or a worker, and move them on.
  *
  * Every nudge is safe when the job wasn't lost after all: a step is claimed once, and deciding what follows it again
- * creates nothing twice. One run that can't be helped never keeps the others from it.
+ * creates nothing twice. One run that can't be helped never keeps the others from it. Work left longer than a day is not
+ * begun again, so a run that stalled last week doesn't send its emails today.
  */
 final readonly class StalledRuns
 {
@@ -46,7 +47,7 @@ final readonly class StalledRuns
     /** Queue steps again that never began, giving a retry its time to wait. */
     private function unstartedSteps(): int
     {
-        return $this->each($this->steps()->where('status', NodeRunStatus::Pending)->where('updated_at', '<', $this->cutoff()), function (NodeRun $step): bool {
+        return $this->each($this->steps()->where('status', NodeRunStatus::Pending)->whereBetween('updated_at', [$this->oldest(), $this->cutoff()]), function (NodeRun $step): bool {
             if ($step->updated_at?->addSeconds(StepFailureHandler::longestWait($step))->isAfter($this->cutoff()) ?? false) {
                 return false;
             }
@@ -62,7 +63,9 @@ final readonly class StalledRuns
     private function unfollowedSteps(): int
     {
         return $this->each($this->steps()->where('pending_advance', true)->where('updated_at', '<', $this->cutoff()), function (NodeRun $step): bool {
-            if ($step->type === WorkflowRunner::DELAY && ($step->finished_at?->addSeconds(Cast::int($step->output['seconds'] ?? 0))->isAfter($this->cutoff()) ?? false)) {
+            $due = $step->type === WorkflowRunner::DELAY ? $step->finished_at?->addSeconds(Cast::int($step->output['seconds'] ?? 0)) : $step->updated_at;
+
+            if ($due?->isAfter($this->cutoff()) || $due?->isBefore($this->oldest())) {
                 return false;
             }
 
@@ -83,7 +86,7 @@ final readonly class StalledRuns
             ->where('status', RunStatus::Running)
             ->where('runnable_type', Run::WORKFLOW_RUNNABLE)
             ->whereNotNull('workflow_version_id')
-            ->where('started_at', '<', $this->cutoff())
+            ->whereBetween('started_at', [$this->oldest(), $this->cutoff()])
             ->whereDoesntHave('nodeRuns', fn (Builder $steps): Builder => $steps->where(fn (Builder $query): Builder => $query->whereIn('status', NodeRunStatus::inFlight())->orWhere('pending_advance', true)->orWhere('updated_at', '>', $this->cutoff())));
         $nudged = 0;
 
@@ -158,6 +161,12 @@ final readonly class StalledRuns
 
             return false;
         }
+    }
+
+    /** Get the moment before which something lost is no longer wanted. */
+    private function oldest(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subHours(config()->integer('workflows.give_up_after_hours'));
     }
 
     /** Get the moment before which something still not done counts as lost. */

@@ -242,7 +242,7 @@ it('runs a side branch again that was cancelled when retrying from a step', func
     expect($retry->refresh()->status)->toBe(RunStatus::Completed)->and(pathSteps($retry)['after'])->toBe('completed');
 });
 
-it('moves on runs whose queued work was lost', function (string $lost): void {
+it('moves on runs whose queued work was lost, unless that was long ago', function (string $lost, int $hours, RunStatus $status): void {
     $workflow = pathFlow($this, ['a' => pathText(), 'b' => pathText()], [['a', 'b']]);
     $queue = Queue::getFacadeRoot();
     Queue::fake();
@@ -257,10 +257,11 @@ it('moves on runs whose queued work was lost', function (string $lost): void {
 
     $this->travel(20)->minutes();
     Queue::swap($queue);
+    $this->travel($hours)->hours();
     $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
 
-    expect($run->refresh()->status)->toBe(RunStatus::Completed)->and(pathSteps($run))->toBe(['a' => 'completed', 'b' => 'completed']);
-})->with(['the start', 'a step', 'moving on', 'what came next']);
+    expect($run->refresh()->status)->toBe($status);
+})->with(['the start', 'a step', 'moving on', 'what came next'])->with([[0, RunStatus::Completed], [30, RunStatus::Running]]);
 
 it('picks up a loop and a sub-workflow whose runs finished without telling them', function (string $type): void {
     $child = pathFlow($this, ['hold' => ['wait', []]]);
