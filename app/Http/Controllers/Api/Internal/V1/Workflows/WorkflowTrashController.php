@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
 use App\Actions\Workflows\ForceDeleteWorkflow;
-use App\Enums\Billing\PlanLimit;
+use App\Actions\Workflows\RestoreWorkflow;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Workflows\WorkflowResource;
 use App\Http\Responses\ApiResponse;
+use App\Models\Auth\User;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use App\Services\Billing\PlanLimits;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -34,13 +35,11 @@ final class WorkflowTrashController extends Controller
     }
 
     /** Bring one back, within the plan, since a trashed workflow stops counting. */
-    public function update(Workspace $workspace, string $workflow, PlanLimits $limits): JsonResponse
+    public function update(Workspace $workspace, string $workflow, RestoreWorkflow $restore, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
 
-        $trashed = $this->trashed($workspace, $workflow);
-        $limits->assertCanCreate($workspace, PlanLimit::Workflows);
-        $trashed->restore();
+        $trashed = $restore->handle($this->trashed($workspace, $workflow), $user);
 
         return ApiResponse::success(['workflow' => WorkflowResource::make($trashed)], 'Workflow restored successfully.');
     }

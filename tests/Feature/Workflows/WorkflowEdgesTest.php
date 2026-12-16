@@ -121,3 +121,26 @@ it('turns trigger steps into triggers on publish, keeping the webhook URL and th
 
     $this->postJson("{$this->base}/triggers", ['target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => 'webhook'])->assertCreated()->assertJsonPath('data.trigger.target_name', 'Edges');
 });
+
+it('removes a workflow\'s triggers when it is trashed, makes them again on restore, and drops them on a permanent delete', function (): void {
+    $workflow = publishGraph(blankWorkflow($this->workspace), [
+        ['key' => 'daily', 'type' => 'schedule_trigger', 'config' => ['cron' => '0 9 * * *']],
+        ['key' => 'greet', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'hi']],
+    ], [['from' => 'daily', 'to' => 'greet']]);
+    $triggers = fn (): int => Trigger::query()->where('target_id', $workflow->id)->count();
+
+    expect($triggers())->toBe(1);
+
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
+    expect($triggers())->toBe(0);
+
+    $this->postJson("{$this->base}/workflows/{$workflow->id}/restore")->assertOk();
+    expect($triggers())->toBe(1)
+        ->and(Trigger::query()->where('target_id', $workflow->id)->sole()->trigger_node_key)->toBe('daily');
+
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
+    Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Schedule, 'config' => ['cron' => '0 9 * * *'], 'is_active' => true]);
+
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}/force")->assertNoContent();
+    expect($triggers())->toBe(0);
+});
