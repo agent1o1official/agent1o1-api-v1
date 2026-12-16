@@ -12,6 +12,7 @@ use App\Models\Approvals\Approval;
 use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
+use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
@@ -189,6 +190,7 @@ it('keeps to the plan\'s limit on workflows running at once, without counting lo
     $first = startFlow($this, $parent, ['list' => ['a', 'b']]);
 
     expect(Run::query()->where('parent_run_id', $first->id)->count())->toBe(2);
+    NodeRun::query()->where('key', 'hold')->first()?->forceFill(['status' => NodeRunStatus::Running])->save();
 
     $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])
         ->assertStatus(429)
@@ -234,5 +236,40 @@ it('gives a run\'s slot to others while it only waits on a person', function ():
         ->and(startFlow($this, $other)->status)->toBe(RunStatus::Completed);
 
     $waiting->nodeRuns()->sole()->forceFill(['status' => NodeRunStatus::Running])->save();
+    $this->postJson("{$this->base}/workflows/{$other->id}/runs", ['input' => []])->assertStatus(429);
+});
+
+it('gives the slot up while every run inside a loop or sub-workflow only waits', function (string $type): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_concurrent_runs' => 1]]);
+    $asks = flow($this->workspace, [['key' => 'ok', 'type' => 'human_approval', 'config' => []]]);
+    $middle = flow($this->workspace, [['key' => 'inner', 'type' => 'subflow', 'config' => ['workflow_id' => $asks->id]]]);
+    $parent = flow($this->workspace, [['key' => 'outer', 'type' => $type, 'config' => ['workflow_id' => $middle->id, ...($type === 'loop' ? ['items_path' => 'input.list', 'max_concurrent' => 2] : [])]]]);
+    $other = flow($this->workspace, [say('hi', 'hi')]);
+
+    startFlow($this, $parent, ['list' => ['a', 'b']]);
+    $approvals = NodeRun::query()->where('key', 'ok')->get();
+
+    expect($approvals)->toHaveCount($type === 'loop' ? 2 : 1)
+        ->and($approvals->every(fn (NodeRun $step): bool => $step->status === NodeRunStatus::AwaitingApproval))->toBeTrue()
+        ->and(startFlow($this, $other)->status)->toBe(RunStatus::Completed);
+
+    NodeRun::query()->where('key', 'ok')->first()?->forceFill(['status' => NodeRunStatus::Running])->save();
+    $this->postJson("{$this->base}/workflows/{$other->id}/runs", ['input' => []])->assertStatus(429);
+})->with(['loop', 'subflow']);
+
+it('gives the slot up for as long as a delay lasts', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_concurrent_runs' => 1]]);
+    $slow = flow($this->workspace, [['key' => 'pause', 'type' => 'delay', 'config' => ['seconds' => 3600]], say('after', 'after')], [['from' => 'pause', 'to' => 'after']]);
+    $other = flow($this->workspace, [say('hi', 'hi')]);
+    $delayed = startFlow($this, $slow);
+    $delayed->forceFill(['status' => RunStatus::Running, 'finished_at' => null])->save();
+    $delayed->nodeRuns()->where('key', 'after')->delete();
+    $delayed->nodeRuns()->where('key', 'pause')->update(['pending_advance' => true]);
+
+    expect(startFlow($this, $other)->status)->toBe(RunStatus::Completed);
+
+    $this->travel(2)->hours();
     $this->postJson("{$this->base}/workflows/{$other->id}/runs", ['input' => []])->assertStatus(429);
 });
