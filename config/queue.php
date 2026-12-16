@@ -84,6 +84,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Playbook steps and the moves between them, kept off `default` so a big loop can't hold up replies and mail.
+        // retry_after must stay above the step job's 120s timeout, or a slow step would run twice.
+        'redis-workflows' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'workflows-execute',
+            'retry_after' => (int) env('WORKFLOWS_QUEUE_RETRY_AFTER', 180),
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],
@@ -114,6 +125,8 @@ return [
     */
 
     'long_running_connection' => env('LONG_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-long' : env('QUEUE_CONNECTION', 'database')),
+
+    'workflows_connection' => env('WORKFLOWS_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-workflows' : env('QUEUE_CONNECTION', 'database')),
 
     'batching' => [
         'database' => env('DB_CONNECTION', 'sqlite'),

@@ -15,16 +15,22 @@ use Illuminate\Queue\Attributes\Tries;
 use Throwable;
 
 /** Run exactly one workflow step, with its AI calls tied to the run and the step. */
-#[Timeout(55)]
+#[Timeout(120)]
 #[Tries(1)]
 final class ExecuteNodeJob implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Create a new job instance on the workflow steps' own queue.
+     */
     public function __construct(
         public string $nodeRunId,
         public bool $pastBreakpoint = false,
-    ) {}
+    ) {
+        $this->onConnection(config()->string('queue.workflows_connection'));
+        $this->onQueue('workflows-execute');
+    }
 
     /** Run the step. */
     public function handle(WorkflowRunner $runner, AiCallContext $calls): void

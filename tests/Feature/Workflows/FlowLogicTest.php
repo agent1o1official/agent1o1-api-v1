@@ -6,6 +6,8 @@ use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Jobs\Workflows\DispatchNextNodesJob;
+use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Approvals\Approval;
 use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
@@ -16,6 +18,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Workflows\Engine\RunGraph;
 use App\Services\Workflows\Engine\StepFailureHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
@@ -208,4 +211,14 @@ it('offers timezones, connected accounts and only visible workflows in step sett
         ->and(Workflow::query()->where('is_internal', true)->count())->toBe(1)
         ->and(array_column($options('subflow', 'workflow_id'), 'value'))->not->toContain(Workflow::query()->where('is_internal', true)->value('id'))
         ->and(array_column($options('subflow', 'workflow_id'), 'value'))->toContain($child->id);
+});
+
+it('queues a run\'s steps and moves on their own queues, away from the app\'s other work', function (): void {
+    $workflow = flow($this->workspace, [say('one', 'one')]);
+    Queue::fake();
+
+    startFlow($this, $workflow);
+
+    Queue::assertPushedOn('workflows-dispatch', DispatchNextNodesJob::class);
+    expect(new ExecuteNodeJob('step')->queue)->toBe('workflows-execute');
 });
