@@ -18,12 +18,14 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Make database backups and keep their records: pg_dump on PostgreSQL, a copy of the file on SQLite, gzipped onto the backup disk.
+ * Make database backups and keep their records: pg_dump on PostgreSQL, a copy of the file on SQLite, gzipped, and encrypted when a password is set, onto the backup disk.
  *
  * One run at a time; there is deliberately no way to delete a backup here.
  */
 final readonly class Backups
 {
+    private const int KEY_ROUNDS = 600000;
+
     public function __construct(private AdminAudit $audit) {}
 
     /**
@@ -45,7 +47,7 @@ final readonly class Backups
             $this->audit->record($actor, 'backups.started', $backup);
         }
 
-        $path = trim(config()->string('backups.directory'), '/').'/'.now()->format('Y-m-d-His').'-'.$backup->id.'.sql.gz';
+        $path = trim(config()->string('backups.directory'), '/').'/'.now()->format('Y-m-d-His').'-'.$backup->id.'.sql.gz'.($this->password() === null ? '' : '.enc');
 
         try {
             $dump = gzencode($this->dump(), 6);
@@ -54,7 +56,12 @@ final readonly class Backups
                 throw new RuntimeException('The dump could not be compressed.');
             }
 
-            Storage::disk($backup->disk)->put($path, $dump);
+            $dump = $this->encrypt($dump);
+
+            if (! Storage::disk($backup->disk)->put($path, $dump)) {
+                throw new RuntimeException('The backup could not be saved.');
+            }
+
             $backup->update(['status' => BackupStatus::Completed, 'path' => $path, 'size_bytes' => strlen($dump), 'finished_at' => now()]);
         } catch (Throwable $e) {
             report($e);
@@ -91,6 +98,38 @@ final readonly class Backups
     {
         return Backup::query()->whereIn('status', [BackupStatus::Pending, BackupStatus::Running])->where('created_at', '<', now()->subMinutes(config()->integer('backups.stale_after_minutes')))
             ->update(['status' => BackupStatus::Failed, 'error' => 'The backup did not finish: its process stopped or timed out.', 'finished_at' => now()]);
+    }
+
+    /** Get the password backups are encrypted with, or null for none. */
+    private function password(): ?string
+    {
+        $password = config('backups.password');
+
+        return is_string($password) && $password !== '' ? $password : null;
+    }
+
+    /**
+     * Encrypt a dump the way `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` does, so opening it needs nothing from this app.
+     *
+     * @throws RuntimeException
+     */
+    private function encrypt(string $dump): string
+    {
+        $password = $this->password();
+
+        if ($password === null) {
+            return $dump;
+        }
+
+        $salt = random_bytes(8);
+        $derived = hash_pbkdf2('sha256', $password, $salt, self::KEY_ROUNDS, 48, true);
+        $encrypted = openssl_encrypt($dump, 'aes-256-cbc', substr($derived, 0, 32), OPENSSL_RAW_DATA, substr($derived, 32));
+
+        if ($encrypted === false) {
+            throw new RuntimeException('The dump could not be encrypted.');
+        }
+
+        return "Salted__{$salt}{$encrypted}";
     }
 
     /**

@@ -21,6 +21,16 @@ return [
 
     'directory' => env('BACKUP_DIRECTORY', 'backups'),
 
+    /*
+    | With a password, each backup is encrypted before it leaves the server.
+    | Keep the password somewhere else too: without it a backup can't be read.
+    | To open one:
+    |
+    |   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in backup.sql.gz.enc -out backup.sql.gz
+    */
+
+    'password' => env('BACKUP_ARCHIVE_PASSWORD'),
+
     'nightly_at' => env('BACKUP_NIGHTLY_AT', '02:30'),
 
     'download_url_ttl_minutes' => (int) env('BACKUP_DOWNLOAD_TTL_MINUTES', 5),

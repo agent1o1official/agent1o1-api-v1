@@ -10,6 +10,13 @@ FROM serversideup/php:8.5-fpm-nginx
 USER root
 RUN install-php-extensions pcntl intl bcmath exif pdo_pgsql gd
 
+# pg_dump, for database backups. It must be as new as the PostgreSQL server, so it comes from PostgreSQL's own repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
 # OPcache on for production speed. TLS is off because nothing connects to this container.
 ENV PHP_OPCACHE_ENABLE=1 SSL_MODE=off
 
