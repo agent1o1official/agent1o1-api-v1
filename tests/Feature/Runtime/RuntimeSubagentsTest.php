@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Data\Runtime\SubagentTarget;
+use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\SubagentTaskStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Ai\ModelCatalog;
@@ -13,6 +14,7 @@ use App\Models\Runtime\ToolCall;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Runtime\Loop\TurnLoop;
+use App\Services\Runtime\SubAgents\SubagentTasks;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
@@ -86,4 +88,27 @@ it('gives the sub-agent tools only to top-level sessions whose host names sub-ag
 
     expect($names($this->session))->toContain('invoke_subagent', 'wait_for_subagents')
         ->and($names($child))->not->toContain('invoke_subagent');
+});
+
+it('keeps a long sub-agent going while its turn still works, and fails one that went quiet', function (): void {
+    $tasks = resolve(SubagentTasks::class);
+    $working = fn (string $status): SubagentTask => tap(SubagentTask::query()->create([
+        'workspace_id' => $this->workspace->id,
+        'parent_session_id' => $this->session->id,
+        'session_id' => tap(Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host', 'host_id' => 'researcher', 'parent_session_id' => $this->session->id]), function (Session $child) use ($status): void {
+            $message = $child->messages()->create(['role' => MessageRole::User, 'content' => 'Research it']);
+            $child->turns()->create(['user_message_id' => $message->id, 'status' => $status]);
+        })->id,
+        'target' => 'Researcher',
+        'task' => 'Research it',
+        'status' => SubagentTaskStatus::Running,
+    ]), fn (SubagentTask $task): int => SubagentTask::query()->whereKey($task->id)->update(['updated_at' => now()->subHour()]));
+
+    $long = $working(TurnStatus::Running->value);
+    $quiet = $working(TurnStatus::Completed->value);
+
+    $tasks->uncollected($this->session);
+
+    expect($long->refresh()->status)->toBe(SubagentTaskStatus::Running)
+        ->and($quiet->refresh()->status)->toBe(SubagentTaskStatus::Failed);
 });
