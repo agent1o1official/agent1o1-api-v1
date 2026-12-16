@@ -179,6 +179,20 @@ class Page extends Model
     }
 
     /**
+     * Get who a visitor's run goes as: whoever published the page, or else made it, while still a member, or else the workspace's owner.
+     */
+    public function actingUser(): ?User
+    {
+        foreach ([$this->publisher, $this->creator] as $candidate) {
+            if ($candidate instanceof User && $this->workspace->roleOf($candidate) !== null) {
+                return $candidate;
+            }
+        }
+
+        return $this->workspace->owner;
+    }
+
+    /**
      * Get its builder comments.
      *
      * @return HasMany<PageComment, $this>

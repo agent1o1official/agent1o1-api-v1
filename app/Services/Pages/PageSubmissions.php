@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  * start a run the Playbook would refuse. Its result is cut down to the
  * outputs the page shows: a visitor never gets other values, steps or errors.
  * A visitor's run goes as whoever published the page, as a trigger runs as
- * its creator.
+ * its creator; once they have left the workspace, it goes as its owner.
  */
 final readonly class PageSubmissions
 {
@@ -67,7 +67,7 @@ final readonly class PageSubmissions
 
         $validated = Validator::make(['input' => $input], ['input' => ['nullable', 'array'], ...$this->interface->rules($workflow)], [], $labels)->validate();
         $input = $this->interface->applyDefaults($workflow, Cast::array($validated['input'] ?? []));
-        $run = $this->start->handle($workflow, $input, $user ?? $page->publisher ?? $page->creator, 'page');
+        $run = $this->start->handle($workflow, $input, $user ?? $page->actingUser(), 'page');
         $secret = Str::random(40);
 
         $submission = $page->submissions()->create([

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Pages\PageSubmission;
@@ -111,4 +112,17 @@ it('closes the public link while the plan no longer shares pages, and opens it a
 
     Plan::query()->where('slug', 'free')->update(['features' => ['public_pages' => true]]);
     $this->getJson($this->public)->assertOk();
+});
+
+it('runs a visitor\'s submission as the owner once the member who published the page has left', function (): void {
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Admin, 'joined_at' => now()]);
+    $this->page->forceFill(['published_by' => $member->id])->save();
+    $first = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202)->json('data.submission.id');
+
+    $this->workspace->members()->where('user_id', $member->id)->delete();
+    $second = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(202)->json('data.submission.id');
+
+    expect(PageSubmission::query()->findOrFail($first)->run?->triggered_by)->toBe($member->id)
+        ->and(PageSubmission::query()->findOrFail($second)->run?->triggered_by)->toBe($this->workspace->owner_id);
 });
