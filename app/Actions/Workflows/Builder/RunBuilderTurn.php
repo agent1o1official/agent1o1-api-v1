@@ -13,6 +13,7 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Services\Workflows\Builder\BuilderModels;
+use App\Services\Workflows\Builder\BuilderStream;
 use App\Services\Workflows\Builder\DraftDiff;
 use App\Services\Workflows\Builder\MessageReferences;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -42,6 +43,7 @@ final readonly class RunBuilderTurn
     public function __construct(
         private BuilderModels $models,
         private MessageReferences $references,
+        private BuilderStream $stream,
     ) {}
 
     /** Run the turn. */
@@ -190,12 +192,19 @@ final readonly class RunBuilderTurn
     }
 
     /**
-     * Broadcast a step of the reply.
+     * Broadcast a step of the reply, numbered and kept for catch-up; a final status closes the stream.
      *
      * @param  array<string, mixed>  $payload
      */
     private function send(WorkflowBuilderSession $session, WorkflowBuilderMessage $reply, string $type, array $payload): void
     {
-        event(new BuilderActivity($session, $reply->id, $type, $payload));
+        $event = new BuilderActivity($session, $reply->id, $type, $payload);
+        $event->seq = $this->stream->record($reply->id, $event->broadcastAs(), $event->broadcastWith());
+
+        event($event);
+
+        if ($type === 'status' && in_array($payload['status'] ?? null, [BuilderMessageStatus::Completed->value, BuilderMessageStatus::Failed->value], true)) {
+            $this->stream->finish($reply->id);
+        }
     }
 }
