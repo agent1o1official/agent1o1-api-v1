@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Runtime\Loop;
 
 use App\Actions\Approvals\CloseApprovals;
+use App\Actions\Runtime\SettleTurnRun;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
@@ -37,6 +38,7 @@ final readonly class TurnLoop
         private CreditGate $creditGate,
         private SessionHosts $hosts,
         private CloseApprovals $closeApprovals,
+        private SettleTurnRun $settleRun,
     ) {}
 
     /**
@@ -181,6 +183,7 @@ final readonly class TurnLoop
             $this->withdraw($paused, 'The person moved on before deciding.');
             $paused->forceFill(['status' => TurnStatus::Completed, 'finished_at' => now()])->save();
             $this->changed($paused);
+            $this->settleRun->handle($paused);
         }
     }
 
