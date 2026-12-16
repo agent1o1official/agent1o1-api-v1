@@ -9,6 +9,7 @@ use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\ScreensActions;
 use App\Contracts\Runtime\SessionHost;
 use App\Contracts\Runtime\TunesModel;
+use App\Contracts\Runtime\WorksAcrossWorkspace;
 use App\Data\Runtime\ActionPreview;
 use App\Data\Runtime\ActionVerdict;
 use App\Data\Runtime\ModelSettings;
@@ -45,7 +46,7 @@ use Illuminate\Support\Str;
  *
  * Decisions don't hold up the chat: Orb carries on while a card waits, and each decided action is reported on its own.
  */
-final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, ScreensActions, SessionHost, TunesModel
+final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, ScreensActions, SessionHost, TunesModel, WorksAcrossWorkspace
 {
     public const string KEY = 'orb';
 
