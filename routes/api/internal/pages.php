@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Internal\V1\Pages\PageCommentController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageCopyController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageDuplicateController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageEventController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationApplyController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageInsightsController;
@@ -41,6 +42,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('pages/{page}/versions/{version}', [PageVersionController::class, 'show'])->whereUuid('page')->whereNumber('version')->name('versions.show');
     Route::post('pages/{page}/versions/{version}/restore', [PageVersionRestoreController::class, 'store'])->whereUuid('page')->whereNumber('version')->name('versions.restore');
     Route::get('pages/{page}/view', [PageViewController::class, 'show'])->whereUuid('page')->name('view');
+    Route::post('pages/{page}/events', [PageEventController::class, 'store'])->whereUuid('page')->middleware('throttle:120,1')->name('events');
     Route::get('pages/{page}/insights', [PageInsightsController::class, 'show'])->whereUuid('page')->name('insights');
     Route::get('pages/{page}/submissions/export', [PageSubmissionExportController::class, 'index'])->whereUuid('page')->name('submissions.export');
     Route::get('pages/{page}/submissions', [PageSubmissionController::class, 'index'])->whereUuid('page')->name('submissions.index');

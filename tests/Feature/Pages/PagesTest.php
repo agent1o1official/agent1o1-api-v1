@@ -133,3 +133,15 @@ it('copies a page onto a Playbook in another workspace the member makes pages in
     $stranger = Workspace::factory()->create();
     $this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $stranger->id, 'workflow_id' => $target->id])->assertForbidden();
 });
+
+it('counts a member starting a live page in the app', function (): void {
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $page = makePage($this);
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'start'])->assertNotFound();
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk();
+
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'view'])->assertUnprocessable();
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'start'])->assertNoContent();
+
+    expect(PageEvent::query()->where('page_id', $page->id)->where('type', PageEvent::START)->count())->toBe(1);
+});
