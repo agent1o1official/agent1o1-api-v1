@@ -57,6 +57,8 @@ final readonly class ReceiveCustomerMessage
         $agent = $this->places->agentFor($deployment, $channel);
 
         if ($agent->trashed() && ! AgentConversation::query()->where('channel_conversation_id', $channel->id)->whereNotNull('handed_off_at')->exists()) {
+            $this->fallback($deployment, $channel, $message);
+
             return;
         }
 
