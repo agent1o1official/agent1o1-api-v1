@@ -143,14 +143,15 @@ final readonly class TurnLoop
     /** Tell the model the outcomes of decisions in a turn of their own, behind any turn in flight but ahead of messages still waiting. */
     public function sendDecisions(Session $session, string $outcomes, ?string $runId = null): Turn
     {
-        $turn = DB::transaction(function () use ($session, $outcomes, $runId): Turn {
+        /** @var Turn $turn */
+        $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $outcomes, $runId): Turn {
             $busy = $session->inFlightTurn() instanceof Turn;
             $message = $session->messages()->create(['role' => MessageRole::Decision, 'content' => $outcomes]);
             $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
 
             return $turn;
-        });
+        }));
 
         $this->changed($turn);
 
