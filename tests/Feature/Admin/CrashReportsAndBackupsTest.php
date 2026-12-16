@@ -8,6 +8,7 @@ use App\Services\Admin\System\CrashReports;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Sentry\Event;
@@ -53,4 +54,12 @@ it('encrypts a backup so openssl alone can open it with the password', function 
     expect($encrypted)->not->toContain('database')
         ->and($opened->successful())->toBeTrue()
         ->and(gzdecode((string) file_get_contents("{$backup}.gz")))->toBe('the whole database');
+});
+
+it('keeps every setting in a form production can cache', function (): void {
+    foreach (Arr::dot(config()->all()) as $key => $value) {
+        expect($value === null || is_scalar($value) || is_array($value))->toBeTrue("The setting {$key} can't be cached.");
+    }
+
+    expect(is_callable(config('sentry.before_send')))->toBeTrue();
 });

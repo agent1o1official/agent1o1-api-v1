@@ -32,9 +32,9 @@ return [
 
     'traces_sample_rate' => env('SENTRY_TRACES_SAMPLE_RATE') === null ? null : (float) env('SENTRY_TRACES_SAMPLE_RATE'),
 
-    'before_send' => CrashReports::clean(...),
+    'before_send' => CrashReports::class.'::clean',
 
-    'before_send_transaction' => CrashReports::clean(...),
+    'before_send_transaction' => CrashReports::class.'::clean',
 
     'breadcrumbs' => [
         'logs' => false,
