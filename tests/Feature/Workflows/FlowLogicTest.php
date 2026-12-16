@@ -222,3 +222,17 @@ it('queues a run\'s steps and moves on their own queues, away from the app\'s ot
     Queue::assertPushedOn('workflows-dispatch', DispatchNextNodesJob::class);
     expect(new ExecuteNodeJob('step')->queue)->toBe('workflows-execute');
 });
+
+it('gives a run\'s slot to others while it only waits on a person', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_concurrent_runs' => 1]]);
+    $asks = flow($this->workspace, [['key' => 'ok', 'type' => 'human_approval', 'config' => []]]);
+    $other = flow($this->workspace, [say('hi', 'hi')]);
+    $waiting = startFlow($this, $asks);
+
+    expect($waiting->nodeRuns()->sole()->status)->toBe(NodeRunStatus::AwaitingApproval)
+        ->and(startFlow($this, $other)->status)->toBe(RunStatus::Completed);
+
+    $waiting->nodeRuns()->sole()->forceFill(['status' => NodeRunStatus::Running])->save();
+    $this->postJson("{$this->base}/workflows/{$other->id}/runs", ['input' => []])->assertStatus(429);
+});

@@ -7,6 +7,7 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerType;
+use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
@@ -122,25 +123,48 @@ it('turns trigger steps into triggers on publish, keeping the webhook URL and th
     $this->postJson("{$this->base}/triggers", ['target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => 'webhook'])->assertCreated()->assertJsonPath('data.trigger.target_name', 'Edges');
 });
 
-it('removes a workflow\'s triggers when it is trashed, makes them again on restore, and drops them on a permanent delete', function (): void {
+it('switches a workflow\'s triggers off when it is trashed, brings the same ones back on restore, and drops them on a permanent delete', function (): void {
     $workflow = publishGraph(blankWorkflow($this->workspace), [
+        ['key' => 'daily', 'type' => 'schedule_trigger', 'config' => ['cron' => '0 9 * * *']],
+        ['key' => 'hook', 'type' => 'webhook_trigger', 'config' => []],
+        ['key' => 'greet', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'hi']],
+    ], [['from' => 'daily', 'to' => 'greet'], ['from' => 'hook', 'to' => 'greet']]);
+    $triggers = fn (): int => Trigger::query()->where('target_id', $workflow->id)->count();
+    $active = fn (): int => Trigger::query()->where('target_id', $workflow->id)->where('is_active', true)->count();
+    $token = fn (): ?string => Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'hook')->sole()->token;
+    Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'daily')->sole()->update(['is_active' => false]);
+    Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Schedule, 'config' => ['cron' => '0 9 * * *'], 'is_active' => true]);
+    $address = $token();
+
+    expect($triggers())->toBe(3)->and($active())->toBe(2);
+
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
+    expect($triggers())->toBe(3)->and($active())->toBe(0);
+
+    $this->postJson("{$this->base}/workflows/{$workflow->id}/restore")->assertOk();
+    expect($active())->toBe(2)
+        ->and($token())->toBe($address)
+        ->and(Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'daily')->sole()->is_active)->toBeFalse()
+        ->and(Trigger::query()->whereNotNull('disabled_reason')->count())->toBe(0);
+
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
+    $this->deleteJson("{$this->base}/workflows/{$workflow->id}/force")->assertNoContent();
+    expect($triggers())->toBe(0);
+});
+
+it('keeps a restored workflow\'s triggers paused when the plan has no room for them any more', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['active_triggers' => 1]]);
+    $make = fn (): Workflow => publishGraph(blankWorkflow($this->workspace), [
         ['key' => 'daily', 'type' => 'schedule_trigger', 'config' => ['cron' => '0 9 * * *']],
         ['key' => 'greet', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'hi']],
     ], [['from' => 'daily', 'to' => 'greet']]);
-    $triggers = fn (): int => Trigger::query()->where('target_id', $workflow->id)->count();
+    $first = $make();
+    $this->deleteJson("{$this->base}/workflows/{$first->id}")->assertNoContent();
+    $make();
 
-    expect($triggers())->toBe(1);
+    $this->postJson("{$this->base}/workflows/{$first->id}/restore")->assertOk();
 
-    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
-    expect($triggers())->toBe(0);
-
-    $this->postJson("{$this->base}/workflows/{$workflow->id}/restore")->assertOk();
-    expect($triggers())->toBe(1)
-        ->and(Trigger::query()->where('target_id', $workflow->id)->sole()->trigger_node_key)->toBe('daily');
-
-    $this->deleteJson("{$this->base}/workflows/{$workflow->id}")->assertNoContent();
-    Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Schedule, 'config' => ['cron' => '0 9 * * *'], 'is_active' => true]);
-
-    $this->deleteJson("{$this->base}/workflows/{$workflow->id}/force")->assertNoContent();
-    expect($triggers())->toBe(0);
+    $trigger = Trigger::query()->where('target_id', $first->id)->sole();
+    expect($trigger->is_active)->toBeFalse()->and($trigger->disabled_reason)->toBeNull();
 });

@@ -10,10 +10,8 @@ use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Workflows\WorkflowResource;
 use App\Http\Responses\ApiResponse;
-use App\Models\Auth\User;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,11 +33,11 @@ final class WorkflowTrashController extends Controller
     }
 
     /** Bring one back, within the plan, since a trashed workflow stops counting. */
-    public function update(Workspace $workspace, string $workflow, RestoreWorkflow $restore, #[CurrentUser] User $user): JsonResponse
+    public function update(Workspace $workspace, string $workflow, RestoreWorkflow $restore): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
 
-        $trashed = $restore->handle($this->trashed($workspace, $workflow), $user);
+        $trashed = $restore->handle($this->trashed($workspace, $workflow));
 
         return ApiResponse::success(['workflow' => WorkflowResource::make($trashed)], 'Workflow restored successfully.');
     }

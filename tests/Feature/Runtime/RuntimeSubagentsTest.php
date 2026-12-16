@@ -17,6 +17,7 @@ use App\Services\Runtime\Loop\TurnLoop;
 use App\Services\Runtime\SubAgents\SubagentTasks;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
 use Tests\Fakes\FakeSessionHost;
 
@@ -95,7 +96,7 @@ it('keeps a long sub-agent going while its turn still works, and fails one that 
     $working = fn (string $status): SubagentTask => tap(SubagentTask::query()->create([
         'workspace_id' => $this->workspace->id,
         'parent_session_id' => $this->session->id,
-        'session_id' => tap(Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host', 'host_id' => 'researcher', 'parent_session_id' => $this->session->id]), function (Session $child) use ($status): void {
+        'session_id' => tap(Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host', 'host_id' => (string) Str::uuid(), 'parent_session_id' => $this->session->id]), function (Session $child) use ($status): void {
             $message = $child->messages()->create(['role' => MessageRole::User, 'content' => 'Research it']);
             $child->turns()->create(['user_message_id' => $message->id, 'status' => $status]);
         })->id,

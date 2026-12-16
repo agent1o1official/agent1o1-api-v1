@@ -145,3 +145,15 @@ it('stops the agent\'s turn when the run waiting on it is cancelled or the step 
     expect($waiting->refresh()->status)->toBe(NodeRunStatus::Failed)
         ->and(Turn::query()->findOrFail($waiting->output['awaiting_turn_id'])->status)->toBe(TurnStatus::Cancelled);
 });
+
+it('stops the turn that carried on after an approval when the run is cancelled', function (): void {
+    Bus::fake([RunTurnJob::class]);
+    $run = askAgentFlow($this);
+    $paused = Turn::query()->findOrFail(NodeRun::query()->sole()->output['awaiting_turn_id']);
+    $paused->update(['status' => TurnStatus::AwaitingApproval]);
+    $continued = resolve(TurnLoop::class)->continueAfterDecisions($paused, 'Decisions on the actions you asked to take: approved and done.');
+
+    $this->postJson("{$this->base}/runs/{$run->id}/cancel")->assertOk();
+
+    expect($continued?->refresh()->status)->toBe(TurnStatus::Cancelled);
+});

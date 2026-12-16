@@ -41,7 +41,7 @@ final readonly class BuilderStream
             $this->cache->put($this->key($messageId, 'head'), $seq, self::TTL_SECONDS);
 
             if ($seq <= self::MAX_EVENTS) {
-                $this->cache->put($this->key($messageId, (string) $seq), ['event' => $event, 'data' => $data], self::TTL_SECONDS);
+                $this->cache->put($this->key($messageId, (string) $seq), ['event' => $event, 'data' => [...$data, 'seq' => $seq]], self::TTL_SECONDS);
             } else {
                 $this->cache->put($this->key($messageId, 'truncated'), true, self::TTL_SECONDS);
             }

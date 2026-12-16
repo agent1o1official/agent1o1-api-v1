@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages;
 use App\Actions\Pages\SubmitPage;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Pages\PageLimitReached;
+use App\Exceptions\Runs\TooManyRunningWorkflows;
 use App\Exceptions\Workflows\WorkflowNotPublished;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -43,7 +44,7 @@ final class PublicPageSubmissionController extends Controller
 
         try {
             [$submission, $secret] = $submit->handle($page, Cast::array($request->input('input')), null, hash_hmac('sha256', (string) $request->ip(), config()->string('app.key')), variant: $variant);
-        } catch (InsufficientCredits|WorkflowNotPublished) {
+        } catch (InsufficientCredits|TooManyRunningWorkflows|WorkflowNotPublished) {
             return ApiResponse::error('This page can\'t run right now. Please try again later.', 503);
         }
 

@@ -62,6 +62,7 @@ final readonly class TriggerStatus
                 TriggerDisabledReason::Storm => ['off_storm', 'Off: too many events', "More than {$trigger->stormLimit()} events arrived in a minute. Check the source, then switch it back on.", 'resume'],
                 TriggerDisabledReason::Failures => ['off_failures', 'Off after failures', 'It failed too many times in a row. Fix the cause, then switch it back on.', 'resume'],
                 TriggerDisabledReason::Skips => ['off_skips', 'Off: runs were dropped', 'Too many events were dropped (no credits, or the last run was still going). Switch it back on when ready.', 'resume'],
+                TriggerDisabledReason::Trashed => ['off_trashed', 'Off: in the trash', 'Its Playbook is in the trash. Restore the Playbook to switch it back on.', null],
                 null => ['paused', 'Paused', null, 'resume'],
             };
         }

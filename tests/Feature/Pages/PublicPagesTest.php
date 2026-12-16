@@ -6,10 +6,12 @@ use App\Actions\Pages\CreatePage;
 use App\Actions\Pages\PublishPage;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Pages\PageSubmission;
+use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,4 +141,12 @@ it('keeps the day\'s allowance for runs that never started', function (): void {
     $workflow->forceFill(['current_version_id' => $version])->save();
     $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202);
     $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(429);
+});
+
+it('keeps the workspace\'s plan to itself when its Playbooks are all busy', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::query()->where('slug', 'free')->update(['limits' => ['max_concurrent_runs' => 1]]);
+    Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'status' => RunStatus::Running, 'started_at' => now()]);
+
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(503)->assertJsonPath('message', 'This page can\'t run right now. Please try again later.');
 });

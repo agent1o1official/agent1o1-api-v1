@@ -4,52 +4,55 @@ declare(strict_types=1);
 
 namespace App\Actions\Workflows;
 
+use App\Actions\Triggers\UpdateTrigger;
 use App\Enums\Billing\PlanLimit;
+use App\Enums\Triggers\TriggerDisabledReason;
 use App\Exceptions\Billing\PlanLimitExceeded;
-use App\Exceptions\Workflows\WorkflowInvalid;
-use App\Models\Auth\User;
+use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
 use App\Services\Billing\PlanLimits;
-use App\Services\Workflows\TriggerNodeSync;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 /**
- * Bring a workflow back from the trash, within the plan, with its published version's triggers.
+ * Bring a workflow back from the trash, within the plan, switching on the triggers that trashing it switched off.
  */
 final readonly class RestoreWorkflow
 {
     /**
      * Create a new action instance.
      */
-    public function __construct(private PlanLimits $limits, private TriggerNodeSync $triggers) {}
+    public function __construct(private PlanLimits $limits, private UpdateTrigger $updateTrigger) {}
 
     /**
      * Restore it.
      *
-     * A trigger that can't be made again (its account is gone, or the plan's active triggers are used up) doesn't undo the
-     * restore: publishing the workflow again reports the problem where the person can fix it.
+     * A trigger the plan has no room for any more stays paused instead of undoing the restore.
      *
      * @throws PlanLimitExceeded
      */
-    public function handle(Workflow $workflow, ?User $actor = null): Workflow
+    public function handle(Workflow $workflow): Workflow
     {
         $this->limits->assertCanCreate($workflow->workspace, PlanLimit::Workflows);
 
-        $workflow->restore();
+        DB::transaction(function () use ($workflow): void {
+            $workflow->restore();
 
-        $nodes = $workflow->currentVersion?->graph['nodes'] ?? [];
-
-        if ($nodes === []) {
-            return $workflow;
-        }
-
-        try {
-            DB::transaction(fn () => $this->triggers->sync($workflow, $nodes, $actor ?? $workflow->creator));
-        } catch (WorkflowInvalid|PlanLimitExceeded $exception) {
-            Log::warning('Triggers were not restored with the workflow.', ['workflow_id' => $workflow->id, 'error' => $exception->getMessage()]);
-        }
+            Trigger::query()->with('workspace')->where('target_type', 'workflow')->where('target_id', $workflow->id)->where('disabled_reason', TriggerDisabledReason::Trashed)->oldest()->oldest('id')->get()
+                ->each($this->switchOn(...));
+        });
 
         return $workflow;
+    }
+
+    /**
+     * Switch a trigger back on, or leave it paused when the plan's active triggers are used up.
+     */
+    private function switchOn(Trigger $trigger): void
+    {
+        try {
+            $this->updateTrigger->handle($trigger, ['is_active' => true]);
+        } catch (PlanLimitExceeded) {
+            $trigger->forceFill(['disabled_reason' => null])->save();
+        }
     }
 }

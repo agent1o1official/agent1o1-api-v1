@@ -278,3 +278,15 @@ it('sends no email link for a question only the app can answer', function (): vo
 
     expect(ApprovalLinks::decide(Approval::query()->sole(), $this->workspace->owner))->toBeNull();
 });
+
+it('refuses the email link once the person or the workspace is suspended', function (string $suspended): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    ruledAgent($this, ['autonomy' => 'ask']);
+    $approval = Approval::query()->sole();
+    $link = (string) ApprovalLinks::decide($approval, $this->workspace->owner);
+    ($suspended === 'person' ? $this->workspace->owner : $this->workspace)->forceFill(['suspended_at' => now()])->save();
+
+    $this->post($link, ['decision' => 'approve'])->assertOk()->assertSee('You can no longer decide this one.');
+
+    expect(FakeActionTool::$ran)->toBe([])->and($approval->refresh()->status)->toBe(ApprovalStatus::Pending);
+})->with(['person', 'workspace']);

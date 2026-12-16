@@ -164,6 +164,7 @@ it('lets an app that reconnects catch up on a reply\'s stream from the last even
 
     expect($all['events'])->not->toBeEmpty()
         ->and(array_column($all['events'], 'seq'))->toBe(range(1, $all['head']))
+        ->and(array_column(array_column($all['events'], 'data'), 'seq'))->toBe(range(1, $all['head']))
         ->and($all['events'][0]['event'])->toBe('builder.status')
         ->and(collect($all['events'])->where('event', 'builder.delta')->pluck('data.delta')->implode(''))->toBe('Here is your digest.');
 

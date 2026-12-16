@@ -49,12 +49,12 @@ final class ApprovalEmailDecisionController extends Controller
         return $this->page($approval, $decision === 'approve' ? 'Approved. You can close this page.' : 'Rejected. You can close this page.', null);
     }
 
-    /** Get the person the link was made for, while they may still decide it. */
+    /** Get the person the link was made for, while they may still decide it: the link skips signing in, so suspension is checked here. */
     private function decider(Request $request, Approval $approval): ?User
     {
         $user = User::query()->find($request->string('user')->toString());
 
-        return $user instanceof User && $approval->form === null && $approval->canBeDecidedBy($user) ? $user : null;
+        return $user instanceof User && ! $user->isSuspended() && ! $approval->workspace->isSuspended() && $approval->form === null && $approval->canBeDecidedBy($user) ? $user : null;
     }
 
     /** Render the page. */
