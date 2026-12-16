@@ -7,6 +7,7 @@ namespace App\Services\Billing;
 use App\Models\Billing\Experiment;
 use App\Models\Billing\ExperimentAssignment;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Read a running experiment's setting for a workspace.
@@ -49,7 +50,7 @@ final readonly class Experiments
         $variant = $this->pick($experiment, $workspaceId);
 
         try {
-            ExperimentAssignment::query()->create(['experiment_id' => $experiment->id, 'workspace_id' => $workspaceId, 'variant' => $variant, 'assigned_at' => now()]);
+            DB::transaction(fn (): ExperimentAssignment => ExperimentAssignment::query()->create(['experiment_id' => $experiment->id, 'workspace_id' => $workspaceId, 'variant' => $variant, 'assigned_at' => now()]));
         } catch (UniqueConstraintViolationException) {
             $existing = ExperimentAssignment::query()->where('experiment_id', $experiment->id)->where('workspace_id', $workspaceId)->value('variant');
 

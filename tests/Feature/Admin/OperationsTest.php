@@ -6,6 +6,7 @@ use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\Backup;
 use App\Models\Admin\OperationsTask;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
@@ -22,7 +23,7 @@ it('records a failed backup when the database cannot be dumped, and refuses a li
 
     expect(Backup::query()->value('error'))->toContain('in-memory');
     $this->postJson("/api/super-admin/v1/backups/{$id}/download-link", stepUp($this->admin), $this->headers)->assertStatus(409);
-});
+})->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'Only the in-memory database can\'t be dumped.');
 
 it('builds the board with checks and due tasks, and marks one done for this period', function (): void {
     $board = $this->getJson('/api/super-admin/v1/operations', $this->headers)->assertOk();

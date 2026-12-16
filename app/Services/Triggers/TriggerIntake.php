@@ -262,7 +262,7 @@ final readonly class TriggerIntake
     {
         $allowed = array_map(strtolower(...), Cast::strings(config()->array('triggers.allowed_headers')));
 
-        return TriggerEvent::query()->create([
+        return DB::transaction(fn (): TriggerEvent => TriggerEvent::query()->create([
             'trigger_id' => $trigger->id,
             'source' => $incoming->source,
             'status' => $status,
@@ -272,7 +272,7 @@ final readonly class TriggerIntake
             'delivery_id' => $incoming->deliveryId,
             'error' => $error,
             'processed_at' => $status->isTerminal() && $status !== TriggerEventStatus::Held ? now() : null,
-        ]);
+        ]));
     }
 
     /** Get the event already recorded under the delivery id, counting the redelivery. */

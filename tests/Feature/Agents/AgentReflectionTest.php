@@ -127,7 +127,7 @@ it('queues reviews for agents whose schedule is due', function (): void {
 
 it('shows one suggestion and one review with what it found', function (): void {
     $run = AgentReflectionRun::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $this->agent->id, 'status' => ReflectionRunStatus::Completed, 'conversations_count' => 3, 'reflections_count' => 1]);
-    $reflection = AgentReflection::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $this->agent->id, 'run_id' => $run->id, 'type' => 'instruction_update', 'title' => 'Mention refunds', 'rationale' => 'Customers asked', 'proposed_text' => 'Explain refunds.', 'confidence' => 0.8, 'support_count' => 2, 'status' => 'pending']);
+    $reflection = AgentReflection::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $this->agent->id, 'run_id' => $run->id, 'type' => 'instruction_update', 'title' => 'Mention refunds', 'rationale' => 'Customers asked', 'proposed_text' => 'Explain refunds.', 'confidence' => 80, 'support_count' => 2, 'status' => 'pending']);
 
     $this->getJson("{$this->api}/agent-reflections/{$reflection->id}")->assertOk()->assertJsonPath('data.reflection.title', 'Mention refunds')->assertJsonPath('data.run_id', $run->id);
     $this->getJson("{$this->api}/agent-reflection-runs/{$run->id}")->assertOk()->assertJsonPath('data.run.conversations_count', 3)->assertJsonCount(1, 'data.reflections');

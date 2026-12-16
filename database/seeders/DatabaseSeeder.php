@@ -19,9 +19,8 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([PlanSeeder::class, CreditPackSeeder::class, ConnectorSeeder::class, NodeCategorySeeder::class, ModelCatalogSeeder::class, ModelPriceSeeder::class, TemplateSeeder::class]);
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        if (app()->isLocal() && User::query()->where('email', 'test@example.com')->doesntExist()) {
+            User::factory()->create(['name' => 'Test User', 'email' => 'test@example.com']);
+        }
     }
 }

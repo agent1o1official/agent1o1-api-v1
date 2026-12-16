@@ -12,6 +12,7 @@ use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\WebhookFailure;
 use App\Services\Billing\Payments\PaymentManager;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -39,12 +40,12 @@ final readonly class IngestBillingWebhook
     public function handle(WebhookDelivery $delivery): bool
     {
         try {
-            $claim = ProcessedWebhookEvent::query()->create([
+            $claim = DB::transaction(fn (): ProcessedWebhookEvent => ProcessedWebhookEvent::query()->create([
                 'gateway' => $delivery->gateway,
                 'event_id' => $delivery->eventId,
                 'type' => $delivery->type,
                 'processed_at' => now(),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return false;
         }

@@ -14,7 +14,6 @@ use App\Models\Workflows\WorkflowVersion;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Workflows\LoopModeCompiler;
 use App\Services\Workflows\Validation\GraphValidator;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -73,19 +72,14 @@ final readonly class PublishWorkflow
         $previousNodes = Cast::rows($workflow->currentVersion->graph['nodes'] ?? []);
 
         return DB::transaction(function () use ($workflow, $runnable, $editorGraph, $notes, $publisher, $previousNodes): WorkflowVersion {
-            $create = fn (int $number): WorkflowVersion => $workflow->versions()->create([
-                'version' => $number,
+            Workflow::query()->whereKey($workflow->id)->lockForUpdate()->first();
+            $version = $workflow->versions()->create([
+                'version' => Cast::int($workflow->versions()->max('version')) + 1,
                 'graph' => $runnable,
                 'editor_graph' => $editorGraph,
                 'notes' => $notes,
                 'published_by' => $publisher?->id,
             ]);
-
-            try {
-                $version = DB::transaction(fn (): WorkflowVersion => $create(Cast::int($workflow->versions()->lockForUpdate()->max('version')) + 1));
-            } catch (UniqueConstraintViolationException) {
-                $version = $create(Cast::int($workflow->versions()->max('version')) + 1);
-            }
 
             $workflow->forceFill(['current_version_id' => $version->id, 'has_unpublished_changes' => false, 'status' => WorkflowStatus::Published])->save();
 

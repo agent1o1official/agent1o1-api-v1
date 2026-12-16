@@ -60,7 +60,7 @@ return new class extends Migration
             $table->foreignUuid('workspace_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('usage_period_id')->index()->nullable()->constrained()->nullOnDelete();
             $table->string('source_type');
-            $table->string('source_id');
+            $table->uuid('source_id');
             $table->unsignedInteger('credits');
             $table->unsignedInteger('overage_credits')->default(0);
             $table->unsignedInteger('debt_credits')->default(0);

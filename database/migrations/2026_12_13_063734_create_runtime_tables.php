@@ -18,7 +18,7 @@ return new class extends Migration
             $table->foreignUuid('workspace_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('host', 40);
-            $table->string('host_id', 64)->nullable();
+            $table->uuid('host_id')->nullable();
             $table->string('title')->nullable();
             $table->timestamp('last_activity_at')->nullable();
             $table->timestamps();

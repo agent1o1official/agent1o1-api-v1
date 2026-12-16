@@ -29,7 +29,7 @@ beforeEach(function (): void {
     $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
 
     $this->host = new FakeSessionHost;
-    $this->host->subagents = [new SubagentTarget('Researcher', 'Looks things up.', 'fake_host', 'researcher')];
+    $this->host->subagents = [new SubagentTarget('Researcher', 'Looks things up.', 'fake_host', '0199f000-0000-7000-8000-000000000001')];
     resolve(SessionHosts::class)->register($this->host);
     $this->workspace = Workspace::factory()->create();
     $this->session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host']);
@@ -51,7 +51,7 @@ it('hands a task to a sub-agent in its own session and collects its answer', fun
         ->and($task->result)->toBe('Paris.')
         ->and($task->collected_at)->not->toBeNull()
         ->and($task->session->parent_session_id)->toBe($this->session->id)
-        ->and($task->session->host_id)->toBe('researcher')
+        ->and($task->session->host_id)->toBe('0199f000-0000-7000-8000-000000000001')
         ->and(ToolCall::query()->where('tool', 'wait_for_subagents')->value('result'))->toContain('Paris.')
         ->and($turn->replyMessage->content)->toBe('The researcher says Paris.');
 });

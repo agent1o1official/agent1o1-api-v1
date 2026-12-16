@@ -54,7 +54,7 @@ final class WorkflowController extends Controller
         match ($request->string('sort', 'updated')->toString()) {
             'name' => $workflows->orderBy('name'),
             'nodes' => $workflows->orderByDesc('nodes_count'),
-            'last_run' => $workflows->orderByRaw('last_run_at is null')->orderByDesc('last_run_at'),
+            'last_run' => $workflows->orderByRaw('last_run_at desc nulls last'),
             default => $workflows->orderByDesc('updated_at'),
         };
 

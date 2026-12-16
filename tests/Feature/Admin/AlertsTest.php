@@ -89,7 +89,7 @@ it('sends many notices as one digest, escalates an old unacknowledged one, and s
 
     $event = AlertEvent::query()->where('fingerprint', 'provider:openai')->firstOrFail();
     $event->update(['first_fired_at' => now()->subHours(3), 'last_notified_at' => now()->subHours(3)]);
-    AlertRule::query()->where('key', 'provider_paused')->update(['cooldown_minutes' => 100000]);
+    AlertRule::query()->where('key', 'provider_paused')->update(['cooldown_minutes' => 10080]);
     config(['super_admin_alerts.engine.quiet_hours' => ['enabled' => true, 'start' => '00:00', 'end' => '23:59', 'timezone' => 'UTC']]);
 
     $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();

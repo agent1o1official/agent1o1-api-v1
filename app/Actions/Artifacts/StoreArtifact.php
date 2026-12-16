@@ -11,6 +11,7 @@ use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -95,7 +96,7 @@ final readonly class StoreArtifact
             $safeName = Str::limit((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $filename), 120, '');
 
             try {
-                return Artifact::query()->create([
+                return DB::transaction(fn (): Artifact => Artifact::query()->create([
                     'workspace_id' => $workspace->id,
                     'group_id' => $group,
                     'version' => $version,
@@ -113,7 +114,7 @@ final readonly class StoreArtifact
                     'sources' => $sources === [] ? null : $sources,
                     'metadata' => $metadata === [] ? null : $metadata,
                     'created_by' => $createdBy?->id,
-                ]);
+                ]));
             } catch (UniqueConstraintViolationException $exception) {
                 if ($attempt >= self::VERSION_ATTEMPTS) {
                     throw $exception;

@@ -50,7 +50,11 @@ final class SendChannelMessageJob implements ShouldQueue
 
         $message->forceFill(['status' => ChannelMessageStatus::Sent, 'external_message_id' => $externalId, 'error' => null])->save();
         $thread = $driver instanceof PostsToPlaces ? $driver->afterFirstPost($conversation, $externalId) : null;
-        $conversation->forceFill(['last_outbound_at' => now(), ...($thread ?? [])])->save();
+        $conversation->forceFill(['last_outbound_at' => now()])->save();
+
+        if ($thread !== null && ChannelConversation::query()->where('account_id', $conversation->account_id)->where('thread_key', $thread['thread_key'])->doesntExist()) {
+            $conversation->forceFill($thread)->save();
+        }
     }
 
     /** Mark the message failed once the retries are used up. */

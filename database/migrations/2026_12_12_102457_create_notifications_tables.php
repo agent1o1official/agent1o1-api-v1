@@ -23,7 +23,7 @@ return new class extends Migration
             $table->unsignedInteger('group_count')->default(1);
             $table->uuidMorphs('notifiable');
             $table->uuid('workspace_id')->nullable()->index();
-            $table->text('data');
+            $table->jsonb('data');
             $table->timestamp('read_at')->nullable();
             $table->timestamp('archived_at')->nullable();
             $table->timestamp('occurred_at');

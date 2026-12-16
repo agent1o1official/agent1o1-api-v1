@@ -19,7 +19,7 @@ return new class extends Migration
             $table->uuidMorphs('runnable');
             $table->uuid('workflow_id')->nullable()->index();
             $table->uuid('workflow_version_id')->nullable()->index();
-            $table->foreignUuid('parent_run_id')->nullable()->index()->constrained('runs')->nullOnDelete();
+            $table->foreignUuid('parent_run_id')->nullable()->index();
             $table->uuid('parent_node_id')->nullable();
             $table->unsignedInteger('loop_index')->nullable();
             $table->uuid('environment_id')->nullable();
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->foreignUuid('triggered_by')->nullable()->index()->constrained('users')->nullOnDelete();
             $table->timestamp('started_at')->nullable();
             $table->timestamp('finished_at')->nullable();
-            $table->foreignUuid('retried_from_run_id')->nullable()->index()->constrained('runs')->nullOnDelete();
+            $table->foreignUuid('retried_from_run_id')->nullable()->index();
             $table->json('agent_context')->nullable();
             $table->string('entry_node_key')->nullable();
             $table->json('breakpoints')->nullable();
@@ -42,6 +42,11 @@ return new class extends Migration
             $table->index(['workspace_id', 'status']);
             $table->index(['workspace_id', 'created_at']);
             $table->index(['parent_node_id', 'loop_index']);
+        });
+
+        Schema::table('runs', function (Blueprint $table): void {
+            $table->foreign('parent_run_id')->references('id')->on('runs')->nullOnDelete();
+            $table->foreign('retried_from_run_id')->references('id')->on('runs')->nullOnDelete();
         });
 
         Schema::create('node_runs', function (Blueprint $table): void {

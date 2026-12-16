@@ -16,7 +16,7 @@ return new class extends Migration
         Schema::create('folders', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('workspace_id')->constrained()->cascadeOnDelete();
-            $table->foreignUuid('parent_id')->nullable()->constrained('folders')->nullOnDelete();
+            $table->foreignUuid('parent_id')->nullable();
             $table->string('type', 16)->default('workflow');
             $table->string('name');
             $table->string('color', 7)->nullable();
@@ -24,6 +24,10 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['workspace_id', 'type', 'parent_id']);
+        });
+
+        Schema::table('folders', function (Blueprint $table): void {
+            $table->foreign('parent_id')->references('id')->on('folders')->nullOnDelete();
         });
 
         Schema::create('tags', function (Blueprint $table): void {

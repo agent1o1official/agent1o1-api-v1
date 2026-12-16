@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('page_comments', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('page_id')->constrained()->cascadeOnDelete();
-            $table->foreignUuid('parent_id')->nullable()->constrained('page_comments')->cascadeOnDelete();
+            $table->foreignUuid('parent_id')->nullable();
             $table->string('block_id', 64)->nullable();
             $table->foreignUuid('user_id')->nullable()->constrained()->nullOnDelete();
             $table->text('body');
@@ -23,6 +23,10 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['page_id', 'parent_id', 'created_at']);
+        });
+
+        Schema::table('page_comments', function (Blueprint $table): void {
+            $table->foreign('parent_id')->references('id')->on('page_comments')->cascadeOnDelete();
         });
 
         Schema::create('page_generations', function (Blueprint $table): void {

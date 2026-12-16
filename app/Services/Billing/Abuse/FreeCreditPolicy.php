@@ -10,6 +10,7 @@ use App\Models\Billing\FreeCreditClaim;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Decide whether a free workspace gets the free plan's monthly credits.
@@ -85,7 +86,7 @@ final readonly class FreeCreditPolicy
         };
 
         try {
-            return FreeCreditClaim::query()->create([
+            return DB::transaction(fn (): FreeCreditClaim => FreeCreditClaim::query()->create([
                 'user_id' => $owner->id,
                 'workspace_id' => $workspace->id,
                 'email_hash' => $emailHash,
@@ -93,7 +94,7 @@ final readonly class FreeCreditPolicy
                 'network_hash' => $networkHash,
                 'decision' => $decision,
                 'reason' => $reason,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return FreeCreditClaim::query()->where('workspace_id', $workspace->id)->firstOrFail();
         }
