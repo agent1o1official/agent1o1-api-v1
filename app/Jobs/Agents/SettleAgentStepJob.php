@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Agents;
 
 use App\Enums\Runs\NodeRunStatus;
+use App\Enums\Runtime\TurnStatus;
 use App\Models\Agents\AgentConversation;
 use App\Models\Runs\NodeRun;
 use App\Models\Runtime\Turn;
@@ -19,7 +20,8 @@ use RuntimeException;
  * Carry a workflow's Agent step on with the agent's reply once its turn is over.
  *
  * The turn can finish before the step has marked itself waiting, so a step
- * not found yet is looked for again a few times.
+ * not found yet is looked for again a few times. When the agent paused for an
+ * approval, the reply comes from the turn that carried on after the decision.
  */
 final class SettleAgentStepJob implements ShouldQueue
 {
@@ -34,7 +36,13 @@ final class SettleAgentStepJob implements ShouldQueue
     /** Settle it. */
     public function handle(WorkflowRunner $runner): void
     {
-        $nodeRun = NodeRun::query()->with('run')->where('status', NodeRunStatus::AwaitingCallback)->where('output->awaiting_turn_id', $this->turnId)->first();
+        $turn = Turn::query()->find($this->turnId);
+
+        if (! $turn instanceof Turn) {
+            return;
+        }
+
+        $nodeRun = NodeRun::query()->with('run')->where('status', NodeRunStatus::AwaitingCallback)->where('output->awaiting_turn_id', $this->turnId)->first() ?? $this->continuedStep($turn);
 
         if (! $nodeRun instanceof NodeRun) {
             if ($this->attempt < self::ATTEMPTS) {
@@ -44,7 +52,6 @@ final class SettleAgentStepJob implements ShouldQueue
             return;
         }
 
-        $turn = Turn::query()->findOrFail($this->turnId);
         $conversation = AgentConversation::query()->findOrFail(Cast::string($nodeRun->output['conversation_id'] ?? ''));
 
         try {
@@ -56,5 +63,26 @@ final class SettleAgentStepJob implements ShouldQueue
         }
 
         $runner->resolveCallback((string) $nodeRun->callback_token, $output);
+    }
+
+    /**
+     * Get the step still waiting on an earlier turn of the same conversation that paused for an approval and was continued by this one.
+     */
+    private function continuedStep(Turn $turn): ?NodeRun
+    {
+        $conversationId = AgentConversation::query()->where('runtime_session_id', $turn->session_id)->value('id');
+
+        if (! is_string($conversationId)) {
+            return null;
+        }
+
+        return NodeRun::query()->with('run')->where('status', NodeRunStatus::AwaitingCallback)->where('output->conversation_id', $conversationId)->get()
+            ->first(fn (NodeRun $nodeRun): bool => Turn::query()
+                ->whereKey(Cast::string($nodeRun->output['awaiting_turn_id'] ?? ''))
+                ->whereKeyNot($turn->id)
+                ->where('session_id', $turn->session_id)
+                ->where('status', TurnStatus::Completed)
+                ->where('created_at', '<=', $turn->created_at)
+                ->exists());
     }
 }
