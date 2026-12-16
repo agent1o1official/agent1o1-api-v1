@@ -129,3 +129,28 @@ it('runs a sub-workflow and loops a child workflow and a single step over items'
         ->assertJsonFragment(['message' => "Loop mode isn't supported on flow steps."])
         ->assertJsonPath('errors.issues.1.field', 'fields');
 });
+
+it('keeps each loop result with its own item when the items finish out of order', function (): void {
+    $child = flow($this->workspace, [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'item']],
+        ['key' => 'hold', 'type' => 'wait', 'config' => []],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'got', 'value' => '{{ nodes.in.value }}']],
+    ], [['from' => 'in', 'to' => 'hold'], ['from' => 'hold', 'to' => 'out']]);
+
+    $parent = flow($this->workspace, [
+        ['key' => 'each', 'type' => 'loop', 'config' => ['items_path' => 'input.list', 'workflow_id' => $child->id, 'max_concurrent' => 3]],
+    ]);
+
+    $run = startFlow($this, $parent, ['list' => ['a', 'b', 'c']]);
+    $waits = Run::query()->where('parent_run_id', $run->id)->orderBy('loop_index')->get()
+        ->map(fn (Run $item) => $item->nodeRuns()->where('key', 'hold')->sole());
+
+    expect($waits)->toHaveCount(3);
+
+    foreach ([2, 0, 1] as $index) {
+        $this->postJson("/api/hooks/wait/{$waits[$index]->callback_token}", [])->assertOk();
+    }
+
+    expect($run->refresh()->status)->toBe(RunStatus::Completed)
+        ->and($run->output['each']['results'])->toBe([['got' => 'a'], ['got' => 'b'], ['got' => 'c']]);
+});
