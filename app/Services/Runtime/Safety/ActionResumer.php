@@ -17,6 +17,7 @@ use App\Services\Ai\UntrustedContent;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Runtime\Loop\TurnLoop;
 use App\Services\Runtime\Tools\ToolRegistry;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -31,6 +32,8 @@ use Throwable;
 final readonly class ActionResumer
 {
     private const int RESULT_CHARS = 4000;
+
+    private const int RESUME_LOCK_SECONDS = 300;
 
     public function __construct(
         private SessionHosts $hosts,
@@ -97,6 +100,23 @@ final readonly class ActionResumer
 
     /** Run the approved calls of a paused turn and continue the conversation with the outcomes. */
     public function resume(Turn $turn): void
+    {
+        // A turn can be resumed from two places at once (the last decision and the turn settling), and an approved action must run only once.
+        $lock = Cache::lock("runtime-resume:{$turn->id}", self::RESUME_LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->resumeClaimed($turn->refresh());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Run the approved calls of a paused turn this resumer holds, and continue the conversation. */
+    private function resumeClaimed(Turn $turn): void
     {
         if ($turn->status !== TurnStatus::AwaitingApproval || $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
             return;

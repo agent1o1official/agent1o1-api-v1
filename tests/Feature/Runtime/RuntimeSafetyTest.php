@@ -9,6 +9,7 @@ use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
+use App\Events\Approvals\ApprovalRequested;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Runtime\Session;
@@ -20,6 +21,7 @@ use App\Services\Runtime\Loop\TurnLoop;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Event;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
 use Laravel\Ai\Tools\Request;
@@ -63,6 +65,22 @@ it('holds a risky call for approval, runs it once when approved, and tells the m
         ->and($next->userMessage->role)->toBe(MessageRole::Decision)
         ->and($next->userMessage->content)->toContain('approved and done. Their note: Go ahead.')
         ->and($next->status)->toBe(TurnStatus::Completed)
+        ->and($next->replyMessage->content)->toBe('Sent it to Sam.');
+});
+
+it('runs a call that was approved while the turn was still answering', function (): void {
+    RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'It is waiting for your approval.', 'Sent it to Sam.']);
+    Event::listen(ApprovalRequested::class, function (ApprovalRequested $event): void {
+        resolve(ResolveApproval::class)->handle($event->approval, true, $this->workspace->owner);
+    });
+
+    $turn = resolve(TurnLoop::class)->send($this->session, 'Send Sam a note');
+
+    $next = $this->session->turns()->latest()->latest('id')->first();
+    expect(FakeSendTool::$sent)->toBe(1)
+        ->and(ToolCall::query()->sole()->status)->toBe(ToolCallStatus::Succeeded)
+        ->and($turn->refresh()->status)->toBe(TurnStatus::Completed)
+        ->and($next->userMessage->content)->toContain('approved and done.')
         ->and($next->replyMessage->content)->toBe('Sent it to Sam.');
 });
 
