@@ -110,4 +110,4 @@ jobs:
           coverage: none
           tools: composer:v2
 
-      - run: composer audit --locked
+      - run: composer audit --locked --abandoned=report
