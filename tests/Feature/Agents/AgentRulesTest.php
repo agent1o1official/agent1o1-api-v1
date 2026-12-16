@@ -8,12 +8,14 @@ use App\Contracts\Runtime\ToolSource;
 use App\Enums\Agents\PlanStatus;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Integrations\ActionEffect;
+use App\Enums\Orb\MessageKind;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentPlan;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Orb\Message as OrbMessage;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
@@ -222,4 +224,29 @@ it('lists the actions one agent asked to take, and what was decided', function (
 
     $this->getJson("{$this->api}/agents/{$agent->id}/approvals")->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("{$this->api}/agents/{$agent->id}/approvals?status=approved")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('puts an agent\'s held action in Orb for the people who may decide it, and runs it once allowed there', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    ruledAgent($this, ['autonomy' => 'ask']);
+    $approval = Approval::query()->sole();
+
+    $card = OrbMessage::query()->where('kind', MessageKind::Decision)->sole();
+    expect($card->card['approval_id'])->toBe($approval->id)
+        ->and($card->card['approval_source'])->toBe('agent_action')
+        ->and($card->thread->user_id)->toBe($this->workspace->owner_id);
+
+    $this->postJson("{$this->api}/orb/decisions/{$approval->id}/allow", ['remember' => true])->assertOk()
+        ->assertJsonPath('data.rule', null)
+        ->assertJsonPath('data.rule_error', 'Rules only cover Orb\'s own actions. Set what an agent may do on its own page.');
+
+    expect(FakeActionTool::$ran)->toBe(['send_note'])
+        ->and($card->refresh()->card['status'])->toBe('approved');
+});
+
+it('keeps questions an agent asks in its own chat, out of Orb', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), '']);
+    ruledAgent($this, ['autonomy' => 'autopilot']);
+
+    expect(OrbMessage::query()->where('kind', MessageKind::Decision)->count())->toBe(0);
 });
