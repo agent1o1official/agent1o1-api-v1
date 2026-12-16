@@ -8,6 +8,8 @@ use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Models\Approvals\Approval;
 use App\Models\Billing\Plan;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
@@ -191,4 +193,19 @@ it('keeps to the plan\'s limit on workflows running at once, without counting lo
 
     $this->postJson("{$this->base}/runs/{$first->id}/cancel")->assertOk();
     $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])->assertStatus(202);
+});
+
+it('offers timezones, connected accounts and only visible workflows in step settings', function (): void {
+    $connector = Connector::factory()->create(['name' => 'Acme']);
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $connector->id, 'name' => 'Acme main', 'account_label' => 'ops@acme.test', 'data' => ['api_key' => 'x']]);
+    $child = flow($this->workspace, [say('hi', 'hi')]);
+    flow($this->workspace, [['key' => 'shout', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => '{{ input.item }}', '_loop' => ['items_path' => 'input.list']]]]);
+    $options = fn (string $type, string $field, ?string $search = null) => $this->postJson("{$this->base}/nodes/options", array_filter(['type' => $type, 'field' => $field, 'search' => $search]))->assertOk()->json('data.options');
+
+    expect(array_column($options('schedule_trigger', 'timezone', 'Kolkata'), 'value'))->toBe(['Asia/Kolkata'])
+        ->and($options('polling_trigger', 'credential_id'))->toHaveCount(1)
+        ->and($options('polling_trigger', 'credential_id')[0]['label'])->toBe('Acme main')
+        ->and(Workflow::query()->where('is_internal', true)->count())->toBe(1)
+        ->and(array_column($options('subflow', 'workflow_id'), 'value'))->not->toContain(Workflow::query()->where('is_internal', true)->value('id'))
+        ->and(array_column($options('subflow', 'workflow_id'), 'value'))->toContain($child->id);
 });
