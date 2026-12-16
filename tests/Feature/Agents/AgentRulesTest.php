@@ -20,7 +20,9 @@ use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Approvals\ApprovalNeeded;
 use App\Services\Agents\Safety\RuleConditions;
+use App\Services\Approvals\ApprovalLinks;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -249,4 +251,30 @@ it('keeps questions an agent asks in its own chat, out of Orb', function (): voi
     ruledAgent($this, ['autonomy' => 'autopilot']);
 
     expect(OrbMessage::query()->where('kind', MessageKind::Decision)->count())->toBe(0);
+});
+
+it('lets the person approve from the email\'s signed link, only by pressing the button', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    ruledAgent($this, ['autonomy' => 'ask']);
+    $approval = Approval::query()->sole();
+    $link = (string) ApprovalLinks::decide($approval, $this->workspace->owner);
+
+    expect(new ApprovalNeeded($approval)->toMail($this->workspace->owner)->actionUrl)->toBe($link);
+    $this->get(strtok($link, '?'))->assertForbidden();
+    $this->get($link)->assertOk()->assertSee('Approve')->assertSee($approval->title);
+    expect(FakeActionTool::$ran)->toBe([]);
+
+    $this->post($link, ['decision' => 'approve', 'note' => 'Fine'])->assertOk()->assertSee('Approved.');
+
+    expect(FakeActionTool::$ran)->toBe(['send_note'])
+        ->and($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and($approval->getAttribute('decision_channel'))->toBe('email')
+        ->and(ApprovalLinks::decide($approval, $this->workspace->owner))->toBeNull();
+});
+
+it('sends no email link for a question only the app can answer', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), '']);
+    ruledAgent($this, ['autonomy' => 'autopilot']);
+
+    expect(ApprovalLinks::decide(Approval::query()->sole(), $this->workspace->owner))->toBeNull();
 });
