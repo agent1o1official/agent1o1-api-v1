@@ -6,6 +6,7 @@ namespace App\Actions\Workflows;
 
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Runs\TooManyRunningWorkflows;
 use App\Exceptions\Workflows\RunNotContinuable;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Jobs\Workflows\ExecuteNodeJob;
@@ -13,6 +14,7 @@ use App\Models\Auth\User;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runs\WorkflowRunSlots;
 use App\Services\Workflows\Engine\RunGraph;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +30,7 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class RetryWorkflowRun
 {
-    public function __construct(private CreditGate $creditGate) {}
+    public function __construct(private CreditGate $creditGate, private WorkflowRunSlots $slots) {}
 
     /**
      * Retry it, from the start or from one step.
@@ -36,6 +38,7 @@ final readonly class RetryWorkflowRun
      * @throws RunNotContinuable
      * @throws InsufficientCredits
      * @throws ValidationException when the step isn't in the run's graph
+     * @throws TooManyRunningWorkflows
      */
     public function handle(Run $run, ?User $triggeredBy = null, ?string $fromNodeKey = null): Run
     {
@@ -55,7 +58,7 @@ final readonly class RetryWorkflowRun
 
         $this->creditGate->assertCanSpend($run->workspace);
 
-        $retry = DB::transaction(function () use ($run, $graph, $fromNodeKey, $triggeredBy): Run {
+        $retry = $this->slots->claim($run->workspace, fn (): Run => DB::transaction(function () use ($run, $graph, $fromNodeKey, $triggeredBy): Run {
             $retry = Run::query()->create([
                 'workspace_id' => $run->workspace_id,
                 'runnable_type' => $run->runnable_type,
@@ -74,7 +77,7 @@ final readonly class RetryWorkflowRun
             }
 
             return $retry;
-        });
+        }));
 
         if ($fromNodeKey === null) {
             dispatch(new DispatchNextNodesJob($retry->id));

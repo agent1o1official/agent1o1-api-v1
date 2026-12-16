@@ -7,6 +7,7 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Models\Approvals\Approval;
+use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
@@ -172,4 +173,22 @@ it('keeps keys and tokens out of a failed step\'s error', function (): void {
     expect($step->refresh()->error)->toBe(
         'GET https://api.example.test/items?api_key=[redacted] failed: key [redacted], [redacted], [redacted]'
     )->and($run->refresh()->status)->toBe(RunStatus::Failed);
+});
+
+it('keeps to the plan\'s limit on workflows running at once, without counting loop items', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_concurrent_runs' => 1]]);
+    $child = flow($this->workspace, [['key' => 'hold', 'type' => 'wait', 'config' => []]]);
+    $parent = flow($this->workspace, [['key' => 'each', 'type' => 'loop', 'config' => ['items_path' => 'input.list', 'workflow_id' => $child->id, 'max_concurrent' => 2]]]);
+
+    $first = startFlow($this, $parent, ['list' => ['a', 'b']]);
+
+    expect(Run::query()->where('parent_run_id', $first->id)->count())->toBe(2);
+
+    $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])
+        ->assertStatus(429)
+        ->assertJsonPath('errors.limit', 'max_concurrent_runs');
+
+    $this->postJson("{$this->base}/runs/{$first->id}/cancel")->assertOk();
+    $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])->assertStatus(202);
 });
