@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\DeletePageSection;
+use App\Actions\Pages\SavePageSection;
+use App\Actions\Pages\UpdatePageSection;
 use App\Enums\Pages\PageBlockType;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -12,7 +15,6 @@ use App\Models\Auth\User;
 use App\Models\Pages\PageSection;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
-use App\Services\Pages\PageSchema;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,61 +34,37 @@ final class PageSectionController extends Controller
     }
 
     /** Save a block. */
-    public function store(Request $request, Workspace $workspace, #[CurrentUser] User $user, PageSchema $schema): JsonResponse
+    public function store(Request $request, Workspace $workspace, #[CurrentUser] User $user, SavePageSection $save): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         $request->validate(['name' => ['required', 'string', 'max:120'], 'block' => ['required', 'array'], 'block.type' => ['required', Rule::enum(PageBlockType::class)]]);
 
-        $section = PageSection::query()->create(['workspace_id' => $workspace->id, 'created_by' => $user->id, 'name' => $request->string('name')->toString(), 'block' => $this->normalized($schema, Cast::array($request->input('block')))]);
+        $section = $save->handle($workspace, $user, $request->string('name')->toString(), Cast::array($request->input('block')));
 
         return ApiResponse::created(['section' => $this->present($section)], 'Section saved.');
     }
 
     /** Rename one, or replace its block. */
-    public function update(Request $request, Workspace $workspace, PageSection $section, PageSchema $schema): JsonResponse
+    public function update(Request $request, Workspace $workspace, PageSection $section, UpdatePageSection $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($section->workspace_id !== $workspace->id, 404);
         $request->validate(['name' => ['sometimes', 'string', 'max:120'], 'block' => ['sometimes', 'array'], 'block.type' => ['required_with:block', Rule::enum(PageBlockType::class)]]);
 
-        if ($request->has('name')) {
-            $section->name = $request->string('name')->toString();
-        }
-
-        if ($request->has('block')) {
-            $section->block = $this->normalized($schema, Cast::array($request->input('block')));
-        }
-
-        $section->save();
+        $section = $update->handle($section, $request->has('name') ? $request->string('name')->toString() : null, $request->has('block') ? Cast::array($request->input('block')) : null);
 
         return ApiResponse::success(['section' => $this->present($section)], 'Saved.');
     }
 
     /** Delete one. */
-    public function destroy(Workspace $workspace, PageSection $section): Response
+    public function destroy(Workspace $workspace, PageSection $section, DeletePageSection $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($section->workspace_id !== $workspace->id, 404);
 
-        $section->delete();
+        $delete->handle($section);
 
         return ApiResponse::noContent();
-    }
-
-    /**
-     * Shape a block the way a page would keep it at the top level.
-     *
-     * @param  array<string, mixed>  $block
-     *
-     * @return array<string, mixed>
-     */
-    private function normalized(PageSchema $schema, array $block): array
-    {
-        $blocks = $schema->normalize(['blocks' => [$block]])['blocks'];
-
-        abort_if($blocks === [], 422, 'That block can\'t sit at the top of a page.');
-
-        return $blocks[0];
     }
 
     /**

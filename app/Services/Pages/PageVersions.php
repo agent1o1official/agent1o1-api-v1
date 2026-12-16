@@ -10,12 +10,10 @@ use App\Models\Pages\PageVersion;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Facades\DB;
 
-/** A page's version history: numbered per page, the newest KEEP kept; a restore saves the draft first, so it can be undone. */
+/** Keep a page's version history: numbered per page, with the newest KEEP kept. */
 final readonly class PageVersions
 {
     public const int KEEP = 100;
-
-    public function __construct(private PageSchema $schema) {}
 
     /**
      * Save the page's drafts, or the content given, as the next version.
@@ -42,23 +40,6 @@ final readonly class PageVersions
             $page->versions()->where('number', '<=', $last + 1 - self::KEEP)->delete();
 
             return $version;
-        });
-    }
-
-    /** Put a version back as the draft (and version B's, while the page still tests one); nothing goes live until it's published. */
-    public function restore(Page $page, PageVersion $version, User $user): Page
-    {
-        return DB::transaction(function () use ($page, $version, $user): Page {
-            $this->snapshot($page, PageVersion::BEFORE_RESTORE, $user, "Before restoring version {$version->number}");
-            $page->content = $this->schema->normalize($version->content);
-
-            if ($version->variant_content !== null && $page->variant_content !== null) {
-                $page->variant_content = $this->schema->normalize($version->variant_content);
-            }
-
-            $page->save();
-
-            return $page;
         });
     }
 }

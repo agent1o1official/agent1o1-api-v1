@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\SubmitPage;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Pages\PageLimitReached;
@@ -60,7 +61,7 @@ final class PageSubmissionController extends Controller
      * @throws WorkflowNotPublished
      * @throws InsufficientCredits
      */
-    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, PageSubmissions $submissions, PageInsights $insights): JsonResponse
+    public function store(Request $request, Workspace $workspace, Page $page, #[CurrentUser] User $user, SubmitPage $submit, PageSubmissions $submissions, PageInsights $insights): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunTrigger]);
         abort_if($page->workspace_id !== $workspace->id, 404);
@@ -75,7 +76,7 @@ final class PageSubmissionController extends Controller
         }
 
         $variant = $test ? $request->string('variant', 'a')->toString() : $insights->variantFor($page, $insights->visitor($page, $request, $user));
-        [$submission] = $submissions->submit($page, Cast::array($request->input('input')), $user, test: $test, variant: $variant);
+        [$submission] = $submit->handle($page, Cast::array($request->input('input')), $user, test: $test, variant: $variant);
 
         return ApiResponse::success(['submission' => $submissions->result($submission, $this->contentFor($page, $submission), forMember: true)], 'Run started.', 202);
     }

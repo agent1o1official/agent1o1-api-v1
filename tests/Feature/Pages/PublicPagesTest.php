@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Actions\Pages\CreatePage;
+use App\Actions\Pages\PublishPage;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -17,6 +20,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     config()->set('ai.pricing.price_enforcement', 'off');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['public_pages' => true]]);
     $this->workspace = Workspace::factory()->create();
     $this->api = "/api/v1/workspaces/{$this->workspace->id}";
     $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Greeter', 'slug' => 'greeter-'.Str::random(4)]);
@@ -28,12 +32,11 @@ beforeEach(function (): void {
     resolve(PublishWorkflow::class)->handle($workflow);
 
     $owner = $this->workspace->owner;
-    $pages = resolve(Pages::class);
-    $this->page = $pages->create($workflow, $owner);
+    $this->page = resolve(CreatePage::class)->handle($workflow, $owner);
     $content = $this->page->content;
     $content['blocks'] = array_values(array_filter($content['blocks'], fn (array $block): bool => $block['type'] !== 'output' || $block['props']['output_name'] !== 'internal'));
     $this->page->update(['content' => $content]);
-    $pages->publish($this->page->refresh(), $owner);
+    resolve(PublishPage::class)->handle($this->page->refresh(), $owner);
     $this->page->forceFill(['access' => 'link'])->save();
     $this->public = "/api/v1/p/{$this->page->public_token}";
 });
@@ -100,4 +103,40 @@ it('lets members use and test pages, see each submission, export them, and read 
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => 'viewer', 'joined_at' => now()]);
     Passport::actingAs($viewer);
     $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
+});
+
+it('closes the public link while the plan no longer shares pages, and opens it again after an upgrade', function (): void {
+    Plan::query()->where('slug', 'free')->update(['features' => []]);
+    $this->getJson($this->public)->assertNotFound();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertNotFound();
+
+    Plan::query()->where('slug', 'free')->update(['features' => ['public_pages' => true]]);
+    $this->getJson($this->public)->assertOk();
+});
+
+it('runs a visitor\'s submission as the owner once the member who published the page has left', function (): void {
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Admin, 'joined_at' => now()]);
+    $this->page->forceFill(['published_by' => $member->id])->save();
+    $first = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202)->json('data.submission.id');
+
+    $this->workspace->members()->where('user_id', $member->id)->delete();
+    $second = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(202)->json('data.submission.id');
+
+    expect(PageSubmission::query()->findOrFail($first)->run?->triggered_by)->toBe($member->id)
+        ->and(PageSubmission::query()->findOrFail($second)->run?->triggered_by)->toBe($this->workspace->owner_id);
+});
+
+it('keeps the day\'s allowance for runs that never started', function (): void {
+    $this->page->update(['max_runs_per_day' => 1]);
+    $workflow = $this->page->workflow;
+    $version = $workflow->current_version_id;
+    $workflow->forceFill(['current_version_id' => null])->save();
+
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(503);
+    expect(PageSubmission::query()->count())->toBe(0);
+
+    $workflow->forceFill(['current_version_id' => $version])->save();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(429);
 });

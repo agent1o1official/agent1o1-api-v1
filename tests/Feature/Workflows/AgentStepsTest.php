@@ -9,6 +9,8 @@ use App\Data\Integrations\NodeContext;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Runtime\TurnStatus;
+use App\Events\Runtime\TurnFinished;
 use App\Jobs\Agents\SettleAgentStepJob;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Agents\Agent;
@@ -20,6 +22,7 @@ use App\Models\Runtime\Turn;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Runtime\Loop\TurnLoop;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -92,6 +95,26 @@ it('fails the step when the agent cannot answer, and refuses an agent from anoth
     $this->agent = $outsider;
     $other = askAgentFlow($this)->refresh();
     expect($other->status)->toBe(RunStatus::Failed);
+});
+
+it('keeps the step waiting while the agent waits on an approval, then carries on with the reply after the decision', function (): void {
+    Bus::fake([RunTurnJob::class]);
+    $run = askAgentFlow($this);
+    $step = NodeRun::query()->sole();
+    $paused = Turn::query()->findOrFail($step->output['awaiting_turn_id']);
+    $paused->update(['status' => TurnStatus::AwaitingApproval]);
+
+    event(new TurnFinished($paused->refresh()));
+
+    expect($step->refresh()->status)->toBe(NodeRunStatus::AwaitingCallback);
+
+    RuntimeAgent::fake(['Refund sent for A1.']);
+    $continued = resolve(TurnLoop::class)->continueAfterDecisions($paused, 'Decisions on the actions you asked to take: approved and done.');
+    app()->call([new RunTurnJob((string) $continued?->id), 'handle']);
+
+    expect($step->refresh()->status)->toBe(NodeRunStatus::Completed)
+        ->and($step->output['text'])->toBe('Refund sent for A1.')
+        ->and($run->refresh()->status)->toBe(RunStatus::Completed);
 });
 
 it('routes a task to the agent whose purpose fits, and lists agents and workflows to pick from', function (): void {

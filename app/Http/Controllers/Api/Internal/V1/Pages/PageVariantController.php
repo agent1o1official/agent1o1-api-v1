@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\CreatePageVariant;
+use App\Actions\Pages\RemovePageVariant;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Pages\PageChangeRefused;
 use App\Http\Controllers\Controller;
@@ -11,7 +13,6 @@ use App\Http\Resources\Pages\PageResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Pages\Page;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,19 +24,19 @@ final class PageVariantController extends Controller
      *
      * @throws PageChangeRefused
      */
-    public function store(Workspace $workspace, Page $page, Pages $pages): JsonResponse
+    public function store(Workspace $workspace, Page $page, CreatePageVariant $create): JsonResponse
     {
         $this->authorizePage($workspace, $page);
 
-        return ApiResponse::success(['page' => PageResource::make($pages->createVariant($page))], 'Version B created.');
+        return ApiResponse::success(['page' => PageResource::make($create->handle($page))], 'Version B created.');
     }
 
     /** Drop version B and end the test. */
-    public function destroy(Workspace $workspace, Page $page, Pages $pages): JsonResponse
+    public function destroy(Workspace $workspace, Page $page, RemovePageVariant $remove): JsonResponse
     {
         $this->authorizePage($workspace, $page);
 
-        return ApiResponse::success(['page' => PageResource::make($pages->removeVariant($page))], 'Version B removed.');
+        return ApiResponse::success(['page' => PageResource::make($remove->handle($page))], 'Version B removed.');
     }
 
     /** Check the member manages pages and the page is the workspace's. */

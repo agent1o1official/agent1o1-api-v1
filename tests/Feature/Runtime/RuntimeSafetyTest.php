@@ -6,11 +6,14 @@ use App\Actions\Approvals\ResolveApproval;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Data\Runtime\NodeBinding;
 use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Runs\RunStatus;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
+use App\Events\Approvals\ApprovalRequested;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
+use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
 use App\Models\Workspaces\Workspace;
@@ -20,6 +23,8 @@ use App\Services\Runtime\Loop\TurnLoop;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
 use Laravel\Ai\Tools\Request;
@@ -66,6 +71,22 @@ it('holds a risky call for approval, runs it once when approved, and tells the m
         ->and($next->replyMessage->content)->toBe('Sent it to Sam.');
 });
 
+it('runs a call that was approved while the turn was still answering', function (): void {
+    RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'It is waiting for your approval.', 'Sent it to Sam.']);
+    Event::listen(ApprovalRequested::class, function (ApprovalRequested $event): void {
+        resolve(ResolveApproval::class)->handle($event->approval, true, $this->workspace->owner);
+    });
+
+    $turn = resolve(TurnLoop::class)->send($this->session, 'Send Sam a note');
+
+    $next = $this->session->turns()->latest()->latest('id')->first();
+    expect(FakeSendTool::$sent)->toBe(1)
+        ->and(ToolCall::query()->sole()->status)->toBe(ToolCallStatus::Succeeded)
+        ->and($turn->refresh()->status)->toBe(TurnStatus::Completed)
+        ->and($next->userMessage->content)->toContain('approved and done.')
+        ->and($next->replyMessage->content)->toBe('Sent it to Sam.');
+});
+
 it('never runs a rejected call', function (): void {
     RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'Waiting.', 'Okay, I will not send it.']);
     resolve(TurnLoop::class)->send($this->session, 'Send Sam a note');
@@ -87,6 +108,19 @@ it('withdraws what a paused turn waits on when the member moves on', function ()
         ->and(ToolCall::query()->sole()->status)->toBe(ToolCallStatus::Expired)
         ->and(Approval::query()->sole()->status)->toBe(ApprovalStatus::Withdrawn)
         ->and(FakeSendTool::$sent)->toBe(0);
+});
+
+it('settles the run a paused turn was started for when the member moves on', function (): void {
+    RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'Waiting.', 'Sure, something else.']);
+    $run = Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'status' => RunStatus::Running, 'started_at' => now()]);
+    resolve(TurnLoop::class)->send($this->session, 'Send Sam a note', $run->id);
+    expect($run->refresh()->status)->toBe(RunStatus::AwaitingApproval);
+
+    resolve(TurnLoop::class)->send($this->session, 'Actually, forget it');
+
+    expect($run->refresh()->status)->toBe(RunStatus::Completed)
+        ->and($run->output)->toBe(['reply' => 'Waiting.'])
+        ->and($run->finished_at)->not->toBeNull();
 });
 
 it('runs risky calls directly for a host without a threshold, and always tells the model outside text is data', function (): void {

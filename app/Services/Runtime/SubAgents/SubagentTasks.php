@@ -89,13 +89,14 @@ final readonly class SubagentTasks
         return SubagentTask::query()->where('parent_session_id', $parent->id)->whereNull('collected_at')->oldest()->oldest('id')->get();
     }
 
-    /** Fail running tasks whose child has had nothing happen for longer than any turn runs. */
+    /** Fail running tasks whose child has had nothing happen for longer than any turn runs and has no turn still working; a stuck turn is failed by the stale-turn sweep, which fails its task. */
     private function failStale(Session $parent): void
     {
         SubagentTask::query()
             ->where('parent_session_id', $parent->id)
             ->where('status', SubagentTaskStatus::Running)
             ->where('updated_at', '<', now()->subMinutes(config()->integer('runtime.turn_stale_after_minutes')))
+            ->whereNotIn('session_id', Turn::query()->whereIn('status', [...TurnStatus::inFlight(), TurnStatus::Waiting])->select('session_id'))
             ->update(['status' => SubagentTaskStatus::Failed, 'error' => 'The subagent stopped responding.', 'finished_at' => now(), 'updated_at' => now()]);
     }
 }

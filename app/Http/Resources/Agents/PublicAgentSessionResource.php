@@ -56,12 +56,22 @@ final class PublicAgentSessionResource extends JsonResource
     {
         $messages = $this->runtimeSession?->messages()->whereIn('role', [MessageRole::User, MessageRole::Assistant])->latest()->latest('id')->limit(self::MESSAGES)->get()->reverse();
 
-        return array_values($messages?->map(fn (Message $message): array => [
+        return array_values($messages?->map(fn (Message $message): array => self::message($message, $latest?->status === TurnStatus::AwaitingApproval && $latest->reply_message_id === $message->id))->all() ?? []);
+    }
+
+    /**
+     * Get one message as the public API shows it.
+     *
+     * @return array{id: string, role: string, content: string, awaiting_approval: bool, created_at: mixed}
+     */
+    public static function message(Message $message, bool $awaitingApproval = false): array
+    {
+        return [
             'id' => $message->id,
             'role' => $message->role->value,
             'content' => $message->content,
-            'awaiting_approval' => $latest?->status === TurnStatus::AwaitingApproval && $latest->reply_message_id === $message->id,
+            'awaiting_approval' => $awaitingApproval,
             'created_at' => $message->created_at,
-        ])->all() ?? []);
+        ];
     }
 }

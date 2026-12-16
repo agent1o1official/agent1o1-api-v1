@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Pages\CreatePage;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Ai\Agents\Pages\PageDesignerAgent;
 use App\Enums\Workspaces\Role;
@@ -13,7 +14,6 @@ use App\Models\Pages\PageComment;
 use App\Models\Pages\PageGeneration;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use App\Services\Pages\PageSchema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -36,7 +36,7 @@ beforeEach(function (): void {
         ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'name', 'required' => true]],
         ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'greeting', 'value' => 'Hi']],
     ], 'edges' => [['from' => 'in', 'to' => 'out']]]);
-    $this->page = resolve(Pages::class)->create($workflow, $this->workspace->owner);
+    $this->page = resolve(CreatePage::class)->handle($workflow, $this->workspace->owner);
     $this->base = "{$this->api}/pages/{$this->page->id}";
 });
 

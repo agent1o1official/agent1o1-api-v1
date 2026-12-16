@@ -44,7 +44,7 @@ it('starts a page with a field for each input, a Run button and a block per outp
         ->and($blocks->contains('type', 'submit'))->toBeTrue();
 
     $this->getJson("{$this->api}/pages/{$page->id}")->assertOk()->assertJsonPath('data.page.issues.0.code', 'workflow_unpublished');
-    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertUnprocessable()->assertJsonPath('errors.problems.0', 'Publish the workflow first. A page can only run its published version.');
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertUnprocessable()->assertJsonPath('errors.problems.0', 'Publish the Playbook first. A page can only run its published version.');
 
     resolve(PublishWorkflow::class)->handle($this->workflow);
     $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk()->assertJsonPath('data.page.is_published', true)->assertJsonPath('data.page.has_unpublished_changes', false);
@@ -110,4 +110,38 @@ it('opens a workspace page in the app as members use it, counting the view, and 
 
     $page->update(['is_enabled' => false]);
     $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
+});
+
+it('copies a page onto a Playbook in another workspace the member makes pages in, bound to that Playbook', function (): void {
+    $page = makePage($this);
+    $other = Workspace::factory()->create(['owner_id' => $this->workspace->owner_id]);
+    $target = Workflow::query()->create(['workspace_id' => $other->id, 'name' => 'Welcomer', 'slug' => 'welcomer-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($target, ['nodes' => [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'email', 'label' => 'Email', 'required' => true]],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'welcome', 'value' => 'Hi {{ input.email }}']],
+    ], 'edges' => [['from' => 'in', 'to' => 'out']]]);
+
+    $copy = Page::query()->findOrFail($this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $other->id, 'workflow_id' => $target->id, 'name' => 'Welcome'])
+        ->assertCreated()->assertJsonPath('data.page.name', 'Welcome')->json('data.page.id'));
+    $blocks = collect(PageSchema::flatten($copy->content['blocks']));
+
+    expect($copy->workspace_id)->toBe($other->id)
+        ->and($copy->workflow_id)->toBe($target->id)
+        ->and($blocks->where('type', 'field')->pluck('props.field_key')->all())->toBe(['email']);
+
+    $this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $other->id, 'workflow_id' => $this->workflow->id])->assertNotFound();
+    $stranger = Workspace::factory()->create();
+    $this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $stranger->id, 'workflow_id' => $target->id])->assertForbidden();
+});
+
+it('counts a member starting a live page in the app', function (): void {
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $page = makePage($this);
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'start'])->assertNotFound();
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk();
+
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'view'])->assertUnprocessable();
+    $this->postJson("{$this->api}/pages/{$page->id}/events", ['type' => 'start'])->assertNoContent();
+
+    expect(PageEvent::query()->where('page_id', $page->id)->where('type', PageEvent::START)->count())->toBe(1);
 });

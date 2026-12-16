@@ -8,17 +8,21 @@ use App\Contracts\Runtime\ToolSource;
 use App\Enums\Agents\PlanStatus;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Integrations\ActionEffect;
+use App\Enums\Orb\MessageKind;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentPlan;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Orb\Message as OrbMessage;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Approvals\ApprovalNeeded;
 use App\Services\Agents\Safety\RuleConditions;
+use App\Services\Approvals\ApprovalLinks;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -208,4 +212,69 @@ it('takes several answers to one question', function (): void {
     decide($this, ['decision' => 'approve', 'inputs' => ['answer' => ['Mon', 'Wed']]])->assertOk()->assertJsonPath('data.approval.inputs.answer', ['Mon', 'Wed']);
 
     expect(Message::query()->where('role', 'decision')->value('content'))->toContain("they answered:\nMon, Wed");
+});
+
+it('lists the actions one agent asked to take, and what was decided', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    $agent = ruledAgent($this, ['autonomy' => 'ask']);
+    $other = Agent::query()->findOrFail($this->postJson("{$this->api}/agents", ['name' => 'Other'])->assertCreated()->json('data.agent.id'));
+
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', Approval::query()->sole()->id);
+    $this->getJson("{$this->api}/agents/{$other->id}/approvals")->assertOk()->assertJsonCount(0, 'data');
+
+    decide($this)->assertOk();
+
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals")->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals?status=approved")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('puts an agent\'s held action in Orb for the people who may decide it, and runs it once allowed there', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    ruledAgent($this, ['autonomy' => 'ask']);
+    $approval = Approval::query()->sole();
+
+    $card = OrbMessage::query()->where('kind', MessageKind::Decision)->sole();
+    expect($card->card['approval_id'])->toBe($approval->id)
+        ->and($card->card['approval_source'])->toBe('agent_action')
+        ->and($card->thread->user_id)->toBe($this->workspace->owner_id);
+
+    $this->postJson("{$this->api}/orb/decisions/{$approval->id}/allow", ['remember' => true])->assertOk()
+        ->assertJsonPath('data.rule', null)
+        ->assertJsonPath('data.rule_error', 'Rules only cover Orb\'s own actions. Set what an agent may do on its own page.');
+
+    expect(FakeActionTool::$ran)->toBe(['send_note'])
+        ->and($card->refresh()->card['status'])->toBe('approved');
+});
+
+it('keeps questions an agent asks in its own chat, out of Orb', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), '']);
+    ruledAgent($this, ['autonomy' => 'autopilot']);
+
+    expect(OrbMessage::query()->where('kind', MessageKind::Decision)->count())->toBe(0);
+});
+
+it('lets the person approve from the email\'s signed link, only by pressing the button', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    ruledAgent($this, ['autonomy' => 'ask']);
+    $approval = Approval::query()->sole();
+    $link = (string) ApprovalLinks::decide($approval, $this->workspace->owner);
+
+    expect(new ApprovalNeeded($approval)->toMail($this->workspace->owner)->actionUrl)->toBe($link);
+    $this->get(strtok($link, '?'))->assertForbidden();
+    $this->get($link)->assertOk()->assertSee('Approve')->assertSee($approval->title);
+    expect(FakeActionTool::$ran)->toBe([]);
+
+    $this->post($link, ['decision' => 'approve', 'note' => 'Fine'])->assertOk()->assertSee('Approved.');
+
+    expect(FakeActionTool::$ran)->toBe(['send_note'])
+        ->and($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and($approval->getAttribute('decision_channel'))->toBe('email')
+        ->and(ApprovalLinks::decide($approval, $this->workspace->owner))->toBeNull();
+});
+
+it('sends no email link for a question only the app can answer', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), '']);
+    ruledAgent($this, ['autonomy' => 'autopilot']);
+
+    expect(ApprovalLinks::decide(Approval::query()->sole(), $this->workspace->owner))->toBeNull();
 });

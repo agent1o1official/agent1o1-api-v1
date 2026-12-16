@@ -37,6 +37,7 @@ final class PageResource extends JsonResource
             'access' => $this->access->value,
             'has_password' => $this->password !== null,
             'public_token' => $this->public_token,
+            'public_url' => $this->publicUrl(),
             'is_enabled' => $this->is_enabled,
             'max_runs_per_day' => $this->max_runs_per_day,
             'share_title' => $this->share_title,

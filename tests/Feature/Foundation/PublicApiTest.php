@@ -10,6 +10,8 @@ use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Runtime\TurnStatus;
+use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Agents\Agent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
@@ -24,6 +26,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -118,7 +121,7 @@ it('talks with an agent and decides what it asks to do', function (): void {
     $session = $this->postJson("{$this->base}/agents/{$agent->id}/sessions")->assertCreated()->assertJsonPath('data.session.status', 'idle')->json('data.session.id');
     $path = "{$this->base}/agents/{$agent->id}/sessions/{$session}";
     $this->postJson("{$path}/messages", [])->assertJsonValidationErrors('message');
-    $this->postJson("{$path}/messages", ['message' => 'Wipe the old records'])->assertStatus(202);
+    $this->postJson("{$path}/messages", ['message' => 'Wipe the old records'])->assertOk()->assertJsonPath('data.message.content', 'Waiting for your decision.')->assertJsonPath('data.message.awaiting_approval', true);
     $this->getJson($path)->assertOk()->assertJsonPath('data.session.status', 'awaiting_approval')->assertJsonPath('data.session.messages.1.awaiting_approval', true);
 
     $action = $this->getJson("{$path}/actions")->assertOk()->assertJsonPath('data.actions.0.tool_name', 'wipe_records')->json('data.actions.0.id');
@@ -132,6 +135,17 @@ it('talks with an agent and decides what it asks to do', function (): void {
         ->and(Approval::query()->sole()->getAttribute('decision_channel'))->toBe('api');
 });
 
+it('answers 202 with the turn when the reply is still being written', function (): void {
+    Bus::fake([RunTurnJob::class]);
+    $agent = publicAgent($this->workspace);
+    $this->withToken(publicKey($this->workspace));
+    $path = "{$this->base}/agents/{$agent->id}/sessions/".$this->postJson("{$this->base}/agents/{$agent->id}/sessions")->json('data.session.id');
+
+    $sent = $this->postJson("{$path}/messages", ['message' => 'Hello', 'wait' => false])->assertStatus(202)->assertJsonPath('data.message', null)->assertJsonPath('data.session.status', 'answering');
+
+    expect(Turn::query()->find($sent->json('data.turn_id'))?->status)->toBe(TurnStatus::Queued);
+});
+
 it('cannot decide for named people, or an action of another session', function (): void {
     $agent = publicAgent($this->workspace);
     RuntimeAgent::fake([new ToolCall('call_1', 'wipe_records', ['to' => 'old']), 'Waiting.']);
@@ -139,7 +153,7 @@ it('cannot decide for named people, or an action of another session', function (
     $first = $this->postJson("{$this->base}/agents/{$agent->id}/sessions")->json('data.session.id');
     $second = $this->postJson("{$this->base}/agents/{$agent->id}/sessions")->json('data.session.id');
     $sessions = "{$this->base}/agents/{$agent->id}/sessions";
-    $this->postJson("{$sessions}/{$first}/messages", ['message' => 'Wipe'])->assertStatus(202);
+    $this->postJson("{$sessions}/{$first}/messages", ['message' => 'Wipe'])->assertOk();
     $decision = ['decisions' => [['action_id' => $this->getJson("{$sessions}/{$first}/actions")->json('data.actions.0.id'), 'decision' => 'approve']]];
 
     $this->postJson("{$sessions}/{$second}/actions/decisions", $decision)->assertNotFound();

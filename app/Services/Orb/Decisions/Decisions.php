@@ -25,22 +25,35 @@ final readonly class Decisions
     ) {}
 
     /**
-     * Get the member's Orb decisions in the workspace.
+     * Get the member's decisions in the workspace: Orb's own, and the agents' actions they may decide.
      *
      * @return Builder<Approval>
      */
     public function for(Workspace $workspace, User $user): Builder
     {
+        $decidesForAgents = $workspace->roleOf($user)?->has(ApprovalSource::AgentAction->permission()) === true;
+
         return Approval::query()
             ->where('workspace_id', $workspace->id)
-            ->where('source', ApprovalSource::OrbAction)
-            ->whereJsonContains('approver_ids', $user->id);
+            ->where(fn (Builder $query): Builder => $query
+                ->where(fn (Builder $query): Builder => $query->where('source', ApprovalSource::OrbAction)->whereJsonContains('approver_ids', $user->id))
+                ->orWhere(fn (Builder $query): Builder => $query->where('source', ApprovalSource::AgentAction)->whereNull('form')->where(fn (Builder $query): Builder => $query
+                    ->whereJsonContains('approver_ids', $user->id)
+                    ->when($decidesForAgents, fn (Builder $query): Builder => $query->orWhereNull('approver_ids')))));
     }
 
-    /** Determine whether the decision is one of the member's own. */
+    /** Determine whether the decision is one of the member's own to make. */
     public function belongsTo(Approval $approval, Workspace $workspace, User $user): bool
     {
-        return $approval->workspace_id === $workspace->id && $approval->source === ApprovalSource::OrbAction && in_array($user->id, $approval->approver_ids ?? [], true);
+        if ($approval->workspace_id !== $workspace->id) {
+            return false;
+        }
+
+        return match ($approval->source) {
+            ApprovalSource::OrbAction => in_array($user->id, $approval->approver_ids ?? [], true),
+            ApprovalSource::AgentAction => $approval->form === null && $approval->canBeDecidedBy($user),
+            default => false,
+        };
     }
 
     /**
@@ -56,7 +69,9 @@ final readonly class Decisions
         $rule = null;
         $error = null;
 
-        if ($allow && $remember) {
+        if ($allow && $remember && $approval->source !== ApprovalSource::OrbAction) {
+            $error = 'Rules only cover Orb\'s own actions. Set what an agent may do on its own page.';
+        } elseif ($allow && $remember) {
             try {
                 $rule = $this->createRule->handle($user, $approval->workspace, Cast::string($approval->payload['tool'] ?? ''), "{$approval->title} without asking", $approval->destination, $approval->recipients ?? []);
             } catch (RuleRefused $e) {

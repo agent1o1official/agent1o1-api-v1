@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Agents\ReceiveCustomerMessage;
 use App\Actions\Artifacts\StoreArtifact;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
@@ -160,7 +161,7 @@ it('withdraws what a stopped turn asked for, so it can\'t be approved into nothi
     expect(FakeActionTool::$ran)->toBe([]);
 });
 
-it('stays silent to customers and switches its triggers off in the trash, and leaves nothing behind when deleted for good', function (): void {
+it('tells customers it can\'t answer and switches its triggers off in the trash, and leaves nothing behind when deleted for good', function (): void {
     flowDeployed($this);
     $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'agent', 'target_id' => $this->agent->id, 'type' => 'schedule', 'config' => ['cron' => '0 9 * * *'], 'created_by' => $this->workspace->owner_id, 'is_active' => true]);
     $page = $this->postJson("{$this->api}/agents/{$this->agent->id}/chat-page", ['slug' => 'shop-helper'])->assertCreated()->json('data.page.deployment_id');
@@ -170,7 +171,7 @@ it('stays silent to customers and switches its triggers off in the trash, and le
 
     $this->deleteJson("{$this->api}/agents/{$this->agent->id}")->assertNoContent();
     ($this->customer)('m2', 'still there?');
-    expect(array_column($this->driver->sent, 'text'))->toBe(['Hi!'])->and($trigger->refresh()->is_active)->toBeFalse()->and($page)->not->toBeNull();
+    expect(array_column($this->driver->sent, 'text'))->toBe(['Hi!', ReceiveCustomerMessage::DEFAULT_FALLBACK])->and($trigger->refresh()->is_active)->toBeFalse()->and($page)->not->toBeNull();
 
     $this->deleteJson("{$this->api}/agents/{$this->agent->id}/force")->assertNoContent();
     expect([AgentConversation::query()->count(), Session::query()->count(), Message::query()->count(), Trigger::query()->count(), Memory::query()->count()])->toBe([0, 0, 0, 0, 0])

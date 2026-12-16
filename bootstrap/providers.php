@@ -10,6 +10,7 @@ use App\Providers\ChannelsServiceProvider;
 use App\Providers\HorizonServiceProvider;
 use App\Providers\IntegrationsServiceProvider;
 use App\Providers\OrbServiceProvider;
+use App\Providers\PagesServiceProvider;
 use App\Providers\RuntimeServiceProvider;
 use App\Providers\TriggersServiceProvider;
 use App\Providers\WorkflowsServiceProvider;
@@ -24,6 +25,7 @@ return [
     WorkflowsServiceProvider::class,
     OrbServiceProvider::class,
     AgentsServiceProvider::class,
+    PagesServiceProvider::class,
     AdminServiceProvider::class,
     HorizonServiceProvider::class,
 ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
+use App\Actions\Pages\DuplicatePage;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Pages\PageResource;
@@ -11,7 +12,6 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Pages\Page;
 use App\Models\Workspaces\Workspace;
-use App\Services\Pages\Pages;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -20,11 +20,11 @@ use Illuminate\Support\Facades\Gate;
 final class PageDuplicateController extends Controller
 {
     /** Copy it. */
-    public function store(Workspace $workspace, Page $page, #[CurrentUser] User $user, Pages $pages): JsonResponse
+    public function store(Workspace $workspace, Page $page, #[CurrentUser] User $user, DuplicatePage $duplicate): JsonResponse
     {
         $this->authorizePage($workspace, $page);
 
-        return ApiResponse::created(['page' => PageResource::make($pages->duplicate($page, $user))], 'Page copied.');
+        return ApiResponse::created(['page' => PageResource::make($duplicate->handle($page, $user))], 'Page copied.');
     }
 
     /** Check the member manages pages and the page is the workspace's. */

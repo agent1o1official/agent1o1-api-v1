@@ -18,6 +18,7 @@ use App\Events\Runtime\TurnFinished;
 use App\Exceptions\Ai\ModelUnavailable;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Jobs\Runtime\ResumeTurnJob;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
@@ -270,7 +271,7 @@ final readonly class TurnRunner
             'citations' => $citations ?: null,
         ]);
 
-        if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
+        if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $this->holdsCalls($turn)) {
             $status = TurnStatus::AwaitingApproval;
         }
 
@@ -284,6 +285,21 @@ final readonly class TurnRunner
         $this->subagents->track($turn);
         event(new TurnFinished($turn));
         $this->loop->startNext($turn->session);
+
+        if ($status === TurnStatus::AwaitingApproval && ! $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
+            dispatch(new ResumeTurnJob($turn->id));
+        }
+    }
+
+    /**
+     * Determine if the turn holds calls that wait on a decision or were decided before it settled.
+     */
+    private function holdsCalls(Turn $turn): bool
+    {
+        return $turn->toolCalls()
+            ->whereNull('finished_at')
+            ->whereIn('status', [ToolCallStatus::AwaitingApproval, ToolCallStatus::Approved, ToolCallStatus::Rejected, ToolCallStatus::Expired])
+            ->exists();
     }
 
     /** Withdraw what an ended turn asked for, unless its host runs decisions on their own. */
