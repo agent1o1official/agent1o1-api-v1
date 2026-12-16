@@ -59,16 +59,23 @@ final class RuntimeAgent implements Agent, Conversational, HasMiddleware, HasPro
      * Get the agent ready for the providers a call may run on: their own web tools are used only when every one of them has them, since a provider without them refuses the whole call, and ours otherwise.
      *
      * @param  array<string, string>  $providers  provider name to model id
+     * @param  bool  $providerWeb  whether the providers' own web tools may be used at all
      */
-    public function on(array $providers): self
+    public function on(array $providers, bool $providerWeb = true): self
     {
         $instances = array_map(resolve(AiManager::class)->textProvider(...), array_keys($providers));
         $this->webTools = array_values(array_filter([
-            $this->settings->webSearch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebSearch) ? new WebSearch : ($this->settings->webSearch ? $this->ownSearch : null),
-            $this->settings->webFetch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebFetch) ? new WebFetch : ($this->settings->webFetch ? $this->ownFetch : null),
+            $providerWeb && $this->settings->webSearch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebSearch) ? new WebSearch : ($this->settings->webSearch ? $this->ownSearch : null),
+            $providerWeb && $this->settings->webFetch && array_all($instances, fn (TextProvider $provider): bool => $provider instanceof SupportsWebFetch) ? new WebFetch : ($this->settings->webFetch ? $this->ownFetch : null),
         ]));
 
         return $this;
+    }
+
+    /** Determine whether it was readied with a provider's own web tools. */
+    public function usesProviderWeb(): bool
+    {
+        return array_any($this->webTools, fn (ProviderTool|Tool $tool): bool => $tool instanceof ProviderTool);
     }
 
     /**

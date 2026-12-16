@@ -10,6 +10,7 @@ enum TurnErrorCode: string
     case InsufficientCredits = 'insufficient_credits';
     case CostLimitReached = 'cost_limit_reached';
     case ModelUnavailable = 'model_unavailable';
+    case ProviderBusy = 'provider_busy';
     case Stale = 'stale';
     case Unknown = 'unknown';
 }

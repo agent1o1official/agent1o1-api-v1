@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Runtime\Loop;
 
+use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\SessionHost;
 use App\Contracts\Runtime\TunesModel;
@@ -26,6 +27,11 @@ use App\Services\Runtime\Context\PromptFiles;
 use App\Services\Runtime\Context\TurnContext;
 use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Runtime\SubAgents\SubagentTasks;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
+use Laravel\Ai\Exceptions\ProviderOverloadedException;
+use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\Error as StreamError;
 use Laravel\Ai\Streaming\Events\TextDelta;
@@ -44,6 +50,8 @@ use Throwable;
 final readonly class TurnRunner
 {
     private const float CANCEL_CHECK_SECONDS = 1.0;
+
+    private const int WITHOUT_PROVIDER_WEB_MINUTES = 60;
 
     public function __construct(
         private SessionHosts $hosts,
@@ -82,7 +90,7 @@ final readonly class TurnRunner
 
             $outcome = $this->calls->run(
                 new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
-                fn (array $providers): array => $this->consume($turn, $host, $agent->on($providers)->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $session->workspace_id), provider: $providers)),
+                fn (array $providers): array => $this->answer($turn, $host, $agent, $providers),
             );
 
             [$text, $cancelled, $calls, $results] = $outcome->result;
@@ -101,6 +109,33 @@ final readonly class TurnRunner
             }
 
             $this->fail($turn, $exception);
+        }
+    }
+
+    /**
+     * Get the model's answer; when the provider refuses the call before anything happened, perhaps over its web tools, answer without them, and leave them out for a while if that worked.
+     *
+     * @param  array<string, string>  $providers
+     *
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>}
+     */
+    private function answer(Turn $turn, SessionHost $host, RuntimeAgent $agent, array $providers): array
+    {
+        $ask = fn (bool $providerWeb): array => $this->consume($turn, $host, $agent->on($providers, $providerWeb)->stream($turn->userMessage->content, $this->files->for($turn->userMessage, $turn->session->workspace_id), provider: $providers));
+        $refused = 'provider-web-refused:'.implode(',', array_keys($providers));
+        $before = $turn->toolCalls()->count();
+
+        try {
+            return $ask(! Cache::has($refused));
+        } catch (RateLimitedException|RequestException $exception) {
+            if (! $agent->usesProviderWeb() || $turn->toolCalls()->count() !== $before) {
+                throw $exception;
+            }
+
+            $answer = $ask(false);
+            Cache::put($refused, true, now()->addMinutes(self::WITHOUT_PROVIDER_WEB_MINUTES));
+
+            return $answer;
         }
     }
 
@@ -266,6 +301,7 @@ final readonly class TurnRunner
             $exception instanceof InsufficientCredits => TurnErrorCode::InsufficientCredits,
             $exception instanceof CostLimitReached => TurnErrorCode::CostLimitReached,
             $exception instanceof ModelUnavailable => TurnErrorCode::ModelUnavailable,
+            $exception instanceof RateLimitedException, $exception instanceof ProviderOverloadedException, $exception instanceof ProviderConnectionException => TurnErrorCode::ProviderBusy,
             default => TurnErrorCode::Unknown,
         };
 
@@ -274,7 +310,12 @@ final readonly class TurnRunner
         $turn->forceFill([
             'status' => TurnStatus::Failed,
             'error_code' => $code,
-            'error' => $code === TurnErrorCode::Unknown ? 'Something went wrong while answering. Please try again.' : ($code === TurnErrorCode::Stale ? 'The turn stopped before it finished. Please try again.' : $exception->getMessage()),
+            'error' => match ($code) {
+                TurnErrorCode::Unknown => 'Something went wrong while answering. Please try again.',
+                TurnErrorCode::Stale => 'The turn stopped before it finished. Please try again.',
+                TurnErrorCode::ProviderBusy => 'The AI model is busy or over its limit right now. Try again in a minute, or pick another model.',
+                default => $exception->getMessage(),
+            },
             'finished_at' => now(),
         ])->save();
         $this->loop->changed($turn);

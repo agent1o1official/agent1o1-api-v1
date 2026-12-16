@@ -119,7 +119,7 @@ return [
             'brand' => 'google',
             'capabilities' => ['context_window' => 1000000, 'vision' => true, 'tool_use' => true],
             'routes' => [
-                ['execution_provider' => 'gemini', 'execution_model_id' => 'gemini-3.1-pro', 'priority' => 0, 'is_enabled' => true],
+                ['execution_provider' => 'gemini', 'execution_model_id' => 'gemini-3.1-pro-preview', 'priority' => 0, 'is_enabled' => true],
                 ['execution_provider' => 'openrouter', 'execution_model_id' => 'google/gemini-3.1-pro', 'priority' => 1, 'is_enabled' => false],
             ],
         ],

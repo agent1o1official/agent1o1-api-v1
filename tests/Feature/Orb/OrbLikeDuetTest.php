@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Providers\Tools\WebFetch;
 use Laravel\Ai\Providers\Tools\WebSearch;
@@ -110,6 +111,23 @@ it('gives Orb the provider\'s own web tools, or ours when it has none, which ope
         ->and($results['w3'])->toContain('wasn\'t opened')
         ->and($results['w4'])->toContain('wasn\'t opened');
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'secret'));
+});
+
+it('answers without the provider\'s web tools when it refuses the call over them, and says so when the model itself is over its limit', function (): void {
+    $asked = [];
+    RuntimeAgent::fake(function (string $prompt, mixed ...$rest) use (&$asked): string {
+        $asked[] = $prompt;
+
+        return count($asked) === 1 || $prompt === 'Busy' ? throw RateLimitedException::forProvider('anthropic') : 'Hello.';
+    });
+    $last = fn (): ?string => OrbMessage::query()->where('role', 'orb')->latest('id')->value('content');
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Hi'])->assertCreated();
+    expect($last())->toBe('Hello.')->and($asked)->toBe(['Hi', 'Hi']);
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Busy'])->assertCreated();
+    expect($last())->toContain('over its limit')->and($asked)->toBe(['Hi', 'Hi', 'Busy'])
+        ->and(Turn::query()->latest('id')->first()?->error_code->value)->toBe('provider_busy');
 });
 
 it('lists only the app actions it looked for once there are many, and remembers them in the chat', function (): void {
