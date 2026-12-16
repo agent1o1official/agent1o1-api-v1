@@ -179,6 +179,14 @@ class Page extends Model
     }
 
     /**
+     * Get the page's public link in the app, where visitors open it.
+     */
+    public function publicUrl(): string
+    {
+        return rtrim(config()->string('app.frontend_url'), '/')."/p/{$this->public_token}";
+    }
+
+    /**
      * Get who a visitor's run goes as: whoever published the page, or else made it, while still a member, or else the workspace's owner.
      */
     public function actingUser(): ?User
