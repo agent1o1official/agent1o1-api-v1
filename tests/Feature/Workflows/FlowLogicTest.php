@@ -10,6 +10,8 @@ use App\Models\Approvals\Approval;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Workflows\Engine\RunGraph;
+use App\Services\Workflows\Engine\StepFailureHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -153,4 +155,21 @@ it('keeps each loop result with its own item when the items finish out of order'
 
     expect($run->refresh()->status)->toBe(RunStatus::Completed)
         ->and($run->output['each']['results'])->toBe([['got' => 'a'], ['got' => 'b'], ['got' => 'c']]);
+});
+
+it('keeps keys and tokens out of a failed step\'s error', function (): void {
+    config(['services.example.secret' => 'platform-secret-value-123']);
+
+    $run = startFlow($this, flow($this->workspace, [['key' => 'hold', 'type' => 'wait', 'config' => []]]));
+    $step = $run->nodeRuns()->where('key', 'hold')->sole();
+    $step->forceFill(['status' => NodeRunStatus::Running, 'callback_token' => null])->save();
+    $graph = RunGraph::of($run);
+
+    resolve(StepFailureHandler::class)->handle($run, $step, RunGraph::node($graph, 'hold'), $graph, new RuntimeException(
+        'GET https://api.example.test/items?api_key=abc123def456 failed: key sk-abcdefghijklmnop1234, Bearer abcdefghijklmnopqrstu, platform-secret-value-123'
+    ));
+
+    expect($step->refresh()->error)->toBe(
+        'GET https://api.example.test/items?api_key=[redacted] failed: key [redacted], [redacted], [redacted]'
+    )->and($run->refresh()->status)->toBe(RunStatus::Failed);
 });
