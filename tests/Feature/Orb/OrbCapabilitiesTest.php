@@ -7,25 +7,32 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Orb\ThreadKind;
+use App\Enums\Pages\PageAccess;
 use App\Enums\Workspaces\Role;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Orb\Thread;
+use App\Models\Pages\Page;
 use App\Models\Runs\Run;
 use App\Models\Runtime\Message as RuntimeMessage;
 use App\Models\Runtime\Session;
+use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Orb\Capabilities\AppCapabilities;
+use App\Services\Orb\OrbHost;
+use App\Services\Pages\PageTools;
 use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
@@ -150,4 +157,51 @@ it('lists the member\'s skills and topics, loads a skill, and posts in a topic f
         && ! str_contains($prompt->agent->instructions(), 'private-skill')
         && str_contains($prompt->agent->instructions(), "[{$topic}] Hiring"));
     expect(Thread::query()->findOrFail($topic)->messages()->sole()->content)->toBe('The designer role is posted.');
+});
+
+it('makes and publishes a page for a Playbook, and asks before sharing it outside the workspace', function (): void {
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['public_pages' => true]]);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Greet', 'slug' => 'greet-'.Str::random(6)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'name', 'label' => 'Your name', 'required' => true]],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'greeting', 'value' => 'Hello {{ input.name }}']],
+    ], 'edges' => [['from' => 'in', 'to' => 'out']]]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+
+    RuntimeAgent::fake([new ToolCall('call_1', 'make_page', ['playbook_id' => $workflow->id, 'name' => 'Say hello']), 'Made it.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Make a page for the greeting'])->assertCreated();
+    $page = Page::query()->sole();
+
+    RuntimeAgent::fake([new ToolCall('call_2', 'publish_page', ['page_id' => $page->id]), new ToolCall('call_3', 'list_pages', []), 'It is live for the team.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Publish it for the team'])->assertCreated();
+    expect($page->refresh()->isPublished())->toBeTrue()
+        ->and($page->access)->toBe(PageAccess::Workspace)
+        ->and(Approval::query()->count())->toBe(0)
+        ->and(ToolCallRecord::query()->where('tool_call_id', 'call_3')->value('result'))->toContain("[{$page->id}] Say hello · Playbook: Greet · live · workspace members");
+
+    RuntimeAgent::fake([new ToolCall('call_4', 'publish_page', ['page_id' => $page->id, 'share' => 'link']), 'Waiting for you.', 'Shared.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Share it with anyone'])->assertCreated();
+    $approval = Approval::query()->sole();
+    expect($approval->destination)->toBe($page->publicUrl())->and($page->refresh()->access)->toBe(PageAccess::Workspace);
+
+    $this->postJson("{$this->base}/decisions/{$approval->id}/allow")->assertOk();
+
+    expect($page->refresh()->access)->toBe(PageAccess::Link)
+        ->and(ToolCallRecord::query()->where('tool_call_id', 'call_4')->value('result'))->toContain("Anyone with the link can use it: {$page->publicUrl()}");
+});
+
+it('offers the page tools to Orb as far as the member\'s role reaches, and never to an agent', function (): void {
+    $toolsFor = function (string $host, User $user): array {
+        $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $user->id, 'host' => $host]);
+        $message = $session->messages()->create(['role' => 'user', 'content' => 'hi']);
+        $turn = $session->turns()->create(['user_message_id' => $message->id, 'status' => 'completed']);
+
+        return array_map(fn (Tool $tool): string => (string) $tool->name(), resolve(PageTools::class)->tools($turn));
+    };
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
+
+    expect($toolsFor(OrbHost::KEY, $this->workspace->owner))->toBe(['list_pages', 'make_page', 'publish_page'])
+        ->and($toolsFor(OrbHost::KEY, $viewer))->toBe(['list_pages'])
+        ->and($toolsFor('agent', $this->workspace->owner))->toBe([]);
 });
