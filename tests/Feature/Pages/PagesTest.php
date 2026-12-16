@@ -111,3 +111,25 @@ it('opens a workspace page in the app as members use it, counting the view, and 
     $page->update(['is_enabled' => false]);
     $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
 });
+
+it('copies a page onto a Playbook in another workspace the member makes pages in, bound to that Playbook', function (): void {
+    $page = makePage($this);
+    $other = Workspace::factory()->create(['owner_id' => $this->workspace->owner_id]);
+    $target = Workflow::query()->create(['workspace_id' => $other->id, 'name' => 'Welcomer', 'slug' => 'welcomer-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($target, ['nodes' => [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'email', 'label' => 'Email', 'required' => true]],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'welcome', 'value' => 'Hi {{ input.email }}']],
+    ], 'edges' => [['from' => 'in', 'to' => 'out']]]);
+
+    $copy = Page::query()->findOrFail($this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $other->id, 'workflow_id' => $target->id, 'name' => 'Welcome'])
+        ->assertCreated()->assertJsonPath('data.page.name', 'Welcome')->json('data.page.id'));
+    $blocks = collect(PageSchema::flatten($copy->content['blocks']));
+
+    expect($copy->workspace_id)->toBe($other->id)
+        ->and($copy->workflow_id)->toBe($target->id)
+        ->and($blocks->where('type', 'field')->pluck('props.field_key')->all())->toBe(['email']);
+
+    $this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $other->id, 'workflow_id' => $this->workflow->id])->assertNotFound();
+    $stranger = Workspace::factory()->create();
+    $this->postJson("{$this->api}/pages/{$page->id}/clone", ['target_workspace_id' => $stranger->id, 'workflow_id' => $target->id])->assertForbidden();
+});

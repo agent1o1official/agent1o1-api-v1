@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Pages\PageCommentController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageController;
+use App\Http\Controllers\Api\Internal\V1\Pages\PageCopyController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageDuplicateController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationApplyController;
 use App\Http\Controllers\Api\Internal\V1\Pages\PageGenerationController;
@@ -30,6 +31,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::post('pages/{page}/publication', [PagePublicationController::class, 'store'])->whereUuid('page')->name('publish');
     Route::delete('pages/{page}/publication', [PagePublicationController::class, 'destroy'])->whereUuid('page')->name('unpublish');
     Route::post('pages/{page}/duplicate', [PageDuplicateController::class, 'store'])->whereUuid('page')->name('duplicate');
+    Route::post('pages/{page}/clone', [PageCopyController::class, 'store'])->whereUuid('page')->name('clone');
     Route::post('pages/{page}/link', [PageLinkController::class, 'store'])->whereUuid('page')->name('link.rotate');
     Route::post('pages/{page}/variant', [PageVariantController::class, 'store'])->whereUuid('page')->name('variant.store');
     Route::delete('pages/{page}/variant', [PageVariantController::class, 'destroy'])->whereUuid('page')->name('variant.destroy');

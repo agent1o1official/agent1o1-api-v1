@@ -71,6 +71,23 @@ final readonly class Pages
     }
 
     /**
+     * Copy a page's draft layout onto a Playbook, in this workspace or another, binding its fields and outputs to that Playbook; sharing, history and version B stay behind.
+     */
+    public function copyTo(Page $page, Workflow $workflow, User $creator, ?string $name = null): Page
+    {
+        $this->limits->assertCanCreate($workflow->workspace, PlanLimit::Pages);
+
+        return Page::query()->create([
+            'workspace_id' => $workflow->workspace_id,
+            'workflow_id' => $workflow->id,
+            'created_by' => $creator->id,
+            'name' => filled($name) ? $name : $page->name,
+            'description' => $page->description,
+            'content' => $this->schema->bindToWorkflow($page->content, $workflow),
+        ]);
+    }
+
+    /**
      * Apply whichever editable settings the changes hold; a draft saved against an older revision is refused, so no one's edits are lost.
      *
      * @param  array<string, mixed>  $changes
