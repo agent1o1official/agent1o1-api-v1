@@ -59,7 +59,7 @@ it('refuses missing, mistyped, expired and revoked keys', function (): void {
     $plainTextKey = createApiKey($workspace, expiresAt: now()->addDay()->toIso8601String());
 
     $this->getJson('/api/public/v1/me')->assertUnauthorized()->assertJsonPath('message', 'Missing API key.');
-    $this->withToken(substr($plainTextKey, 0, -1).'x')->getJson('/api/public/v1/me')->assertUnauthorized()->assertJsonPath('message', 'Invalid API key.');
+    $this->withToken(substr($plainTextKey, 0, -1).(str_ends_with($plainTextKey, 'x') ? 'y' : 'x'))->getJson('/api/public/v1/me')->assertUnauthorized()->assertJsonPath('message', 'Invalid API key.');
 
     $this->travel(2)->days();
     $this->withToken($plainTextKey)->getJson('/api/public/v1/me')->assertUnauthorized()->assertJsonPath('message', 'This API key has expired.');

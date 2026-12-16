@@ -146,6 +146,10 @@ it('searches the web when every provider can, at the agent\'s own temperature', 
 });
 
 it('numbers the sources a reply cites and drops ones it made up', function (): void {
+    foreach (['openai', 'gemini'] as $provider) {
+        config()->set("ai.providers.{$provider}.key", 'platform-key');
+    }
+
     Embeddings::fake();
     $chunk = resolve(KnowledgeBase::class)->ingest($this->workspace, 'Refunds take 5 days.', 'refunds.md', 'faq', ['url' => 'https://example.com/refunds'])->sole();
     $entry = KnowledgeCitations::entry('K', $chunk->id, 'refunds.md', null, '');
