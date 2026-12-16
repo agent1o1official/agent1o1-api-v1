@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Notifications\DatabaseNotification;
 use Stringable;
 
@@ -26,6 +27,7 @@ use Stringable;
 class InboxNotification extends DatabaseNotification
 {
     use HasUuids;
+    use MassPrunable;
 
     /** Get the kind of notification it is. */
     public function event(): ?NotificationType
@@ -53,6 +55,18 @@ class InboxNotification extends DatabaseNotification
     protected function needingAction(Builder $query): void
     {
         $query->where(fn (Builder $query): Builder => $query->whereIn('event_key', NotificationType::needingAction())->orWhere('severity', NotificationSeverity::Critical));
+    }
+
+    /**
+     * Get the ones old enough to delete, read ones sooner than unread.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where(fn (Builder $query): Builder => $query
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('read_at')->where('occurred_at', '<', now()->subDays(config()->integer('notifications.retention.read_days'))))
+            ->orWhere('occurred_at', '<', now()->subDays(config()->integer('notifications.retention.unread_days'))));
     }
 
     /**

@@ -8,6 +8,10 @@ use App\Enums\Notifications\NotificationType;
 use App\Enums\Workspaces\Role;
 use App\Events\Notifications\InboxChanged;
 use App\Models\Auth\User;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelMessage;
+use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\NotificationDelivery;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Auth\SecurityAlert;
 use App\Notifications\Billing\CreditsRunningLow;
@@ -123,4 +127,25 @@ it('lists the catalogue by category', function (): void {
         ->assertOk()
         ->assertJsonPath('data.categories.0.key', 'workspace')
         ->assertJsonPath('data.categories.0.events.0.key', 'workspace.member_invited');
+});
+
+it('deletes old notifications, delivery records and channel messages, keeping unread ones longer', function (): void {
+    foreach (['a', 'b', 'c'] as $name) {
+        inviteSomeone($this->workspace, "{$name}@example.com");
+    }
+
+    [$read, $unread, $ancient] = $this->admin->notifications()->get()->all();
+    $read->forceFill(['read_at' => now(), 'occurred_at' => now()->subDays(100)])->save();
+    $unread->forceFill(['occurred_at' => now()->subDays(100)])->save();
+    $ancient->forceFill(['occurred_at' => now()->subDays(200)])->save();
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => 'Bot', 'external_id' => '1', 'webhook_secret' => 'x']);
+
+    foreach ([1, 100] as $days) {
+        ChannelMessage::query()->create(['account_id' => $account->id, 'direction' => 'out', 'status' => 'sent', 'idempotency_key' => "m{$days}", 'text' => 'x'])->forceFill(['created_at' => now()->subDays($days)])->save();
+    }
+
+    $this->artisan('model:prune', ['--model' => [InboxNotification::class, NotificationDelivery::class, ChannelMessage::class]])->assertSuccessful();
+
+    expect($this->admin->notifications()->pluck('id')->all())->toBe([$unread->id])
+        ->and(ChannelMessage::query()->pluck('idempotency_key')->all())->toBe(['m1']);
 });

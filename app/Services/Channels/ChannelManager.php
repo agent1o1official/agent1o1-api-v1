@@ -64,7 +64,7 @@ final class ChannelManager extends Manager
     /** Create the email driver. */
     protected function createEmailDriver(): ChannelDriver
     {
-        return new EmailDriver;
+        return new EmailDriver(new SenderProof);
     }
 
     /** Create the SMS driver. */

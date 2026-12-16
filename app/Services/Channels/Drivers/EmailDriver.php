@@ -17,9 +17,11 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\SenderProof;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,8 +31,13 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Buttons are written as lines the person can reply with.
  */
-final class EmailDriver implements ChannelDriver, RoutesByPayload
+final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
 {
+    /**
+     * Create a new driver instance.
+     */
+    public function __construct(private SenderProof $senderProof) {}
+
     /** Get the service it talks to. */
     public function kind(): ChannelKind
     {
@@ -92,7 +99,7 @@ final class EmailDriver implements ChannelDriver, RoutesByPayload
     }
 
     /**
-     * Read the mail: the reply without the quoted thread, one conversation per sender.
+     * Read the mail: the reply without the quoted thread, one conversation per sender; one whose sender can't be proven is dropped, as anyone can write any From address.
      *
      * @return list<InboundMessage>
      */
@@ -105,6 +112,12 @@ final class EmailDriver implements ChannelDriver, RoutesByPayload
         $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
 
         if ($email === '' || ($text === '' && $files === []) || $email === $account->external_id) {
+            return [];
+        }
+
+        if (config('channels.email.require_proven_sender', true) !== false && ! $this->senderProof->isProven($email, $this->headers($request))) {
+            Log::info('An email was dropped because its sender could not be proven.', ['account_id' => $account->id, 'domain' => Str::afterLast($email, '@')]);
+
             return [];
         }
 
@@ -157,12 +170,16 @@ final class EmailDriver implements ChannelDriver, RoutesByPayload
     /** Find one of the mail's own headers. */
     private function headerValue(Request $request, string $name): ?string
     {
-        foreach (Cast::rows($request->input('Headers', [])) as $header) {
-            if (strcasecmp(Cast::string($header['Name'] ?? null), $name) === 0) {
-                return Cast::string($header['Value'] ?? null);
-            }
-        }
+        return array_find($this->headers($request), fn (array $header): bool => strcasecmp($header['name'], $name) === 0)['value'] ?? null;
+    }
 
-        return null;
+    /**
+     * Get the mail's own headers, in order.
+     *
+     * @return list<array{name: string, value: string}>
+     */
+    private function headers(Request $request): array
+    {
+        return array_map(fn (array $header): array => ['name' => Cast::string($header['Name'] ?? null), 'value' => Cast::string($header['Value'] ?? null)], Cast::rows($request->input('Headers', [])));
     }
 }

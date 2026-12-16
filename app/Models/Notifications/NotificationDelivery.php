@@ -7,7 +7,9 @@ namespace App\Models\Notifications;
 use App\Enums\Notifications\DeliveryStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Override;
@@ -24,6 +26,7 @@ use Override;
 class NotificationDelivery extends Model
 {
     use HasUuids;
+    use MassPrunable;
 
     /**
      * The model's default values for attributes.
@@ -45,6 +48,16 @@ class NotificationDelivery extends Model
     public function channel(): BelongsTo
     {
         return $this->belongsTo(NotificationChannel::class, 'notification_channel_id');
+    }
+
+    /**
+     * Get the ones old enough to delete.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<', now()->subDays(config()->integer('notifications.retention.delivery_days')));
     }
 
     /**

@@ -65,7 +65,7 @@ it('never sends a channel\'s token anywhere but to that service', function (stri
 
 it('takes email attachments with their content, leaving out pictures shown in the text', function (): void {
     $account = new ChannelAccount(['kind' => 'email', 'external_id' => 'in@x.test']);
-    $request = Request::create('/hook', 'POST', ['FromFull' => ['Email' => 'sam@example.com'], 'TextBody' => '', 'MessageID' => 'm', 'Attachments' => [
+    $request = Request::create('/hook', 'POST', ['FromFull' => ['Email' => 'sam@example.com'], 'TextBody' => '', 'MessageID' => 'm', 'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass (sender SPF authorized) identity=mailfrom; envelope-from=sam@example.com;']], 'Attachments' => [
         ['Name' => 'bill.pdf', 'Content' => base64_encode('%PDF-1'), 'ContentType' => 'application/pdf', 'ContentLength' => 6],
         ['Name' => 'logo.png', 'Content' => base64_encode('x'), 'ContentID' => 'cid:logo'],
     ]]);

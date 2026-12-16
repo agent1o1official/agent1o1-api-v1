@@ -7,7 +7,9 @@ namespace App\Models\Channels;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Channels\MessageDirection;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ChannelMessage extends Model
 {
     use HasUuids;
+    use MassPrunable;
 
     /**
      * Get the account.
@@ -44,6 +47,16 @@ class ChannelMessage extends Model
     public function conversation(): BelongsTo
     {
         return $this->belongsTo(ChannelConversation::class, 'conversation_id');
+    }
+
+    /**
+     * Get the ones old enough to delete; what an agent or Orb talked about stays in its own chat.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<', now()->subDays(config()->integer('channels.keep_messages_days')));
     }
 
     /**

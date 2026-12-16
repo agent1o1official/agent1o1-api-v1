@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 return [
 
+    'retention' => [
+        'read_days' => (int) env('NOTIFICATIONS_READ_RETENTION_DAYS', 90),
+        'unread_days' => (int) env('NOTIFICATIONS_UNREAD_RETENTION_DAYS', 180),
+        'delivery_days' => (int) env('NOTIFICATIONS_DELIVERY_RETENTION_DAYS', 30),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Workspace Notification Channels

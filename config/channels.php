@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
 
+    'keep_messages_days' => (int) env('CHANNELS_KEEP_MESSAGES_DAYS', 90),
+
     'linked_destination' => env('CHANNELS_LINKED_DESTINATION', 'orb'),
 
     'auto_pause' => [
@@ -41,6 +43,8 @@ return [
     'email' => [
         'inbound_domain' => env('CHANNELS_EMAIL_INBOUND_DOMAIN'),
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),
+        'require_proven_sender' => (bool) env('CHANNELS_EMAIL_REQUIRE_PROVEN_SENDER', true),
+        'authserv_id' => env('CHANNELS_EMAIL_AUTHSERV_ID'),
     ],
 
     'teams' => [

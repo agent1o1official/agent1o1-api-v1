@@ -41,12 +41,14 @@ it('gives an email account its own address, reads replies without the quoted thr
         'TextBody' => "Where is it?\n\n> quoted history",
         'StrippedTextReply' => 'Where is it?',
         'MessageID' => 'm-1',
-        'Headers' => [['Name' => 'Message-ID', 'Value' => '<m-1@mail.example.com>']],
+        'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass (sender SPF authorized) identity=mailfrom; envelope-from=sam@example.com;'], ['Name' => 'Message-ID', 'Value' => '<m-1@mail.example.com>']],
     ];
 
     $this->postJson("{$url}?token=wrong", $mail)->assertUnauthorized();
     $this->postJson("{$url}?token=mail-token", $mail)->assertOk();
     $this->postJson("{$url}?token=mail-token", [...$mail, 'MessageID' => 'm-2', 'ToFull' => [['Email' => 'nobody@in.example.test']]])->assertOk();
+
+    $this->postJson("{$url}?token=mail-token", [...$mail, 'MessageID' => 'm-3', 'StrippedTextReply' => 'Refund me', 'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=me@evil.test;']]])->assertOk();
 
     $conversation = ChannelConversation::query()->sole();
     expect(array_column($this->destination->received, 'text'))->toBe(['Where is it?'])

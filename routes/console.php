@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\Ai\AiCallEvent;
+use App\Models\Channels\ChannelMessage;
+use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\NotificationDelivery;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -35,7 +38,7 @@ Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->
 
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
 
-Schedule::command('model:prune', ['--model' => [AiCallEvent::class]])->daily()->onOneServer()->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, ChannelMessage::class]])->daily()->onOneServer()->withoutOverlapping();
 
 Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
 
