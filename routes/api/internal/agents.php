@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Agents\AgentApprovalController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentChatPageController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentConversationController;
@@ -82,6 +83,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::post('agent-reflections/{reflection}/apply', [AgentReflectionApplyController::class, 'store'])->whereUuid('reflection')->name('reflections.apply');
     Route::post('agent-reflections/{reflection}/dismiss', [AgentReflectionDismissController::class, 'store'])->whereUuid('reflection')->name('reflections.dismiss');
     Route::post('agents/{agent}/instructions/improve', [AgentInstructionController::class, 'store'])->whereUuid('agent')->middleware('throttle:20,1')->name('instructions.improve');
+    Route::get('agents/{agent}/approvals', [AgentApprovalController::class, 'index'])->whereUuid('agent')->name('approvals.index');
     Route::get('agents/{agent}/trust', [AgentTrustController::class, 'index'])->whereUuid('agent')->name('trust.index');
     Route::post('agents/{agent}/trust', [AgentTrustController::class, 'store'])->whereUuid('agent')->name('trust.store');
     Route::delete('agents/{agent}/trust/{tool}', [AgentTrustController::class, 'destroy'])->whereUuid('agent')->where('tool', '[A-Za-z0-9_.:-]+')->name('trust.destroy');

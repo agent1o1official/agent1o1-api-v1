@@ -209,3 +209,17 @@ it('takes several answers to one question', function (): void {
 
     expect(Message::query()->where('role', 'decision')->value('content'))->toContain("they answered:\nMon, Wed");
 });
+
+it('lists the actions one agent asked to take, and what was decided', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting for you.', 'Sent.']);
+    $agent = ruledAgent($this, ['autonomy' => 'ask']);
+    $other = Agent::query()->findOrFail($this->postJson("{$this->api}/agents", ['name' => 'Other'])->assertCreated()->json('data.agent.id'));
+
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', Approval::query()->sole()->id);
+    $this->getJson("{$this->api}/agents/{$other->id}/approvals")->assertOk()->assertJsonCount(0, 'data');
+
+    decide($this)->assertOk();
+
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals")->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->api}/agents/{$agent->id}/approvals?status=approved")->assertOk()->assertJsonCount(1, 'data');
+});
