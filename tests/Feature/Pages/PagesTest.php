@@ -44,7 +44,7 @@ it('starts a page with a field for each input, a Run button and a block per outp
         ->and($blocks->contains('type', 'submit'))->toBeTrue();
 
     $this->getJson("{$this->api}/pages/{$page->id}")->assertOk()->assertJsonPath('data.page.issues.0.code', 'workflow_unpublished');
-    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertUnprocessable()->assertJsonPath('errors.problems.0', 'Publish the workflow first. A page can only run its published version.');
+    $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertUnprocessable()->assertJsonPath('errors.problems.0', 'Publish the Playbook first. A page can only run its published version.');
 
     resolve(PublishWorkflow::class)->handle($this->workflow);
     $this->postJson("{$this->api}/pages/{$page->id}/publication")->assertOk()->assertJsonPath('data.page.is_published', true)->assertJsonPath('data.page.has_unpublished_changes', false);

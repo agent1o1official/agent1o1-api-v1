@@ -213,13 +213,13 @@ final readonly class PageSchema
     public function issues(array $content, ?Workflow $workflow): array
     {
         if (! $workflow instanceof Workflow || $workflow->trashed()) {
-            return [$this->issue('error', 'workflow_missing', 'The workflow this page runs is in the trash. Restore it, or delete this page.')];
+            return [$this->issue('error', 'workflow_missing', 'The Playbook this page runs is in the trash. Restore it, or delete this page.')];
         }
 
         $issues = [];
 
         if (! $workflow->isPublished()) {
-            $issues[] = $this->issue('error', 'workflow_unpublished', 'Publish the workflow first. A page can only run its published version.');
+            $issues[] = $this->issue('error', 'workflow_unpublished', 'Publish the Playbook first. A page can only run its published version.');
         }
 
         $fields = collect($this->interface->describe($workflow)['fields'])->keyBy('key');
@@ -235,9 +235,9 @@ final readonly class PageSchema
             $key = Cast::string($block['props']['field_key'] ?? '');
 
             if ($key === '') {
-                $issues[] = $this->issue('error', 'unbound_field', 'Choose which workflow input this field fills in.', $block['id']);
+                $issues[] = $this->issue('error', 'unbound_field', 'Choose which Playbook input this field fills in.', $block['id']);
             } elseif (! $fields->has($key)) {
-                $issues[] = $this->issue('error', 'unknown_field', "The workflow has no input called \"{$key}\" any more. Pick another or remove this field.", $block['id']);
+                $issues[] = $this->issue('error', 'unknown_field', "The Playbook has no input called \"{$key}\" any more. Pick another or remove this field.", $block['id']);
             } elseif (isset($placed[$key])) {
                 $issues[] = $this->issue('error', 'duplicate_field', "\"{$this->label($fields[$key])}\" is already on the page. Each input can appear once.", $block['id']);
             } else {
@@ -247,12 +247,12 @@ final readonly class PageSchema
 
         foreach ($fields as $key => $field) {
             if ($field['required'] && $field['default'] === null && ! isset($placed[Cast::string($key)])) {
-                $issues[] = $this->issue('error', 'missing_required_field', "The workflow needs \"{$this->label($field)}\", but it isn't on the page. Add a field for it.");
+                $issues[] = $this->issue('error', 'missing_required_field', "The Playbook needs \"{$this->label($field)}\", but it isn't on the page. Add a field for it.");
             }
         }
 
         if (collect($blocks)->doesntContain('type', PageBlockType::Submit->value)) {
-            $issues[] = $this->issue('error', 'no_submit', 'Add a Run button so people can start the workflow.');
+            $issues[] = $this->issue('error', 'no_submit', 'Add a Run button so people can start the Playbook.');
         }
 
         $showsResult = false;
@@ -270,16 +270,16 @@ final readonly class PageSchema
             $name = Cast::string($block['props']['output_name'] ?? '');
 
             if ($name === '') {
-                $issues[] = $this->issue('error', 'unbound_output', 'Choose which workflow output this block shows.', $block['id']);
+                $issues[] = $this->issue('error', 'unbound_output', 'Choose which Playbook output this block shows.', $block['id']);
             } elseif ($outputNames === []) {
-                $issues[] = $this->issue('error', 'unknown_output', 'The workflow has no Output steps. Add one to the workflow to show its result here.', $block['id']);
+                $issues[] = $this->issue('error', 'unknown_output', 'The Playbook has no Output steps. Add one to the Playbook to show its result here.', $block['id']);
             } elseif (! in_array($name, $outputNames, true)) {
-                $issues[] = $this->issue('error', 'unknown_output', "The workflow doesn't return \"{$name}\" any more. Pick another output or remove this block.", $block['id']);
+                $issues[] = $this->issue('error', 'unknown_output', "The Playbook doesn't return \"{$name}\" any more. Pick another output or remove this block.", $block['id']);
             }
         }
 
         if (! $showsResult) {
-            $issues[] = $this->issue('warning', 'no_result', 'Nothing on the page shows the result. Add an Output block so people see what the workflow returns.');
+            $issues[] = $this->issue('warning', 'no_result', 'Nothing on the page shows the result. Add an Output block so people see what the Playbook returns.');
         }
 
         return $issues;
