@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
@@ -17,6 +18,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     config()->set('ai.pricing.price_enforcement', 'off');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['public_pages' => true]]);
     $this->workspace = Workspace::factory()->create();
     $this->api = "/api/v1/workspaces/{$this->workspace->id}";
     $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Greeter', 'slug' => 'greeter-'.Str::random(4)]);
@@ -100,4 +102,13 @@ it('lets members use and test pages, see each submission, export them, and read 
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => 'viewer', 'joined_at' => now()]);
     Passport::actingAs($viewer);
     $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
+});
+
+it('closes the public link while the plan no longer shares pages, and opens it again after an upgrade', function (): void {
+    Plan::query()->where('slug', 'free')->update(['features' => []]);
+    $this->getJson($this->public)->assertNotFound();
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertNotFound();
+
+    Plan::query()->where('slug', 'free')->update(['features' => ['public_pages' => true]]);
+    $this->getJson($this->public)->assertOk();
 });
