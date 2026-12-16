@@ -18,11 +18,13 @@ final readonly class TaskSummary
         $steps = $task->steps;
         $done = $steps->whereNotNull('done_at')->count();
         $schedule = $this->schedules->describe($task);
+        $event = $this->schedules->describeEvent($task);
         $parts = array_filter([
             "[{$task->id}] {$task->title}",
             $task->status->value,
             $task->needs_input ? 'needs input' : null,
             $steps->isEmpty() ? null : "{$done}/{$steps->count()} steps",
+            $event === null ? null : 'runs '.($event['webhook_url'] === null ? 'when something new arrives in an app' : "when its webhook is called: {$event['webhook_url']}"),
             $schedule === null ? null : 'repeats '.($schedule['cron'] ?? "once at {$schedule['run_once_at']}"),
         ]);
 

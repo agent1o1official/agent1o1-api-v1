@@ -22,7 +22,7 @@ final class TriggerEventController extends Controller
     public function index(IndexTriggerEventsRequest $request, Workspace $workspace, Trigger $trigger): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerView]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         $statuses = $request->array('status');
 

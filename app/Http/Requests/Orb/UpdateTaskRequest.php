@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace App\Http\Requests\Orb;
 
 use App\Enums\Orb\TaskStatus;
+use App\Models\Workspaces\Workspace;
+use App\Rules\Orb\TaskEventRules;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/** Validate changing a task; sending schedule as null clears it. */
+/**
+ * Validate changing a task; sending schedule or event as null clears it.
+ *
+ * @phpstan-import-type TaskEvent from TaskSchedules
+ */
 final class UpdateTaskRequest extends FormRequest
 {
     /**
@@ -29,13 +36,14 @@ final class UpdateTaskRequest extends FormRequest
             'options.minutes_before' => ['sometimes', 'integer', 'min:5', 'max:240'],
             'options.external_only' => ['sometimes', 'boolean'],
             ...StoreTaskRequest::scheduleRules(),
+            ...TaskEventRules::rules(Cast::string($this->route('workspace') instanceof Workspace ? $this->route('workspace')->id : ''), Cast::string($this->user()?->getAuthIdentifier())),
         ];
     }
 
     /**
      * Get the changes for UpdateTask.
      *
-     * @return array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, options?: ?array<string, mixed>, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}}
+     * @return array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, options?: ?array<string, mixed>, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}, event?: ?TaskEvent}
      */
     public function changes(): array
     {
@@ -67,6 +75,12 @@ final class UpdateTaskRequest extends FormRequest
             /** @var ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string} $schedule */
             $schedule = $this->filled('schedule') ? $this->safe()->array('schedule') : null;
             $changes['schedule'] = $schedule;
+        }
+
+        if ($this->exists('event')) {
+            /** @var ?TaskEvent $event */
+            $event = $this->filled('event') ? $this->safe()->array('event') : null;
+            $changes['event'] = $event;
         }
 
         return $changes;

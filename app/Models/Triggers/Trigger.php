@@ -17,6 +17,7 @@ use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Triggers\Push\PushSources;
+use App\Services\Triggers\TriggerTargets;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Cron\CronExpression;
@@ -132,6 +133,12 @@ class Trigger extends Model
     public function nextRun(CarbonInterface $from, bool $allowCurrentMinute = false): ?CarbonImmutable
     {
         return self::nextRunFor($this->config ?? [], $from, $allowCurrentMinute, $this->workspace->timezone ?? Timezones::DEFAULT);
+    }
+
+    /** Determine whether it is one of a workspace's shared triggers, not one a member's own task runs on. */
+    public function isSharedIn(Workspace $workspace): bool
+    {
+        return $this->workspace_id === $workspace->id && in_array($this->target_type, resolve(TriggerTargets::class)->types(), true);
     }
 
     /** Determine whether it is a schedule that runs once, then switches itself off. */

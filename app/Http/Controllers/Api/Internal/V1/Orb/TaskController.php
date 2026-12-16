@@ -60,7 +60,7 @@ final class TaskController extends Controller
         ]);
     }
 
-    /** Add a task, from scratch or from a preset, and start on it unless it has its own time or start is false. */
+    /** Add a task, from scratch or from a preset, and start on it unless it has its own time or event, or start is false. */
     public function store(StoreTaskRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateTask $create, StartTask $start): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
@@ -78,6 +78,7 @@ final class TaskController extends Controller
             schedule: $request->schedule(),
             quiet: $request->has('quiet') ? $request->boolean('quiet') : null,
             options: $request->filled('options') ? Cast::array($request->validated('options')) : null,
+            event: $request->event(),
         ));
 
         $run = $request->boolean('start', true) ? $start->handle($task) : null;

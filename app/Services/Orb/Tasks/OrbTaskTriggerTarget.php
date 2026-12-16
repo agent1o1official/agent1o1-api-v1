@@ -6,8 +6,10 @@ namespace App\Services\Orb\Tasks;
 
 use App\Actions\Orb\RunTask;
 use App\Contracts\Triggers\ForgivesMissedRuns;
+use App\Contracts\Triggers\PrivateTarget;
 use App\Contracts\Triggers\TriggerTarget;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Triggers\TriggerTargetMissing;
 use App\Models\Orb\OrbSettings;
@@ -15,12 +17,16 @@ use App\Models\Orb\Task;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
-/** Let schedules start Orb's tasks: an active task runs while its member can use Orb and hasn't paused their scheduled tasks. */
-final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, TriggerTarget
+/** Let schedules and events start Orb's tasks: an active task runs while its member can use Orb and hasn't paused their scheduled tasks. */
+final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, PrivateTarget, TriggerTarget
 {
+    private const int EVENT_CHARS = 20000;
+
     public function __construct(private RunTask $run) {}
 
     /** Get the target type. */
@@ -65,7 +71,7 @@ final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, Trigger
     }
 
     /**
-     * Run the task for its slot.
+     * Run the task for its slot, or for the event it watches for, whose content Orb reads as data.
      *
      * @param  array<string, mixed>  $payload
      *
@@ -76,7 +82,13 @@ final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, Trigger
         $task = $this->task($trigger) ?? throw new TriggerTargetMissing($trigger->id);
         $slot = Cast::string($payload['scheduled_at'] ?? '');
 
-        return $this->run->handle($task, $trigger->type->value, $payload, $slot === '' ? 'Run this task now.' : "It's time for this scheduled task (due {$slot}). Do it now.")->id;
+        $prompt = match (true) {
+            $trigger->type !== TriggerType::Schedule => "What this task waits for just happened. Do the task for it now.\n\n".UntrustedContent::wrap('event', Str::limit(json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}', self::EVENT_CHARS)),
+            $slot === '' => 'Run this task now.',
+            default => "It's time for this scheduled task (due {$slot}). Do it now.",
+        };
+
+        return $this->run->handle($task, $trigger->type->value, $payload, $prompt)->id;
     }
 
     /**

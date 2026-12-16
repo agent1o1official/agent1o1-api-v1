@@ -8,6 +8,14 @@ return [
 
     'name' => env('ORB_NAME', 'Orb'),
 
+    'brand' => [
+        'tagline' => env('ORB_TAGLINE', 'Your personal AI agent'),
+        'description' => env('ORB_DESCRIPTION', 'Reads your apps, preps your day and handles your inbox.'),
+        'emoji' => env('ORB_EMOJI', '🔮'),
+        'color' => env('ORB_COLOR', '#7C3AED'),
+        'icon_url' => env('ORB_ICON_URL', '/brand/assistant/icon.svg'),
+    ],
+
     'quiet_reply' => 'NOTHING_TO_REPORT',
 
     'private_chat_hours' => (int) env('ORB_PRIVATE_CHAT_HOURS', 24),

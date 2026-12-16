@@ -38,6 +38,7 @@ final class TaskResource extends JsonResource
             'thread_id' => $this->thread_id,
             'steps' => TaskStepResource::collection($this->whenLoaded('steps')),
             'schedule' => $this->when($this->relationLoaded('trigger'), fn (): ?array => $this->resource instanceof Task ? resolve(TaskSchedules::class)->describe($this->resource) : null),
+            'event' => $this->when($this->relationLoaded('trigger'), fn (): ?array => $this->resource instanceof Task ? resolve(TaskSchedules::class)->describeEvent($this->resource) : null),
             'last_run_at' => $this->last_run_at,
             'completed_at' => $this->completed_at,
             'created_at' => $this->created_at,

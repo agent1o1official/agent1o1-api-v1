@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Orb\BrandController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ChatHistoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionController;
@@ -33,6 +34,8 @@ use App\Http\Controllers\Api\Internal\V1\Orb\ThreadController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ThreadMessageController;
 use App\Http\Controllers\Api\Internal\V1\Orb\TranscriptionController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('app-config', [BrandController::class, 'show'])->middleware('throttle:page-reads')->name('app-config');
 
 Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('orb.')->group(function (): void {
     Route::post('messages', [MessageController::class, 'store'])->middleware('throttle:60,1')->name('messages.store');

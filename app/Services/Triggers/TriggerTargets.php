@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Triggers;
 
+use App\Contracts\Triggers\PrivateTarget;
 use App\Contracts\Triggers\TriggerTarget;
 use App\Exceptions\Triggers\TriggerTargetMissing;
 use App\Models\Triggers\Trigger;
@@ -23,13 +24,13 @@ final class TriggerTargets
     }
 
     /**
-     * Get the target types that can be chosen.
+     * Get the target types the workspace's triggers can start, leaving out what belongs to one member.
      *
      * @return list<string>
      */
     public function types(): array
     {
-        return array_keys($this->targets);
+        return array_keys(array_filter($this->targets, fn (TriggerTarget $target): bool => ! $target instanceof PrivateTarget));
     }
 
     /** Find the kind of target for a type. */

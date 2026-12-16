@@ -20,7 +20,7 @@ final class TriggerTokenController extends Controller
     public function store(Workspace $workspace, Trigger $trigger): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerManage]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         if (! $trigger->type->usesToken()) {
             return ApiResponse::error('Only webhook triggers have a token to rotate.', 422);

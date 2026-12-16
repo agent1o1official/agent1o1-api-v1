@@ -18,6 +18,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
+use App\Services\Triggers\TriggerTargets;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Gate;
 final class TriggerController extends Controller
 {
     /** List them, newest first, with each one's last event and its last day of outcomes. */
-    public function index(IndexTriggersRequest $request, Workspace $workspace): JsonResponse
+    public function index(IndexTriggersRequest $request, Workspace $workspace, TriggerTargets $targets): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerView]);
 
@@ -36,6 +37,7 @@ final class TriggerController extends Controller
 
         $triggers = Trigger::query()
             ->where('workspace_id', $workspace->id)
+            ->whereIn('target_type', $targets->types())
             ->withMax('events as last_event_at', 'created_at')
             ->withCount([
                 'events as fired_24h_count' => fn (Builder $events): Builder => $events->where('status', TriggerEventStatus::Fired)->where('created_at', '>=', $since),
@@ -70,7 +72,7 @@ final class TriggerController extends Controller
     public function update(UpdateTriggerRequest $request, Workspace $workspace, Trigger $trigger, UpdateTrigger $updateTrigger): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerManage]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         /** @var array{config?: ?array<string, mixed>, is_active?: ?bool, credential_id?: ?string, signing_secret?: ?string} $data */
         $data = $request->safe()->only(['config', 'is_active', 'credential_id', 'signing_secret']);
@@ -82,7 +84,7 @@ final class TriggerController extends Controller
     public function destroy(Workspace $workspace, Trigger $trigger): JsonResponse|Response
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerManage]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         if ($trigger->trigger_node_key !== null) {
             return ApiResponse::error('This trigger is part of the workflow. Remove its node from the canvas, then publish.', 422);

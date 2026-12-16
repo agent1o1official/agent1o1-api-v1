@@ -4,20 +4,31 @@ declare(strict_types=1);
 
 namespace App\Services\Orb\Tasks;
 
+use App\Enums\Billing\PlanLimit;
 use App\Enums\Triggers\TriggerType;
+use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Models\Orb\Task;
 use App\Models\Triggers\Trigger;
+use App\Services\Billing\PlanLimits;
 use Carbon\CarbonImmutable;
 
 /**
- * Keep a task's schedule as a schedule trigger, so scheduled tasks run on the same clock as everything else; it only fires while the task is active.
+ * Keep when a task runs as a trigger: a schedule, so it runs on the same clock as everything else, or an event, such as a call to its webhook or a new email. It only fires while the task is active.
+ *
+ * @phpstan-type TaskEvent array{type: string, node_type?: ?string, node_config?: ?array<string, mixed>, credential_id?: ?string, poll_interval_minutes?: ?int}
  */
 final readonly class TaskSchedules
 {
     public const string TARGET = 'orb_task';
 
+    public const string WEBHOOK = 'webhook';
+
+    public const string APP = 'app';
+
+    public function __construct(private PlanLimits $limits) {}
+
     /**
-     * Set, change or clear a task's schedule.
+     * Set, change or clear a task's schedule; a schedule takes the place of an event.
      *
      * @param  ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}  $schedule
      */
@@ -30,27 +41,82 @@ final readonly class TaskSchedules
         ], filled(...));
 
         if (! isset($config['cron']) && ! isset($config['run_once_at'])) {
-            $task->trigger?->delete();
-            $task->forceFill(['trigger_id' => null])->save();
-            $task->setRelation('trigger', null);
+            $this->clear($task, TriggerType::Schedule);
 
             return;
         }
 
-        $trigger = $task->trigger ?? new Trigger([
+        $this->triggerFor($task, TriggerType::Schedule)->fill(['config' => [...$config, 'if_already_running' => 'skip'], 'is_active' => $task->isActive()])->save();
+    }
+
+    /**
+     * Set, change or clear the event a task runs on; an event takes the place of a schedule.
+     *
+     * A webhook keeps its address when set again.
+     *
+     * @param  ?TaskEvent  $event
+     *
+     * @throws PlanLimitExceeded
+     */
+    public function listen(Task $task, ?array $event): void
+    {
+        if ($event === null) {
+            $this->clear($task, TriggerType::Webhook, TriggerType::Polling);
+
+            return;
+        }
+
+        $type = $event['type'] === self::WEBHOOK ? TriggerType::Webhook : TriggerType::Polling;
+
+        if ($task->isActive() && ! ($task->trigger->is_active ?? false)) {
+            $this->limits->assertCanCreate($task->workspace, PlanLimit::ActiveTriggers);
+        }
+
+        $trigger = $this->triggerFor($task, $type);
+        $trigger->forceFill([
+            'config' => $type === TriggerType::Webhook ? [] : array_filter(['node_type' => $event['node_type'] ?? null, 'node_config' => $event['node_config'] ?? [], 'poll_interval_minutes' => $event['poll_interval_minutes'] ?? null], fn (mixed $value): bool => $value !== null),
+            'credential_id' => $type === TriggerType::Polling ? $event['credential_id'] ?? null : null,
+            'token' => $type->usesToken() ? $trigger->token ?? Trigger::generateToken() : null,
+            'is_active' => $task->isActive(),
+        ])->save();
+    }
+
+    /** Get the task's trigger of a type, replacing one of another type. */
+    private function triggerFor(Task $task, TriggerType $type): Trigger
+    {
+        if ($task->trigger instanceof Trigger && $task->trigger->type === $type) {
+            return $task->trigger;
+        }
+
+        $task->trigger?->delete();
+        $trigger = Trigger::query()->create([
             'workspace_id' => $task->workspace_id,
             'target_type' => self::TARGET,
             'target_id' => $task->id,
-            'type' => TriggerType::Schedule,
+            'type' => $type,
+            'config' => [],
+            'is_active' => false,
             'created_by' => $task->user_id,
         ]);
-        $trigger->fill(['config' => [...$config, 'if_already_running' => 'skip'], 'is_active' => $task->isActive()])->save();
-
         $task->forceFill(['trigger_id' => $trigger->id])->save();
         $task->setRelation('trigger', $trigger);
+
+        return $trigger;
     }
 
-    /** Switch the schedule on while the task is active and off otherwise. */
+    /** Remove the task's trigger when it is of one of the types. */
+    private function clear(Task $task, TriggerType ...$types): void
+    {
+        if (! $task->trigger instanceof Trigger || ! in_array($task->trigger->type, $types, true)) {
+            return;
+        }
+
+        $task->trigger->delete();
+        $task->forceFill(['trigger_id' => null])->save();
+        $task->setRelation('trigger', null);
+    }
+
+    /** Switch the schedule or event on while the task is active and off otherwise. */
     public function sync(Task $task): void
     {
         $task->trigger?->update(['is_active' => $task->isActive()]);
@@ -65,7 +131,7 @@ final readonly class TaskSchedules
     {
         $trigger = $task->trigger;
 
-        if (! $trigger instanceof Trigger) {
+        if (! $trigger instanceof Trigger || $trigger->type !== TriggerType::Schedule) {
             return null;
         }
 
@@ -77,6 +143,30 @@ final readonly class TaskSchedules
             'timezone' => is_string($config['timezone'] ?? null) ? $config['timezone'] : null,
             'active' => $trigger->is_active,
             'next_run_at' => $trigger->is_active ? $trigger->next_run_at : null,
+        ];
+    }
+
+    /**
+     * Describe the event a task runs on, or null when it has none.
+     *
+     * @return ?array{type: string, webhook_url: ?string, node_type: mixed, node_config: mixed, credential_id: ?string, active: bool, disabled_reason: ?string}
+     */
+    public function describeEvent(Task $task): ?array
+    {
+        $trigger = $task->trigger;
+
+        if (! $trigger instanceof Trigger || $trigger->type === TriggerType::Schedule) {
+            return null;
+        }
+
+        return [
+            'type' => $trigger->type === TriggerType::Webhook ? self::WEBHOOK : self::APP,
+            'webhook_url' => $trigger->token === null ? null : route('hooks.trigger', ['token' => $trigger->token]),
+            'node_type' => $trigger->config['node_type'] ?? null,
+            'node_config' => $trigger->config['node_config'] ?? null,
+            'credential_id' => $trigger->credential_id,
+            'active' => $trigger->is_active,
+            'disabled_reason' => $trigger->disabled_reason?->value,
         ];
     }
 }

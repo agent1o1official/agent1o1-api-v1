@@ -24,7 +24,7 @@ final class TriggerRunController extends Controller
     public function store(Workspace $workspace, Trigger $trigger, TriggerTargets $targets, TriggerIntake $intake): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunTrigger]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         if ($targets->isAlreadyRunning($trigger)) {
             return ApiResponse::error('This trigger already has a run in flight.', 409);

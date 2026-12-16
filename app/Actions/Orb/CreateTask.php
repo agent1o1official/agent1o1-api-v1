@@ -10,6 +10,7 @@ use App\Enums\Orb\TaskPreset;
 use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Workspaces\Permission;
+use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Orb\OrbUnavailable;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Models\Orb\Task;
@@ -27,6 +28,7 @@ final readonly class CreateTask
      *
      * @throws OrbUnavailable
      * @throws TaskChangeRefused
+     * @throws PlanLimitExceeded
      */
     public function handle(NewTask $new): Task
     {
@@ -35,9 +37,9 @@ final readonly class CreateTask
         }
 
         $title = $new->title ?? $new->preset?->title() ?? throw new TaskChangeRefused('A task needs a title.');
-        $schedule = $new->schedule ?? ($new->preset?->cron() !== null ? ['cron' => $new->preset->cron()] : null);
+        $schedule = $new->schedule ?? ($new->event === null && $new->preset?->cron() !== null ? ['cron' => $new->preset->cron()] : null);
 
-        if (in_array($new->preset, [TaskPreset::FollowUp, TaskPreset::Routine], true) && blank($schedule['cron'] ?? null) && blank($schedule['run_once_at'] ?? null)) {
+        if (in_array($new->preset, [TaskPreset::FollowUp, TaskPreset::Routine], true) && $new->event === null && blank($schedule['cron'] ?? null) && blank($schedule['run_once_at'] ?? null)) {
             throw new TaskChangeRefused("A {$new->preset->title()} task needs a time or a schedule.");
         }
 
@@ -56,7 +58,7 @@ final readonly class CreateTask
                 'instructions' => $new->instructions ?? $new->preset?->instructions(),
                 'status' => $new->origin === TaskOrigin::Suggestion ? TaskStatus::Suggested : TaskStatus::Active,
                 'needs_input' => $new->needsInput,
-                'origin' => $new->origin ?? ($schedule === null && $new->preset !== TaskPreset::MeetingPrep ? TaskOrigin::Ask : TaskOrigin::Schedule),
+                'origin' => $new->origin ?? ($schedule === null && $new->event === null && $new->preset !== TaskPreset::MeetingPrep ? TaskOrigin::Ask : TaskOrigin::Schedule),
                 'preset' => $new->preset,
                 'quiet' => $new->quiet ?? $new->preset?->quiet() ?? false,
                 'options' => $new->options,
@@ -66,7 +68,11 @@ final readonly class CreateTask
                 $task->steps()->create(['position' => $position, 'title' => $step]);
             }
 
-            $this->schedules->apply($task, $schedule);
+            if ($new->event === null) {
+                $this->schedules->apply($task, $schedule);
+            } else {
+                $this->schedules->listen($task, $new->event);
+            }
 
             return $task;
         });

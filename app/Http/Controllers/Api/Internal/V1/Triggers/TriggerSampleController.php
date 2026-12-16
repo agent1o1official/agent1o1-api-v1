@@ -23,7 +23,7 @@ final class TriggerSampleController extends Controller
     public function show(Workspace $workspace, Trigger $trigger, TriggerSampler $sampler): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunTrigger]);
-        abort_if($trigger->workspace_id !== $workspace->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace), 404);
 
         try {
             $items = $sampler->sample($trigger);

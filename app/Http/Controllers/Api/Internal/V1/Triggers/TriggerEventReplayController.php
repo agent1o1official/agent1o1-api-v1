@@ -25,7 +25,7 @@ final class TriggerEventReplayController extends Controller
     public function store(Workspace $workspace, Trigger $trigger, TriggerEvent $event, TriggerTargets $targets, TriggerIntake $intake): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunTrigger]);
-        abort_if($trigger->workspace_id !== $workspace->id || $event->trigger_id !== $trigger->id, 404);
+        abort_if(! $trigger->isSharedIn($workspace) || $event->trigger_id !== $trigger->id, 404);
 
         if ($event->payload === null) {
             return ApiResponse::error("This event's payload was cleared, so it cannot be replayed.", 422);

@@ -15,6 +15,7 @@ use App\Models\Auth\User;
 use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Orb\Tasks\TaskSchedules;
 use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
@@ -63,6 +64,7 @@ final readonly class CreateTaskTool implements Tool
                 schedule: $schedule === [] ? null : $schedule,
                 quiet: $request->has('quiet') ? $request->boolean('quiet') : null,
                 origin: $request->boolean('suggested') ? TaskOrigin::Suggestion : null,
+                event: $request->boolean('on_webhook') && $schedule === [] ? ['type' => TaskSchedules::WEBHOOK] : null,
             ));
         } catch (ApiException $e) {
             return "Couldn't add the task: {$e->getMessage()}";
@@ -92,6 +94,7 @@ final readonly class CreateTaskTool implements Tool
             'schedule_cron' => $schema->string()->description('e.g. "0 8 * * 1-5" for 8am on weekdays.'),
             'run_once_at' => $schema->string()->description('ISO date and time for a one-off run, such as a follow-up.'),
             'timezone' => $schema->string(),
+            'on_webhook' => $schema->boolean()->description('True to run it each time another service calls its own web address, instead of on a schedule; give them the address from the result.'),
             'quiet' => $schema->boolean()->description('Only report when something needs the person.'),
             'suggested' => $schema->boolean()->description('True when you are suggesting it rather than they asked; it waits on their suggestions until they accept it.'),
         ];
