@@ -12,8 +12,8 @@ use App\Exceptions\Ai\ModelUnavailable;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
+use App\Services\Runs\LiveEvents;
 use App\Services\Workflows\Builder\BuilderModels;
-use App\Services\Workflows\Builder\BuilderStream;
 use App\Services\Workflows\Builder\DraftDiff;
 use App\Services\Workflows\Builder\MessageReferences;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -43,7 +43,7 @@ final readonly class RunBuilderTurn
     public function __construct(
         private BuilderModels $models,
         private MessageReferences $references,
-        private BuilderStream $stream,
+        private LiveEvents $stream,
     ) {}
 
     /** Run the turn. */

@@ -8,6 +8,7 @@ use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\DecidesInBackground;
 use App\Contracts\Runtime\SessionHost;
 use App\Contracts\Runtime\TunesModel;
+use App\Data\Ai\AiCallOutcome;
 use App\Data\Ai\AiCallRequest;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
@@ -23,6 +24,8 @@ use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Billing\Credits\CreditHolds;
+use App\Services\Runs\LiveEvents;
 use App\Services\Runtime\Context\KnowledgeCitations;
 use App\Services\Runtime\Context\PromptFiles;
 use App\Services\Runtime\Context\TurnContext;
@@ -63,6 +66,8 @@ final readonly class TurnRunner
         private SubagentTasks $subagents,
         private PromptFiles $files,
         private KnowledgeCitations $citations,
+        private LiveEvents $live,
+        private CreditHolds $holds,
     ) {}
 
     /** Run the turn. */
@@ -89,9 +94,14 @@ final readonly class TurnRunner
             $turn->forceFill(['model' => $model])->save();
             $agent = $this->context->agentFor($turn, $host, $model);
 
-            $outcome = $this->calls->run(
-                new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
-                fn (array $providers): array => $this->answer($turn, $host, $agent, $providers),
+            $outcome = $this->holds->during(
+                $session->workspace,
+                config()->integer('billing.holds.assistant_reply'),
+                fn (): AiCallOutcome => $this->calls->run(
+                    new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
+                    fn (array $providers): array => $this->answer($turn, $host, $agent, $providers),
+                ),
+                fn () => $this->creditGate->assertCanSpend($session->workspace),
             );
 
             [$text, $cancelled, $calls, $results] = $outcome->result;
@@ -210,18 +220,18 @@ final readonly class TurnRunner
                 $buffer .= $event->delta;
 
                 if (strlen($buffer) >= $chunk) {
-                    event(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
+                    $this->show(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
                     $buffer = '';
                 }
             } elseif ($event instanceof ToolCallEvent) {
                 $calls[] = $event->toolCall->toArray();
                 $turn->toolCalls()->updateOrCreate(['tool_call_id' => $event->toolCall->id], ['session_id' => $turn->session_id, 'tool' => $event->toolCall->name, 'arguments' => $event->toolCall->arguments, 'status' => ToolCallStatus::Running, 'started_at' => now()]);
-                event(new TurnActivity($turn, $host, 'tool-started', ['tool_call_id' => $event->toolCall->id, 'name' => $event->toolCall->name]));
+                $this->show(new TurnActivity($turn, $host, 'tool-started', ['tool_call_id' => $event->toolCall->id, 'name' => $event->toolCall->name]));
             } elseif ($event instanceof ToolResultEvent && ! $event->preliminary) {
                 $results[] = $event->toolResult->toArray();
                 $output = $event->error ?? (is_scalar($event->toolResult->result) ? (string) $event->toolResult->result : json_encode($event->toolResult->result));
                 $turn->toolCalls()->where('tool_call_id', $event->toolResult->id)->where('status', ToolCallStatus::Running)->update(['result' => $output, 'status' => $event->successful ? ToolCallStatus::Succeeded : ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
-                event(new TurnActivity($turn, $host, 'tool-finished', ['tool_call_id' => $event->toolResult->id, 'name' => $event->toolResult->name, 'successful' => $event->successful]));
+                $this->show(new TurnActivity($turn, $host, 'tool-finished', ['tool_call_id' => $event->toolResult->id, 'name' => $event->toolResult->name, 'successful' => $event->successful]));
             } elseif ($event instanceof StreamError && ! $event->recoverable) {
                 throw new RuntimeException("Provider stream error: {$event->message}");
             }
@@ -243,11 +253,19 @@ final readonly class TurnRunner
         return [$text, $turn->isCancelRequested(), $calls, $results];
     }
 
+    /** Broadcast a step of the turn, numbered and kept a while for apps that reconnect. */
+    private function show(TurnActivity $activity): void
+    {
+        $activity->seq = $this->live->record($activity->turnId, $activity->broadcastAs(), $activity->broadcastWith());
+
+        event($activity);
+    }
+
     /** Send what is left of the reply's text. */
     private function flush(Turn $turn, SessionHost $host, string $buffer): void
     {
         if ($buffer !== '') {
-            event(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
+            $this->show(new TurnActivity($turn, $host, 'delta', ['delta' => $buffer]));
         }
     }
 

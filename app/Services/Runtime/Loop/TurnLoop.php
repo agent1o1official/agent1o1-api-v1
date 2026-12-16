@@ -51,7 +51,7 @@ final readonly class TurnLoop
      */
     public function send(Session $session, string $content, ?string $runId = null, array $attachments = [], ?array $meta = null): Turn
     {
-        $this->creditGate->assertCanSpend($session->workspace);
+        $this->creditGate->assertCanSpend($session->workspace, countHolds: false);
 
         $this->abandonPaused($session);
 

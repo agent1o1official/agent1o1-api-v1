@@ -130,6 +130,12 @@ return [
 
     'credit_value_usd' => (float) env('BILLING_CREDIT_VALUE_USD', 0.005),
 
+    'holds' => [
+        'assistant_reply' => (int) env('BILLING_HOLD_ASSISTANT_REPLY', 15),
+        'ai_call' => (int) env('BILLING_HOLD_AI_CALL', 5),
+        'expire_after_minutes' => (int) env('BILLING_HOLD_EXPIRES_MINUTES', 30),
+    ],
+
     'guardrails' => [
         'enabled' => (bool) env('BILLING_GUARDRAILS_ENABLED', true),
         'free_tier_daily_budget_usd' => is_numeric(env('FREE_TIER_DAILY_BUDGET_USD')) ? (float) env('FREE_TIER_DAILY_BUDGET_USD') : null,

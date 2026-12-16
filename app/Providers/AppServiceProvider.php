@@ -71,6 +71,7 @@ use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\BillingSetting;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\CreditGrantAllocation;
+use App\Models\Billing\CreditHold;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\CreditPackDefinition;
 use App\Models\Billing\CreditTransaction;
@@ -285,6 +286,7 @@ class AppServiceProvider extends ServiceProvider
             'subscription_cancellation' => SubscriptionCancellation::class,
             'free_credit_claim' => FreeCreditClaim::class,
             'trial_claim' => TrialClaim::class,
+            'credit_hold' => CreditHold::class,
             'data_export' => DataExport::class,
             'agent_place_choice' => AgentPlaceChoice::class,
             'orb_reply_watch' => ReplyWatch::class,

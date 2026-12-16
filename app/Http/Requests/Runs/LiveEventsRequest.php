@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Requests\Workflows;
+namespace App\Http\Requests\Runs;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Validate a catch-up on a builder reply's stream. */
-final class BuilderStreamRequest extends FormRequest
+/** Validate a catch-up on a reply's live events. */
+final class LiveEventsRequest extends FormRequest
 {
     /**
      * Get the validation rules that apply to the request.

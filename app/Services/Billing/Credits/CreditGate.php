@@ -14,6 +14,7 @@ final readonly class CreditGate
         private CreditWallet $wallet,
         private UsagePeriods $usagePeriods,
         private CreditOverage $overage,
+        private CreditHolds $holds,
     ) {}
 
     /** Get the credits available now, or null when the workspace's plan has no limit. */
@@ -29,11 +30,17 @@ final readonly class CreditGate
     /**
      * Stop here if neither the workspace's credits nor its overage can cover the credits.
      *
+     * Credits set aside for other work going on now don't count as available, unless what starts here waits its turn anyway.
+     *
      * @throws InsufficientCredits
      */
-    public function assertCanSpend(Workspace $workspace, int $credits = 1): void
+    public function assertCanSpend(Workspace $workspace, int $credits = 1, bool $countHolds = true): void
     {
         $available = $this->available($workspace);
+
+        if ($available !== null && $countHolds) {
+            $available -= $this->holds->heldByOthers($workspace);
+        }
 
         if ($available === null || $available >= $credits) {
             return;

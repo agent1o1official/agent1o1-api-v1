@@ -28,6 +28,9 @@ final class TurnActivity implements ShouldBroadcastNow
 
     public string $sessionId;
 
+    /** The event's number in its turn, so an app that reconnects can ask for what it missed. */
+    public int $seq = 0;
+
     /** @var array<string, mixed> */
     public array $payload;
 
@@ -68,6 +71,6 @@ final class TurnActivity implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return ['turn_id' => $this->turnId, 'session_id' => $this->sessionId, ...$this->payload];
+        return ['turn_id' => $this->turnId, 'session_id' => $this->sessionId, 'seq' => $this->seq, ...$this->payload];
     }
 }

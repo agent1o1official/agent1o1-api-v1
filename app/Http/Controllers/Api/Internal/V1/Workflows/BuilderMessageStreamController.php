@@ -6,12 +6,12 @@ namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Workflows\BuilderStreamRequest;
+use App\Http\Requests\Runs\LiveEventsRequest;
 use App\Http\Responses\ApiResponse;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
-use App\Services\Workflows\Builder\BuilderStream;
+use App\Services\Runs\LiveEvents;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Gate;
 final class BuilderMessageStreamController extends Controller
 {
     /** Get the events after the given number; when truncated, the app reloads the message instead. */
-    public function __invoke(BuilderStreamRequest $request, Workspace $workspace, WorkflowBuilderSession $session, WorkflowBuilderMessage $message, BuilderStream $stream): JsonResponse
+    public function __invoke(LiveEventsRequest $request, Workspace $workspace, WorkflowBuilderSession $session, WorkflowBuilderMessage $message, LiveEvents $stream): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowBuilderUse]);
         abort_if($session->workspace_id !== $workspace->id || $message->session_id !== $session->id, 404);

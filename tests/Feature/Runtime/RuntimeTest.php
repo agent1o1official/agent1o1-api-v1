@@ -107,3 +107,35 @@ it('shows sessions only to whom the host allows, within the workspace', function
     Passport::actingAs($other->owner);
     $this->getJson("/api/v1/workspaces/{$other->id}/runtime/sessions/{$this->session->id}")->assertNotFound();
 });
+
+it('lets an app that lost its connection catch up on a reply, and only someone who can see the chat', function (): void {
+    RuntimeAgent::fake([new ToolCall('call_1', 'echo', ['text' => 'hi']), 'Done: it echoed hi.']);
+    $turn = resolve(TurnLoop::class)->send($this->session, 'Say hi through the tool');
+
+    $all = $this->getJson("{$this->base}/turns/{$turn->id}/stream")->assertOk()->assertJsonPath('data.done', true)->assertJsonPath('data.truncated', false)->json('data');
+    $events = collect($all['events']);
+
+    expect($events->pluck('seq')->all())->toBe(range(1, $all['head']))
+        ->and($events->pluck('data.seq')->all())->toBe(range(1, $all['head']))
+        ->and($events->pluck('event')->all())->toContain('runtime.tool-started', 'runtime.tool-finished')
+        ->and($events->where('event', 'runtime.delta')->pluck('data.delta')->implode(''))->toBe('Done: it echoed hi.');
+
+    $this->getJson("{$this->base}/turns/{$turn->id}/stream?after_seq={$all['head']}")->assertOk()->assertJsonCount(0, 'data.events');
+
+    $stranger = Workspace::factory()->create();
+    Passport::actingAs($stranger->owner);
+    $this->getJson("/api/v1/workspaces/{$stranger->id}/runtime/turns/{$turn->id}/stream")->assertNotFound();
+});
+
+it('shows how full a chat\'s memory is', function (): void {
+    $empty = $this->getJson("{$this->base}/sessions/{$this->session->id}/context")->assertOk()->json('data.context');
+    RuntimeAgent::fake([str_repeat('A long answer. ', 400)]);
+    resolve(TurnLoop::class)->send($this->session, 'Tell me a lot');
+    $full = $this->getJson("{$this->base}/sessions/{$this->session->id}/context")->assertOk()->json('data.context');
+
+    expect($empty['parts']['conversation'])->toBe(0)
+        ->and($full['parts']['conversation'])->toBeGreaterThan(1500)
+        ->and($full['parts']['tools'])->toBeGreaterThan(0)
+        ->and($full['used_tokens'])->toBe(array_sum($full['parts']))
+        ->and($full['window_tokens'])->toBe(128000);
+});

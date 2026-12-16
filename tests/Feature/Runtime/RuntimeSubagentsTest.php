@@ -19,6 +19,7 @@ use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
+use Laravel\Passport\Passport;
 use Tests\Fakes\FakeSessionHost;
 
 uses(RefreshDatabase::class);
@@ -112,4 +113,27 @@ it('keeps a long sub-agent going while its turn still works, and fails one that 
 
     expect($long->refresh()->status)->toBe(SubagentTaskStatus::Running)
         ->and($quiet->refresh()->status)->toBe(SubagentTaskStatus::Failed);
+});
+
+it('shows the sub-agents a chat has working for it and what each is doing', function (): void {
+    RuntimeAgent::fake([
+        new ToolCallData('call_1', 'invoke_subagent', ['agent' => 'researcher', 'task' => 'Find the capital of France']),
+        'Paris.',
+        'I asked the researcher.',
+    ]);
+    resolve(TurnLoop::class)->send($this->session, 'Delegate it.');
+    Passport::actingAs($this->workspace->owner);
+    $url = "/api/v1/workspaces/{$this->workspace->id}/runtime/sessions/{$this->session->id}/subagent-tasks";
+
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.tasks')
+        ->assertJsonPath('data.tasks.0.target', 'Researcher')
+        ->assertJsonPath('data.tasks.0.status', 'completed')
+        ->assertJsonPath('data.tasks.0.result', 'Paris.')
+        ->assertJsonPath('data.tasks.0.current_tool', null);
+
+    $task = SubagentTask::query()->sole();
+    $task->update(['status' => SubagentTaskStatus::Running]);
+    $task->session->turns()->firstOrFail()->toolCalls()->create(['session_id' => $task->session_id, 'tool_call_id' => 'x', 'tool' => 'web_search', 'arguments' => [], 'status' => 'running']);
+
+    $this->getJson($url)->assertJsonPath('data.tasks.0.current_tool', 'web_search');
 });

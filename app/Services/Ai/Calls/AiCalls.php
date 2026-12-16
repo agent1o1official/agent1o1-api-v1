@@ -15,6 +15,7 @@ use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Ai\AiCallEvent;
 use App\Services\Ai\Routing\AiRouter;
 use App\Services\Ai\Usage\CreditMeter;
+use App\Services\Billing\Credits\CreditHolds;
 use App\Services\Billing\Guardrails\CostGuard;
 use Closure;
 use Illuminate\Support\Collection;
@@ -27,16 +28,20 @@ use InvalidArgumentException;
  * The callback gets the providers to try, first choice first, as Laravel AI
  * takes them. Every provider call it makes is logged by RecordAiCalls; the
  * successful ones are priced together as one turn and charged to the workspace.
- * A call that throws is logged but not charged.
+ * A call that throws is logged but not charged. While a billed call runs, credits
+ * are set aside for it, so work started beside it sees what is left.
  */
 final readonly class AiCalls
 {
+    private const string WORKFLOW_STEP = 'workflow_step';
+
     public function __construct(
         private CostGuard $guard,
         private AiRouter $router,
         private AiCallContext $context,
         private CreditMeter $meter,
         private DeductCredits $deductCredits,
+        private CreditHolds $holds,
     ) {}
 
     /**
@@ -54,7 +59,24 @@ final readonly class AiCalls
     public function run(AiCallRequest $request, Closure $call): AiCallOutcome
     {
         $this->guard->assertCanStart($request->workspace);
+        $billed = $request->charge || $request->feature === self::WORKFLOW_STEP;
 
+        return $this->holds->during($request->workspace, $billed ? config()->integer('billing.holds.ai_call') : 0, fn (): AiCallOutcome => $this->make($request, $call));
+    }
+
+    /**
+     * Route, make, log and charge the call.
+     *
+     * @template TResult
+     *
+     * @param  Closure(array<string, string>): TResult  $call
+     *
+     * @return AiCallOutcome<TResult>
+     *
+     * @throws ModelUnavailable
+     */
+    private function make(AiCallRequest $request, Closure $call): AiCallOutcome
+    {
         $providers = $this->providersFor($request);
         $callId = (string) Str::uuid7();
         $startedAt = microtime(true);
