@@ -7,6 +7,7 @@ namespace App\Services\Workflows\Engine;
 use App\Actions\Workflows\StartWorkflowRun;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Exceptions\Workflows\WorkflowJobLost;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
@@ -21,19 +22,21 @@ final readonly class SubWorkflowCoordinator
         private StartWorkflowRun $start,
         private StepFailureHandler $failures,
         private RunCanceller $canceller,
+        private Nesting $nesting,
     ) {}
 
     /**
-     * Start the child run; a missing or unpublished workflow fails the step.
+     * Start the child run; a missing or unpublished workflow, or one already running this step, fails it.
      *
      * @param  array<string, mixed>  $config
      */
     public function start(Run $run, NodeRun $nodeRun, array $config): void
     {
         $child = Workflow::query()->where('workspace_id', $run->workspace_id)->find(Cast::string($config['workflow_id'] ?? ''));
+        $problem = ! $child instanceof Workflow || ! $child->isPublished() ? 'The referenced sub-workflow does not exist or is not published.' : $this->nesting->problem($run, $child);
 
-        if (! $child instanceof Workflow || ! $child->isPublished()) {
-            $this->fail($run, $nodeRun, 'The referenced sub-workflow does not exist or is not published.');
+        if ($problem !== null || ! $child instanceof Workflow) {
+            $this->failures->fail($run, $nodeRun, RunGraph::of($run), $problem, mayRetry: false);
 
             return;
         }
@@ -48,22 +51,26 @@ final readonly class SubWorkflowCoordinator
     /** Settle the step from its finished child: its output on success, its error otherwise. */
     public function resume(Run $child, NodeRun $nodeRun): void
     {
-        if ($child->status === RunStatus::Completed) {
-            if ($nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Completed, 'output' => $child->output ?? [], 'finished_at' => now()])) {
-                DispatchNextNodesJob::afterSettling($nodeRun->run_id, $nodeRun->id);
-            }
+        if ($child->status !== RunStatus::Completed) {
+            $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), $child->error ?? 'Sub-workflow failed.');
 
             return;
         }
 
-        $this->fail($nodeRun->run, $nodeRun, $child->error ?? 'Sub-workflow failed.');
+        if ($nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Completed, 'output' => $child->output ?? [], 'finished_at' => now()])) {
+            DispatchNextNodesJob::afterSettling($nodeRun->run_id, $nodeRun->id);
+        }
     }
 
-    /** Fail the step and route the failure. */
-    private function fail(Run $run, NodeRun $nodeRun, string $message): void
+    /** Carry a step on whose child finished, or was never started, while the job to tell it was lost. */
+    public function recover(NodeRun $nodeRun): void
     {
-        if ($nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Failed, 'error' => $message, 'finished_at' => now()])) {
-            $this->failures->routeFailureOrFailRun($run, $nodeRun, RunGraph::of($run));
+        $child = $nodeRun->childRuns()->where('created_at', '>=', $nodeRun->started_at)->latest()->latest('id')->first();
+
+        if (! $child instanceof Run) {
+            $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), WorkflowJobLost::step()->getMessage());
+        } elseif ($child->status->isTerminal()) {
+            $this->resume($child, $nodeRun);
         }
     }
 }

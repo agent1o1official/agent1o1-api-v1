@@ -29,7 +29,7 @@ final class ValidateWorkflowTool extends BuilderTool
     public function handle(Request $request): string
     {
         $graph = $this->session->currentGraph();
-        $issues = resolve(GraphValidator::class)->issues($graph['nodes'], $graph['edges'], $this->session->workspace_id);
+        $issues = resolve(GraphValidator::class)->issues($graph['nodes'], $graph['edges'], $this->session->workspace_id, $this->session->workflow_id);
 
         return $issues === [] ? 'The draft is valid and can be published.' : $this->json(['valid' => false, 'issues' => GraphValidator::texts($issues)]);
     }

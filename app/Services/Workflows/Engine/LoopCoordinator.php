@@ -7,12 +7,15 @@ namespace App\Services\Workflows\Engine;
 use App\Actions\Workflows\StartWorkflowRun;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Exceptions\Workflows\WorkflowJobLost;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Templates\TemplatePaths;
 use App\Services\Runs\RunCanceller;
+use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +31,7 @@ final readonly class LoopCoordinator
         private StartWorkflowRun $start,
         private StepFailureHandler $failures,
         private RunCanceller $canceller,
+        private Nesting $nesting,
     ) {}
 
     /**
@@ -38,13 +42,24 @@ final readonly class LoopCoordinator
      */
     public function start(Run $run, NodeRun $nodeRun, array $config, array $context): void
     {
-        $items = array_values(Cast::array(Arr::get($context, Cast::string($config['items_path'] ?? ''), [])));
-        $child = Workflow::query()->where('workspace_id', $run->workspace_id)->find(Cast::string($config['workflow_id'] ?? ''));
+        if ($nodeRun->attempt > 1 && Cast::array($nodeRun->state['items'] ?? []) !== []) {
+            $this->restart($nodeRun);
 
-        if (! $child instanceof Workflow || ! $child->isPublished()) {
-            if ($nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Failed, 'error' => 'The referenced sub-workflow does not exist or is not published.', 'finished_at' => now()])) {
-                $this->failures->routeFailureOrFailRun($run, $nodeRun, RunGraph::of($run));
-            }
+            return;
+        }
+
+        $child = Workflow::query()->where('workspace_id', $run->workspace_id)->find(Cast::string($config['workflow_id'] ?? ''));
+        $items = $this->items($config['items_path'] ?? null, $context);
+        $limit = config()->integer('workflows.max_loop_items');
+        $problem = match (true) {
+            ! $child instanceof Workflow || ! $child->isPublished() => 'The referenced sub-workflow does not exist or is not published.',
+            $items === null => 'There is no list to loop over'.(is_string($config['items_path'] ?? null) && $config['items_path'] !== '' ? " at \"{$config['items_path']}\"" : '').'. Check the path, such as nodes.fetch.rows.',
+            count($items) > $limit => 'This list has '.count($items)." items, and a loop can take up to {$limit}. Split it into smaller lists.",
+            default => $this->nesting->problem($run, $child),
+        };
+
+        if ($problem !== null || ! $child instanceof Workflow || $items === null) {
+            $this->failures->fail($run, $nodeRun, RunGraph::of($run), $problem, mayRetry: false);
 
             return;
         }
@@ -62,7 +77,8 @@ final readonly class LoopCoordinator
             'workflow_id' => $child->id,
             'max_concurrent' => max(1, Cast::int($config['max_concurrent'] ?? 1)),
             'on_item_error' => Cast::string($config['on_item_error'] ?? 'fail_fast') ?: 'fail_fast',
-            'next_index' => 0,
+            'queue' => array_keys($items),
+            'started' => 0,
             'results' => [],
             'errors' => [],
             'failed' => false,
@@ -71,6 +87,77 @@ final readonly class LoopCoordinator
         if ($started) {
             $this->releaseNext($nodeRun);
         }
+    }
+
+    /** Carry a loop on whose items finished, or were never started, while the jobs to tell it were lost. */
+    public function recover(NodeRun $nodeRun): void
+    {
+        $state = Cast::array($nodeRun->state);
+
+        if (Cast::array($state['items'] ?? []) === []) {
+            $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), WorkflowJobLost::step()->getMessage());
+
+            return;
+        }
+
+        $children = $nodeRun->childRuns()->where('created_at', '>=', $nodeRun->started_at)->get()->keyBy('loop_index');
+        $known = Cast::array($state['results'] ?? []) + Cast::array($state['errors'] ?? []);
+
+        foreach ($children as $index => $child) {
+            if ($child->status->isTerminal() && ! array_key_exists($index, $known)) {
+                $this->resume($child, $nodeRun);
+            }
+        }
+
+        $this->requeue($nodeRun, fn (array $state): array => array_filter(array_keys(Cast::array($state['items'] ?? [])), fn (int|string $index): bool => ! $children->has($index)));
+        $this->releaseNext($nodeRun);
+        $this->finish($nodeRun, onlyOnceSettled: true);
+    }
+
+    /** Run the items again that didn't succeed in the attempt before, keeping the results of those that did. */
+    private function restart(NodeRun $nodeRun): void
+    {
+        $this->requeue($nodeRun, fn (array $state): array => array_keys(Cast::array($state['items'] ?? [])), forgetErrors: true);
+        $this->releaseNext($nodeRun);
+        $this->finish($nodeRun, onlyOnceSettled: true);
+    }
+
+    /**
+     * Put items back in line, leaving out those that already have an outcome.
+     *
+     * @param  Closure(array<array-key, mixed>): array<int|string>  $candidates
+     */
+    private function requeue(NodeRun $nodeRun, Closure $candidates, bool $forgetErrors = false): void
+    {
+        DB::transaction(function () use ($nodeRun, $candidates, $forgetErrors): void {
+            $locked = $this->lock($nodeRun);
+
+            if (! $locked instanceof NodeRun) {
+                return;
+            }
+
+            $state = Cast::array($locked->state);
+            $state['errors'] = $forgetErrors ? [] : Cast::array($state['errors'] ?? []);
+            $state['failed'] = ! $forgetErrors && (bool) ($state['failed'] ?? false);
+            $settled = Cast::array($state['results'] ?? []) + $state['errors'];
+            $state['queue'] = array_values(array_filter($candidates($state), fn (int|string $index): bool => ! array_key_exists($index, $settled)));
+            $state['started'] = count(Cast::array($state['items'] ?? [])) - count($state['queue']);
+            $locked->forceFill(['state' => $state])->save();
+        });
+    }
+
+    /**
+     * Get the list to loop over, from a path into the run or a value already filled in; null when there is none.
+     *
+     * @param  array<string, mixed>  $context
+     *
+     * @return ?list<mixed>
+     */
+    private function items(mixed $path, array $context): ?array
+    {
+        $items = is_string($path) ? Arr::get($context, TemplatePaths::normalize($path)) : $path;
+
+        return is_array($items) ? array_values($items) : null;
     }
 
     /** Record a finished item, start the next, and settle the step once all are in or one failed under fail-fast. */
@@ -144,24 +231,27 @@ final readonly class LoopCoordinator
 
             $state = Cast::array($locked->state);
             $items = array_values(Cast::array($state['items'] ?? []));
-            $next = Cast::int($state['next_index'] ?? 0);
-            $inFlight = $next - count(Cast::array($state['results'] ?? [])) - count(Cast::array($state['errors'] ?? []));
+            $queue = Cast::array($state['queue'] ?? []);
+            $started = Cast::int($state['started'] ?? 0);
+            $inFlight = $started - count(Cast::array($state['results'] ?? [])) - count(Cast::array($state['errors'] ?? []));
 
-            if ((bool) ($state['failed'] ?? false) || $inFlight >= Cast::int($state['max_concurrent'] ?? 1) || $next >= count($items)) {
+            if ((bool) ($state['failed'] ?? false) || $inFlight >= Cast::int($state['max_concurrent'] ?? 1) || $queue === []) {
                 return null;
             }
 
-            $state['next_index'] = $next + 1;
+            $next = Cast::int(array_shift($queue));
+            $state['queue'] = $queue;
+            $state['started'] = $started + 1;
             $locked->forceFill(['state' => $state])->save();
 
-            return ['index' => $next, 'item' => $items[$next], 'workflow_id' => Cast::string($state['workflow_id'] ?? '')];
+            return ['index' => $next, 'item' => $items[$next] ?? null, 'workflow_id' => Cast::string($state['workflow_id'] ?? '')];
         });
     }
 
     /** Settle the step from its items: failed when any failed unless set to continue. */
     private function finish(NodeRun $nodeRun, bool $onlyOnceSettled): void
     {
-        $settled = DB::transaction(function () use ($nodeRun, $onlyOnceSettled): ?NodeRun {
+        $settled = DB::transaction(function () use ($nodeRun, $onlyOnceSettled): ?array {
             $locked = $this->lock($nodeRun);
 
             if (! $locked instanceof NodeRun) {
@@ -181,24 +271,28 @@ final readonly class LoopCoordinator
             $output = ['results' => $results, 'errors' => $errors];
             $failed = $errors !== [] && ($state['on_item_error'] ?? 'fail_fast') !== 'continue';
 
-            $locked->forceFill($failed
-                ? ['status' => NodeRunStatus::Failed, 'error' => 'One or more loop items failed.', 'output' => $output, 'finished_at' => now()]
-                : ['status' => NodeRunStatus::Completed, 'output' => $output, 'finished_at' => now()])->save();
+            if ($failed) {
+                return [$locked, $output];
+            }
 
-            return $locked;
+            $locked->forceFill(['status' => NodeRunStatus::Completed, 'output' => $output, 'finished_at' => now(), 'pending_advance' => true])->save();
+
+            return [$locked, $output];
         });
 
-        if (! $settled instanceof NodeRun) {
+        if ($settled === null) {
             return;
         }
 
-        if ($settled->status === NodeRunStatus::Completed) {
-            DispatchNextNodesJob::afterSettling($settled->run_id, $settled->id);
+        [$step, $output] = $settled;
+
+        if ($step->status === NodeRunStatus::Completed) {
+            DispatchNextNodesJob::afterSettling($step->run_id, $step->id);
 
             return;
         }
 
-        $this->failures->routeFailureOrFailRun($settled->run, $settled, RunGraph::of($settled->run));
+        $this->failures->fail($step->run, $step, RunGraph::of($step->run), 'One or more loop items failed.', attributes: ['output' => $output]);
     }
 
     /**

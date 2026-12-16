@@ -172,7 +172,7 @@ it('keeps keys and tokens out of a failed step\'s error', function (): void {
     $step->forceFill(['status' => NodeRunStatus::Running, 'callback_token' => null])->save();
     $graph = RunGraph::of($run);
 
-    resolve(StepFailureHandler::class)->handle($run, $step, RunGraph::node($graph, 'hold'), $graph, new RuntimeException(
+    resolve(StepFailureHandler::class)->handle($run, $step, $graph, new RuntimeException(
         'GET https://api.example.test/items?api_key=abc123def456 failed: key sk-abcdefghijklmnop1234, Bearer abcdefghijklmnopqrstu, platform-secret-value-123'
     ));
 

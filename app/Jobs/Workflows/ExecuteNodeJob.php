@@ -21,6 +21,9 @@ final class ExecuteNodeJob implements ShouldQueue
 {
     use Queueable;
 
+    /** Whether this copy was queued after the first was lost. */
+    public bool $afterLoss = false;
+
     /**
      * Create a new job instance on the workflow steps' own queue.
      */
@@ -52,6 +55,6 @@ final class ExecuteNodeJob implements ShouldQueue
     /** Recover the step when the job stopped without finishing. */
     public function failed(?Throwable $exception): void
     {
-        resolve(LostJobRecovery::class)->afterLostStep($this->nodeRunId);
+        resolve(LostJobRecovery::class)->afterLostStep($this->nodeRunId, $this->afterLoss, $this->pastBreakpoint);
     }
 }

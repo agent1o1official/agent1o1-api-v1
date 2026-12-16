@@ -57,7 +57,7 @@ final readonly class DryRunner
         $inputs = array_map(fn (array $output): array => ['value' => $output['value'] ?? '<string>'], WorkflowIo::inputOutputs($graph, $input));
         $context = ['input' => $input, 'nodes' => $inputs];
         $unknownShapes = [];
-        $findings = $this->alwaysAndOnErrorFindings($graph['edges']);
+        $findings = [...$this->alwaysAndOnErrorFindings($graph['edges']), ...$this->parallelFindings($graph)];
         $unverified = [];
         $steps = [];
 
@@ -67,6 +67,10 @@ final readonly class DryRunner
 
             foreach ($config as $field => $value) {
                 foreach ($this->unresolvedPaths([$field => $value], $context) as $path) {
+                    if (isset($config['_loop']) && preg_match('/^input\.(item|index)(\.|$)/', $path) === 1) {
+                        continue;
+                    }
+
                     $source = $this->referencedStep($path);
 
                     if ($source !== null && isset($unknownShapes[$source])) {
@@ -84,7 +88,7 @@ final readonly class DryRunner
             $output = match ($node['type']) {
                 WorkflowInputNode::TYPE => $inputs[$key],
                 WorkflowOutputNode::TYPE => ['value' => $this->templates->resolve($config['value'] ?? null, $context)],
-                default => $this->sampleOutput($node, $workspace),
+                default => isset($config['_loop']) ? null : $this->sampleOutput($node, $workspace),
             };
 
             if ($output === null) {
@@ -125,7 +129,7 @@ final readonly class DryRunner
             }
         }
 
-        $queue = GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), $adjacency);
+        $queue = GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), $graph['edges']);
         $order = [];
 
         while ($queue !== []) {
@@ -191,6 +195,59 @@ final readonly class DryRunner
         }
 
         return $findings;
+    }
+
+    /**
+     * Flag a plain step that branches running side by side lead into: it runs when the first arrives, without what the others bring.
+     *
+     * Branches that split at a Router, Switch or Filter, or on whether a step failed, never both arrive, so they are left alone.
+     *
+     * @param  Graph  $graph
+     *
+     * @return list<ValidationIssue>
+     */
+    private function parallelFindings(array $graph): array
+    {
+        $types = array_column($graph['nodes'], 'type', 'key');
+        /** @var array<string, array<array-key, string>> $turns */
+        $turns = [];
+        $findings = [];
+
+        foreach ($this->order($graph) as $key) {
+            $arrivals = [];
+
+            foreach ($graph['edges'] as $edge) {
+                if ($edge['to'] === $key) {
+                    $arrivals[] = [$edge['from'] => $edge['condition'] ?? ($types[$edge['from']] === 'filter' ? 'passed' : 'ok')] + ($turns[$edge['from']] ?? []);
+                }
+            }
+
+            $turns[$key] = $arrivals === [] ? [] : array_intersect_assoc(...$arrivals);
+
+            if ($types[$key] !== 'join_paths' && $this->anyTogether($arrivals)) {
+                $findings[] = new ValidationIssue('Branches that run side by side meet here, so this step runs when the first one arrives, without the others\' results. Add a Merge Results step before it to wait for all of them.', $key, detail: "Node [{$key}] is reached by parallel branches and runs on the first to arrive. Put a join_paths node before it to wait for all.");
+            }
+        }
+
+        return $findings;
+    }
+
+    /**
+     * Determine whether two ways into a step can both be taken in one run: no step before them sent the run only one way.
+     *
+     * @param  list<array<array-key, string>>  $arrivals  the branch taken at each step on the way
+     */
+    private function anyTogether(array $arrivals): bool
+    {
+        foreach ($arrivals as $index => $first) {
+            foreach (array_slice($arrivals, $index + 1) as $second) {
+                if (array_diff_assoc(array_intersect_key($first, $second), $second) === [] && $first !== $second) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** Get the step a nodes.<key> path reads from. */

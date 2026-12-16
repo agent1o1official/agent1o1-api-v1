@@ -43,7 +43,7 @@ class TransformNode implements DeclaresEffect, Node
             'type' => 'object',
             'required' => ['mapping'],
             'properties' => [
-                'mapping' => Field::keyValue('Fields', 'Each output key is set from a path into the run, e.g. nodes.fetch.output.email or input.name.'),
+                'mapping' => Field::keyValue('Fields', 'Each output key is set from a path into the run, e.g. nodes.fetch.email or input.name.'),
             ],
         ];
     }

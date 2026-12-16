@@ -97,6 +97,22 @@ class Run extends Model
     }
 
     /**
+     * Get a run's id and those of the runs it is inside of, the outermost last.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function lineageOf(string $id): array
+    {
+        $lineage = [$id];
+
+        while (is_string($parent = self::query()->whereKey(end($lineage))->value('parent_run_id')) && ! in_array($parent, $lineage, true)) {
+            $lineage[] = $parent;
+        }
+
+        return $lineage;
+    }
+
+    /**
      * Get the run that started this one.
      *
      * @return BelongsTo<self, $this>

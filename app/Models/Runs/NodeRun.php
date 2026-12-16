@@ -75,11 +75,17 @@ class NodeRun extends Model
     /**
      * Move the step on only when it is in one of the given statuses; false when another worker moved it first.
      *
+     * One that settles is marked as still owing what follows it in the same write, so the run can't end in between.
+     *
      * @param  list<NodeRunStatus>  $from
      * @param  array<string, mixed>  $attributes
      */
     public function transitionFrom(array $from, array $attributes): bool
     {
+        if (in_array($attributes['status'] ?? null, [NodeRunStatus::Completed, NodeRunStatus::Failed], true)) {
+            $attributes['pending_advance'] = true;
+        }
+
         $moved = DB::transaction(function () use ($from, $attributes): bool {
             $current = self::query()->whereKey($this->getKey())->lockForUpdate()->first();
 

@@ -30,18 +30,17 @@ final class DispatchNextNodesJob implements ShouldQueue
     public function __construct(
         public string $runId,
         public ?string $settledNodeRunId = null,
-        public bool $continueOnError = false,
     ) {
         $this->onConnection(config()->string('queue.workflows_connection'));
         $this->onQueue('workflows-dispatch');
     }
 
     /** Queue the moving-on after a step settled, marking the step as still owing its successors so the run can't finish in between. */
-    public static function afterSettling(string $runId, string $settledNodeRunId, bool $continueOnError = false): PendingDispatch
+    public static function afterSettling(string $runId, string $settledNodeRunId): PendingDispatch
     {
         NodeRun::query()->whereKey($settledNodeRunId)->update(['pending_advance' => true]);
 
-        return dispatch(new self($runId, $settledNodeRunId, $continueOnError));
+        return dispatch(new self($runId, $settledNodeRunId));
     }
 
     /** Move the run on. */
@@ -64,7 +63,7 @@ final class DispatchNextNodesJob implements ShouldQueue
         $settled = NodeRun::query()->find($this->settledNodeRunId);
 
         if ($settled instanceof NodeRun) {
-            $advancer->advance($run, $settled, $graph, $this->continueOnError);
+            $advancer->advance($run, $settled, $graph);
         }
     }
 

@@ -16,7 +16,6 @@ use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
-use App\Models\Workflows\WorkflowEdge;
 use App\Services\Ai\Calls\ProviderErrorMessage;
 use App\Services\Integrations\Secrets\PlatformSecrets;
 use App\Services\Runs\RunCanceller;
@@ -28,7 +27,6 @@ use Throwable;
  * The error it keeps is the one a member can act on, scrubbed of the step's secrets, the platform's credentials and anything key-shaped.
  *
  * @phpstan-import-type Graph from Workflow
- * @phpstan-import-type GraphNode from Workflow
  */
 final readonly class StepFailureHandler
 {
@@ -40,26 +38,33 @@ final readonly class StepFailureHandler
     /**
      * Handle a step that threw; bad input and the run's credit cap are never retried.
      *
-     * @param  GraphNode  $node
      * @param  Graph  $graph
      * @param  list<string>  $secretValues
      */
-    public function handle(Run $run, NodeRun $nodeRun, array $node, array $graph, Throwable $e, array $secretValues = []): void
+    public function handle(Run $run, NodeRun $nodeRun, array $graph, Throwable $e, array $secretValues = []): void
     {
-        $options = StepOptions::fromNodeConfig($node['config']);
-        $message = $this->secrets->redact(ProviderErrorMessage::for($e), $secretValues);
+        $this->fail($run, $nodeRun, $graph, $this->secrets->redact(ProviderErrorMessage::for($e), $secretValues), mayRetry: ! $e instanceof InvalidNodeInput && ! $e instanceof RunBudgetExceeded);
+    }
 
-        if ($nodeRun->attempt < $options->maxAttempts && ! $e instanceof InvalidNodeInput && ! $e instanceof RunBudgetExceeded) {
-            $this->retry($nodeRun, $options, $message);
+    /**
+     * Retry a step that went wrong while it has attempts left, or fail it and route the failure; one already moved on is left alone.
+     *
+     * @param  Graph  $graph
+     * @param  array<string, mixed>  $attributes  what a failed step also keeps
+     */
+    public function fail(Run $run, NodeRun $nodeRun, array $graph, string $message, NodeRunStatus $from = NodeRunStatus::Running, bool $mayRetry = true, array $attributes = []): void
+    {
+        $options = StepOptions::fromNodeConfig(RunGraph::node($graph, $nodeRun->key)['config']);
+
+        if ($mayRetry && $nodeRun->attempt < $options->maxAttempts) {
+            $this->retry($nodeRun, $options, $message, $from);
 
             return;
         }
 
-        if (! $nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Failed, 'error' => $message, 'finished_at' => now()])) {
-            return;
+        if ($nodeRun->transitionFrom([$from], [...$attributes, 'status' => NodeRunStatus::Failed, 'error' => $message, 'finished_at' => now(), 'callback_token' => null])) {
+            $this->routeFailureOrFailRun($run, $nodeRun, $graph);
         }
-
-        $this->routeFailureOrFailRun($run, $nodeRun, $graph, $options->continueOnError);
     }
 
     /**
@@ -67,12 +72,10 @@ final readonly class StepFailureHandler
      *
      * @param  Graph  $graph
      */
-    public function routeFailureOrFailRun(Run $run, NodeRun $nodeRun, array $graph, bool $continueOnError = false): void
+    public function routeFailureOrFailRun(Run $run, NodeRun $nodeRun, array $graph): void
     {
-        $hasErrorEdge = array_any($graph['edges'], fn (array $edge): bool => $edge['from'] === $nodeRun->key && $edge['condition'] === WorkflowEdge::ERROR_CONDITION);
-
-        if ($hasErrorEdge || $continueOnError) {
-            DispatchNextNodesJob::afterSettling($run->id, $nodeRun->id, $continueOnError && ! $hasErrorEdge);
+        if (RunGraph::handlesError($graph, $nodeRun->key) || RunGraph::carriesOn($graph, $nodeRun->key)) {
+            DispatchNextNodesJob::afterSettling($run->id, $nodeRun->id);
 
             return;
         }
@@ -107,15 +110,26 @@ final readonly class StepFailureHandler
         event(new RunFailed($run));
     }
 
-    /** Put the step back to pending and run it again after an exponential, jittered wait. */
-    private function retry(NodeRun $nodeRun, StepOptions $options, string $message): void
+    /** Get the longest a step's next attempt may wait in the queue, in seconds. */
+    public static function longestWait(NodeRun $nodeRun): int
     {
-        $base = max($options->retryDelaySeconds, 1);
-        $exponential = min($base * (2 ** ($nodeRun->attempt - 1)), 3600);
-        $delay = max(0, (int) round($exponential + $exponential * random_int(-25, 25) / 100));
+        return $nodeRun->attempt < 2 ? 0 : (int) ceil(self::backoff($nodeRun->attempt - 1, $nodeRun->retry_delay_seconds) * 1.25);
+    }
 
-        if ($nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::Pending, 'attempt' => $nodeRun->attempt + 1, 'error' => $message])) {
+    /** Put the step back to pending and run it again after an exponential, jittered wait. */
+    private function retry(NodeRun $nodeRun, StepOptions $options, string $message, NodeRunStatus $from): void
+    {
+        $backoff = self::backoff($nodeRun->attempt, $options->retryDelaySeconds);
+        $delay = max(0, (int) round($backoff + $backoff * random_int(-25, 25) / 100));
+
+        if ($nodeRun->transitionFrom([$from], ['status' => NodeRunStatus::Pending, 'attempt' => $nodeRun->attempt + 1, 'error' => $message, 'output' => null, 'callback_token' => null, 'callback_expires_at' => null])) {
             dispatch(new ExecuteNodeJob($nodeRun->id))->delay(now()->addSeconds($delay));
         }
+    }
+
+    /** Get the seconds to wait after an attempt, before any jitter. */
+    private static function backoff(int $attempt, int $delaySeconds): int
+    {
+        return (int) min(max($delaySeconds, 1) * (2 ** ($attempt - 1)), 3600);
     }
 }

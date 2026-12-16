@@ -30,15 +30,15 @@ final class JoinResults
     public const int MAX_BYTES = 1_000_000;
 
     /**
-     * Get how the join combines, waiting and returning nothing unless set.
+     * Get how the join combines: by step name unless set, as its settings say.
      *
      * @param  array<string, mixed>  $config
      */
     public static function mode(array $config): string
     {
-        $mode = Cast::string($config['combine'] ?? self::NONE);
+        $mode = Cast::string($config['combine'] ?? self::BY_STEP);
 
-        return in_array($mode, [self::NONE, self::BY_STEP, self::LIST], true) ? $mode : self::NONE;
+        return in_array($mode, [self::NONE, self::BY_STEP, self::LIST], true) ? $mode : self::BY_STEP;
     }
 
     /**

@@ -18,8 +18,9 @@ final class InspectNodeSchemaTool extends BuilderTool
         'human_approval' => 'Pauses the run until a person approves or rejects. Approval continues along its normal edges; a rejection fails the step, so add an "error" edge to handle it.',
         'wait' => 'Pauses the run until its callback URL is called or the wait times out. A timeout fails the step: add an "error" edge to handle it.',
         'subflow' => 'Runs another published workflow (workflow_id from list_workflows) with "input" keyed by its input names; its outputs come back under its output names. A failed child fails the step.',
-        'loop' => 'Runs a published workflow once per item of a list (items_path), and continues when every run finishes, with their results as a list.',
-        'join_paths' => 'Waits for every branch that leads into it before continuing, and merges their results. Place it where parallel branches meet.',
+        'loop' => 'Runs a published workflow once per item of a list (items_path), and continues when every run finishes, with their results as a list. A path that leads to no list fails the step.',
+        'filter' => 'Goes on along normal edges, or ones with the condition "passed", only when the check passes; an edge with the condition "failed" is taken otherwise.',
+        'join_paths' => 'Waits for every branch that leads into it before continuing, and merges their results. Place it where parallel branches meet, as any other node there runs when the first one arrives. The branches of a router, switch or filter can meet in any node, since only one is taken.',
     ];
 
     /** Get the tool's name. */

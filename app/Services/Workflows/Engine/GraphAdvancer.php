@@ -22,10 +22,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Move a run through its pinned graph: start the entry steps, and after each step settles, create the steps it leads to.
  *
- * Every step that can no longer run is recorded as skipped, so the run knows
- * when it is done. A Join Paths step waits until every branch feeding it has
- * settled. Creating a step is idempotent per run and key, so two branches
- * reaching the same step create it once.
+ * A step runs as soon as one connection into it is taken, and is recorded as
+ * skipped once none can be any more, so branches can meet again in a plain
+ * step. A Join Paths step waits until every branch feeding it has settled.
+ * Creating a step is idempotent per run and key, so two branches reaching the
+ * same step create it once, and deciding what a step leads to again is safe.
  *
  * @phpstan-import-type Graph from Workflow
  * @phpstan-import-type GraphEdge from Workflow
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\DB;
 final readonly class GraphAdvancer
 {
     public const string JOIN_PATHS = 'join_paths';
+
+    private const string FILTER = 'filter';
 
     private const array TERMINAL = [NodeRunStatus::Completed, NodeRunStatus::Failed, NodeRunStatus::Skipped, NodeRunStatus::Cancelled];
 
@@ -56,7 +59,7 @@ final readonly class GraphAdvancer
                 return [];
             }
 
-            $entryKeys = GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), GraphValidator::adjacency($graph['edges']));
+            $entryKeys = GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), $graph['edges']);
 
             if ($run->entry_node_key !== null && in_array($run->entry_node_key, $entryKeys, true)) {
                 $entryKeys = $this->startFromTrigger($run, $run->entry_node_key, $entryKeys, $graph);
@@ -74,40 +77,22 @@ final readonly class GraphAdvancer
      *
      * @param  Graph  $graph
      */
-    public function advance(Run $run, NodeRun $settled, array $graph, bool $continueOnError = false): void
+    public function advance(Run $run, NodeRun $settled, array $graph): void
     {
         if ($run->status->isTerminal()) {
             return;
         }
 
-        $created = DB::transaction(function () use ($run, $settled, $graph, $continueOnError): array {
+        $created = DB::transaction(function () use ($run, $settled, $graph): array {
             $locked = Run::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status->isTerminal()) {
                 return [];
             }
 
-            $matched = [];
-            $joinsMadeReady = [];
-
-            foreach ($graph['edges'] as $edge) {
-                if ($edge['from'] !== $settled->key) {
-                    continue;
-                }
-
-                if ($this->edgeMatches($edge, $settled, $continueOnError)) {
-                    $matched[] = $edge['to'];
-                } else {
-                    array_push($joinsMadeReady, ...$this->skip($run, $edge['to'], $graph));
-                }
-            }
-
-            $ready = array_filter($matched, fn (string $key): bool => $this->joinReadiness($run, $key, $graph) === true);
-            $created = $this->createPending($run, array_values(array_unique([...$ready, ...$joinsMadeReady])), $graph);
-
             NodeRun::query()->whereKey($settled->id)->update(['pending_advance' => false]);
 
-            return $created;
+            return $this->createPending($run, $this->readyAfter($run, $settled->key, $graph), $graph);
         });
 
         $this->dispatch($created);
@@ -177,58 +162,83 @@ final readonly class GraphAdvancer
     }
 
     /**
-     * Get whether a step may be created: a join waits (null) until every feeding branch settled, then runs if one arrived or is skipped.
+     * Get the steps a settled step makes ready, recording as skipped those nothing can lead to any more, and on past them.
+     *
+     * @param  Graph  $graph
+     *
+     * @return list<string>
+     */
+    private function readyAfter(Run $run, string $settledKey, array $graph): array
+    {
+        $ready = [];
+        $settled = [$settledKey];
+
+        while ($settled !== []) {
+            $from = array_shift($settled);
+
+            foreach (array_unique(array_column(array_filter($graph['edges'], fn (array $edge): bool => $edge['from'] === $from), 'to')) as $key) {
+                $readiness = $this->readiness($run, $key, $graph);
+
+                if ($readiness === true) {
+                    $ready[$key] = true;
+                } elseif ($readiness === false && $this->createSkipped($run, $key, RunGraph::node($graph, $key)['type'])) {
+                    $settled[] = $key;
+                }
+            }
+        }
+
+        return array_map(strval(...), array_keys($ready));
+    }
+
+    /**
+     * Get whether a step runs (true), never will (false), or can't be told yet (null).
+     *
+     * A step that settled but hasn't moved the run on yet, such as a Delay still passing, hasn't reached this one.
      *
      * @param  Graph  $graph
      */
-    private function joinReadiness(Run $run, string $key, array $graph): ?bool
+    private function readiness(Run $run, string $key, array $graph): ?bool
     {
-        if (RunGraph::node($graph, $key)['type'] !== self::JOIN_PATHS) {
-            return true;
-        }
-
-        $incoming = array_values(array_filter($graph['edges'], fn (array $edge): bool => $edge['to'] === $key && $edge['condition'] !== WorkflowEdge::ERROR_CONDITION));
-
-        if ($incoming === []) {
-            return true;
-        }
-
-        $sourceKeys = array_values(array_unique(array_column($incoming, 'from')));
-        $sources = $run->nodeRuns()->whereIn('key', $sourceKeys)->get()->keyBy('key');
-
-        if ($sources->count() < count($sourceKeys) || $sources->contains(fn (NodeRun $source): bool => ! in_array($source->status, self::TERMINAL, true))) {
-            return null;
-        }
+        $incoming = array_values(array_filter($graph['edges'], fn (array $edge): bool => $edge['to'] === $key));
+        $sources = $run->nodeRuns()->whereIn('key', array_unique(array_column($incoming, 'from')))->get()->keyBy('key');
+        $isTaken = false;
+        $isOpen = false;
 
         foreach ($incoming as $edge) {
             $source = $sources->get($edge['from']);
 
-            if ($source instanceof NodeRun && $source->status !== NodeRunStatus::Skipped && $this->edgeMatches($edge, $source)) {
-                return true;
+            if (! $source instanceof NodeRun || $source->pending_advance || ! in_array($source->status, self::TERMINAL, true)) {
+                $isOpen = true;
+            } elseif ($this->edgeMatches($edge, $source, $graph)) {
+                $isTaken = true;
             }
         }
 
-        return false;
+        if (RunGraph::node($graph, $key)['type'] === self::JOIN_PATHS) {
+            return $isOpen ? null : $isTaken;
+        }
+
+        return $isTaken ? true : ($isOpen ? null : false);
     }
 
     /**
      * Determine whether a connection is taken: error connections on failure, plain ones on success, conditioned ones when the result matches.
      *
+     * A plain connection is also taken past a failure the step is set to carry on from, and never from a Filter that didn't pass.
+     *
      * @param  GraphEdge  $edge
+     * @param  Graph  $graph
      */
-    private function edgeMatches(array $edge, NodeRun $settled, bool $continueOnError = false): bool
+    private function edgeMatches(array $edge, NodeRun $settled, array $graph): bool
     {
         $isError = $edge['condition'] === WorkflowEdge::ERROR_CONDITION;
 
-        if ($settled->status === NodeRunStatus::Failed) {
-            return $isError || ($continueOnError && $edge['condition'] === null);
-        }
-
-        if ($isError) {
-            return false;
-        }
-
-        return $edge['condition'] === null || ($settled->output['result'] ?? null) === $edge['condition'];
+        return match (true) {
+            $settled->status === NodeRunStatus::Failed => $isError || ($edge['condition'] === null && RunGraph::carriesOn($graph, $settled->key)),
+            $settled->status !== NodeRunStatus::Completed, $isError => false,
+            $edge['condition'] === null => $settled->type !== self::FILTER || ($settled->output['passed'] ?? true) !== false,
+            default => ($settled->output['result'] ?? null) === $edge['condition'],
+        };
     }
 
     /**
@@ -266,44 +276,6 @@ final readonly class GraphAdvancer
         }
 
         return $created;
-    }
-
-    /**
-     * Record a step and everything only it leads to as skipped, and get the joins this made ready.
-     *
-     * @param  Graph  $graph
-     *
-     * @return list<string>
-     */
-    private function skip(Run $run, string $key, array $graph): array
-    {
-        $type = RunGraph::node($graph, $key)['type'];
-
-        if ($type === '') {
-            return [];
-        }
-
-        if ($type === self::JOIN_PATHS) {
-            $readiness = $this->joinReadiness($run, $key, $graph);
-
-            if ($readiness !== false) {
-                return $readiness === true ? [$key] : [];
-            }
-        }
-
-        if (! $this->createSkipped($run, $key, $type)) {
-            return [];
-        }
-
-        $ready = [];
-
-        foreach ($graph['edges'] as $edge) {
-            if ($edge['from'] === $key) {
-                array_push($ready, ...$this->skip($run, $edge['to'], $graph));
-            }
-        }
-
-        return $ready;
     }
 
     /** Record a step as skipped, unless it already exists. */

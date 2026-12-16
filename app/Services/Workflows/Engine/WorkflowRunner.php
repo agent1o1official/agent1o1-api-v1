@@ -81,9 +81,20 @@ final readonly class WorkflowRunner
 
         $graph = RunGraph::of($run);
         $node = RunGraph::node($graph, $nodeRun->key, $nodeRun->type);
-        $context = $this->context($run, $nodeRun, $graph);
-        $secrets = $this->secrets->forConfig($run->workspace_id, EditorMetadata::strip($node['config']));
-        $config = Cast::array($this->templates->resolve(EditorMetadata::strip($node['config']), [...$context, ...$secrets->context()]));
+
+        try {
+            $context = $this->context($run, $nodeRun, $graph);
+            $secrets = $this->secrets->forConfig($run->workspace_id, EditorMetadata::strip($node['config']));
+            $config = Cast::array($this->templates->resolve(EditorMetadata::strip($node['config']), [...$context, ...$secrets->context()]));
+        } catch (Throwable $e) {
+            report($e);
+
+            if ($nodeRun->transitionFrom([NodeRunStatus::Pending], ['status' => NodeRunStatus::Running, 'started_at' => now()])) {
+                $this->failures->handle($run, $nodeRun, $graph, $e);
+            }
+
+            return;
+        }
 
         if (! $pastBreakpoint && $this->breakpoints->shouldPause($run, $nodeRun)) {
             $this->breakpoints->pause($nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues())));
@@ -129,12 +140,10 @@ final readonly class WorkflowRunner
         return $nodeRun;
     }
 
-    /** Fail a waiting step whose work finished badly, routing the failure as the step's error handling says. */
+    /** Fail a waiting step whose work finished badly, retrying it or routing the failure as the step's error handling says. */
     public function failCallback(NodeRun $nodeRun, string $error): void
     {
-        if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Failed, 'error' => mb_substr($error, 0, 2000), 'finished_at' => now(), 'callback_token' => null])) {
-            $this->failures->routeFailureOrFailRun($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run));
-        }
+        $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), mb_substr($error, 0, 2000), NodeRunStatus::AwaitingCallback);
     }
 
     /** Settle a waiting step past its deadline: carry on when it is set to, otherwise fail it. */
@@ -155,9 +164,7 @@ final readonly class WorkflowRunner
             return;
         }
 
-        if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Failed, 'error' => 'Wait timed out.', 'finished_at' => now(), 'callback_token' => null])) {
-            $this->failures->routeFailureOrFailRun($run, $nodeRun, $graph);
-        }
+        $this->failures->fail($run, $nodeRun, $graph, 'Wait timed out.', NodeRunStatus::AwaitingCallback, mayRetry: false);
     }
 
     /** Carry on or fail the workflow step an approval was holding, once it is decided, expired or withdrawn. */
@@ -258,7 +265,7 @@ final readonly class WorkflowRunner
         } catch (Throwable $e) {
             Log::warning('Workflow step failed.', ['run_id' => $run->id, 'node_key' => $nodeRun->key, 'node_type' => $nodeRun->type, 'attempt' => $nodeRun->attempt, 'error' => $this->redactor->redactString($e->getMessage(), $secrets->sensitiveValues())]);
 
-            $this->failures->handle($run, $nodeRun, $node, $graph, $e, $secrets->sensitiveValues());
+            $this->failures->handle($run, $nodeRun, $graph, $e, $secrets->sensitiveValues());
         }
     }
 
@@ -329,19 +336,34 @@ final readonly class WorkflowRunner
     /**
      * Get the run's data for templates: its input, how it started, and every completed step's output, Input steps seeded from the input.
      *
+     * An item of a step with loop mode on also sees what the step itself would: the outer run's input and steps.
+     *
      * @param  Graph  $graph
      *
      * @return array{input: array<string, mixed>, nodes: array<string, mixed>, run: array{id: string, trigger_type: string}}
      */
-    private function context(Run $run, NodeRun $nodeRun, array $graph): array
+    private function context(Run $run, ?NodeRun $nodeRun, array $graph): array
     {
+        $outer = $this->outerContext($run);
         /** @var array<string, mixed> $outputs */
-        $outputs = $run->nodeRuns()->where('status', NodeRunStatus::Completed)->whereKeyNot($nodeRun->id)->pluck('output', 'key')->all();
+        $outputs = $run->nodeRuns()->where('status', NodeRunStatus::Completed)->when($nodeRun instanceof NodeRun, fn (Builder $query): Builder => $query->whereKeyNot($nodeRun?->id))->pluck('output', 'key')->all();
 
         return [
-            'input' => $run->input ?? [],
-            'nodes' => [...WorkflowIo::inputOutputs($graph, $run->input ?? []), ...$outputs],
+            'input' => [...$outer['input'], ...$run->input ?? []],
+            'nodes' => [...$outer['nodes'], ...WorkflowIo::inputOutputs($graph, $run->input ?? []), ...$outputs],
             'run' => ['id' => $run->id, 'trigger_type' => $run->trigger_type],
         ];
+    }
+
+    /**
+     * Get what the run around a looped step's item sees, or nothing for any other run.
+     *
+     * @return array{input: array<string, mixed>, nodes: array<string, mixed>}
+     */
+    private function outerContext(Run $run): array
+    {
+        $outer = $run->parent_run_id !== null && Workflow::query()->whereKey($run->workflow_id)->where('is_internal', true)->exists() ? Run::query()->find($run->parent_run_id) : null;
+
+        return $outer instanceof Run ? array_intersect_key($this->context($outer, null, RunGraph::of($outer)), ['input' => true, 'nodes' => true]) : ['input' => [], 'nodes' => []];
     }
 }

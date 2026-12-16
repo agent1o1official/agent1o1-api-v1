@@ -25,7 +25,7 @@ final class WorkflowValidationController extends Controller
         abort_if($workflow->workspace_id !== $workspace->id, 404);
 
         $graph = $request->graph($workflow);
-        $issues = $validator->issues($graph['nodes'], $graph['edges'], $workspace->id);
+        $issues = $validator->issues($graph['nodes'], $graph['edges'], $workspace->id, $workflow->id);
 
         return ApiResponse::success([
             'valid' => $issues === [],

@@ -51,7 +51,7 @@ final readonly class PublishRequests
         throw_if($workflow->isPublished() && ! $workflow->has_unpublished_changes, PublishReviewRefused::class, "There's nothing to review: the draft is the same as the live version.");
 
         $graph = $workflow->draftGraph();
-        $issues = $this->validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id);
+        $issues = $this->validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id, $workflow->id);
 
         if ($issues !== []) {
             throw new WorkflowInvalid($issues);

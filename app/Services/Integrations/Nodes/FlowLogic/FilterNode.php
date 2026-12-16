@@ -44,7 +44,7 @@ final class FilterNode implements DeclaresEffect, Node
     public function configSchema(): array
     {
         return ['type' => 'object', 'required' => ['path', 'operator'], 'properties' => [
-            'path' => Field::text('Value to check', 'A path into the run, e.g. input.status or nodes.fetch.output.total.', 'input.status'),
+            'path' => Field::text('Value to check', 'A path into the run, e.g. input.status or nodes.fetch.total.', 'input.status'),
             'operator' => Field::select('Condition', ConditionEvaluator::OPERATORS, default: 'equals'),
             'value' => ['title' => 'Compare to', 'description' => 'Not needed for Is empty, Is not empty, Is true or Is false.', 'x-widget' => 'text'],
         ]];

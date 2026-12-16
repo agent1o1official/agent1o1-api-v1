@@ -32,7 +32,7 @@ final class LoopNode extends EngineNode implements DeclaresOutputSchema
     public function configSchema(): array
     {
         return ['type' => 'object', 'required' => ['items_path', 'workflow_id'], 'properties' => [
-            'items_path' => Field::text('List to loop over', 'A path to a list in the run, e.g. nodes.fetch.output.rows.', 'nodes.fetch.output.rows'),
+            'items_path' => Field::text('List to loop over', 'A path to a list in the run, e.g. nodes.fetch.rows.', 'nodes.fetch.rows'),
             'workflow_id' => Field::dynamic('Workflow to run per item', 'workspace.workflows', allowCustom: false),
             'max_concurrent' => Field::integer('Items at once', 'How many items run in parallel.', 1, 1, 50),
             'on_item_error' => Field::select('If an item fails', ['fail_fast' => 'Stop the loop', 'continue' => 'Skip it and continue', 'collect_errors' => 'Continue and collect errors'], default: 'fail_fast'),

@@ -153,7 +153,7 @@ final readonly class BuilderAssistant
     public function suggestImprovements(WorkflowBuilderSession $session, User $member, ?ModelCatalog $model): array
     {
         $graph = $session->currentGraph();
-        $issues = GraphValidator::texts($this->validator->issues($graph['nodes'], $graph['edges'], $session->workspace_id));
+        $issues = GraphValidator::texts($this->validator->issues($graph['nodes'], $graph['edges'], $session->workspace_id, $session->workflow_id));
         $result = $this->ask($session, $member, $model, new WorkflowImprovementAgent, implode("\n\n", [
             $this->draft($session),
             'Validator findings: '.($issues === [] ? 'none' : json_encode($issues, JSON_THROW_ON_ERROR)),

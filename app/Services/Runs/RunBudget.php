@@ -11,7 +11,7 @@ use App\Models\Runs\Run;
 final class RunBudget
 {
     /**
-     * Stop here when the run has used its plan's per-run credits.
+     * Stop here when the run, or the outermost run it is inside of, has used its plan's per-run credits with everything it started.
      *
      * @throws RunBudgetExceeded
      */
@@ -22,7 +22,7 @@ final class RunBudget
         }
 
         $limit = $run->workspace->currentPlan()?->maxRunCredits();
-        $used = Run::query()->whereKey($run->id)->value('credits_accrued');
+        $used = Run::query()->whereKey(array_last(Run::lineageOf($run->id)))->value('credits_accrued');
         $used = is_numeric($used) ? (int) $used : 0;
 
         if ($limit !== null && $used >= $limit) {

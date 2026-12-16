@@ -19,7 +19,7 @@ final class WorkflowValidationController extends PublicController
     {
         $this->authorizeWorkflow($request, $workflow);
         $graph = $workflow->draftGraph();
-        $issues = $validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id);
+        $issues = $validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id, $workflow->id);
 
         return ApiResponse::success(['valid' => $issues === [], 'issues' => GraphValidator::texts($issues)]);
     }

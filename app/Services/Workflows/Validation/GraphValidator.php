@@ -25,6 +25,7 @@ use App\Services\Workflows\WorkflowIo;
 use Carbon\CarbonImmutable;
 use Cron\CronExpression;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
  * Find what is wrong with a workflow graph: what makes it impossible to store, and what keeps it from publishing.
@@ -44,14 +45,14 @@ final readonly class GraphValidator
     /**
      * Get everything that keeps a graph from publishing, later checks skipped once an earlier one fails.
      *
-     * Given a workspace, secrets and AI models are checked against what it has and may use.
+     * Given a workspace, secrets and AI models are checked against what it has and may use; given the workflow, that it never ends up running itself.
      *
      * @param  list<GraphNode>  $nodes
      * @param  list<GraphEdge>  $edges
      *
      * @return list<ValidationIssue>
      */
-    public function issues(array $nodes, array $edges, ?string $workspaceId = null): array
+    public function issues(array $nodes, array $edges, ?string $workspaceId = null, ?string $workflowId = null): array
     {
         if ($nodes === []) {
             return [new ValidationIssue('Add at least one step before publishing.', detail: 'The graph has no nodes.')];
@@ -71,11 +72,11 @@ final readonly class GraphValidator
             return $cycle;
         }
 
-        if (self::entryKeys($keys, $adjacency) === []) {
+        if (self::entryKeys($keys, $edges) === []) {
             return [new ValidationIssue('Every step has a connection coming into it, so the workflow has nowhere to start.', detail: 'The graph has no entry node; every node has an incoming edge.')];
         }
 
-        $unreachable = $this->unreachableIssues($keys, $adjacency);
+        $unreachable = $this->unreachableIssues($keys, $edges);
 
         if ($unreachable !== []) {
             return $unreachable;
@@ -85,6 +86,8 @@ final readonly class GraphValidator
             ...$this->unknownTypeIssues($nodes),
             ...$this->configIssues($nodes, requireFields: true),
             ...$this->triggerConfigIssues($nodes),
+            ...$this->branchIssues($nodes, $edges),
+            ...($workflowId === null ? [] : $this->selfCallIssues($nodes, $workflowId)),
             ...WorkflowIo::issues($nodes),
             ...resolve(LoopModeCompiler::class)->issues($nodes),
             ...$this->approvalFormIssues($nodes),
@@ -184,28 +187,22 @@ final readonly class GraphValidator
     }
 
     /**
-     * Get the steps a run starts at: those no healthy-path connection leads into.
+     * Get the steps a run starts at: those nothing leads into, so a step that only handles another's failure isn't one.
      *
      * @param  list<string>  $keys
-     * @param  array<string, list<string>>  $adjacency
+     * @param  list<GraphEdge>  $edges
      *
      * @return list<string>
      */
-    public static function entryKeys(array $keys, array $adjacency): array
+    public static function entryKeys(array $keys, array $edges): array
     {
-        $targets = [];
-
-        foreach ($adjacency as $next) {
-            foreach ($next as $key) {
-                $targets[$key] = true;
-            }
-        }
+        $targets = array_fill_keys(array_column($edges, 'to'), true);
 
         return array_values(array_filter($keys, fn (string $key): bool => ! isset($targets[$key])));
     }
 
     /**
-     * Map each step to the steps a healthy run moves on to, leaving out failure-only connections.
+     * Map each step to the steps it can lead to, whether it succeeds or fails.
      *
      * @param  list<GraphEdge>  $edges
      *
@@ -216,9 +213,7 @@ final readonly class GraphValidator
         $adjacency = [];
 
         foreach ($edges as $edge) {
-            if ($edge['condition'] !== WorkflowEdge::ERROR_CONDITION) {
-                $adjacency[$edge['from']][] = $edge['to'];
-            }
+            $adjacency[$edge['from']][] = $edge['to'];
         }
 
         return $adjacency;
@@ -300,13 +295,14 @@ final readonly class GraphValidator
      * Find steps no start step leads to.
      *
      * @param  list<string>  $keys
-     * @param  array<string, list<string>>  $adjacency
+     * @param  list<GraphEdge>  $edges
      *
      * @return list<ValidationIssue>
      */
-    private function unreachableIssues(array $keys, array $adjacency): array
+    private function unreachableIssues(array $keys, array $edges): array
     {
-        $queue = self::entryKeys($keys, $adjacency);
+        $adjacency = self::adjacency($edges);
+        $queue = self::entryKeys($keys, $edges);
         $visited = array_fill_keys($queue, true);
 
         while ($queue !== []) {
@@ -329,6 +325,108 @@ final readonly class GraphValidator
         }
 
         return $issues;
+    }
+
+    /**
+     * Find connections named after a branch their Router, Switch or Filter never takes, which would leave what follows never running.
+     *
+     * @param  list<GraphNode>  $nodes
+     * @param  list<GraphEdge>  $edges
+     *
+     * @return list<ValidationIssue>
+     */
+    private function branchIssues(array $nodes, array $edges): array
+    {
+        $branches = [];
+
+        foreach ($nodes as $node) {
+            $branches[$node['key']] = $this->branchesOf($node);
+        }
+
+        $issues = [];
+
+        foreach ($edges as $edge) {
+            $known = $branches[$edge['from']] ?? null;
+
+            if ($known !== null && $edge['condition'] !== null && $edge['condition'] !== WorkflowEdge::ERROR_CONDITION && ! in_array($edge['condition'], $known, true)) {
+                $issues[] = new ValidationIssue("The connection to \"{$edge['to']}\" follows a branch named \"{$edge['condition']}\", which this step doesn't have. Its branches are: ".implode(', ', $known).'.', $edge['from'], detail: "Node '{$edge['from']}': no branch named '{$edge['condition']}' for the edge to '{$edge['to']}'.");
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Get the branches a step can send a run down, or null when they aren't known before it runs.
+     *
+     * @param  GraphNode  $node
+     *
+     * @return ?list<string>
+     */
+    private function branchesOf(array $node): ?array
+    {
+        $config = $node['config'];
+
+        if (isset($config['_loop'])) {
+            return null;
+        }
+
+        $names = match ($node['type']) {
+            'filter' => ['passed', 'failed'],
+            'router' => [...array_map(fn (array $route): string => Cast::string($route['result'] ?? ''), Cast::rows($config['conditions'] ?? [])), 'default'],
+            'switch' => is_array($config['cases'] ?? null) ? [...array_map(fn (mixed $branch): string => trim(Cast::string($branch)), array_values($config['cases'])), trim(Cast::string($config['default_branch'] ?? '')) ?: 'default'] : null,
+            default => null,
+        };
+
+        return $names === null || array_any($names, fn (string $name): bool => str_contains($name, '{{')) ? null : array_values(array_unique($names));
+    }
+
+    /**
+     * Find Sub-workflow and Loop steps that lead back to this workflow, by way of what is published now.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function selfCallIssues(array $nodes, string $workflowId): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            $queue = $this->calledBy([$node]);
+            $seen = [];
+
+            while ($queue !== []) {
+                $called = array_shift($queue);
+
+                if ($called === $workflowId) {
+                    $issues[] = new ValidationIssue('This step would run this same workflow again, without end. Pick another workflow.', $node['key'], 'workflow_id', "Node '{$node['key']}': its workflow leads back to this one.");
+
+                    break;
+                }
+
+                if (! isset($seen[$called])) {
+                    $seen[$called] = true;
+                    array_push($queue, ...$this->calledBy(Cast::rows(Workflow::query()->with('currentVersion')->find($called)->currentVersion->graph['nodes'] ?? [])));
+                }
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Get the workflows that steps run.
+     *
+     * @param  list<array<string, mixed>>  $nodes
+     *
+     * @return list<string>
+     */
+    private function calledBy(array $nodes): array
+    {
+        $ids = array_map(fn (array $node): string => in_array($node['type'] ?? null, ['subflow', 'loop'], true) ? Cast::string(Cast::array($node['config'] ?? [])['workflow_id'] ?? '') : '', $nodes);
+
+        return array_values(array_filter($ids, Str::isUuid(...)));
     }
 
     /**

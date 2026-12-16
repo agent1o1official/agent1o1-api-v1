@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workflows;
 
+use App\Data\Workflows\StepOptions;
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Runs\TooManyRunningWorkflows;
@@ -24,7 +25,8 @@ use Illuminate\Validation\ValidationException;
  *
  * It pins to the original's version and keeps its trigger type, so it
  * reproduces the run that failed. From a step, the original's settled work
- * before that step is copied over instead of being paid for again.
+ * before that step is copied over instead of being paid for again, and side
+ * branches it never finished run again.
  *
  * @phpstan-import-type Graph from Workflow
  */
@@ -74,6 +76,7 @@ final readonly class RetryWorkflowRun
 
             if ($fromNodeKey !== null) {
                 $this->carryOverUpstream($run, $retry, $graph, $fromNodeKey);
+                $retry->nodeRuns()->create(['key' => $fromNodeKey, 'type' => RunGraph::node($graph, $fromNodeKey)['type'], 'input' => $retry->input, ...$this->attempts($graph, $fromNodeKey)]);
             }
 
             return $retry;
@@ -85,8 +88,13 @@ final readonly class RetryWorkflowRun
             return $retry->refresh();
         }
 
-        $resumed = $retry->nodeRuns()->create(['key' => $fromNodeKey, 'type' => RunGraph::node($graph, $fromNodeKey)['type'], 'input' => $retry->input]);
-        dispatch(new ExecuteNodeJob($resumed->id));
+        $carried = $retry->nodeRuns()->where('pending_advance', true)->oldest()->oldest('id')->get();
+        dispatch(new ExecuteNodeJob($retry->nodeRuns()->where('key', $fromNodeKey)->sole()->id));
+        dispatch(new DispatchNextNodesJob($retry->id));
+
+        foreach ($carried as $nodeRun) {
+            dispatch(new DispatchNextNodesJob($retry->id, $nodeRun->id));
+        }
 
         return $retry->refresh();
     }
@@ -94,28 +102,66 @@ final readonly class RetryWorkflowRun
     /**
      * Copy the original's settled steps that are neither the resume point nor after it, keeping their timings.
      *
+     * Each is gone over again, so what it led to that was cancelled is made again. A failure on a side branch that ended
+     * the original isn't copied, so it runs again; one leading to the resume point is, as the person chose to go on past it.
+     *
      * @param  Graph  $graph
      */
     private function carryOverUpstream(Run $run, Run $retry, array $graph, string $fromNodeKey): void
     {
-        $excluded = [$fromNodeKey => true];
-        $queue = [$fromNodeKey];
-
-        while ($queue !== []) {
-            $key = array_shift($queue);
-
-            foreach ($graph['edges'] as $edge) {
-                if ($edge['from'] === $key && ! isset($excluded[$edge['to']])) {
-                    $excluded[$edge['to']] = true;
-                    $queue[] = $edge['to'];
-                }
-            }
-        }
+        $excluded = $this->reach($graph, $fromNodeKey, 'from', 'to');
+        $upstream = $this->reach($graph, $fromNodeKey, 'to', 'from');
 
         $carried = $run->nodeRuns()->whereNotIn('key', array_keys($excluded))->whereIn('status', [NodeRunStatus::Completed, NodeRunStatus::Skipped, NodeRunStatus::Failed])->get();
 
         foreach ($carried as $nodeRun) {
-            $retry->nodeRuns()->create($nodeRun->only(['key', 'type', 'input', 'status', 'output', 'usage', 'state', 'error', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at']));
+            if ($nodeRun->status === NodeRunStatus::Failed && ! isset($upstream[$nodeRun->key]) && ! RunGraph::handlesError($graph, $nodeRun->key) && ! RunGraph::carriesOn($graph, $nodeRun->key)) {
+                continue;
+            }
+
+            $retry->nodeRuns()->create(['pending_advance' => $nodeRun->status !== NodeRunStatus::Skipped, ...$nodeRun->only(['key', 'type', 'input', 'status', 'output', 'usage', 'state', 'error', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at'])]);
         }
+    }
+
+    /**
+     * Get a step and every step reached from it, following connections one way.
+     *
+     * @param  Graph  $graph
+     * @param  'from'|'to'  $at
+     * @param  'from'|'to'  $next
+     *
+     * @return array<string, true>
+     */
+    private function reach(array $graph, string $key, string $at, string $next): array
+    {
+        $reached = [$key => true];
+        $queue = [$key];
+
+        while ($queue !== []) {
+            $current = array_shift($queue);
+
+            foreach ($graph['edges'] as $edge) {
+                if ($edge[$at] === $current && ! isset($reached[$edge[$next]])) {
+                    $reached[$edge[$next]] = true;
+                    $queue[] = $edge[$next];
+                }
+            }
+        }
+
+        return $reached;
+    }
+
+    /**
+     * Get a step's retry settings, as a run keeps them on the step.
+     *
+     * @param  Graph  $graph
+     *
+     * @return array{max_attempts: int, retry_delay_seconds: int}
+     */
+    private function attempts(array $graph, string $key): array
+    {
+        $options = StepOptions::fromNodeConfig(RunGraph::node($graph, $key)['config']);
+
+        return ['max_attempts' => $options->maxAttempts, 'retry_delay_seconds' => $options->retryDelaySeconds];
     }
 }

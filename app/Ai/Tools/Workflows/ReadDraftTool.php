@@ -36,7 +36,7 @@ final class ReadDraftTool extends BuilderTool
             'title' => $this->session->title,
             'nodes' => array_map(fn (array $node): array => ['key' => $node['key'], 'type' => $node['type'], 'config' => EditorMetadata::strip($node['config'])], $graph['nodes']),
             'edges' => $graph['edges'],
-            'entry_nodes' => GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), GraphValidator::adjacency($graph['edges'])),
+            'entry_nodes' => GraphValidator::entryKeys(array_column($graph['nodes'], 'key'), $graph['edges']),
         ]);
     }
 
