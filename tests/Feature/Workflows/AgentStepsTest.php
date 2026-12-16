@@ -9,6 +9,7 @@ use App\Data\Integrations\NodeContext;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Runtime\TurnStatus;
 use App\Jobs\Agents\SettleAgentStepJob;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Agents\Agent;
@@ -103,4 +104,22 @@ it('routes a task to the agent whose purpose fits, and lists agents and workflow
 
     $this->postJson("{$this->base}/nodes/options", ['type' => 'agent', 'field' => 'agent_id'])->assertOk()->assertJsonPath('data.options.0.value', $this->agent->id);
     $this->postJson("{$this->base}/nodes/options", ['type' => 'subflow', 'field' => 'workflow_id'])->assertOk()->assertJsonCount(0, 'data.options');
+});
+
+it('stops the agent\'s turn when the run waiting on it is cancelled or the step times out', function (): void {
+    Bus::fake([RunTurnJob::class]);
+
+    $run = askAgentFlow($this);
+    $step = $run->nodeRuns()->where('key', 'ask')->sole();
+    $this->postJson("{$this->base}/runs/{$run->id}/cancel")->assertOk();
+
+    expect(Turn::query()->findOrFail($step->output['awaiting_turn_id'])->status)->toBe(TurnStatus::Cancelled);
+
+    $timedOut = askAgentFlow($this);
+    $waiting = $timedOut->nodeRuns()->where('key', 'ask')->sole();
+    $waiting->forceFill(['callback_expires_at' => now()->subMinute()])->save();
+    $this->artisan('workflows:expire-waits')->assertSuccessful();
+
+    expect($waiting->refresh()->status)->toBe(NodeRunStatus::Failed)
+        ->and(Turn::query()->findOrFail($waiting->output['awaiting_turn_id'])->status)->toBe(TurnStatus::Cancelled);
 });
