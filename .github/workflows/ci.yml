@@ -20,10 +20,11 @@ env:
   PHP_EXTENSIONS: bcmath, exif, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, pgsql, sqlite3, zip
   PULSE_ENABLED: 'false'
 
+# A pull request from dev is left out: the push to dev already checked the same code.
 jobs:
   tests:
     name: tests (${{ matrix.database }})
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.head_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -53,6 +54,15 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
       - run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Prepare the environment
@@ -66,11 +76,23 @@ jobs:
           sed -i -e 's/name="DB_CONNECTION" value="sqlite"/name="DB_CONNECTION" value="pgsql"/' -e 's/name="DB_DATABASE" value=":memory:"/name="DB_DATABASE" value="testing"/' phpunit.xml
           printf 'DB_HOST=127.0.0.1\nDB_PORT=5432\nDB_USERNAME=testing\nDB_PASSWORD=testing\n' >> .env
 
+      - name: Migrate, roll back and migrate again
+        if: matrix.database == 'pgsql'
+        env:
+          DB_CONNECTION: pgsql
+          DB_DATABASE: testing
+          CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+        run: |
+          php artisan migrate --force --no-interaction
+          php artisan migrate:rollback --force --no-interaction
+          php artisan migrate --force --no-interaction
+
       - run: vendor/bin/pest
 
   code:
     name: code
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.head_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -83,6 +105,15 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
       - run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Prepare the environment
@@ -92,12 +123,19 @@ jobs:
 
       - run: vendor/bin/rector process --dry-run --no-progress-bar
 
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/phpstan
+          key: phpstan-${{ runner.os }}-${{ hashFiles('composer.lock') }}-${{ github.sha }}
+          restore-keys: phpstan-${{ runner.os }}-${{ hashFiles('composer.lock') }}-
+
       - run: vendor/bin/phpstan analyse --memory-limit=3G --no-progress
 
       - run: vendor/bin/pest --type-coverage --min=100 --memory-limit=3G
 
   security:
     name: security
+    if: github.head_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
