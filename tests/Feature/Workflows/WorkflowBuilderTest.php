@@ -151,3 +151,24 @@ it('suggests, configures, explains and reviews a draft, keeping only real steps 
         ->assertJsonPath('data.improvements.0.node_keys', ['read'])
         ->assertJsonPath('data.improvements.0.suggested_type', null);
 });
+
+it('lets an app that reconnects catch up on a reply\'s stream from the last event it saw', function (): void {
+    Event::fake([BuilderActivity::class]);
+    WorkflowBuilderAgent::fake(['Here is your digest.']);
+
+    $session = WorkflowBuilderSession::query()->findOrFail($this->postJson($this->base, ['title' => 'Digest', 'prompt' => 'Read my feed'])->assertCreated()->json('data.session.id'));
+    $reply = $session->messages()->where('role', 'assistant')->sole();
+    $url = "{$this->base}/{$session->id}/messages/{$reply->id}/stream";
+
+    $all = $this->getJson($url)->assertOk()->assertJsonPath('data.done', true)->assertJsonPath('data.truncated', false)->json('data');
+
+    expect($all['events'])->not->toBeEmpty()
+        ->and(array_column($all['events'], 'seq'))->toBe(range(1, $all['head']))
+        ->and($all['events'][0]['event'])->toBe('builder.status')
+        ->and(collect($all['events'])->where('event', 'builder.delta')->pluck('data.delta')->implode(''))->toBe('Here is your digest.');
+
+    $rest = $this->getJson("{$url}?after_seq=1")->assertOk()->json('data.events');
+    expect(array_column($rest, 'seq'))->toBe(range(2, $all['head']));
+
+    Event::assertDispatched(BuilderActivity::class, fn (BuilderActivity $event): bool => $event->seq === $all['head']);
+});

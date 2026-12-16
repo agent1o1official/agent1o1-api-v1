@@ -17,14 +17,15 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowEdge;
-use App\Services\Integrations\Secrets\SecretRedactor;
+use App\Services\Ai\Calls\ProviderErrorMessage;
+use App\Services\Integrations\Secrets\PlatformSecrets;
 use App\Services\Runs\RunCanceller;
 use Throwable;
 
 /**
  * Decide what a failed step does: retry with backoff, follow its error connection, carry on, or fail the run.
  *
- * Secrets the step used are scrubbed from the error it keeps.
+ * The error it keeps is the one a member can act on, scrubbed of the step's secrets, the platform's credentials and anything key-shaped.
  *
  * @phpstan-import-type Graph from Workflow
  * @phpstan-import-type GraphNode from Workflow
@@ -32,7 +33,7 @@ use Throwable;
 final readonly class StepFailureHandler
 {
     public function __construct(
-        private SecretRedactor $redactor,
+        private PlatformSecrets $secrets,
         private RunCanceller $canceller,
     ) {}
 
@@ -46,7 +47,7 @@ final readonly class StepFailureHandler
     public function handle(Run $run, NodeRun $nodeRun, array $node, array $graph, Throwable $e, array $secretValues = []): void
     {
         $options = StepOptions::fromNodeConfig($node['config']);
-        $message = $this->redactor->redactString($e->getMessage(), $secretValues);
+        $message = $this->secrets->redact(ProviderErrorMessage::for($e), $secretValues);
 
         if ($nodeRun->attempt < $options->maxAttempts && ! $e instanceof InvalidNodeInput && ! $e instanceof RunBudgetExceeded) {
             $this->retry($nodeRun, $options, $message);

@@ -237,6 +237,37 @@ return [
             'timeout' => 900,
             'nice' => 0,
         ],
+        // Moving a Playbook run on: no outside calls, kept apart from the steps so a burst of finished steps can't
+        // hold up what runs next. A short sleep keeps a long run from waiting seconds between steps.
+        'supervisor-workflows-dispatch' => [
+            'connection' => 'redis-workflows',
+            'queue' => ['workflows-dispatch'],
+            'sleep' => 0.25,
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 30,
+            'nice' => 0,
+        ],
+        // Playbook steps themselves: HTTP calls, AI prompts and app actions. The timeout matches ExecuteNodeJob's.
+        'supervisor-workflows-execute' => [
+            'connection' => 'redis-workflows',
+            'queue' => ['workflows-execute'],
+            'sleep' => 0.25,
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'tries' => 1,
+            'timeout' => 130,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -248,6 +279,14 @@ return [
             ],
             'supervisor-long' => [
                 'maxProcesses' => 5,
+            ],
+            'supervisor-workflows-dispatch' => [
+                'maxProcesses' => 4,
+            ],
+            'supervisor-workflows-execute' => [
+                'maxProcesses' => 10,
+                'balanceMaxShift' => 2,
+                'balanceCooldown' => 3,
             ],
         ],
 

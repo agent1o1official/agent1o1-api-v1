@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
 use App\Actions\Workflows\CreateWorkflow;
+use App\Actions\Workflows\TrashWorkflow;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\IndexWorkflowsRequest;
@@ -101,12 +102,12 @@ final class WorkflowController extends Controller
     }
 
     /** Move it to the trash. */
-    public function destroy(Workspace $workspace, Workflow $workflow): Response
+    public function destroy(Workspace $workspace, Workflow $workflow, TrashWorkflow $trash): Response
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($workflow->workspace_id !== $workspace->id, 404);
 
-        $workflow->delete();
+        $trash->handle($workflow);
 
         return ApiResponse::noContent();
     }

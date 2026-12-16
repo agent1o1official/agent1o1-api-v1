@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Workflows;
 
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Runs\TooManyRunningWorkflows;
 use App\Exceptions\Workflows\WorkflowNotPublished;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Auth\User;
@@ -12,6 +13,7 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Runs\WorkflowRunSlots;
 
 /**
  * Start a run of a workflow's published version, so editing the draft never changes a run in flight.
@@ -20,7 +22,7 @@ use App\Services\Billing\Credits\CreditGate;
  */
 final readonly class StartWorkflowRun
 {
-    public function __construct(private CreditGate $creditGate) {}
+    public function __construct(private CreditGate $creditGate, private WorkflowRunSlots $slots) {}
 
     /**
      * Start it: from one trigger step when given, with breakpoints only on a manual top-level run.
@@ -30,6 +32,7 @@ final readonly class StartWorkflowRun
      *
      * @throws WorkflowNotPublished
      * @throws InsufficientCredits
+     * @throws TooManyRunningWorkflows
      */
     public function handle(Workflow $workflow, array $input = [], ?User $triggeredBy = null, string $triggerType = 'manual', ?NodeRun $parentNode = null, ?int $loopIndex = null, ?string $entryNodeKey = null, array $breakpoints = []): Run
     {
@@ -43,7 +46,7 @@ final readonly class StartWorkflowRun
 
         $breakpoints = ! $parentNode instanceof NodeRun && $triggerType === 'manual' ? array_values(array_unique($breakpoints)) : [];
 
-        $run = Run::query()->create([
+        $create = fn (): Run => Run::query()->create([
             'workspace_id' => $workflow->workspace_id,
             'runnable_type' => Run::WORKFLOW_RUNNABLE,
             'runnable_id' => $workflow->id,
@@ -58,6 +61,8 @@ final readonly class StartWorkflowRun
             'parent_node_id' => $parentNode?->id,
             'loop_index' => $loopIndex,
         ])->markRunning();
+
+        $run = $parentNode instanceof NodeRun ? $create() : $this->slots->claim($workflow->workspace, $create);
 
         dispatch(new DispatchNextNodesJob($run->id));
 

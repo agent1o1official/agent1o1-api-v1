@@ -29,6 +29,9 @@ final class BuilderActivity implements ShouldBroadcastNow
 
     public string $sessionId;
 
+    /** The event's number in its reply's stream, so an app that reconnects can ask for what it missed. */
+    public int $seq = 0;
+
     /** @var array<string, mixed> */
     public array $payload;
 
@@ -73,6 +76,6 @@ final class BuilderActivity implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return ['session_id' => $this->sessionId, 'message_id' => $this->messageId, ...$this->payload];
+        return ['session_id' => $this->sessionId, 'message_id' => $this->messageId, 'seq' => $this->seq, ...$this->payload];
     }
 }

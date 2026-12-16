@@ -16,6 +16,7 @@ use App\Models\Triggers\TriggerEvent;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\ConditionEvaluator;
+use App\Services\Runs\WorkflowRunSlots;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
@@ -35,6 +36,7 @@ final readonly class TriggerIntake
         private TriggerTargets $targets,
         private TriggerBreaker $breaker,
         private CreditGate $creditGate,
+        private WorkflowRunSlots $slots,
     ) {}
 
     /** Record the event and queue it, unless the trigger is off, it is a redelivery, the filters or target refuse it, or the workspace can't run it. */
@@ -177,6 +179,10 @@ final readonly class TriggerIntake
         $triggerCap = Cast::int($trigger->config['max_concurrent_runs'] ?? 0);
 
         if ($triggerCap > 0 && $this->targets->activeRuns($trigger) >= $triggerCap) {
+            return true;
+        }
+
+        if ($trigger->target_type === Run::WORKFLOW_RUNNABLE && $this->slots->atLimit($trigger->workspace)) {
             return true;
         }
 

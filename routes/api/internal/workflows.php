@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderDraftVersionController
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderExplanationController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderImprovementController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderMessageController;
+use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderMessageStreamController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderModelAvailabilityController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeConfigController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\BuilderNodeSuggestionController;
@@ -104,6 +105,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::get('{session}/messages', [BuilderMessageController::class, 'index'])->whereUuid('session')->name('messages.index');
         Route::post('{session}/messages', [BuilderMessageController::class, 'store'])->whereUuid('session')->middleware('throttle:workflow-builder-messages')->name('messages.store');
         Route::get('{session}/messages/{message}', [BuilderMessageController::class, 'show'])->whereUuid(['session', 'message'])->name('messages.show');
+        Route::get('{session}/messages/{message}/stream', BuilderMessageStreamController::class)->whereUuid(['session', 'message'])->name('messages.stream');
         Route::get('{session}/versions', [BuilderDraftVersionController::class, 'index'])->whereUuid('session')->name('versions.index');
         Route::post('{session}/versions/{version}/restore', [BuilderDraftVersionController::class, 'store'])->whereUuid(['session', 'version'])->name('versions.restore');
         Route::prefix('{session}/assist')->whereUuid('session')->as('assist.')->middleware('throttle:workflow-builder-assist')->group(function (): void {

@@ -6,11 +6,19 @@ use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Jobs\Workflows\DispatchNextNodesJob;
+use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Approvals\Approval;
+use App\Models\Billing\Plan;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Workflows\Engine\RunGraph;
+use App\Services\Workflows\Engine\StepFailureHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
@@ -128,4 +136,89 @@ it('runs a sub-workflow and loops a child workflow and a single step over items'
     $this->postJson("{$this->base}/workflows/{$broken->id}/versions")->assertUnprocessable()
         ->assertJsonFragment(['message' => "Loop mode isn't supported on flow steps."])
         ->assertJsonPath('errors.issues.1.field', 'fields');
+});
+
+it('keeps each loop result with its own item when the items finish out of order', function (): void {
+    $child = flow($this->workspace, [
+        ['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'item']],
+        ['key' => 'hold', 'type' => 'wait', 'config' => []],
+        ['key' => 'out', 'type' => 'workflow_output', 'config' => ['name' => 'got', 'value' => '{{ nodes.in.value }}']],
+    ], [['from' => 'in', 'to' => 'hold'], ['from' => 'hold', 'to' => 'out']]);
+
+    $parent = flow($this->workspace, [
+        ['key' => 'each', 'type' => 'loop', 'config' => ['items_path' => 'input.list', 'workflow_id' => $child->id, 'max_concurrent' => 3]],
+    ]);
+
+    $run = startFlow($this, $parent, ['list' => ['a', 'b', 'c']]);
+    $waits = Run::query()->where('parent_run_id', $run->id)->orderBy('loop_index')->get()
+        ->map(fn (Run $item) => $item->nodeRuns()->where('key', 'hold')->sole());
+
+    expect($waits)->toHaveCount(3);
+
+    foreach ([2, 0, 1] as $index) {
+        $this->postJson("/api/hooks/wait/{$waits[$index]->callback_token}", [])->assertOk();
+    }
+
+    expect($run->refresh()->status)->toBe(RunStatus::Completed)
+        ->and($run->output['each']['results'])->toBe([['got' => 'a'], ['got' => 'b'], ['got' => 'c']]);
+});
+
+it('keeps keys and tokens out of a failed step\'s error', function (): void {
+    config(['services.example.secret' => 'platform-secret-value-123']);
+
+    $run = startFlow($this, flow($this->workspace, [['key' => 'hold', 'type' => 'wait', 'config' => []]]));
+    $step = $run->nodeRuns()->where('key', 'hold')->sole();
+    $step->forceFill(['status' => NodeRunStatus::Running, 'callback_token' => null])->save();
+    $graph = RunGraph::of($run);
+
+    resolve(StepFailureHandler::class)->handle($run, $step, RunGraph::node($graph, 'hold'), $graph, new RuntimeException(
+        'GET https://api.example.test/items?api_key=abc123def456 failed: key sk-abcdefghijklmnop1234, Bearer abcdefghijklmnopqrstu, platform-secret-value-123'
+    ));
+
+    expect($step->refresh()->error)->toBe(
+        'GET https://api.example.test/items?api_key=[redacted] failed: key [redacted], [redacted], [redacted]'
+    )->and($run->refresh()->status)->toBe(RunStatus::Failed);
+});
+
+it('keeps to the plan\'s limit on workflows running at once, without counting loop items', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['max_concurrent_runs' => 1]]);
+    $child = flow($this->workspace, [['key' => 'hold', 'type' => 'wait', 'config' => []]]);
+    $parent = flow($this->workspace, [['key' => 'each', 'type' => 'loop', 'config' => ['items_path' => 'input.list', 'workflow_id' => $child->id, 'max_concurrent' => 2]]]);
+
+    $first = startFlow($this, $parent, ['list' => ['a', 'b']]);
+
+    expect(Run::query()->where('parent_run_id', $first->id)->count())->toBe(2);
+
+    $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])
+        ->assertStatus(429)
+        ->assertJsonPath('errors.limit', 'max_concurrent_runs');
+
+    $this->postJson("{$this->base}/runs/{$first->id}/cancel")->assertOk();
+    $this->postJson("{$this->base}/workflows/{$child->id}/runs", ['input' => []])->assertStatus(202);
+});
+
+it('offers timezones, connected accounts and only visible workflows in step settings', function (): void {
+    $connector = Connector::factory()->create(['name' => 'Acme']);
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $connector->id, 'name' => 'Acme main', 'account_label' => 'ops@acme.test', 'data' => ['api_key' => 'x']]);
+    $child = flow($this->workspace, [say('hi', 'hi')]);
+    flow($this->workspace, [['key' => 'shout', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => '{{ input.item }}', '_loop' => ['items_path' => 'input.list']]]]);
+    $options = fn (string $type, string $field, ?string $search = null) => $this->postJson("{$this->base}/nodes/options", array_filter(['type' => $type, 'field' => $field, 'search' => $search]))->assertOk()->json('data.options');
+
+    expect(array_column($options('schedule_trigger', 'timezone', 'Kolkata'), 'value'))->toBe(['Asia/Kolkata'])
+        ->and($options('polling_trigger', 'credential_id'))->toHaveCount(1)
+        ->and($options('polling_trigger', 'credential_id')[0]['label'])->toBe('Acme main')
+        ->and(Workflow::query()->where('is_internal', true)->count())->toBe(1)
+        ->and(array_column($options('subflow', 'workflow_id'), 'value'))->not->toContain(Workflow::query()->where('is_internal', true)->value('id'))
+        ->and(array_column($options('subflow', 'workflow_id'), 'value'))->toContain($child->id);
+});
+
+it('queues a run\'s steps and moves on their own queues, away from the app\'s other work', function (): void {
+    $workflow = flow($this->workspace, [say('one', 'one')]);
+    Queue::fake();
+
+    startFlow($this, $workflow);
+
+    Queue::assertPushedOn('workflows-dispatch', DispatchNextNodesJob::class);
+    expect(new ExecuteNodeJob('step')->queue)->toBe('workflows-execute');
 });

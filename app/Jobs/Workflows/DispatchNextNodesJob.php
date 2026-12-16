@@ -24,11 +24,17 @@ final class DispatchNextNodesJob implements ShouldQueue
     /** Whether this copy was queued after the first was lost. */
     public bool $afterLoss = false;
 
+    /**
+     * Create a new job instance on the queue that moves runs on.
+     */
     public function __construct(
         public string $runId,
         public ?string $settledNodeRunId = null,
         public bool $continueOnError = false,
-    ) {}
+    ) {
+        $this->onConnection(config()->string('queue.workflows_connection'));
+        $this->onQueue('workflows-dispatch');
+    }
 
     /** Queue the moving-on after a step settled, marking the step as still owing its successors so the run can't finish in between. */
     public static function afterSettling(string $runId, string $settledNodeRunId, bool $continueOnError = false): PendingDispatch

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Public\V1\Workflows;
 
 use App\Actions\Workflows\CreateWorkflow;
+use App\Actions\Workflows\TrashWorkflow;
 use App\Http\Controllers\Api\Public\V1\PublicController;
 use App\Http\Resources\Workflows\PublicWorkflowResource;
 use App\Http\Responses\ApiResponse;
@@ -59,10 +60,10 @@ final class WorkflowController extends PublicController
     }
 
     /** Move it to the trash. */
-    public function destroy(Request $request, Workflow $workflow): Response
+    public function destroy(Request $request, Workflow $workflow, TrashWorkflow $trash): Response
     {
         $this->authorizeWorkflow($request, $workflow);
-        $workflow->delete();
+        $trash->handle($workflow);
 
         return ApiResponse::noContent();
     }

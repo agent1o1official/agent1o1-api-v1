@@ -15,9 +15,11 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
+use App\Services\Ai\Calls\ProviderErrorMessage;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Integrations\Secrets\PlatformSecrets;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -45,6 +47,7 @@ final readonly class NodeTester
         private ResolvedConfigCaster $caster,
         private SecretResolver $secrets,
         private SecretRedactor $redactor,
+        private PlatformSecrets $platformSecrets,
         private CreditGate $creditGate,
     ) {}
 
@@ -99,7 +102,7 @@ final readonly class NodeTester
             $nodeRun->update(['status' => NodeRunStatus::Completed, 'output' => $output, 'usage' => is_array($output['usage'] ?? null) ? $output['usage'] : null, 'finished_at' => now()]);
             $run->markCompleted([$node->key => $output]);
         } catch (Throwable $e) {
-            $message = $this->redactor->redactString($e->getMessage(), $secrets->sensitiveValues());
+            $message = $this->platformSecrets->redact(ProviderErrorMessage::for($e), $secrets->sensitiveValues());
 
             $nodeRun->update(['status' => NodeRunStatus::Failed, 'error' => $message, 'finished_at' => now()]);
             $run->markFailed($message);

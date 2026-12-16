@@ -84,12 +84,12 @@ final readonly class LoopCoordinator
             }
 
             $state = Cast::array($locked->state);
-            $index = (string) $child->loop_index;
+            $index = Cast::int($child->loop_index);
 
             if ($child->status === RunStatus::Completed) {
-                $state['results'] = [...Cast::array($state['results'] ?? []), $index => $child->output];
+                $state['results'] = $this->recordAt(Cast::array($state['results'] ?? []), $index, $child->output);
             } else {
-                $state['errors'] = [...Cast::array($state['errors'] ?? []), $index => $child->error];
+                $state['errors'] = $this->recordAt(Cast::array($state['errors'] ?? []), $index, $child->error);
                 $state['failed'] = ($state['on_item_error'] ?? 'fail_fast') === 'fail_fast';
             }
 
@@ -199,6 +199,20 @@ final readonly class LoopCoordinator
         }
 
         $this->failures->routeFailureOrFailRun($settled->run, $settled, RunGraph::of($settled->run));
+    }
+
+    /**
+     * Record an item's outcome under its own index, whatever order the items finish in.
+     *
+     * @param  array<array-key, mixed>  $outcomes
+     *
+     * @return array<array-key, mixed>
+     */
+    private function recordAt(array $outcomes, int $index, mixed $outcome): array
+    {
+        $outcomes[$index] = $outcome;
+
+        return $outcomes;
     }
 
     /** Lock the step, only while it is still running. */
