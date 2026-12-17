@@ -9,6 +9,7 @@ use App\Enums\Auth\DiscoverySource;
 use App\Enums\Auth\JobRole;
 use App\Enums\Auth\OnboardingStep;
 use App\Enums\Workspaces\Role;
+use App\Events\Auth\OnboardingMoved;
 use App\Exceptions\Auth\OnboardingRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
@@ -160,6 +161,7 @@ final readonly class Onboarding
 
         $user->forceFill(['onboarding_skipped_steps' => array_values(array_unique([...array_map(fn (OnboardingStep $skipped): string => $skipped->value, $this->skipped($user)), $step->value]))])->save();
         $this->moveTo($user, $step->next() ?? $step);
+        event(new OnboardingMoved($user, OnboardingMoved::STEP_SKIPPED, $step));
 
         return $this->state($user);
     }
@@ -174,7 +176,11 @@ final readonly class Onboarding
     public function complete(User $user): array
     {
         $this->requireAccountSetup($user);
-        $user->forceFill(['onboarding_completed_at' => $user->getAttribute('onboarding_completed_at') ?? now()])->save();
+
+        if ($user->getAttribute('onboarding_completed_at') === null) {
+            $user->forceFill(['onboarding_completed_at' => now()])->save();
+            event(new OnboardingMoved($user, OnboardingMoved::COMPLETED));
+        }
 
         return $this->state($user);
     }
@@ -187,7 +193,11 @@ final readonly class Onboarding
     public function dismiss(User $user): void
     {
         $this->requireAccountSetup($user);
-        $user->forceFill(['onboarding_dismissed_at' => $user->getAttribute('onboarding_dismissed_at') ?? now()])->save();
+
+        if ($user->getAttribute('onboarding_dismissed_at') === null) {
+            $user->forceFill(['onboarding_dismissed_at' => now()])->save();
+            event(new OnboardingMoved($user, OnboardingMoved::DISMISSED));
+        }
     }
 
     /**
@@ -248,6 +258,7 @@ final readonly class Onboarding
     {
         $user->forceFill(['onboarding_skipped_steps' => array_values(array_filter(array_map(fn (OnboardingStep $skipped): string => $skipped->value, $this->skipped($user)), fn (string $value): bool => $value !== $step->value))])->save();
         $this->moveTo($user, $step->next() ?? $step);
+        event(new OnboardingMoved($user, OnboardingMoved::STEP_COMPLETED, $step));
     }
 
     /** Make a step current unless the member is already further on. */

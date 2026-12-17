@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Growth;
 
+use App\Enums\Auth\OnboardingStep;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Runs\RunStatus;
+use App\Events\Auth\OnboardingMoved;
 use App\Events\Runs\RunCompleted;
 use App\Events\Runs\RunFailed;
 use App\Models\Agents\Agent;
@@ -41,6 +43,7 @@ final readonly class ProductTracking
                 $this->analytics->capture($event->user->id, 'email_verified');
             }
         });
+        $events->listen(OnboardingMoved::class, fn (OnboardingMoved $event) => $this->analytics->capture($event->user->id, "onboarding_{$event->what}", $event->step instanceof OnboardingStep ? ['step' => $event->step->value] : [], $event->user->current_workspace_id));
         $events->listen([RunCompleted::class, RunFailed::class], fn (RunCompleted|RunFailed $event) => $this->run($event->run, $event instanceof RunCompleted));
     }
 
