@@ -115,3 +115,16 @@ it('ignores staged models and keeps the catalogue from roles that may only look'
     $this->getJson(MODELS_API, superAdminHeaders($viewer))->assertOk();
     $this->postJson(MODELS_API, ['reason' => 'Should be refused', 'slug' => 'x', 'display_name' => 'X', 'brand' => 'x'], superAdminHeaders($viewer))->assertForbidden();
 });
+
+it('adds and changes a model route from the command line, and lists the catalogue', function (): void {
+    $this->artisan('model-catalog:add-route', ['slug' => 'missing', 'provider' => 'openai', 'model' => 'gpt-x'])->assertFailed();
+    $this->artisan('model-catalog:add-route', ['slug' => 'gpt-a', 'provider' => 'nowhere', 'model' => 'gpt-x'])->assertFailed();
+
+    $this->artisan('model-catalog:add-route', ['slug' => 'gpt-a', 'provider' => 'openai', 'model' => 'gpt-x'])->assertSuccessful();
+    $this->artisan('model-catalog:add-route', ['slug' => 'gpt-a', 'provider' => 'anthropic', 'model' => 'claude-x', '--priority' => 0])->assertSuccessful();
+    $this->artisan('model-catalog:add-route', ['slug' => 'gpt-a', 'provider' => 'openai', 'model' => 'gpt-x', '--disabled' => true])->assertSuccessful();
+
+    expect($this->model->routes()->orderBy('priority')->get(['execution_provider', 'priority', 'is_enabled'])->map(fn (ModelRoute $route): string => "{$route->execution_provider}:{$route->priority}:".(int) $route->is_enabled)->all())
+        ->toBe(['anthropic:0:1', 'openai:1:0']);
+    $this->artisan('model-catalog:list')->expectsOutputToContain('[0] anthropic:claude-x: on')->expectsOutputToContain('[1] openai:gpt-x: off')->assertSuccessful();
+});
