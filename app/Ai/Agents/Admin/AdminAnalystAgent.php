@@ -6,8 +6,10 @@ namespace App\Ai\Agents\Admin;
 
 use App\Ai\Tools\Admin\ForecastTool;
 use App\Ai\Tools\Admin\ModelCostTool;
+use App\Ai\Tools\Admin\RecommendationsTool;
 use App\Ai\Tools\Admin\RevenueOverviewTool;
 use App\Ai\Tools\Admin\RiskListTool;
+use App\Ai\Tools\Admin\SimulateTool;
 use App\Ai\Tools\Admin\UnitEconomicsTool;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
@@ -35,6 +37,6 @@ final class AdminAnalystAgent implements Agent, HasTools
      */
     public function tools(): iterable
     {
-        return [new RevenueOverviewTool, new UnitEconomicsTool, new ForecastTool, new RiskListTool, new ModelCostTool];
+        return [new RevenueOverviewTool, new UnitEconomicsTool, new ForecastTool, new RiskListTool, new ModelCostTool, new RecommendationsTool, new SimulateTool];
     }
 }

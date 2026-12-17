@@ -18,6 +18,7 @@ use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Laravel\Ai\Tools\Request;
 
 uses(RefreshDatabase::class);
 
@@ -129,4 +130,19 @@ it('answers a question through the analyst and shows the weekly briefing', funct
     config()->set('super_admin_alerts.recipients.mail', ['ops@example.com']);
     $this->artisan('super-admin:weekly-briefing')->assertSuccessful();
     Notification::assertSentOnDemand(WeeklyBriefingMessage::class);
+});
+
+it('lets the analyst read the open recommendations and run both simulations, changing nothing', function (): void {
+    ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
+    AiCallEvent::query()->create(['occurred_at' => now(), 'workspace_id' => $this->paying->id, 'feature' => 'orb', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude', 'status' => 'ok', 'input_tokens' => 1_000_000, 'output_tokens' => 1_000_000, 'provider_cost_usd' => 18, 'price_status' => 'verified']);
+    $tools = collect(new AdminAnalystAgent()->tools())->keyBy(fn (object $tool): string => $tool->name());
+
+    expect((string) $tools['recommendations']->handle(new Request([])))->toBe('There are no open recommendations.');
+    $this->artisan('super-admin:recommend')->assertSuccessful();
+    expect((string) $tools['recommendations']->handle(new Request([])))->toContain('"kind"');
+
+    expect(json_decode((string) $tools['simulate']->handle(new Request(['kind' => 'pricing', 'plan' => 'team', 'price_monthly' => 4000])), true)['change']['revenue_cents'])->toBe(1000)
+        ->and(json_decode((string) $tools['simulate']->handle(new Request(['kind' => 'routing', 'from_provider' => 'anthropic', 'from_model' => 'claude', 'to_provider' => 'groq', 'to_model' => 'llama'])), true)['saving_usd'])->toEqual(16)
+        ->and((string) $tools['simulate']->handle(new Request(['kind' => 'pricing', 'plan' => 'nope', 'price_monthly' => 1])))->toBe('There is no plan with that slug.')
+        ->and(Plan::query()->where('slug', 'team')->value('price_monthly'))->toBe(3000);
 });
