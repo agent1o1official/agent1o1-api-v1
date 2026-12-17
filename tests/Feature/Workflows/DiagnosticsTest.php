@@ -86,5 +86,5 @@ it('tests one step for real, filling templates, typing them, scrubbing secrets a
 
     expect(Run::query()->where('trigger_type', NodeTester::TRIGGER_TYPE)->count())->toBe(3)
         ->and(CreditTransaction::query()->where('source_type', 'node_run')->count())->toBe(3)
-        ->and(Run::query()->first()?->nodeRuns()->sole()->status)->toBe(NodeRunStatus::Completed);
+        ->and(Run::query()->orderBy('id')->first()?->nodeRuns()->sole()->status)->toBe(NodeRunStatus::Completed);
 });
