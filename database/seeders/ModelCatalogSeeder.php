@@ -14,6 +14,9 @@ class ModelCatalogSeeder extends Seeder
     /**
      * Update each model's description and add routes it lacks; routes already there keep their admin settings.
      *
+     * A new model starts switched on only when one of its routes is, so none is offered that can't run; after that,
+     * whether it is on is the admin's.
+     *
      * A new internal model whose enabled routes have no platform key gets its first runnable route enabled instead.
      */
     public function run(): void
@@ -25,7 +28,10 @@ class ModelCatalogSeeder extends Seeder
             $catalog = ModelCatalog::query()->firstOrNew(['slug' => $model['slug']]);
             $isNew = ! $catalog->exists;
 
+            $routes = $isNew && ($model['internal'] ?? false) ? $this->runnableFirst($model['routes']) : $model['routes'];
+
             $catalog->fill([
+                ...$isNew ? ['is_active' => array_filter($routes, fn (array $route): bool => (bool) ($route['is_enabled'] ?? true)) !== []] : [],
                 'display_name' => $model['display_name'],
                 'brand' => $model['brand'],
                 'capabilities' => $model['capabilities'],
@@ -33,8 +39,6 @@ class ModelCatalogSeeder extends Seeder
                 ...$isNew ? ['sort_order' => $sort] : [],
                 ...$definitions['details'][$model['slug']] ?? [],
             ])->save();
-
-            $routes = $isNew && ($model['internal'] ?? false) ? $this->runnableFirst($model['routes']) : $model['routes'];
 
             foreach ($routes as $route) {
                 $catalog->routes()->firstOrCreate(['execution_provider' => $route['execution_provider'], 'execution_model_id' => $route['execution_model_id']], $route);

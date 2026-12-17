@@ -11,6 +11,7 @@ use App\Services\Ai\Catalog\PriceGate;
 use App\Services\Ai\Usage\CreditMeter;
 use Database\Seeders\ModelCatalogSeeder;
 use Database\Seeders\ModelPriceSeeder;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 
@@ -110,4 +111,18 @@ it('seeds the catalogue and prices once, and lists only public models', function
 
     expect($haiku)->toMatchArray(['is_available' => true])
         ->and($haiku['credits_per_message'])->toBeGreaterThan(0);
+});
+
+it('seeds no model switched on that has no route to run it, and leaves the switch to the admin afterwards', function (): void {
+    $this->seed(ModelCatalogSeeder::class);
+
+    $dead = ModelCatalog::query()->where('is_active', true)->whereDoesntHave('routes', fn (Builder $query) => $query->where('is_enabled', true))->pluck('slug');
+    expect($dead->all())->toBe([])
+        ->and(ModelCatalog::query()->where('is_active', false)->count())->toBeGreaterThan(0);
+
+    $off = ModelCatalog::query()->where('is_active', false)->firstOrFail();
+    $off->update(['is_active' => true]);
+    $this->seed(ModelCatalogSeeder::class);
+
+    expect($off->refresh()->is_active)->toBeTrue();
 });
