@@ -8,6 +8,8 @@ use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -52,4 +54,15 @@ it('shows a failed job with secrets hidden and forgets it', function (): void {
 it('lists the schedule with how each command last ran', function (): void {
     $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertOk()->assertJsonFragment(['command' => 'super-admin:health-snapshot']);
     $this->getJson(SYSTEM_API.'/queues', $this->headers)->assertOk();
+});
+
+it('pings the health check address every minute only when one is set', function (): void {
+    $heartbeat = collect(resolve(Schedule::class)->events())->first(fn (Event $event): bool => $event->description === 'scheduler-heartbeat');
+
+    expect($heartbeat?->expression)->toBe('* * * * *')
+        ->and($heartbeat?->filtersPass(app()))->toBeFalse();
+
+    config()->set('services.healthchecks.scheduler_url', 'https://hc-ping.test/abc');
+
+    expect($heartbeat?->filtersPass(app()))->toBeTrue();
 });

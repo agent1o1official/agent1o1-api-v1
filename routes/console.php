@@ -6,6 +6,7 @@ use App\Models\Ai\AiCallEvent;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationDelivery;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -105,3 +106,5 @@ Schedule::command('orb:forget-private-chats')->hourly()->onOneServer()->withoutO
 Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('referrals:advance')->everyTenMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::call(fn (): null => null)->name('scheduler-heartbeat')->everyMinute()->onOneServer()->when(fn (): bool => filled(config('services.healthchecks.scheduler_url')))->pingOnSuccess(Cast::string(config('services.healthchecks.scheduler_url')));

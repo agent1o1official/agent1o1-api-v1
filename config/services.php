@@ -53,6 +53,10 @@ return [
         'key' => env('TAVILY_API_KEY'),
     ],
 
+    'healthchecks' => [
+        'scheduler_url' => env('HEALTHCHECKS_SCHEDULER_URL'),
+    ],
+
     'posthog' => [
         'token' => env('POSTHOG_PROJECT_TOKEN'),
         'host' => env('POSTHOG_HOST', 'https://us.i.posthog.com'),
