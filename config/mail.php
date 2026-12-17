@@ -114,7 +114,30 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
-        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
+        'name' => env('MAIL_FROM_NAME', env('MAIL_BRAND_NAME', 'Agent1o1')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Design
+    |--------------------------------------------------------------------------
+    |
+    | Every email is drawn with the theme in resources/views/vendor/mail and
+    | shows this brand. The logo must be a full address a mail app can open.
+    |
+    */
+
+    'markdown' => [
+        'theme' => env('MAIL_MARKDOWN_THEME', 'agent1o1'),
+        'paths' => [resource_path('views/vendor/mail')],
+    ],
+
+    'brand' => [
+        'name' => env('MAIL_BRAND_NAME', 'Agent1o1'),
+        'url' => env('MAIL_BRAND_URL', env('APP_FRONTEND_URL', 'http://localhost:5173')),
+        'logo_url' => env('MAIL_BRAND_LOGO_URL', rtrim((string) env('APP_URL', 'http://localhost'), '/').'/brand/mail/logo.png'),
+        'support_email' => env('MAIL_BRAND_SUPPORT_EMAIL', 'support@agent1o1.com'),
+        'tagline' => env('MAIL_BRAND_TAGLINE', 'AI agents and automations that work for you.'),
     ],
 
 ];
