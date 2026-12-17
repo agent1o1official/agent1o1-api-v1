@@ -19,11 +19,9 @@ final class AiKeyPermissions
     /** Determine whether a member may add or manage keys of a scope. */
     public function mayManage(Workspace $workspace, User $user, ConnectorCredentialScope $scope): bool
     {
-        $role = $workspace->roleOf($user);
-
         return match ($scope) {
-            ConnectorCredentialScope::Team => $role?->has(Permission::AiCredentialManage) ?? false,
-            ConnectorCredentialScope::Personal => ($role?->has(Permission::AiCredentialUsePersonal) ?? false) && WorkspaceAiKeyPolicy::forWorkspace($workspace->id)->allow_personal_keys,
+            ConnectorCredentialScope::Team => $workspace->allows($user, Permission::AiCredentialManage),
+            ConnectorCredentialScope::Personal => $workspace->allows($user, Permission::AiCredentialUsePersonal) && WorkspaceAiKeyPolicy::forWorkspace($workspace->id)->allow_personal_keys,
         };
     }
 
