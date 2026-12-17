@@ -102,6 +102,12 @@ return [
             'key' => env('ELEVENLABS_API_KEY'),
         ],
 
+        'fireworks' => [
+            'driver' => 'openai-compatible',
+            'key' => env('FIREWORKS_API_KEY'),
+            'url' => env('FIREWORKS_URL') ?: 'https://api.fireworks.ai/inference/v1',
+        ],
+
         'gemini' => [
             'driver' => 'gemini',
             'key' => env('GEMINI_API_KEY'),
@@ -115,6 +121,12 @@ return [
         'groq' => [
             'driver' => 'groq',
             'key' => env('GROQ_API_KEY'),
+        ],
+
+        'huggingface' => [
+            'driver' => 'openai-compatible',
+            'key' => env('HUGGINGFACE_API_KEY'),
+            'url' => env('HUGGINGFACE_URL') ?: 'https://router.huggingface.co/v1',
         ],
 
         'jina' => [
@@ -163,9 +175,21 @@ return [
             'key' => env('OPENROUTER_API_KEY'),
         ],
 
+        'together' => [
+            'driver' => 'openai-compatible',
+            'key' => env('TOGETHER_API_KEY'),
+            'url' => env('TOGETHER_URL') ?: 'https://api.together.xyz/v1',
+        ],
+
         'typesafe' => [
             'driver' => 'typesafe',
             'key' => env('TYPESAFE_API_KEY'),
+        ],
+
+        'verboo' => [
+            'driver' => 'openai-compatible',
+            'key' => env('VERBOO_API_KEY'),
+            'url' => env('VERBOO_URL') ?: 'https://code.verboo.ai/router/v1',
         ],
 
         'voyageai' => [
@@ -173,9 +197,21 @@ return [
             'key' => env('VOYAGEAI_API_KEY'),
         ],
 
+        'vyce' => [
+            'driver' => 'openai-compatible',
+            'key' => env('VYCE_API_KEY'),
+            'url' => env('VYCE_URL') ?: 'https://vyceai.com/v1',
+        ],
+
         'xai' => [
             'driver' => 'xai',
             'key' => env('XAI_API_KEY'),
+        ],
+
+        'xkiro' => [
+            'driver' => 'openai-compatible',
+            'key' => env('XKIRO_API_KEY'),
+            'url' => env('XKIRO_URL') ?: 'https://api.xkiro.com/v1',
         ],
     ],
 
