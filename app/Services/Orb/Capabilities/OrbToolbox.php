@@ -16,6 +16,7 @@ use App\Ai\Tools\Orb\SaveToKnowledgeTool;
 use App\Ai\Tools\Orb\SaveWorkTool;
 use App\Ai\Tools\Orb\SearchChatsTool;
 use App\Ai\Tools\Orb\StopWatchingTool;
+use App\Ai\Tools\Orb\UpdateStyleTool;
 use App\Ai\Tools\Orb\UpdateTaskTool;
 use App\Ai\Tools\Orb\WatchForReplyTool;
 use App\Ai\Tools\Runtime\CheckPlaybookRunTool;
@@ -88,6 +89,7 @@ final readonly class OrbToolbox
             new CheckPlaybookRunTool($session),
             new ReadTopicTool($session),
             new PostToTopicTool($session),
+            new UpdateStyleTool($session),
         ];
     }
 

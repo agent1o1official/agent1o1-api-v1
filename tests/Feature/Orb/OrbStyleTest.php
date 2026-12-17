@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Agents\Orb\StyleLearnerAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Ai\Tools\Orb\UpdateStyleTool;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
@@ -11,12 +12,15 @@ use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Orb\Message;
 use App\Models\Orb\StyleRevision;
+use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
+use App\Services\Orb\Capabilities\OrbToolbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Tools\Request;
 use Laravel\Ai\Transcription;
 use Laravel\Passport\Passport;
 
@@ -108,4 +112,18 @@ it('links the member’s number with a texted code that no message log shows', f
     $this->workspace->members()->create(['user_id' => $teammate->id, 'role' => 'member']);
     Passport::actingAs($teammate);
     $this->postJson("{$this->base}/channels/phone-link", ['phone' => '+14155550123'])->assertUnprocessable();
+});
+
+it('saves a preference the member states in chat as their style, which they can undo', function (): void {
+    $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'orb']);
+    $tool = new UpdateStyleTool($session);
+
+    expect($tool->handle(new Request(['kind' => 'colour', 'notes' => 'x'])))->toBe('Unknown style. Use "tone" or "design".')
+        ->and($tool->handle(new Request(['kind' => 'tone', 'notes' => '- Keep it short.', 'reason' => 'They said: keep it shorter'])))->toBe('Saved their tone preferences (version 1).');
+
+    $revision = StyleRevision::query()->sole();
+    expect($revision->notes)->toBe('- Keep it short.')->and($revision->source->value)->toBe('member');
+    $this->getJson("{$this->base}/orb/styles")->assertOk()->assertJsonFragment(['notes' => '- Keep it short.']);
+    $turn = $session->turns()->create(['user_message_id' => $session->messages()->create(['role' => 'user', 'content' => 'Keep it shorter from now on'])->id, 'status' => 'completed']);
+    expect(collect(resolve(OrbToolbox::class)->tools($turn))->contains(fn (object $tool): bool => $tool instanceof UpdateStyleTool))->toBeTrue();
 });
