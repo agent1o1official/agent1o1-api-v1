@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertDryRunController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertEventController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertRuleController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertSummaryController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertTestController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +14,8 @@ Route::prefix('alerts')->as('alerts.')->middleware($full)->group(function (): vo
     Route::middleware('super-admin.can:alerts.view')->group(function (): void {
         Route::get('rules', [AlertRuleController::class, 'index'])->name('rules.index');
         Route::get('events', [AlertEventController::class, 'index'])->name('events.index');
+        Route::get('events/{event}', [AlertEventController::class, 'show'])->whereUuid('event')->name('events.show');
+        Route::get('summary', [AlertSummaryController::class, 'index'])->name('summary');
     });
 
     Route::middleware('super-admin.can:alerts.manage')->group(function (): void {

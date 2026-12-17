@@ -144,3 +144,19 @@ it('also posts an alert to Discord and a signed webhook, hiding secrets, and sti
         && $request['context']['Api key'] === '[redacted]' && $request['severity'] === 'critical');
     expect(Http::recorded()->map(fn (array $pair): string => $pair[0]->body())->implode(''))->not->toContain('sk-live-123');
 });
+
+it('sums up open alerts, how fast they are acknowledged and the noisiest rules, and shows one', function (): void {
+    AiProviderPause::query()->create(['provider' => 'openai', 'reason' => 'Outage', 'paused_at' => now()]);
+    AiProviderPause::query()->create(['provider' => 'groq', 'reason' => 'Outage', 'paused_at' => now()]);
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    $event = AlertEvent::query()->where('fingerprint', 'provider:openai')->firstOrFail();
+    $this->travel(2)->minutes();
+    $this->patchJson("/api/super-admin/v1/alerts/events/{$event->id}", ['status' => 'acknowledged'], $this->headers)->assertOk();
+
+    $this->getJson('/api/super-admin/v1/alerts/summary?days=7', $this->headers)->assertOk()
+        ->assertJsonPath('data.open.total', 2)->assertJsonPath('data.open.unacknowledged', 1)
+        ->assertJsonPath('data.mean_seconds_to_acknowledge', 120)
+        ->assertJsonPath('data.noisiest_rules.0.rule', 'provider_paused')->assertJsonPath('data.noisiest_rules.0.fires', 4);
+    $this->getJson("/api/super-admin/v1/alerts/events/{$event->id}", $this->headers)->assertOk()->assertJsonPath('data.status', 'acknowledged')->assertJsonPath('data.rule.key', 'provider_paused');
+});

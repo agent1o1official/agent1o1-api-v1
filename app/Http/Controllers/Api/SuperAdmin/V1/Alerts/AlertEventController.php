@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
 
-/** List alert events, and acknowledge or resolve one. */
+/** List alert events, show one, and acknowledge or resolve one. */
 final readonly class AlertEventController
 {
     public function __construct(private AdminAudit $audit) {}
@@ -29,6 +29,12 @@ final readonly class AlertEventController
             ->latest('last_fired_at')->paginate($request->perPage());
 
         return ApiResponse::success(['data' => array_values(array_map(fn (AlertEvent $event): array => [...$event->toArray(), 'rule' => $event->rule?->only(['key', 'name'])], $events->items())), 'total' => $events->total()]);
+    }
+
+    /** Show one with its rule. */
+    public function show(AlertEvent $event): JsonResponse
+    {
+        return ApiResponse::success([...$event->toArray(), 'rule' => $event->rule?->only(['key', 'name'])]);
     }
 
     /** Acknowledge one, or resolve it by hand. */
