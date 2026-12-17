@@ -21,6 +21,8 @@ Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->with
 
 Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:expire-plan-grants')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();

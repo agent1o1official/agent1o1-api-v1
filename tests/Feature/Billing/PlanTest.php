@@ -2,12 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Actions\Billing\ActivatePlanGrant;
+use App\Enums\Billing\PlanGrantSource;
+use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -69,4 +74,20 @@ it('keeps billing away from people who are not members', function (): void {
     Passport::actingAs(User::factory()->create());
 
     $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")->assertForbidden();
+});
+
+it('shrinks the allowance back once a fixed-term plan grant runs out', function (): void {
+    $workspace = Workspace::factory()->create();
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+    $grant = PlanGrant::query()->create(['workspace_id' => $workspace->id, 'plan_id' => $pro->id, 'source' => PlanGrantSource::Manual, 'status' => PlanGrantStatus::Pending, 'price_cents' => 0, 'currency' => 'USD', 'expires_at' => now()->addHour()]);
+    resolve(ActivatePlanGrant::class)->handle($grant);
+
+    expect(resolve(UsagePeriods::class)->current($workspace)->credits_limit)->toBe($pro->credits_monthly);
+
+    $this->travel(2)->hours();
+    $this->artisan('billing:expire-plan-grants')->assertSuccessful();
+    $this->artisan('billing:expire-plan-grants')->expectsOutputToContain('Expired 0 plan grants.');
+
+    expect($grant->refresh()->status)->toBe(PlanGrantStatus::Expired)
+        ->and(resolve(UsagePeriods::class)->current($workspace->refresh())->credits_limit)->not->toBe($pro->credits_monthly);
 });
