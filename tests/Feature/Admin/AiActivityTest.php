@@ -21,6 +21,7 @@ use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Tools\Request;
 use Laravel\Pulse\Facades\Pulse;
+use Laravel\Pulse\Livewire\Exceptions;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -79,4 +80,15 @@ it('shows each tool\'s calls, time and failures on Pulse', function (): void {
     Pulse::ingest();
 
     Livewire::withoutLazyLoading()->test(AiActivityCard::class, ['show' => 'tools'])->assertSeeInOrder(['look_up', '2', '50 ms', '60 ms', '1']);
+});
+
+it('shows Pulse cards again from their cache, as a shared cache store keeps them', function (): void {
+    Pulse::record('exception', json_encode([RuntimeException::class, 'app/Example.php:12']), now()->getTimestamp())->max()->count();
+    $this->recorder->record(pulseStep(resolve(AiManager::class)->textProvider('anthropic'), 900, 100, 0));
+    Pulse::ingest();
+
+    foreach ([1, 2] as $time) {
+        Livewire::withoutLazyLoading()->test(Exceptions::class)->assertSee('RuntimeException');
+        Livewire::withoutLazyLoading()->test(AiActivityCard::class)->assertSee('anthropic:claude-x');
+    }
 });
