@@ -86,7 +86,7 @@ final readonly class ReferralRewards
     {
         $granted = 0;
 
-        foreach (ReferralReward::query()->where('status', ReferralRewardStatus::Held)->where('grant_after', '<=', now())->lazyById(100) as $reward) {
+        foreach (ReferralReward::query()->with(['user', 'referral'])->where('status', ReferralRewardStatus::Held)->where('grant_after', '<=', now())->lazyById(100) as $reward) {
             $granted += $this->grant($reward) ? 1 : 0;
         }
 
