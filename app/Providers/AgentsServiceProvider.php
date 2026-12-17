@@ -11,12 +11,14 @@ use App\Services\Agents\AgentHost;
 use App\Services\Agents\AgentLinkPreview;
 use App\Services\Agents\AgentPersonalData;
 use App\Services\Agents\AgentTriggerTarget;
+use App\Services\Agents\AskAgentSlackStep;
 use App\Services\Agents\Nodes\AgentNode;
 use App\Services\Agents\Nodes\AgentOptions;
 use App\Services\Agents\Nodes\AiRouteToAgentNode;
 use App\Services\Auth\PersonalData;
 use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\LinkPreviews;
+use App\Services\Channels\SlackSteps;
 use App\Services\Integrations\Credentials\CredentialUsage;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Runtime\Hosts\SessionHosts;
@@ -44,6 +46,10 @@ final class AgentsServiceProvider extends ServiceProvider
 
         $this->app->afterResolving(ChannelDestinations::class, function (ChannelDestinations $destinations): void {
             $destinations->register($this->app->make(AgentChannelDestination::class));
+        });
+
+        $this->app->afterResolving(SlackSteps::class, function (SlackSteps $steps): void {
+            $steps->register($this->app->make(AskAgentSlackStep::class));
         });
 
         $this->app->afterResolving(TriggerTargets::class, function (TriggerTargets $targets): void {

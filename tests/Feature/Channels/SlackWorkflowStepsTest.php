@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Enums\Channels\SlackStepStatus;
 use App\Enums\Runs\RunStatus;
+use App\Models\Ai\ModelCatalog;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Models\Workflows\Workflow;
@@ -14,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
@@ -30,12 +33,12 @@ beforeEach(function (): void {
     resolve(PublishWorkflow::class)->handle($this->workflow);
 });
 
-/** Send a signed function_executed event for the run_workflow step. */
-function runStep(object $test, array $inputs, string $executionId = 'Fx1'): void
+/** Send a signed function_executed event for a Workflow Builder step, run_workflow unless named. */
+function runStep(object $test, array $inputs, string $executionId = 'Fx1', string $callback = 'run_workflow'): void
 {
     $body = json_encode(['type' => 'event_callback', 'event_id' => "Ev{$executionId}", 'event' => [
         'type' => 'function_executed', 'function_execution_id' => $executionId, 'bot_access_token' => 'xwfp-step',
-        'function' => ['callback_id' => 'run_workflow'], 'inputs' => $inputs,
+        'function' => ['callback_id' => $callback], 'inputs' => $inputs,
     ]]);
     $at = time();
 
@@ -84,4 +87,36 @@ it('fails the step in Slack for a stranger, a workflow not allowed from Slack, o
         fn ($error) => $error->toContain('JSON object'),
     )->and(SlackWorkflowStep::query()->whereNotNull('run_id')->count())->toBe(0);
     Http::assertSentCount(6);
+});
+
+it('asks the agent on the app for the member in "Asked by" and hands Slack its answer', function (): void {
+    config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
+    config()->set('ai.pricing.price_enforcement', 'off');
+    ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true])
+        ->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    Passport::actingAs($this->workspace->owner);
+    $api = "/api/v1/workspaces/{$this->workspace->id}";
+    $agent = $this->postJson("{$api}/agents", ['name' => 'Shop Helper', 'instructions' => 'Answer shop questions.'])->json('data.agent.id');
+    $this->postJson("{$api}/agents/{$agent}/versions")->assertCreated();
+    $this->postJson("{$api}/agents/{$agent}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
+    Http::fake([
+        'slack.com/api/users.info' => Http::sequence()
+            ->push(['ok' => true, 'user' => ['profile' => ['email' => 'nobody@example.com']]])
+            ->whenEmpty(Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]])),
+        'slack.com/api/functions.*' => Http::response(['ok' => true]),
+    ]);
+    RuntimeAgent::fake(['We ship in 2 days.']);
+
+    runStep($this, ['asked_by' => 'U9', 'question' => 'How fast do you ship?'], 'Fx1', 'ask_agent');
+    runStep($this, ['asked_by' => 'U1', 'agent' => 'Someone Else', 'question' => 'How fast do you ship?'], 'Fx2', 'ask_agent');
+    runStep($this, ['asked_by' => 'U1', 'question' => 'How fast do you ship?'], 'Fx3', 'ask_agent');
+
+    $steps = SlackWorkflowStep::query()->with('run')->orderBy('function_execution_id')->get();
+    expect($steps->pluck('status')->all())->toBe([SlackStepStatus::Failed, SlackStepStatus::Failed, SlackStepStatus::Completed])
+        ->and($steps[1]->error)->toContain('Shop Helper')
+        ->and($steps[2]->outputs['answer'])->toBe('We ship in 2 days.')
+        ->and($steps[2]->outputs['conversation_link'])->toContain("/agents/{$agent}/conversations/")
+        ->and($steps[2]->run->status)->toBe(RunStatus::Completed)
+        ->and($steps[2]->run->triggered_by)->toBe($this->workspace->owner_id);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'functions.completeSuccess') && $request['function_execution_id'] === 'Fx3' && $request['outputs']['answer'] === 'We ship in 2 days.');
 });

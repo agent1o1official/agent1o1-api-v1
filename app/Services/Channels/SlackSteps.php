@@ -8,6 +8,7 @@ use App\Contracts\Channels\SlackStepHandler;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\SlackStepRefused;
 use App\Models\Channels\SlackWorkflowStep;
+use App\Models\Runs\Run;
 use App\Services\Channels\Drivers\SlackDriver;
 use Illuminate\Container\Attributes\Singleton;
 use Throwable;
@@ -44,6 +45,18 @@ final class SlackSteps
             report($exception);
             $this->fail($step, 'The step could not start. Try again.');
         }
+    }
+
+    /**
+     * Get what a finished run hands Slack, as its step's kind puts it.
+     *
+     * @return array<string, string>
+     */
+    public function outputsFor(SlackWorkflowStep $step, Run $run): array
+    {
+        $handler = $this->handlers[$step->callback_id] ?? null;
+
+        return $handler instanceof SlackStepHandler ? $handler->outputs($step, $run) : ['status' => $run->status->value];
     }
 
     /**

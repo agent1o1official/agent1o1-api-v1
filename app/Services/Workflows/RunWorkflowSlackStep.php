@@ -10,6 +10,7 @@ use App\Enums\Workspaces\Permission;
 use App\Exceptions\Channels\SlackStepRefused;
 use App\Models\Auth\User;
 use App\Models\Channels\SlackWorkflowStep;
+use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Channels\Drivers\SlackDriver;
 use App\Services\Integrations\Nodes\Cast;
@@ -76,5 +77,19 @@ final readonly class RunWorkflowSlackStep implements SlackStepHandler
 
         $step->forceFill(['run_id' => $run->id])->save();
         $this->results->settle($run->refresh());
+    }
+
+    /**
+     * Hand Slack the run's status, its output as JSON and a link to it.
+     *
+     * @return array<string, string>
+     */
+    public function outputs(SlackWorkflowStep $step, Run $run): array
+    {
+        return [
+            'status' => $run->status->value,
+            'output' => json_encode($run->output ?? [], JSON_UNESCAPED_SLASHES) ?: '{}',
+            'run_link' => rtrim(config()->string('app.frontend_url'), '/')."/{$run->workspace_id}/runs/{$run->id}",
+        ];
     }
 }

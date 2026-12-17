@@ -26,11 +26,7 @@ final readonly class SlackStepResults
         foreach (SlackWorkflowStep::query()->with('account')->where('run_id', $run->id)->where('status', SlackStepStatus::Running)->get() as $step) {
             try {
                 if ($run->status === RunStatus::Completed) {
-                    $this->steps->complete($step, [
-                        'status' => $run->status->value,
-                        'output' => json_encode($run->output ?? [], JSON_UNESCAPED_SLASHES) ?: '{}',
-                        'run_link' => rtrim(config()->string('app.frontend_url'), '/')."/{$run->workspace_id}/runs/{$run->id}",
-                    ]);
+                    $this->steps->complete($step, $this->steps->outputsFor($step, $run));
                 } else {
                     $this->steps->fail($step, $run->status === RunStatus::Cancelled ? 'The run was cancelled.' : 'The run failed: '.($run->error ?? 'unknown error'));
                 }
