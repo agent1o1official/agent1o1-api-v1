@@ -345,7 +345,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
 
         $user = $email === '' ? null : User::query()->where('email', $email)->first();
 
-        return $user instanceof User && $account->workspace->roleOf($user) !== null ? $user : null;
+        return $user instanceof User && $account->workspace->isMember($user) ? $user : null;
     }
 
     /**

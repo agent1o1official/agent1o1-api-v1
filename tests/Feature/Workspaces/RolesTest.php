@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Workspaces\Permission;
 use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
@@ -73,14 +74,17 @@ it('lets a member do only what their role allows', function (Role $role, bool $c
     'admin' => [Role::Admin, true, true],
 ]);
 
-it('answers allows() from the role, and refuses strangers', function (): void {
+it('answers allows() and isMember() from the role, and refuses strangers', function (): void {
     $workspace = Workspace::factory()->create();
     $editor = workspaceMember($workspace, Role::Editor);
 
     expect($workspace->allows($editor, Permission::WorkflowManage))->toBeTrue()
         ->and($workspace->allows($editor, Permission::BillingManage))->toBeFalse()
         ->and($workspace->allows($workspace->owner, Permission::WorkspaceDelete))->toBeTrue()
-        ->and($workspace->allows(workspaceMember(Workspace::factory()->create(), Role::Admin), Permission::WorkspaceView))->toBeFalse();
+        ->and($workspace->allows(workspaceMember(Workspace::factory()->create(), Role::Admin), Permission::WorkspaceView))->toBeFalse()
+        ->and($workspace->isMember($editor))->toBeTrue()
+        ->and($workspace->isMember($workspace->owner))->toBeTrue()
+        ->and($workspace->isMember(User::factory()->create()))->toBeFalse();
 });
 
 it('applies a role change and a removal on the next request, though roles are cached', function (): void {

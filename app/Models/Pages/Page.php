@@ -192,7 +192,7 @@ class Page extends Model
     public function actingUser(): ?User
     {
         foreach ([$this->publisher, $this->creator] as $candidate) {
-            if ($candidate instanceof User && $this->workspace->roleOf($candidate) !== null) {
+            if ($candidate instanceof User && $this->workspace->isMember($candidate)) {
                 return $candidate;
             }
         }

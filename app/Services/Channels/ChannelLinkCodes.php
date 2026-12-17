@@ -46,7 +46,7 @@ final readonly class ChannelLinkCodes
         $issued = Cache::pull($this->key(Str::upper($match[1])));
         $user = is_array($issued) && Cast::string($issued['workspace_id'] ?? null) === $conversation->workspace_id ? User::query()->find(Cast::string($issued['user_id'] ?? null)) : null;
 
-        if (! $user instanceof User || $conversation->workspace->roleOf($user) === null) {
+        if (! $user instanceof User || ! $conversation->workspace->isMember($user)) {
             $this->outbox->send($conversation, new OutgoingMessage("That code didn't work. Get a new one in the app and send it here within ".self::VALID_MINUTES.' minutes.'));
 
             return true;

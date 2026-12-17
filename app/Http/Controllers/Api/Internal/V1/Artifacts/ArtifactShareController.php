@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Artifacts;
 
 use App\Enums\Workspaces\Permission;
-use App\Enums\Workspaces\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Artifacts\ShareArtifactRequest;
 use App\Http\Resources\Artifacts\ArtifactResource;
@@ -27,7 +26,7 @@ final class ArtifactShareController extends Controller
         $this->authorizeChange($workspace, $artifact, $user);
 
         $member = User::query()->find($request->string('user_id')->toString());
-        abort_if(! $member instanceof User || ! $workspace->roleOf($member) instanceof Role, 422, 'Share only with members of this workspace.');
+        abort_if(! $member instanceof User || ! $workspace->isMember($member), 422, 'Share only with members of this workspace.');
 
         ArtifactShare::query()->firstOrCreate(['group_id' => $artifact->group_id, 'user_id' => $member->id], ['granted_by' => $user->id]);
 

@@ -263,6 +263,12 @@ class Workspace extends Model
         return once(fn (): ?Role => Role::tryFrom($this->cachedRoleValue($user)));
     }
 
+    /** Determine whether the user is a member here, the owner included. */
+    public function isMember(User $user): bool
+    {
+        return $this->roleOf($user) instanceof Role;
+    }
+
     /** Determine whether the user's role here allows the permission. */
     public function allows(User $user, Permission $permission): bool
     {
