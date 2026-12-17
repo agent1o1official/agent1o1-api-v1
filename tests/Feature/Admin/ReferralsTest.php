@@ -10,6 +10,7 @@ use App\Models\Billing\CreditGrant;
 use App\Models\Billing\Plan;
 use App\Models\Billing\ReferralReward;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Admin\SecurityAlert;
 use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -112,4 +113,19 @@ it('shows how referrals do across programmes, with who brought the most paying p
         ->assertJsonPath('data.signups', 2)->assertJsonPath('data.conversion_rate', 0.5)
         ->assertJsonPath('data.credits_given', 600)
         ->assertJsonPath('data.top_referrers.0.user_id', $referrer->id)->assertJsonPath('data.top_referrers.0.converted', 1);
+});
+
+it('tells the operators about rewards awaiting approval, and nothing on a quiet day', function (): void {
+    config(['super_admin_alerts.recipients.mail' => ['ops@example.com']]);
+    $this->artisan('super-admin:referrals-digest')->assertSuccessful();
+    Notification::assertNothingSent();
+
+    $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true, 'manual_approval' => true], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Join', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 100], $this->headers)->assertCreated();
+    $referrer = Workspace::factory()->create()->owner->refresh();
+    resolve(Referrals::class)->claim(User::factory()->create(['email' => 'new@other-studio.test'])->refresh(), resolve(ReferralCodes::class)->for($referrer)->refresh()->code);
+    resolve(Referrals::class)->advanceAll();
+
+    $this->artisan('super-admin:referrals-digest')->assertSuccessful();
+    Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'referrals_digest' && $alert->context['Rewards awaiting approval'] === '1');
 });

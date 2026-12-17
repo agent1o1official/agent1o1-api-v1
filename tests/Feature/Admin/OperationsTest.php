@@ -5,8 +5,10 @@ declare(strict_types=1);
 use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\Backup;
 use App\Models\Admin\OperationsTask;
+use App\Notifications\Admin\SecurityAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
@@ -58,4 +60,13 @@ it('marks a task tied to a passing check done on its own, and shows history, sum
 
     Backup::query()->create(['status' => 'completed', 'disk' => 'local', 'size_bytes' => 2048, 'finished_at' => now()->subHour()]);
     $this->getJson('/api/super-admin/v1/backups/summary', $this->headers)->assertOk()->assertJsonPath('data.total_size_bytes', 2048)->assertJsonPath('data.completed_last_30_days', 1);
+});
+
+it('reminds the operators each morning of the checklist items that need attention', function (): void {
+    Notification::fake();
+    config(['super_admin_alerts.recipients.mail' => ['ops@example.com']]);
+
+    $this->artisan('super-admin:operations-digest')->assertSuccessful();
+
+    Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'operations_digest' && str_contains($alert->summary, 'checklist items need attention'));
 });

@@ -90,6 +90,9 @@ Schedule::command('models:sync-prices')->dailyAt('03:40')->onOneServer()->withou
 Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
 Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
+Schedule::command('super-admin:alerts-digest')->dailyAt('07:30')->onOneServer();
+Schedule::command('super-admin:operations-digest')->dailyAt('08:00')->onOneServer();
+Schedule::command('super-admin:referrals-digest')->dailyAt('08:00')->onOneServer();
 
 Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 
