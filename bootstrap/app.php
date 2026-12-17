@@ -7,6 +7,7 @@ use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\BlockWritesDuringMaintenance;
 use App\Http\Middleware\EnsurePublicApiEnabled;
 use App\Http\Middleware\EnsureWorkspaceMember;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ShareRequestContext;
 use App\Http\Middleware\SuperAdmin\AuditSuperAdminRequest;
 use App\Http\Middleware\SuperAdmin\EnsureSuperAdminAbility;
@@ -15,6 +16,7 @@ use App\Http\Middleware\SuperAdmin\EnsureSuperAdminIsActive;
 use App\Http\Middleware\SuperAdmin\EnsureSuperAdminTwoFactor;
 use App\Http\Middleware\SuperAdmin\IdempotentSuperAdminRequest;
 use App\Http\Middleware\TouchAccessTokenUsage;
+use App\Http\Middleware\TreatRequestAsHttps;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -59,6 +61,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'super-admin.idempotent' => IdempotentSuperAdminRequest::class,
         ]);
 
+        $middleware->prepend(TreatRequestAsHttps::class);
+        $middleware->append(SecurityHeaders::class);
         $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class, BlockWritesDuringMaintenance::class]);
 
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: AuthenticateApiKey::class);
