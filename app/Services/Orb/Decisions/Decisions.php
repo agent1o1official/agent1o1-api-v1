@@ -31,7 +31,7 @@ final readonly class Decisions
      */
     public function for(Workspace $workspace, User $user): Builder
     {
-        $decidesForAgents = $workspace->roleOf($user)?->has(ApprovalSource::AgentAction->permission()) === true;
+        $decidesForAgents = $workspace->allows($user, ApprovalSource::AgentAction->permission());
 
         return Approval::query()
             ->where('workspace_id', $workspace->id)

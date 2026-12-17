@@ -65,7 +65,7 @@ final readonly class OrbToolbox
         $search = $session->user_id !== null && OrbSettings::for($session->workspace_id, $session->user_id)->chat_search_enabled ? [new SearchChatsTool($session)] : [];
 
         $member = $session->user;
-        $imports = $member instanceof User && ($session->workspace->roleOf($member)?->has(Permission::AgentSkillManage) ?? false) ? [new ImportSkillsTool($session->workspace, $member)] : [];
+        $imports = $member instanceof User && $session->workspace->allows($member, Permission::AgentSkillManage) ? [new ImportSkillsTool($session->workspace, $member)] : [];
 
         return [
             ...$handoff,

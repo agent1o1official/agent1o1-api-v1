@@ -40,7 +40,7 @@ final readonly class ReceiveMessage
      */
     public function handle(IncomingMessage $incoming): Message
     {
-        if (! ($incoming->workspace->roleOf($incoming->user)?->has(Permission::AssistantUse) ?? false)) {
+        if (! $incoming->workspace->allows($incoming->user, Permission::AssistantUse)) {
             throw new OrbUnavailable('You can\'t use Orb in this workspace.');
         }
 
@@ -92,7 +92,7 @@ final readonly class ReceiveMessage
             return [];
         }
 
-        $canManage = $incoming->workspace->roleOf($incoming->user)?->has(Permission::ArtifactManage) ?? false;
+        $canManage = $incoming->workspace->allows($incoming->user, Permission::ArtifactManage);
 
         /** @var array<string, string> */
         return Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->accessibleBy($incoming->user, $canManage)->pluck('title', 'id')->all();

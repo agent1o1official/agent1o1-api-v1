@@ -33,7 +33,7 @@ final class PageCopyController extends Controller
         ]);
 
         $target = Workspace::query()->find($request->string('target_workspace_id')->toString());
-        abort_unless($target instanceof Workspace && ! $target->isSuspended() && $target->roleOf($user)?->has(Permission::PageManage) === true, 403, 'You can\'t make pages in that workspace.');
+        abort_unless($target instanceof Workspace && ! $target->isSuspended() && $target->allows($user, Permission::PageManage), 403, 'You can\'t make pages in that workspace.');
 
         $workflow = Workflow::query()->where('workspace_id', $target->id)->find($request->string('workflow_id')->toString());
         abort_unless($workflow instanceof Workflow, 404, 'That Playbook isn\'t in that workspace.');

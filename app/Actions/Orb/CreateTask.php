@@ -32,7 +32,7 @@ final readonly class CreateTask
      */
     public function handle(NewTask $new): Task
     {
-        if (! ($new->workspace->roleOf($new->user)?->has(Permission::AssistantUse) ?? false)) {
+        if (! $new->workspace->allows($new->user, Permission::AssistantUse)) {
             throw new OrbUnavailable('You can\'t use Orb in this workspace.');
         }
 

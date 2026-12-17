@@ -34,7 +34,7 @@ final readonly class CreateHandoffTask
         $conversation = $event->conversation->loadMissing(['deployment.creator', 'agent', 'workspace.owner', 'channelConversation.account', 'channelConversation.identity']);
         $workspace = $conversation->workspace;
         $creator = $conversation->deployment?->creator;
-        $owner = $creator instanceof User && ($workspace->roleOf($creator)?->has(Permission::AssistantUse) ?? false) ? $creator : $workspace->owner;
+        $owner = $creator instanceof User && $workspace->allows($creator, Permission::AssistantUse) ? $creator : $workspace->owner;
 
         if (! $owner instanceof User) {
             return;

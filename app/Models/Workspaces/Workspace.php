@@ -7,6 +7,7 @@ namespace App\Models\Workspaces;
 use App\Enums\Billing\Feature;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Workspaces\Permission;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
@@ -254,6 +255,12 @@ class Workspace extends Model
         }
 
         return once(fn (): ?Role => $this->members()->where('user_id', $user->id)->first()?->role);
+    }
+
+    /** Determine whether the user's role here allows the permission. */
+    public function allows(User $user, Permission $permission): bool
+    {
+        return $this->roleOf($user)?->has($permission) ?? false;
     }
 
     /** Determine whether workflow changes need a review before they go live: switched on, and the plan includes it. */

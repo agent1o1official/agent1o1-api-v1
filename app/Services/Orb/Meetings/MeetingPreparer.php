@@ -38,7 +38,7 @@ final readonly class MeetingPreparer
         $prepared = 0;
 
         foreach (Task::query()->with(['workspace', 'user', 'thread.runtimeSession'])->where('preset', TaskPreset::MeetingPrep)->where('status', TaskStatus::Active)->lazyById(100) as $task) {
-            if (OrbSettings::schedulesPaused($task->workspace_id, $task->user_id) || ! ($task->workspace->roleOf($task->user)?->has(Permission::AssistantUse) ?? false)) {
+            if (OrbSettings::schedulesPaused($task->workspace_id, $task->user_id) || ! $task->workspace->allows($task->user, Permission::AssistantUse)) {
                 continue;
             }
 
