@@ -104,3 +104,24 @@ it('installs the platform Slack app by OAuth and routes its shared events by tea
 
     expect(array_column($this->destination->received, 'text'))->toBe(['hello platform']);
 });
+
+it('gives the manifest to create a member’s own Slack app, then the one with its webhook once connected', function (): void {
+    config()->set('channels.slack.scopes', 'commands,chat:write,app_mentions:read,assistant:write');
+    Http::fake(['slack.com/api/auth.test' => Http::response(['ok' => true, 'team_id' => 'T1', 'team' => 'Acme', 'user_id' => 'UBOT'])]);
+
+    $first = $this->getJson("{$this->base}/slack/manifest?name=Support Bot")->assertOk()->assertJsonPath('data.complete', false)->json('data.manifest');
+    expect($first['display_information']['name'])->toBe('Support Bot')->and($first['oauth_config']['scopes']['bot'])->toBe(['chat:write', 'app_mentions:read', 'assistant:write'])
+        ->and($first['settings'])->not->toHaveKey('event_subscriptions');
+
+    $this->postJson("{$this->base}/accounts", ['kind' => 'slack', 'destination' => 'fake_destination', 'credentials' => ['bot_token' => 'xoxb-123', 'signing_secret' => str_repeat('s', 32)]])->assertCreated();
+    $account = ChannelAccount::query()->sole();
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+
+    $this->getJson("{$this->base}/slack/manifest?account={$account->id}")->assertOk()->assertJsonPath('data.complete', true)
+        ->assertJsonPath('data.manifest.display_information.name', 'Acme')
+        ->assertJsonPath('data.manifest.settings.event_subscriptions.request_url', $url)->assertJsonPath('data.manifest.settings.interactivity.request_url', $url);
+
+    $account->update(['settings' => ['platform' => true]]);
+    $this->getJson("{$this->base}/slack/manifest?account={$account->id}")->assertNotFound();
+    $this->getJson('/api/v1/workspaces/'.Workspace::factory()->create()->id."/channels/slack/manifest?account={$account->id}")->assertForbidden();
+});

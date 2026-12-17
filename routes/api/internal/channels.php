@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Internal\V1\Channels\DeviceController;
 use App\Http\Controllers\Api\Internal\V1\Channels\DiscordInstallController;
 use App\Http\Controllers\Api\Internal\V1\Channels\PhoneLinkController;
 use App\Http\Controllers\Api\Internal\V1\Channels\SlackInstallController;
+use App\Http\Controllers\Api\Internal\V1\Channels\SlackManifestController;
 use App\Http\Controllers\Api\Internal\V1\Channels\TeamsConnectCodeController;
 use App\Http\Controllers\Api\Internal\V1\Channels\TeamsPackageController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,7 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('identities', [ChannelIdentityController::class, 'index'])->name('identities.index');
     Route::delete('identities/{identity}', [ChannelIdentityController::class, 'destroy'])->whereUuid('identity')->name('identities.destroy');
     Route::post('slack/install', [SlackInstallController::class, 'store'])->name('slack.install');
+    Route::get('slack/manifest', [SlackManifestController::class, 'show'])->name('slack.manifest');
     Route::post('discord/install', [DiscordInstallController::class, 'store'])->name('discord.install');
     Route::get('teams/package', [TeamsPackageController::class, 'show'])->name('teams.package');
     Route::post('teams/connect-code', [TeamsConnectCodeController::class, 'store'])->name('teams.connect-code');
