@@ -13,6 +13,7 @@ use App\Models\Channels\ChannelMessage;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\AppNotification;
 use App\Notifications\Auth\SecurityAlert;
 use App\Notifications\Billing\CreditsRunningLow;
 use App\Services\Notifications\NotificationLinks;
@@ -148,4 +149,19 @@ it('deletes old notifications, delivery records and channel messages, keeping un
 
     expect($this->admin->notifications()->pluck('id')->all())->toBe([$unread->id])
         ->and(ChannelMessage::query()->pluck('idempotency_key')->all())->toBe(['m1']);
+});
+
+it('lets someone unsubscribe from an email link without signing in, only once they confirm on the page', function (): void {
+    $mail = (string) new class(NotificationType::MemberInvited, 'Sam joined', workspaceId: $this->workspace->id) extends AppNotification {}->toMail($this->admin)->render();
+    preg_match('/href="([^"]+notifications\/unsubscribe[^"]+)"/', $mail, $found);
+    $link = html_entity_decode($found[1] ?? '');
+
+    expect($link)->toBe(NotificationLinks::oneClickUnsubscribe($this->admin, NotificationType::MemberInvited, $this->workspace->id));
+
+    $this->get($link)->assertOk()->assertSee('Stop "Someone was invited" emails?', false)->assertSee('<form method="POST"', false);
+    $this->assertDatabaseMissing('notification_preferences', ['user_id' => $this->admin->id, 'key' => 'workspace.member_invited']);
+
+    $this->post($link)->assertOk()->assertSee('You are unsubscribed');
+    $this->assertDatabaseHas('notification_preferences', ['user_id' => $this->admin->id, 'key' => 'workspace.member_invited', 'email' => false]);
+    $this->get($link.'x')->assertForbidden();
 });

@@ -47,7 +47,8 @@ Route::get('changelog/latest-major', [ChangelogLatestMajorController::class, 'sh
 Route::get('changelog/feed.{format}', [ChangelogFeedController::class, 'show'])->whereIn('format', ['rss', 'json'])->middleware('throttle:60,1')->name('changelog.feed');
 Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->name('changelog.show');
 
-Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware('signed')->name('notifications.unsubscribe');
+Route::get('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'show'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe.show');
+Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe');
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->scopeBindings()->as('workspaces.')->group(function (): void {
     Route::get('notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');

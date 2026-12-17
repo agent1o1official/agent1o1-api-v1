@@ -134,14 +134,15 @@ abstract class AppNotification extends Notification implements ShouldQueue
             ? 'This message is about your account, so it is always sent.'
             : "You're getting this because \"{$this->type->label()}\" email is on in your notification settings.";
 
+        $unsubscribeUrl = $notifiable instanceof User && ! $definition->mandatory ? NotificationLinks::oneClickUnsubscribe($notifiable, $this->type, $this->workspaceId) : null;
+        $links = array_filter([$settingsUrl === null ? null : "[Manage notification settings]({$settingsUrl})", $unsubscribeUrl === null ? null : "[Unsubscribe]({$unsubscribeUrl})"]);
+
         $mail = (new MailMessage)
             ->subject($this->title)
             ->level($definition->severity === NotificationSeverity::Critical ? 'error' : 'info')
-            ->salutation($settingsUrl === null ? $reason : "{$reason} [Manage notification settings]({$settingsUrl})");
+            ->salutation(implode(' · ', [$reason, ...$links]));
 
-        if ($notifiable instanceof User && ! $definition->mandatory) {
-            $unsubscribeUrl = NotificationLinks::oneClickUnsubscribe($notifiable, $this->type, $this->workspaceId);
-
+        if ($unsubscribeUrl !== null) {
             $mail->withSymfonyMessage(fn (Email $message): Headers => $message->getHeaders()
                 ->addTextHeader('List-Unsubscribe', "<{$unsubscribeUrl}>")
                 ->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click'));
