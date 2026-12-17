@@ -61,6 +61,7 @@
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
             "@php artisan migrate --force",
+            "@php artisan setup:catalog:sync",
             "npm install --ignore-scripts",
             "npm run build"
         ],

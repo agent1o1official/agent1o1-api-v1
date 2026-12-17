@@ -32,6 +32,9 @@ ENV PHP_OPCACHE_ENABLE=1 \
     SSL_MODE=off \
     HEALTHCHECK_PATH=/up
 
+# Runs setup:catalog:sync after the migrations on start, where AUTORUN_ENABLED=true.
+COPY --chmod=755 docker/entrypoint.d/ /etc/entrypoint.d/
+
 USER www-data
 WORKDIR /var/www/html
 
