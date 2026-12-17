@@ -52,6 +52,20 @@ it('retires a model to a replacement and moves the agents on it', function (): v
     expect($agent->refresh()->getAttribute('model_catalog_id'))->toBe($replacement->id);
 });
 
+it('retires models whose date has come on schedule', function (): void {
+    $replacement = ModelCatalog::query()->create(['slug' => 'gpt-b', 'display_name' => 'GPT B', 'brand' => 'openai', 'is_active' => true]);
+    $due = ModelCatalog::query()->create(['slug' => 'gpt-due', 'display_name' => 'GPT Due', 'brand' => 'openai', 'is_active' => true, 'retires_at' => now()->subMinute(), 'replacement_slug' => 'gpt-b']);
+    $later = ModelCatalog::query()->create(['slug' => 'gpt-later', 'display_name' => 'GPT Later', 'brand' => 'openai', 'is_active' => true, 'retires_at' => now()->addDay(), 'replacement_slug' => 'gpt-b']);
+    $agent = Agent::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'name' => 'Helper', 'slug' => 'helper', 'instructions' => 'Help.', 'model_catalog_id' => $due->id]);
+
+    $this->artisan('models:retire-due')->assertSuccessful();
+
+    expect($due->refresh()->is_active)->toBeFalse()
+        ->and($later->refresh()->is_active)->toBeTrue()
+        ->and($agent->refresh()->getAttribute('model_catalog_id'))->toBe($replacement->id)
+        ->and(SuperAdminAuditLog::query()->where('action', 'models.retired')->count())->toBe(1);
+});
+
 it('sets a price as a new version and verifies it', function (): void {
     $price = ['reason' => 'Matching the provider list', 'provider' => 'openai', 'model_id' => 'gpt-a', 'input_per_mtok' => 3, 'output_per_mtok' => 15, 'source' => 'provider_list'];
 

@@ -85,6 +85,8 @@ Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 
 Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
+Schedule::command('models:retire-due')->dailyAt('03:50')->onOneServer()->withoutOverlapping();
+
 Schedule::command('models:sync-prices')->dailyAt('03:40')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_operations.price_sync.enabled'));
 
 Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
