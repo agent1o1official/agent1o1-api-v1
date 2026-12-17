@@ -32,7 +32,6 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Artifacts\DocumentRenderer;
 use App\Services\Artifacts\OfficeText;
 use App\Services\Triggers\TriggerBreaker;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
@@ -131,7 +130,7 @@ it('answers without the provider\'s web tools when it refuses the call over them
 });
 
 it('lists only the app actions it looked for once there are many, and remembers them in the chat', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     array_map(fn (string $app): ConnectorCredential => orbApp($this, $app), ['gmail', 'google_calendar', 'google_drive', 'slack', 'notion', 'hubspot']);
     Http::fake(['gmail.googleapis.com/*' => Http::response(['emailAddress' => 'owner@example.com'])]);
     RuntimeAgent::fake([
@@ -154,7 +153,7 @@ it('lists only the app actions it looked for once there are many, and remembers 
 });
 
 it('sets up the brief and check-ins once when the member connects their email, and switches them off and on', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     event(new AccountConnected(orbApp($this, 'slack')));
     expect(Task::query()->count())->toBe(0);
 
@@ -173,7 +172,7 @@ it('sets up the brief and check-ins once when the member connects their email, a
 });
 
 it('tells the app an account was connected with a key', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $connector = Connector::query()->get()->first(fn (Connector $connector): bool => ! $connector->isOAuth() && $connector->missingFields(['api_key' => 'k', 'token' => 'k']) === []);
     Event::fake([AccountConnected::class]);
     $account = resolve(ConnectAccount::class)->handle($this->workspace, $this->workspace->owner, $connector, 'Key', ['api_key' => 'k', 'token' => 'k'], ConnectorCredentialScope::Personal);

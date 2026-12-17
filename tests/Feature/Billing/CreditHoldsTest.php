@@ -7,13 +7,12 @@ use App\Models\Billing\CreditHold;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Billing\Credits\CreditHolds;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     $this->workspace = Workspace::factory()->create();
     $this->gate = resolve(CreditGate::class);
     $this->holds = resolve(CreditHolds::class);

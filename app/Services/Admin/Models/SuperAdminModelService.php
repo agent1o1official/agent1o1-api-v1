@@ -97,7 +97,8 @@ class SuperAdminModelService
         $original = $model->getAttributes();
 
         DB::transaction(function () use ($actor, $model, $data, $reason, $original): void {
-            $model->fill($data)->save();
+            $model->fill($data)->markDirtyAsAdminEdited();
+            $model->save();
 
             $this->audit->recordChanges($actor, 'models.updated', $model, $original, $reason);
         });

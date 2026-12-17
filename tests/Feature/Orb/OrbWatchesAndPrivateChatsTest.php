@@ -17,7 +17,6 @@ use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Orb\Capabilities\OrbToolbox;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -34,7 +33,7 @@ beforeEach(function (): void {
     config()->set('ai.pricing.price_enforcement', 'off');
     $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Orb', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
     $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $this->workspace = Workspace::factory()->create();
     $this->orb = "/api/v1/workspaces/{$this->workspace->id}/orb";
     Passport::actingAs($this->workspace->owner);

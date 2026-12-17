@@ -15,7 +15,6 @@ use App\Models\Orb\InboxMessage;
 use App\Models\Orb\MeetingPrep;
 use App\Models\Orb\Task;
 use App\Models\Workspaces\Workspace;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -30,7 +29,7 @@ beforeEach(function (): void {
     config()->set('ai.pricing.price_enforcement', 'off');
     $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
     $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $this->workspace = Workspace::factory()->create();
     $this->workspace->owner->forceFill(['email' => 'me@acme.test'])->save();
     $this->orb = "/api/v1/workspaces/{$this->workspace->id}/orb";

@@ -22,7 +22,7 @@ final class ModelCatalogListCommand extends Command
         $catalog = ModelCatalog::query()->with('routes')->orderBy('sort_order')->orderBy('slug')->get();
 
         if ($catalog->isEmpty()) {
-            $this->components->warn('The model catalogue is empty. Run `php artisan db:seed --class=ModelCatalogSeeder`.');
+            $this->components->warn('The model catalogue is empty. Run `php artisan setup:catalog:sync --only=model-catalog`.');
 
             return self::SUCCESS;
         }

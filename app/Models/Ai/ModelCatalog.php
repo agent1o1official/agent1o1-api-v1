@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Ai;
 
+use App\Concerns\TracksAdminEdits;
 use App\Enums\Ai\ModelEffort;
 use App\Enums\Ai\ModelSpeed;
 use App\Models\Billing\Plan;
@@ -31,7 +32,7 @@ use Override;
 #[Table(name: 'model_catalog')]
 class ModelCatalog extends Model
 {
-    use HasUuids;
+    use HasUuids, TracksAdminEdits;
 
     /** Forget the cached provider chains whenever it changes. */
     #[Override]

@@ -28,7 +28,13 @@ final readonly class CatalogAdmin
     public function change(SuperAdmin $actor, Model $item, array $data, string $action, ?string $reason = null): Model
     {
         $original = $item->getAttributes();
-        $item->fill($data)->save();
+        $item->fill($data);
+
+        if (method_exists($item, 'markDirtyAsAdminEdited')) {
+            $item->markDirtyAsAdminEdited();
+        }
+
+        $item->save();
         $this->audit->recordChanges($actor, $action, $item, $original, $reason);
 
         return $item;

@@ -34,7 +34,6 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Agents\AgentHost;
 use App\Services\Runtime\Tools\ToolRegistry;
 use App\Services\Triggers\TriggerIntake;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -92,7 +91,7 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
 });
 
 it('only adds tools that exist in the workspace, and app steps only on the team\'s or the editor\'s own account', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $agent = makeAgent($this);
     $teammate = User::factory()->create();
     $theirs = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'gmail')->sole()->id, 'created_by' => $teammate->id, 'scope' => ConnectorCredentialScope::Personal, 'name' => 'Theirs', 'data' => ['access_token' => 'x']]);

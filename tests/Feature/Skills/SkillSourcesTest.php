@@ -8,7 +8,6 @@ use App\Models\Skills\Skill;
 use App\Models\Skills\SkillSource;
 use App\Models\Workspaces\Workspace;
 use App\Services\Skills\Sources\SkillSync;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +20,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $this->workspace = Workspace::factory()->create();
     $this->base = "/api/v1/workspaces/{$this->workspace->id}/skill-sources";
     $this->github = ['head' => 'sha1', 'trees' => [], 'push' => true];

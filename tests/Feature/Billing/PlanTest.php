@@ -8,7 +8,6 @@ use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -16,7 +15,7 @@ use Laravel\Passport\Passport;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     Notification::fake();
 });
 

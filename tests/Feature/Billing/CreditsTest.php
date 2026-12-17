@@ -9,13 +9,12 @@ use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Billing\Credits\CreditWallet;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(PlanSeeder::class));
+beforeEach(fn () => syncSetup('plans'));
 
 /** Charge a workspace for a fresh, made-up piece of work. */
 function charge(Workspace $workspace, int $credits): void

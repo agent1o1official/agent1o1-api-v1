@@ -18,7 +18,6 @@ use App\Models\Workflows\Folder;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
 use App\Models\Workspaces\Workspace;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -50,7 +49,7 @@ it('reports how runs went, where credits went, and the steps the member used lat
 });
 
 it('says what would break if a connected account went away', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $credential = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'gmail')->sole()->id, 'scope' => ConnectorCredentialScope::Team, 'name' => 'Team Gmail', 'data' => ['access_token' => 'y']]);
     WorkflowNode::query()->where('workflow_id', $this->workflow->id)->update(['config' => ['credential_id' => $credential->id]]);
     $agent = Agent::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Mailer', 'slug' => 'mailer']);

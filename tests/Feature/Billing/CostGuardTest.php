@@ -9,14 +9,13 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Guardrails\CostGuard;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     Notification::fake();
     $this->free = Workspace::factory()->create();
     $this->paid = Workspace::factory()->create();

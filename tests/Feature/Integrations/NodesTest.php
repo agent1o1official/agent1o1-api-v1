@@ -9,7 +9,6 @@ use App\Models\Integrations\CustomNode;
 use App\Models\Integrations\NodeCategory;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeRegistry;
-use Database\Seeders\NodeCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeAppNode;
@@ -17,7 +16,7 @@ use Tests\Fakes\FakeAppNode;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(NodeCategorySeeder::class);
+    syncSetup('app-node-categories');
     resolve(NodeRegistry::class)->register(FakeAppNode::class);
     $this->workspace = Workspace::factory()->create();
     Passport::actingAs($this->workspace->owner);

@@ -7,7 +7,6 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Workspaces\Workspace;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 use Stripe\ApiRequestor;
@@ -15,7 +14,7 @@ use Stripe\ApiRequestor;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     $this->stripe = fakePayments([
         'GET /v1/coupons/retention-5pct-3mo' => ['id' => 'retention-5pct-3mo', 'object' => 'coupon'],
         'GET /v1/subscriptions/sub_123' => ['id' => 'sub_123', 'object' => 'subscription', 'discounts' => []],

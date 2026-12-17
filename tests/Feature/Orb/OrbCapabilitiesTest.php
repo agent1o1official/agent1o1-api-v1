@@ -27,7 +27,6 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Orb\Capabilities\AppCapabilities;
 use App\Services\Orb\OrbHost;
 use App\Services\Pages\PageTools;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -40,7 +39,7 @@ use Laravel\Passport\Passport;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
     config()->set('ai.providers.openai', ['driver' => 'openai', 'key' => 'platform-openai']);
     config()->set('ai.default_for_embeddings', 'openai');

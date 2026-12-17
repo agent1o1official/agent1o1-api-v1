@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Integrations;
 
+use App\Concerns\TracksAdminEdits;
 use App\Enums\Integrations\ConnectorAuthType;
 use App\Enums\Integrations\ConnectorCategory;
 use Database\Factories\Integrations\ConnectorFactory;
@@ -26,7 +27,7 @@ use Override;
 class Connector extends Model
 {
     /** @use HasFactory<ConnectorFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, TracksAdminEdits;
 
     /**
      * The model's default values for attributes.

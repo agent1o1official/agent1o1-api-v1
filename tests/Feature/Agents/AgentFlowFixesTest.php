@@ -37,7 +37,6 @@ use App\Services\Channels\ChannelManager;
 use App\Services\Knowledge\KnowledgeBase;
 use App\Services\Runtime\Loop\TurnRunner;
 use App\Services\Runtime\Tools\ToolRegistry;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -306,7 +305,7 @@ it('runs at the agent\'s own limits and where it asked its model to run', functi
 });
 
 it('warns when an app step runs on someone\'s own account, or on none that customers could use', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $gmail = Connector::query()->where('key', 'gmail')->sole()->id;
     $own = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $gmail, 'created_by' => $this->workspace->owner_id, 'scope' => ConnectorCredentialScope::Personal, 'name' => 'Mine', 'data' => ['access_token' => 'x']]);
     $tool = $this->postJson("{$this->api}/agents/{$this->agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_get_profile', 'config' => ['credential_id' => $own->id]])->assertCreated()->json('data.tool.id');

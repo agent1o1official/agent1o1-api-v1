@@ -10,29 +10,32 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Pages\PageSchema;
 use App\Services\Workflows\Validation\GraphValidator;
-use Database\Seeders\TemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(TemplateSeeder::class);
+    syncSetup('template-collections');
     $this->workspace = Workspace::factory()->create();
     $this->api = "/api/v1/workspaces/{$this->workspace->id}";
     Passport::actingAs($this->workspace->owner);
 });
 
-it('creates them once and keeps what an admin changed', function (): void {
+it('keeps what an admin changed or took off, and puts back what the code owns', function (): void {
     $count = Template::query()->count();
     $edited = Template::query()->where('slug', 'recruiting-sourcer')->sole();
-    $edited->update(['name' => 'Talent finder']);
+    $description = $edited->description;
+    $edited->fill(['name' => 'Talent finder'])->markDirtyAsAdminEdited();
+    $edited->save();
+    $edited->update(['description' => 'Changed outside the admin panel']);
     Template::query()->where('slug', 'feedback-digest')->sole()->delete();
 
-    $this->seed(TemplateSeeder::class);
+    syncSetup('template-collections');
 
     expect(Template::query()->count())->toBe($count - 1)
         ->and($edited->refresh()->name)->toBe('Talent finder')
+        ->and($edited->description)->toBe($description)
         ->and(Template::query()->where('type', TemplateType::Agent)->count())->toBe(68)
         ->and(Template::query()->where('type', TemplateType::Workflow)->count())->toBe(56)
         ->and(TemplateCollection::query()->withCount('items')->get()->every(fn (TemplateCollection $collection): bool => $collection->getAttribute('items_count') > 1))->toBeTrue();

@@ -11,7 +11,6 @@ use App\Models\Integrations\Secret;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Credentials\CredentialResolver;
 use App\Services\Integrations\Credentials\CredentialTokens;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
@@ -39,7 +38,7 @@ function account(Workspace $workspace, Connector $connector, array $attributes =
 }
 
 it('lists the app catalogue', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
 
     $this->getJson('/api/v1/connectors')
         ->assertOk()

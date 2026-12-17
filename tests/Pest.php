@@ -8,6 +8,7 @@ use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminToken;
 use App\Models\Billing\Plan;
 use App\Services\Admin\Auth\SuperAdminTokens;
+use App\Services\Admin\Setup\SetupSyncer;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\ClientRepository;
 use PragmaRX\Google2FA\Google2FA;
@@ -119,4 +120,10 @@ function superAdminTotp(SuperAdmin $admin): string
 function stepUp(SuperAdmin $admin, array $payload = []): array
 {
     return ['reason' => 'Verified request from the account owner', 'totp_code' => superAdminTotp($admin), ...$payload];
+}
+
+/** Bring setup datasets in line with the code, as setup:catalog:sync does, with what they depend on. */
+function syncSetup(string ...$datasets): void
+{
+    resolve(SetupSyncer::class)->sync(array_values($datasets), force: true);
 }

@@ -10,7 +10,6 @@ use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Knowledge\KnowledgeSource;
 use App\Models\Workspaces\Workspace;
 use App\Services\Http\SafeHttp;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +19,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $this->app->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => ['93.184.216.34']));
     config()->set('ai.providers.openai', ['driver' => 'openai', 'key' => 'platform-openai']);
     config()->set('ai.default_for_embeddings', 'openai');

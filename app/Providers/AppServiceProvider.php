@@ -21,6 +21,7 @@ use App\Models\Admin\ProviderModelSavedFilter;
 use App\Models\Admin\ProviderModelSync;
 use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Admin\ScheduledCommandRun;
+use App\Models\Admin\SetupSync;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminAccountNote;
 use App\Models\Admin\SuperAdminAccountTag;
@@ -402,6 +403,7 @@ class AppServiceProvider extends ServiceProvider
             'referral' => Referral::class,
             'referral_code' => ReferralCode::class,
             'referral_visit_day' => ReferralVisitDay::class,
+            'setup_sync' => SetupSync::class,
             'referral_rule' => ReferralRule::class,
             'referral_program' => ReferralProgram::class,
             'experiment' => Experiment::class,

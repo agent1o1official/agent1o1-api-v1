@@ -24,7 +24,6 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runtime\Tools\ToolRegistry;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -170,7 +169,7 @@ it('never shows a member\'s own chat with the agent', function (): void {
 });
 
 it('adds and removes team accounts without ever showing their secrets or a member\'s own account', function (): void {
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $oauth = Connector::query()->where('key', 'gmail')->sole();
     $typed = Connector::query()->where('key', 'tavily')->sole();
     $personal = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $oauth->id, 'created_by' => $this->workspace->owner_id, 'scope' => ConnectorCredentialScope::Personal, 'name' => 'Mine', 'data' => ['access_token' => 'x']]);

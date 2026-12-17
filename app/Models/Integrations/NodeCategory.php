@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Integrations;
 
+use App\Concerns\TracksAdminEdits;
 use App\Enums\Integrations\NodeCategoryKind;
 use App\Models\Auth\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -22,7 +23,7 @@ use Override;
 #[Fillable(['slug', 'name', 'description', 'kind', 'icon', 'color', 'status', 'status_note', 'sort_order', 'functions', 'vendor'])]
 class NodeCategory extends Model
 {
-    use HasUuids;
+    use HasUuids, TracksAdminEdits;
 
     /**
      * The model's default values for attributes.

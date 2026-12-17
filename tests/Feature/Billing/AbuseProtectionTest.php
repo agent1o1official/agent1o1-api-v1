@@ -7,7 +7,6 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\TrialClaim;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -17,7 +16,7 @@ use Stripe\ApiRequestor;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     Notification::fake();
 });
 

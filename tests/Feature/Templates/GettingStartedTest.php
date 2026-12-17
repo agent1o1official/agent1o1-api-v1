@@ -8,14 +8,13 @@ use App\Models\Auth\User;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
-use Database\Seeders\TemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
 it('ticks off what the workspace has really done, suggests templates for the member\'s work, and hides for one member', function (): void {
-    $this->seed(TemplateSeeder::class);
+    syncSetup('template-collections');
     $workspace = Workspace::factory()->create();
     $workspace->owner->forceFill(['job_role' => 'finance'])->save();
     $url = "/api/v1/workspaces/{$workspace->id}/dashboard/getting-started";

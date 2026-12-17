@@ -16,7 +16,6 @@ use App\Notifications\Billing\CreditsRunningLow;
 use App\Notifications\Billing\OutOfCredits;
 use App\Notifications\Billing\OverageCapReached;
 use App\Services\Billing\Credits\CreditGate;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -26,7 +25,7 @@ use Tests\Fakes\FakeStripeHttpClient;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     Notification::fake();
     $this->stripe = fakePayments([
         'POST /v1/invoiceitems' => ['id' => 'ii_1', 'object' => 'invoiceitem'],

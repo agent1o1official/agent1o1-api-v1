@@ -9,8 +9,6 @@ use App\Models\Auth\User;
 use App\Services\Ai\Catalog\ModelCatalogResolver;
 use App\Services\Ai\Catalog\PriceGate;
 use App\Services\Ai\Usage\CreditMeter;
-use Database\Seeders\ModelCatalogSeeder;
-use Database\Seeders\ModelPriceSeeder;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
@@ -96,8 +94,8 @@ it('refuses platform calls on unverified prices only when enforcing', function (
 });
 
 it('seeds the catalogue and prices once, and lists only public models', function (): void {
-    $this->seed([ModelCatalogSeeder::class, ModelPriceSeeder::class]);
-    $this->seed([ModelCatalogSeeder::class, ModelPriceSeeder::class]);
+    syncSetup('model-prices');
+    syncSetup('model-prices');
     config()->set('ai.providers.anthropic.key', 'sk-test');
     Passport::actingAs(User::factory()->create());
 
@@ -114,7 +112,7 @@ it('seeds the catalogue and prices once, and lists only public models', function
 });
 
 it('seeds no model switched on that has no route to run it, and leaves the switch to the admin afterwards', function (): void {
-    $this->seed(ModelCatalogSeeder::class);
+    syncSetup('model-catalog');
 
     $dead = ModelCatalog::query()->where('is_active', true)->whereDoesntHave('routes', fn (Builder $query) => $query->where('is_enabled', true))->pluck('slug');
     expect($dead->all())->toBe([])
@@ -122,7 +120,7 @@ it('seeds no model switched on that has no route to run it, and leaves the switc
 
     $off = ModelCatalog::query()->where('is_active', false)->firstOrFail();
     $off->update(['is_active' => true]);
-    $this->seed(ModelCatalogSeeder::class);
+    syncSetup('model-catalog');
 
     expect($off->refresh()->is_active)->toBeTrue();
 });

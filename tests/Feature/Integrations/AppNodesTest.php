@@ -8,7 +8,6 @@ use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeRegistry;
-use Database\Seeders\ConnectorSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -18,7 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
-    $this->seed(ConnectorSeeder::class);
+    syncSetup('connectors');
     $this->workspace = Workspace::factory()->create();
     Passport::actingAs($this->workspace->owner);
 });

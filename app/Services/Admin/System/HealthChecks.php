@@ -14,6 +14,7 @@ use App\Services\Admin\System\Checks\MailCheck;
 use App\Services\Admin\System\Checks\PaymentsCheck;
 use App\Services\Admin\System\Checks\QueueCheck;
 use App\Services\Admin\System\Checks\SchedulerCheck;
+use App\Services\Admin\System\Checks\SetupDataCheck;
 use App\Services\Admin\System\Checks\StorageCheck;
 use App\Services\Admin\System\Checks\StuckWorkCheck;
 use Illuminate\Support\Str;
@@ -23,7 +24,7 @@ use Throwable;
 final readonly class HealthChecks
 {
     /** @var list<class-string<HealthCheck>> */
-    public const array CHECKS = [DatabaseCheck::class, CacheCheck::class, QueueCheck::class, SchedulerCheck::class, StorageCheck::class, DiskCheck::class, MailCheck::class, PaymentsCheck::class, StuckWorkCheck::class, EnvironmentCheck::class];
+    public const array CHECKS = [DatabaseCheck::class, CacheCheck::class, QueueCheck::class, SchedulerCheck::class, StorageCheck::class, DiskCheck::class, MailCheck::class, PaymentsCheck::class, StuckWorkCheck::class, EnvironmentCheck::class, SetupDataCheck::class];
 
     /**
      * Run every check.

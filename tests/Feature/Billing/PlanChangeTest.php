@@ -7,7 +7,6 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
@@ -16,7 +15,7 @@ use Stripe\ApiRequestor;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     $this->stripe = fakePayments([
         'GET /v1/subscriptions/sub_123' => ['id' => 'sub_123', 'object' => 'subscription', 'items' => ['object' => 'list', 'data' => [['id' => 'si_1', 'object' => 'subscription_item']]]],
         'POST /v1/subscriptions/sub_123' => [

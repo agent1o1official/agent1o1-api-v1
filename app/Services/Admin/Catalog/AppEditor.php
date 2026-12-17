@@ -49,7 +49,8 @@ final readonly class AppEditor
     public function update(SuperAdmin $actor, NodeCategory $category, array $changes, string $reason, string $action = 'catalog.app.updated'): NodeCategory
     {
         $original = $category->getAttributes();
-        $category->fill(array_intersect_key($changes, array_flip(self::FIELDS)))->save();
+        $category->fill(array_intersect_key($changes, array_flip(self::FIELDS)))->markDirtyAsAdminEdited();
+        $category->save();
         $this->audit->recordChanges($actor, $action, $category, $original, $reason);
 
         return $category;
@@ -68,7 +69,8 @@ final readonly class AppEditor
 
         DB::transaction(function () use ($ordered): void {
             foreach ($ordered->values() as $position => $item) {
-                $item->update(['sort_order' => $position]);
+                $item->fill(['sort_order' => $position])->markDirtyAsAdminEdited();
+                $item->save();
             }
         });
         $mine = Cast::int($category->refresh()->getAttribute('sort_order'));

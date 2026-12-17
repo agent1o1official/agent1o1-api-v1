@@ -31,7 +31,6 @@ use App\Notifications\Billing\TrialEnding;
 use App\Notifications\Integrations\AccountNeedsReconnect;
 use App\Notifications\Notifications\DailySummary;
 use App\Notifications\Runs\RunFailed;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -40,7 +39,7 @@ use Laravel\Passport\Passport;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     Http::preventStrayRequests();
     $this->travelTo(now()->startOfSecond());
     $this->admin = User::factory()->create();

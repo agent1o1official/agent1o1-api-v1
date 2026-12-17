@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Templates;
 
+use App\Concerns\TracksAdminEdits;
 use App\Enums\Templates\TemplateType;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -31,7 +32,7 @@ use Override;
 #[Fillable(['workspace_id', 'type', 'name', 'slug', 'description', 'category', 'icon', 'color', 'content', 'source_type', 'source_id', 'is_featured', 'sort_order', 'created_by'])]
 class Template extends Model
 {
-    use HasUuids, SoftDeletes;
+    use HasUuids, SoftDeletes, TracksAdminEdits;
 
     /** @var array<string, mixed> */
     #[Override]

@@ -12,7 +12,6 @@ use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelLinkCodes;
 use App\Services\Runtime\Tools\ToolRegistry;
-use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -65,7 +64,7 @@ function writeToOrb(object $test, ChannelAccount $account, int $id, string $text
 }
 
 it('links a member on the free plan, answers them there, and takes their decision by button', function (string $kind, array $credentials): void {
-    $this->seed(PlanSeeder::class);
+    syncSetup('plans');
     $workspace = Workspace::factory()->create();
     Passport::actingAs($workspace->owner);
     expect($workspace->currentPlan()?->slug)->toBe('free');
