@@ -8,6 +8,7 @@ use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Auth\SuperAdminGuard;
 use App\Services\Admin\Auth\SuperAdminTokens;
 use App\Services\Admin\Growth\ProductTracking;
+use App\Services\Admin\System\AiActivityCard;
 use App\Services\Admin\System\ScheduledCommands;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 /** Put the super admin panel on the framework: its token guard and its rate limits. */
 final class AdminServiceProvider extends ServiceProvider
@@ -37,6 +39,8 @@ final class AdminServiceProvider extends ServiceProvider
         Event::listen(fn (ScheduledTaskFailed $event) => $this->app->make(ScheduledCommands::class)->failed($event));
 
         Event::subscribe(ProductTracking::class);
+
+        Livewire::component('pulse.ai-activity', AiActivityCard::class);
 
         Auth::extend('super-admin-token', function (Application $app, string $name, array $config): SuperAdminGuard {
             $provider = $config['provider'] ?? null;
