@@ -7,7 +7,9 @@ namespace App\Services\Billing\Referrals;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\ReferralCode;
+use App\Models\Billing\ReferralVisitDay;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Members' link codes: made on first look, changed to words of their own when free. */
@@ -29,6 +31,17 @@ final readonly class ReferralCodes
         } while (ReferralCode::query()->where('code', $code)->exists());
 
         return ReferralCode::query()->createOrFirst(['user_id' => $user->id], ['code' => $code]);
+    }
+
+    /** Count a visit to the link, in its running total and in today's count. */
+    public function recordVisit(ReferralCode $code): void
+    {
+        $code->increment('visits');
+        ReferralVisitDay::query()->upsert(
+            [['id' => (string) Str::uuid7(), 'referral_code_id' => $code->id, 'day' => today()->toDateString(), 'visits' => 1, 'created_at' => now(), 'updated_at' => now()]],
+            ['referral_code_id', 'day'],
+            ['visits' => DB::raw('referral_visit_days.visits + 1'), 'updated_at' => now()],
+        );
     }
 
     /** Find a code someone typed or followed. */

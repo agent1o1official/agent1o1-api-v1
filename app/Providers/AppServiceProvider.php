@@ -90,6 +90,7 @@ use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
+use App\Models\Billing\ReferralVisitDay;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Billing\TrialClaim;
@@ -400,6 +401,7 @@ class AppServiceProvider extends ServiceProvider
             'referral_reward' => ReferralReward::class,
             'referral' => Referral::class,
             'referral_code' => ReferralCode::class,
+            'referral_visit_day' => ReferralVisitDay::class,
             'referral_rule' => ReferralRule::class,
             'referral_program' => ReferralProgram::class,
             'experiment' => Experiment::class,

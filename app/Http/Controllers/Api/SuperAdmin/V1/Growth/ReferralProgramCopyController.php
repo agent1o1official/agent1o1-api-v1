@@ -20,7 +20,7 @@ final readonly class ReferralProgramCopyController
     /** Copy it. */
     public function store(AdminRequest $request, ReferralProgram $program): JsonResponse
     {
-        $copy = $program->replicate()->fill(['name' => Str::limit($program->name, 110, '').' (copy)', 'is_active' => false]);
+        $copy = $program->replicate()->fill(['name' => Str::limit($program->name, 110, '').' (copy)', 'is_active' => false, 'is_default' => false]);
         $copy->save();
         $program->rules()->get()->each(fn (ReferralRule $rule): bool => $rule->replicate()->fill(['program_id' => $copy->id])->save());
         $this->audit->record($request->admin(), 'referrals.program.copied', $copy, null, ['from' => $program->id, 'name' => $copy->name]);

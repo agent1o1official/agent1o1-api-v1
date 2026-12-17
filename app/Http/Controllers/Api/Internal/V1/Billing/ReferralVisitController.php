@@ -28,7 +28,7 @@ final readonly class ReferralVisitController
             return ApiResponse::success(['valid' => false]);
         }
 
-        $code->increment('visits');
+        $codes->recordVisit($code);
 
         return ApiResponse::success([
             'valid' => true,

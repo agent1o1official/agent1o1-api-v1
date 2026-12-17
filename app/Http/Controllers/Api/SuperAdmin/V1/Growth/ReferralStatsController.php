@@ -13,6 +13,7 @@ use App\Models\Auth\User;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralReward;
+use App\Models\Billing\ReferralVisitDay;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\JsonResponse;
 
@@ -33,11 +34,15 @@ final readonly class ReferralStatsController
         $granted = ReferralReward::query()->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', $since)->get(['reward', 'credits', 'days', 'amount_cents']);
         $top = Referral::query()->where('status', ReferralStatus::Converted)->where('converted_at', '>=', $since)
             ->selectRaw('referrer_id, count(*) as converted')->groupBy('referrer_id')->orderByDesc('converted')->limit(self::TOP)->get();
+        $visits = ReferralVisitDay::query()->where('day', '>=', $since->toDateString())->selectRaw('day, sum(visits) as total')->groupBy('day')->orderBy('day')->get()
+            ->map(fn (ReferralVisitDay $row): array => ['day' => $row->day->toDateString(), 'visits' => Cast::int($row->getAttribute('total'))]);
         $people = User::query()->whereIn('id', $top->pluck('referrer_id'))->get(['id', 'name', 'email'])->keyBy('id');
 
         return ApiResponse::success([
             'window_days' => $days,
-            'visits_all_time' => (int) ReferralCode::query()->sum('visits'),
+            'visits' => $visits->sum('visits'),
+            'visits_by_day' => $visits->all(),
+            'visits_all_time' => Cast::int(ReferralCode::query()->sum('visits')),
             'signups' => $signups,
             'rejected' => $referrals->count() - $signups,
             'by_status' => $referrals->countBy(fn (Referral $referral): string => $referral->status->value)->all(),

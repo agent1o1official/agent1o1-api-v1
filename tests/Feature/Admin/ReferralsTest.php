@@ -8,6 +8,7 @@ use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Auth\User;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\Plan;
+use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\SecurityAlert;
@@ -128,4 +129,36 @@ it('tells the operators about rewards awaiting approval, and nothing on a quiet 
 
     $this->artisan('super-admin:referrals-digest')->assertSuccessful();
     Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'referrals_digest' && $alert->context['Rewards awaiting approval'] === '1');
+});
+
+it('runs the default programme while it is live, keeps one default at most, and copies are never the default', function (): void {
+    $older = $this->postJson("{$this->base}/programs", ['name' => 'Evergreen', 'is_active' => true, 'is_default' => true], $this->headers)->assertCreated()->json('data.id');
+    $this->travel(1)->minutes();
+    $newer = $this->postJson("{$this->base}/programs", ['name' => 'Summer', 'is_active' => true], $this->headers)->assertCreated()->json('data.id');
+
+    $this->getJson("{$this->base}/programs", $this->headers)->assertJsonPath('data.live', $older);
+
+    $this->patchJson("{$this->base}/programs/{$newer}", ['is_default' => true], $this->headers)->assertOk();
+    expect(ReferralProgram::query()->where('is_default', true)->pluck('id')->all())->toBe([$newer]);
+
+    $copy = $this->postJson("{$this->base}/programs/{$newer}/duplicate", [], $this->headers)->assertCreated()->json('data.id');
+    expect(ReferralProgram::query()->findOrFail($copy)->is_default)->toBeFalse();
+
+    $this->patchJson("{$this->base}/programs/{$newer}", ['is_active' => false], $this->headers)->assertOk();
+    $this->getJson("{$this->base}/programs", $this->headers)->assertJsonPath('data.live', $older);
+});
+
+it('counts link visits by day for the stats', function (): void {
+    $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true], $this->headers)->assertCreated();
+    $code = resolve(ReferralCodes::class)->for(Workspace::factory()->create()->owner->refresh())->refresh()->code;
+
+    $this->travelTo(now()->subDay());
+    $this->postJson('/api/v1/referrals/visits', ['code' => $code])->assertOk();
+    $this->travelBack();
+    $this->postJson('/api/v1/referrals/visits', ['code' => $code])->assertOk();
+    $this->postJson('/api/v1/referrals/visits', ['code' => $code])->assertOk();
+
+    $this->getJson("{$this->base}/stats?days=7", $this->headers)->assertOk()
+        ->assertJsonPath('data.visits', 3)->assertJsonPath('data.visits_all_time', 3)
+        ->assertJsonPath('data.visits_by_day', [['day' => today()->subDay()->toDateString(), 'visits' => 1], ['day' => today()->toDateString(), 'visits' => 2]]);
 });

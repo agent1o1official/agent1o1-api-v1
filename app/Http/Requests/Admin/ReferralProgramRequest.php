@@ -22,6 +22,7 @@ final class ReferralProgramRequest extends AdminRequest
             'name' => [$this->route('program') instanceof ReferralProgram ? 'sometimes' : 'required', 'string', 'max:120'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'is_active' => ['sometimes', 'boolean:strict'],
+            'is_default' => ['sometimes', 'boolean:strict'],
             'starts_at' => ['sometimes', 'nullable', 'date'],
             'ends_at' => ['sometimes', 'nullable', 'date', 'after:starts_at'],
             'claim_hours' => ['sometimes', 'integer', 'min:1', 'max:720'],
