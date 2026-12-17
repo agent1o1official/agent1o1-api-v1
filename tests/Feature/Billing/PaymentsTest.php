@@ -190,3 +190,18 @@ it('lets only admins start a checkout', function (): void {
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", ['plan_id' => $this->pro->id, 'interval' => 'monthly'])
         ->assertForbidden();
 });
+
+it('re-reads a trial that ended without its webhook arriving', function (): void {
+    $stripe = new FakeStripeHttpClient([
+        'GET /v1/subscriptions/sub_ended' => ['id' => 'sub_ended', 'object' => 'subscription', 'status' => 'active', 'current_period_start' => now()->getTimestamp(), 'current_period_end' => now()->addMonth()->getTimestamp()],
+    ]);
+    ApiRequestor::setHttpClient($stripe);
+    $ended = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway_id' => 'sub_ended', 'status' => SubscriptionStatus::Trialing, 'trial_ends_at' => now()->subHour()]);
+    $running = Subscription::factory()->create(['plan_id' => $this->pro->id, 'gateway_id' => 'sub_running', 'status' => SubscriptionStatus::Trialing, 'trial_ends_at' => now()->addDay()]);
+
+    $this->artisan('billing:sync-ended-trials')->expectsOutputToContain('Synced 1 ended trials.')->assertSuccessful();
+
+    expect($ended->refresh()->status)->toBe(SubscriptionStatus::Active)
+        ->and($running->refresh()->status)->toBe(SubscriptionStatus::Trialing)
+        ->and($stripe->requests)->toHaveCount(1);
+});
