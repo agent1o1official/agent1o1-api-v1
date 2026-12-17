@@ -128,3 +128,9 @@ it('adds and changes a model route from the command line, and lists the catalogu
         ->toBe(['anthropic:0:1', 'openai:1:0']);
     $this->artisan('model-catalog:list')->expectsOutputToContain('[0] anthropic:claude-x: on')->expectsOutputToContain('[1] openai:gpt-x: off')->assertSuccessful();
 });
+
+it('fails the model doctor while an active model has no route that runs', function (): void {
+    $this->model->update(['is_active' => true]);
+
+    $this->artisan('model-catalog:doctor')->expectsOutputToContain('no_enabled_route')->assertFailed();
+});

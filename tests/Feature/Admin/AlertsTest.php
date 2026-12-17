@@ -187,3 +187,12 @@ it('warns when backups are on but none finished lately, the newest failed, or th
 
     expect(AlertEvent::query()->where('fingerprint', 'like', 'backups:%')->orderBy('fingerprint')->pluck('fingerprint')->all())->toBe(['backups:failed', 'backups:stale', 'backups:storage']);
 });
+
+it('sends a test alert where alerts go, and fails when they go nowhere', function (): void {
+    $this->artisan('super-admin:alert-test', ['severity' => 'loud'])->assertFailed();
+    $this->artisan('super-admin:alert-test', ['severity' => 'critical'])->expectsOutputToContain('Test alert sent to: mail.')->assertSuccessful();
+    Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'alert_test');
+
+    config(['super_admin_alerts.recipients.mail' => []]);
+    $this->artisan('super-admin:alert-test')->assertFailed();
+});
