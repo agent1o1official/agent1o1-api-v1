@@ -146,6 +146,7 @@ it('also posts an alert to Discord and a signed webhook, hiding secrets, and sti
 });
 
 it('sums up open alerts, how fast they are acknowledged and the noisiest rules, and shows one', function (): void {
+    $this->freezeSecond();
     AiProviderPause::query()->create(['provider' => 'openai', 'reason' => 'Outage', 'paused_at' => now()]);
     AiProviderPause::query()->create(['provider' => 'groq', 'reason' => 'Outage', 'paused_at' => now()]);
     $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
