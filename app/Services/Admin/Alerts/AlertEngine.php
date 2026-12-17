@@ -11,24 +11,22 @@ use App\Enums\Admin\AlertSeverity;
 use App\Enums\Admin\AlertStatus;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
-use App\Notifications\Admin\SecurityAlert;
 use App\Services\Integrations\Nodes\Cast;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 /**
  * Run every enabled rule: open an event for a new problem, count repeats of a known one, and resolve those that stopped.
  *
- * A new problem is mailed at once, a lasting one again after the rule's
- * cooldown, and a recovery only when the problem had been mailed; snoozed
- * rules still record but send nothing.
+ * A new problem is sent at once, a lasting one again after the rule's
+ * cooldown, and a recovery only when the problem had been sent; snoozed
+ * rules still record but send nothing. AlertDelivery decides where to.
  */
 final class AlertEngine
 {
     /** @var list<array{rule: AlertRule, event: AlertEvent, kind: string}> */
     private array $outbox = [];
 
-    public function __construct(private readonly AlertRules $rules) {}
+    public function __construct(private readonly AlertRules $rules, private readonly AlertDelivery $delivery) {}
 
     /**
      * Run.
@@ -90,7 +88,7 @@ final class AlertEngine
     /** Send a test of a rule's notification, so delivery can be checked. */
     public function sendTest(AlertRule $rule): bool
     {
-        return $this->send('test', 'Test alert: '.Cast::string($rule->getAttribute('name')), ['rule' => $rule->getAttribute('key'), 'note' => 'This is a test. Nothing is wrong.']);
+        return $this->delivery->send('test', 'Test alert: '.Cast::string($rule->getAttribute('name')), ['rule' => $rule->getAttribute('key'), 'note' => 'This is a test. Nothing is wrong.']);
     }
 
     /**
@@ -184,7 +182,7 @@ final class AlertEngine
         if (count($outbox) > config()->integer('super_admin_alerts.engine.digest_threshold', 3)) {
             $lines = array_map(fn (array $item): string => '['.strtoupper($item['kind'] === 'escalated' ? 'critical' : $item['event']->severity->value).'] '.Cast::string($item['event']->getAttribute('title')).($item['kind'] === 'new' ? '' : " ({$item['kind']})"), $outbox);
 
-            if (! $this->send('digest', count($outbox).' alerts need attention', ['alerts' => implode("\n", $lines)])) {
+            if (! $this->delivery->send('digest', count($outbox).' alerts need attention', ['alerts' => implode("\n", $lines)])) {
                 return 0;
             }
 
@@ -202,7 +200,7 @@ final class AlertEngine
             $severity = $item['kind'] === 'escalated' ? 'CRITICAL' : strtoupper($event->severity->value);
             $prefix = $item['kind'] === 'escalated' ? 'Unacknowledged: ' : '';
 
-            if ($this->send(Cast::string($item['rule']->getAttribute('key')), "[{$severity}] {$prefix}".Cast::string($event->getAttribute('title')).(in_array($item['kind'], ['new', 'escalated'], true) ? '' : " ({$item['kind']})"), [...$event->context ?? [], 'occurrences' => $event->occurrences])) {
+            if ($this->delivery->send(Cast::string($item['rule']->getAttribute('key')), "[{$severity}] {$prefix}".Cast::string($event->getAttribute('title')).(in_array($item['kind'], ['new', 'escalated'], true) ? '' : " ({$item['kind']})"), [...$event->context ?? [], 'occurrences' => $event->occurrences], $severity)) {
                 $this->markSent($event, $item['kind']);
                 $sent++;
             }
@@ -229,29 +227,5 @@ final class AlertEngine
         $end = config()->string('super_admin_alerts.engine.quiet_hours.end', '07:00');
 
         return $start <= $end ? ($now >= $start && $now < $end) : ($now >= $start || $now < $end);
-    }
-
-    /**
-     * Mail the alert recipients.
-     *
-     * @param  array<string, mixed>  $context
-     */
-    private function send(string $event, string $summary, array $context): bool
-    {
-        $recipients = config()->array('super_admin_alerts.recipients.mail', []);
-
-        if ($recipients === []) {
-            return false;
-        }
-
-        try {
-            Notification::route('mail', $recipients)->notify(new SecurityAlert($event, $summary, $context));
-        } catch (Throwable $e) {
-            report($e);
-
-            return false;
-        }
-
-        return true;
     }
 }

@@ -13,9 +13,12 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\WebhookFailure;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\SecurityAlert;
+use App\Services\Admin\Alerts\AlertDelivery;
 use App\Services\Admin\Alerts\AlertRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
@@ -126,4 +129,18 @@ it('tries a rule with other thresholds without recording, sending, saving or pau
         ->and(AlertEvent::query()->count())->toBe(0)
         ->and($rule->refresh()->config['min_past_due'])->toBe(5);
     Notification::assertNothingSent();
+});
+
+it('also posts an alert to Discord and a signed webhook, hiding secrets, and still mails when one of them is down', function (): void {
+    config(['super_admin_alerts.recipients.discord' => 'https://discord.test/hook', 'super_admin_alerts.recipients.webhook' => 'https://ops.test/alerts', 'super_admin_alerts.recipients.webhook_secret' => 'shh']);
+    Http::fake(['discord.test/*' => Http::response(status: 500), 'ops.test/*' => Http::response()]);
+
+    expect(resolve(AlertDelivery::class)->send('test', 'Test alert @everyone', ['rule' => 'provider_paused', 'api_key' => 'sk-live-123'], 'CRITICAL'))->toBeTrue();
+
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 1);
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://discord.test/hook' && $request['allowed_mentions'] === ['parse' => []] && $request['embeds'][0]['color'] === 0xE11D48);
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://ops.test/alerts'
+        && $request->header('X-Admin-Alert-Signature')[0] === 'sha256='.hash_hmac('sha256', $request->body(), 'shh')
+        && $request['context']['Api key'] === '[redacted]' && $request['severity'] === 'critical');
+    expect(Http::recorded()->map(fn (array $pair): string => $pair[0]->body())->implode(''))->not->toContain('sk-live-123');
 });

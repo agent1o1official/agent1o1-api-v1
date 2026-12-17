@@ -9,8 +9,7 @@ return [
     | Kill switch
     |--------------------------------------------------------------------------
     |
-    | Silences every Super Admin alert without touching a call site. Kept
-    | apart from `config/admin_alerts.php`, which covers billing and usage.
+    | Silences every Super Admin alert without touching a call site.
     |
     */
 
@@ -22,7 +21,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Fixed destinations read from the environment, never Super Admin models,
-    | so alerting still works while the database is the problem.
+    | so alerting still works while the database is the problem. An alert goes
+    | to every one that is set. With a secret, webhook calls carry an
+    | X-Admin-Alert-Signature: sha256=... over the exact body.
     |
     */
 
@@ -31,6 +32,9 @@ return [
             trim(...),
             explode(',', (string) env('SUPER_ADMIN_ALERT_EMAILS', '')),
         ))),
+        'discord' => env('ADMIN_ALERT_DISCORD_WEBHOOK'),
+        'webhook' => env('ADMIN_ALERT_WEBHOOK_URL'),
+        'webhook_secret' => env('ADMIN_ALERT_WEBHOOK_SECRET'),
     ],
 
     /*
@@ -72,8 +76,7 @@ return [
     | Alert engine
     |--------------------------------------------------------------------------
     |
-    | How `alerts:evaluate` turns signals into notifications. Where they go is
-    | decided by `config/admin_alerts.php` (Discord, webhook, mail by severity).
+    | How `super-admin:alerts-evaluate` turns signals into alerts.
     |
     */
 

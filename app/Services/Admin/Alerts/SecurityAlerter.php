@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Alerts;
 
-use App\Notifications\Admin\SecurityAlert;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification;
-use Throwable;
 
-/** Raise a super admin security alert: always logged, and mailed to the configured recipients when the event is on; a failing alert never fails the request that raised it. */
+/** Raise a super admin security alert: when its event is on, logged and sent to everyone set to receive alerts; a failing alert never fails the request that raised it. */
 final readonly class SecurityAlerter
 {
+    /** Create a new service instance. */
+    public function __construct(private AlertDelivery $delivery) {}
+
     /**
      * Raise one.
      *
@@ -24,16 +24,6 @@ final readonly class SecurityAlerter
         }
 
         Log::warning("Super Admin alert: {$summary}", ['event' => $event] + $context);
-        $recipients = config()->array('super_admin_alerts.recipients.mail', []);
-
-        if ($recipients === []) {
-            return;
-        }
-
-        try {
-            Notification::route('mail', $recipients)->notify(new SecurityAlert($event, $summary, $context));
-        } catch (Throwable $e) {
-            report($e);
-        }
+        $this->delivery->send($event, $summary, $context);
     }
 }
