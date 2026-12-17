@@ -73,6 +73,12 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
         return new ConnectedAccount(Cast::string($bot->json('result.id')), '@'.Cast::string($bot->json('result.username')));
     }
 
+    /** Point the bot's webhook at the address given, keeping the updates waiting for it, as after the app moved to a new domain. */
+    public function repoint(ChannelAccount $account, string $webhookUrl): void
+    {
+        $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => false]);
+    }
+
     /** Remove the webhook. */
     public function disconnect(ChannelAccount $account): void
     {

@@ -128,3 +128,25 @@ it('changes a WhatsApp number\'s reply template without reconnecting, and keeps 
     $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => null])->assertOk();
     expect($account->refresh()->credential('template_name'))->toBeNull();
 });
+
+it('points every Telegram bot at the current address without dropping waiting messages, and lists accounts to paste again', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $workspace = Workspace::factory()->create();
+    $bot = ChannelAccount::query()->create(['workspace_id' => $workspace->id, 'kind' => 'telegram', 'name' => '@shop_bot', 'external_id' => '1', 'webhook_secret' => str_repeat('a', 64), 'credentials' => ['token' => 'bot-token']]);
+    $number = ChannelAccount::query()->create(['workspace_id' => $workspace->id, 'kind' => 'whatsapp', 'name' => 'Shop line', 'external_id' => '2', 'webhook_secret' => str_repeat('b', 64), 'credentials' => ['token' => 'wa']]);
+
+    $this->artisan('channels:telegram-refresh')
+        ->expectsOutputToContain('Pointed 1 Telegram bots')
+        ->expectsOutputToContain('whatsapp · Shop line: '.route('hooks.channels', ['account' => $number->id, 'secret' => $number->webhook_secret]))
+        ->assertSuccessful();
+
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setWebhook') && $request['url'] === route('hooks.channels', ['account' => $bot->id, 'secret' => $bot->webhook_secret]) && $request['drop_pending_updates'] === false);
+});
+
+it('reports a half set up channel and fails, and passes once it is complete or off', function (): void {
+    config()->set('channels.teams', ['app_id' => 'app', 'app_password' => '']);
+    $this->artisan('channels:doctor')->expectsOutputToContain('Microsoft Teams: missing app_password')->assertFailed();
+
+    config()->set('channels.teams', ['app_id' => 'app', 'app_password' => 'secret']);
+    $this->artisan('channels:doctor')->expectsOutputToContain('✓ Microsoft Teams')->expectsOutputToContain('Messaging endpoint: '.route('hooks.channels.platform', ['kind' => 'teams']))->assertSuccessful();
+});
