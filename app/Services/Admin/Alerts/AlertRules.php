@@ -9,6 +9,7 @@ use App\Enums\Admin\AlertSeverity;
 use App\Models\Admin\AlertRule;
 use App\Services\Admin\Alerts\Evaluators\AdminSecurity;
 use App\Services\Admin\Alerts\Evaluators\AuditChainBroken;
+use App\Services\Admin\Alerts\Evaluators\BackupsUnhealthy;
 use App\Services\Admin\Alerts\Evaluators\ChannelFailureRate;
 use App\Services\Admin\Alerts\Evaluators\FailedJobsGrowth;
 use App\Services\Admin\Alerts\Evaluators\FailedRunsSpike;
@@ -42,6 +43,7 @@ final readonly class AlertRules
         'workspace_spend_spike' => ['class' => WorkspaceSpendSpike::class, 'name' => 'Model spend spike', 'severity' => AlertSeverity::Warning, 'cooldown' => 360],
         'channel_failure_rate' => ['class' => ChannelFailureRate::class, 'name' => 'Channel replies failing', 'severity' => AlertSeverity::Warning, 'cooldown' => 60],
         'internal_model_cannot_run' => ['class' => InternalModelCannotRun::class, 'name' => 'Built-in model can\'t run', 'severity' => AlertSeverity::Critical, 'cooldown' => 360],
+        'backups_unhealthy' => ['class' => BackupsUnhealthy::class, 'name' => 'Backups unhealthy', 'severity' => AlertSeverity::Critical, 'cooldown' => 720],
     ];
 
     /** Create the built-in rules that don't exist yet. */

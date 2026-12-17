@@ -7,6 +7,7 @@ use App\Enums\Admin\AlertStatus;
 use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
+use App\Models\Admin\Backup;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\Subscription;
@@ -160,4 +161,29 @@ it('sums up open alerts, how fast they are acknowledged and the noisiest rules, 
         ->assertJsonPath('data.mean_seconds_to_acknowledge', 120)
         ->assertJsonPath('data.noisiest_rules.0.rule', 'provider_paused')->assertJsonPath('data.noisiest_rules.0.fires', 4);
     $this->getJson("/api/super-admin/v1/alerts/events/{$event->id}", $this->headers)->assertOk()->assertJsonPath('data.status', 'acknowledged')->assertJsonPath('data.rule.key', 'provider_paused');
+});
+
+it('sums up the open alerts each morning, and says nothing when none is open', function (): void {
+    $this->artisan('super-admin:alerts-digest')->assertSuccessful();
+    Notification::assertNothingSent();
+
+    AiProviderPause::query()->create(['provider' => 'openai', 'reason' => 'Outage', 'paused_at' => now()]);
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    Notification::fake();
+    $this->artisan('super-admin:alerts-digest')->assertSuccessful();
+
+    Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'alerts_digest' && str_contains($alert->summary, '1 alerts still open'));
+});
+
+it('warns when backups are on but none finished lately, the newest failed, or they take too much room', function (): void {
+    config(['backups.enabled' => false]);
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+    expect(AlertEvent::query()->where('fingerprint', 'like', 'backups:%')->count())->toBe(0);
+
+    config(['backups.enabled' => true]);
+    Backup::query()->create(['status' => 'completed', 'disk' => 'backups', 'path' => 'a.zip', 'size_bytes' => 60_000 * 1_048_576, 'started_at' => now()->subDays(3), 'finished_at' => now()->subDays(3)]);
+    Backup::query()->create(['status' => 'failed', 'disk' => 'backups', 'path' => 'b.zip', 'error' => 'Disk full', 'started_at' => now()->subHour()]);
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+
+    expect(AlertEvent::query()->where('fingerprint', 'like', 'backups:%')->orderBy('fingerprint')->pluck('fingerprint')->all())->toBe(['backups:failed', 'backups:stale', 'backups:storage']);
 });
