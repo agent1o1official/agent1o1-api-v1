@@ -6,6 +6,8 @@ use App\Enums\Triggers\ProviderEventStatus;
 use App\Enums\Triggers\SubscriptionStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Jobs\Triggers\PollTriggerJob;
+use App\Jobs\Triggers\RenewProviderWatchJob;
+use App\Jobs\Triggers\SyncTriggerSubscriptionJob;
 use App\Models\Triggers\ProviderEvent;
 use App\Models\Triggers\ProviderWatch;
 use App\Models\Triggers\Trigger;
@@ -50,4 +52,20 @@ it('takes a signed GitHub delivery once and makes the watching trigger poll now'
     expect(ProviderEvent::query()->sole()->status)->toBe(ProviderEventStatus::Routed)
         ->and($trigger->subscription()->sole()->last_event_at)->not->toBeNull();
     Queue::assertPushed(PollTriggerJob::class, 1);
+});
+
+it('shows subscriptions and watches by provider and status, and queues renewals and re-checks', function (): void {
+    Queue::fake();
+    $workspace = Workspace::factory()->create();
+    $watch = ProviderWatch::query()->create(['workspace_id' => $workspace->id, 'provider' => 'github', 'resource_key' => 'acme/app:push', 'external_id' => '42', 'status' => SubscriptionStatus::Active, 'expires_at' => now()->addHours(3)]);
+    $trigger = Trigger::query()->create(['workspace_id' => $workspace->id, 'target_type' => 'workflow', 'target_id' => (string) Str::uuid(), 'type' => TriggerType::Polling, 'config' => ['url' => 'https://api.example.com/items']]);
+    TriggerSubscription::query()->create(['workspace_id' => $workspace->id, 'trigger_id' => $trigger->id, 'watch_id' => $watch->id, 'provider' => 'github', 'routing_key' => 'acme/app#42', 'status' => SubscriptionStatus::Failed]);
+
+    $this->artisan('triggers:subscriptions', ['--renew' => true, '--resync' => true])
+        ->expectsTable(['Provider', 'Status', 'Count'], [['github', 'failed', 1]])
+        ->expectsOutputToContain('Queued 1 renewals.')->expectsOutputToContain('Queued 1 re-checks.')
+        ->assertSuccessful();
+
+    Queue::assertPushed(RenewProviderWatchJob::class, fn (RenewProviderWatchJob $job): bool => $job->watchId === $watch->id);
+    Queue::assertPushed(SyncTriggerSubscriptionJob::class, fn (SyncTriggerSubscriptionJob $job): bool => $job->triggerId === $trigger->id);
 });
