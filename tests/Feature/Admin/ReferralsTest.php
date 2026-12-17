@@ -97,3 +97,19 @@ it('changes and switches off someone\'s code, and copies a programme with its ru
         ->assertJsonPath('data.name', 'Launch (copy)')->assertJsonPath('data.is_active', false)->assertJsonPath('data.hold_days', 3)->assertJsonPath('data.rules.0.credits', 400);
     $this->getJson("{$this->base}/programs", $this->headers)->assertJsonPath('data.live', $program)->assertJsonCount(2, 'data.programs');
 });
+
+it('shows how referrals do across programmes, with who brought the most paying people', function (): void {
+    $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true, 'hold_days' => 0], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("{$this->base}/programs/{$program}/rules", ['name' => 'Join', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 300], $this->headers)->assertCreated();
+    $referrer = Workspace::factory()->create()->owner->refresh();
+    $code = resolve(ReferralCodes::class)->for($referrer)->refresh()->code;
+    $first = resolve(Referrals::class)->claim(User::factory()->create(['email' => 'one@studio-one.test'])->refresh(), $code);
+    resolve(Referrals::class)->claim(User::factory()->create(['email' => 'two@studio-two.test'])->refresh(), $code);
+    resolve(Referrals::class)->advanceAll();
+    $first->update(['status' => 'converted', 'converted_at' => now()]);
+
+    $this->getJson("{$this->base}/stats?days=30", $this->headers)->assertOk()
+        ->assertJsonPath('data.signups', 2)->assertJsonPath('data.conversion_rate', 0.5)
+        ->assertJsonPath('data.credits_given', 600)
+        ->assertJsonPath('data.top_referrers.0.user_id', $referrer->id)->assertJsonPath('data.top_referrers.0.converted', 1);
+});

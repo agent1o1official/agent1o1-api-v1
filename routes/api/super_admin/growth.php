@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralReviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRewardController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralSimulationController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralStatsController;
 use Illuminate\Support\Facades\Route;
 
 /** @var list<string> $full */
@@ -85,6 +86,7 @@ Route::middleware($full)->group(function (): void {
 
     Route::prefix('referrals')->as('referrals.')->middleware('super-admin.can:referrals.manage')->group(function (): void {
         Route::get('/', [ReferralReviewController::class, 'index'])->name('index');
+        Route::get('stats', [ReferralStatsController::class, 'index'])->name('stats');
         Route::post('{referral}/reject', [ReferralReviewController::class, 'destroy'])->whereUuid('referral')->name('reject');
         Route::post('{referral}/restore', [ReferralReviewController::class, 'update'])->whereUuid('referral')->name('restore');
         Route::get('blocked-domains', [ReferralBlockedDomainController::class, 'index'])->name('blocked-domains.index');
