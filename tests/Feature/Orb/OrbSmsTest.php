@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Enums\Runtime\TurnStatus;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Billing\Plan;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelIdentity;
+use App\Models\Orb\Thread;
+use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -91,4 +94,20 @@ it('lets a workspace without a number text Orb on the platform\'s shared number,
     expect($replies)->toHaveCount(1)
         ->and((string) $replies->first()[0]['Body'])->toBe("Hi there.\n— Orb")
         ->and($replies->first()[0]['From'])->toBe('+15559999');
+});
+
+it('answers !help and !link, and stops Orb\'s running reply on !stop', function (): void {
+    textOrb($this, '!help', 'SM1');
+    textOrb($this, '!stop', 'SM2');
+    textOrb($this, '/link', 'SM3');
+    expect(textsSent()[0])->toContain('!stop')
+        ->and(textsSent()[1])->toBe('Nothing is running right now.')
+        ->and(textsSent()[2])->toBe('Your account is already linked here.');
+
+    $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'orb']);
+    Thread::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'kind' => 'main', 'runtime_session_id' => $session->id]);
+    $turn = $session->turns()->create(['user_message_id' => $session->messages()->create(['role' => 'user', 'content' => 'x'])->id, 'status' => TurnStatus::Running]);
+
+    textOrb($this, '!STOP', 'SM4');
+    expect(textsSent()[3])->toBe('Stopped.')->and($turn->refresh()->cancel_requested_at)->not->toBeNull();
 });

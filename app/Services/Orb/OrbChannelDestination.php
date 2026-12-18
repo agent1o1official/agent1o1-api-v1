@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Services\Orb;
 
 use App\Actions\Orb\ReceiveMessage;
+use App\Actions\Runtime\StopSessions;
 use App\Contracts\Channels\ChannelDestination;
+use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Data\Orb\IncomingMessage;
 use App\Enums\Billing\Feature;
 use App\Enums\Channels\ChannelKind;
+use App\Enums\Orb\ThreadKind;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Orb\OrbUnavailable;
@@ -18,26 +21,46 @@ use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Orb\Thread;
 use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Decisions\Decisions;
 use App\Services\Orb\Delivery\ChannelCards;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\RateLimiter;
 
 /** Orb as where channel messages go: a linked member's message becomes an IncomingMessage, answered back in the same conversation, and a card's button or typed answer decides it. */
-final readonly class OrbChannelDestination implements ChannelDestination
+final readonly class OrbChannelDestination implements ChannelDestination, StopsReplies
 {
     public function __construct(
         private ReceiveMessage $receive,
         private ChannelOutbox $outbox,
         private Decisions $decisions,
         private ChannelFiles $files,
+        private StopSessions $stopSessions,
     ) {}
 
     /** Get the key accounts and conversations name it by. */
     public function key(): string
     {
         return OrbHost::KEY;
+    }
+
+    /** Stop the member's Orb replies in the chats this conversation feeds: their main chat and any that answer here. */
+    public function stop(ChannelConversation $conversation): bool
+    {
+        $user = $conversation->identity?->user;
+
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        $sessions = Thread::query()->where('workspace_id', $conversation->workspace_id)->where('user_id', $user->id)->whereNotNull('runtime_session_id')
+            ->where(fn (Builder $query): Builder => $query->where('kind', ThreadKind::Main)->orWhere('reply_to_conversation_id', $conversation->id))
+            ->pluck('runtime_session_id')->all();
+
+        return $this->stopSessions->handle(Cast::strings($sessions)) > 0;
     }
 
     /** Take a message, telling a sender who isn't a linked member how to link. */

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Channels;
 
 use App\Contracts\Channels\ChannelDestination;
+use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
+use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
@@ -28,6 +30,7 @@ final readonly class ChannelInbox
         private ChannelDestinations $destinations,
         private ChannelLinkCodes $linkCodes,
         private PlatformEmail $platformEmail,
+        private ChannelOutbox $outbox,
     ) {}
 
     /** Route the message. */
@@ -72,6 +75,12 @@ final readonly class ChannelInbox
             return;
         }
 
+        if ($inbound->buttonId === null && $this->answeredCommand($conversation, $destination, $message, $inbound->text)) {
+            $message->forceFill(['status' => ChannelMessageStatus::Ignored])->save();
+
+            return;
+        }
+
         try {
             $destination->receive($conversation, $message, $inbound);
         } catch (Throwable $exception) {
@@ -86,5 +95,22 @@ final readonly class ChannelInbox
         $key = $conversation->destination ?? $account->destination ?? ($identity->isLinked() ? config('channels.linked_destination') : null);
 
         return $this->destinations->find(is_string($key) ? $key : null);
+    }
+
+    /** Answer "!stop", "!help" or "!link" (or the same with a slash, as Telegram writes them); false for any other message. */
+    private function answeredCommand(ChannelConversation $conversation, ChannelDestination $destination, ChannelMessage $message, string $text): bool
+    {
+        if (preg_match('/^\s*[!\/](?<command>stop|help|link)(?:@\w+)?\s*$/i', $text, $match) !== 1) {
+            return false;
+        }
+
+        $reply = match (mb_strtolower($match['command'])) {
+            'stop' => $destination instanceof StopsReplies && $destination->stop($conversation) ? 'Stopped.' : 'Nothing is running right now.',
+            'link' => $conversation->identity?->user_id !== null ? 'Your account is already linked here.' : 'To link your account: in the app, open Settings → Channels, get a code, and send "link CODE" here.',
+            default => implode("\n", ['Commands:', '!stop: stop the reply being written', '!link: how to link your account', '!help: this list']),
+        };
+        $this->outbox->send($conversation, new OutgoingMessage($reply), "command:{$message->id}");
+
+        return true;
     }
 }
