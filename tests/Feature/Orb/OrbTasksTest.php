@@ -96,6 +96,21 @@ it('runs a due task in its own chat, records the run, and messages the member fi
     $this->getJson("{$this->base}/tasks/{$task->id}")->assertOk()->assertJsonPath('data.runs.0.status', 'completed')->assertJsonPath('data.task.thread_id', $task->thread_id);
 });
 
+it('reads only the apps a brief is given, and on later runs only what changed since the last one', function (): void {
+    syncSetup('connectors');
+    RuntimeAgent::fake(['First brief.', 'Second brief.']);
+    $this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['made_up_app']]])->assertJsonValidationErrors('options.sources.0');
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['gmail', 'slack']]])->assertCreated()->json('data.task.id'));
+
+    runDueTask($task);
+    $this->travel(1)->days();
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['options' => ['sources' => ['gmail']]])->assertOk();
+    runDueTask($task->refresh());
+
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "- gmail\n- slack") && ! str_contains($prompt->prompt, 'changed since'));
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, '- gmail (only what changed since') && ! str_contains($prompt->prompt, 'slack'));
+});
+
 it('keeps a quiet check-in silent when nothing needs the member, and waits for a pause in the chat before speaking up', function (): void {
     RuntimeAgent::fake(['NOTHING_TO_REPORT', 'Sam is waiting on your reply about the contract.']);
     $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'check_in'])->json('data.task.id'));

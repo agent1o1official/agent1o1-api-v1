@@ -10,6 +10,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSchedules;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
@@ -46,7 +47,8 @@ final readonly class RunTask
             'triggered_by' => $task->user_id,
             'started_at' => now(),
         ]);
-        $task->forceFill(['last_run_at' => now()])->save();
+        $prompt .= $this->sourceScope($task);
+        $task->forceFill(['last_run_at' => now(), 'options' => $this->advancedCursors($task)])->save();
 
         try {
             $this->loop->send($this->threads->session($thread), $prompt, $run->id);
@@ -66,5 +68,48 @@ final readonly class RunTask
         $task->forceFill(['thread_id' => $thread->id])->save();
 
         return $thread;
+    }
+
+    /**
+     * Tell the run which apps to read and, for each, since when; an app read for the first time is read in full.
+     */
+    private function sourceScope(Task $task): string
+    {
+        $sources = Cast::strings($task->options['sources'] ?? []);
+
+        if ($sources === []) {
+            return '';
+        }
+
+        $cursors = Cast::array($task->options['cursors'] ?? []);
+        $lines = array_map(function (string $source) use ($cursors): string {
+            $since = Cast::string($cursors[$source] ?? '');
+
+            return "- {$source}".($since === '' ? '' : " (only what changed since {$since} UTC)");
+        }, $sources);
+
+        return "\n\nRead only these apps for this run, and leave the others alone:\n".implode("\n", $lines);
+    }
+
+    /**
+     * Get the task's options with each chosen app's cursor moved to now, so the next run reads only what is new.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function advancedCursors(Task $task): ?array
+    {
+        $sources = Cast::strings($task->options['sources'] ?? []);
+
+        if ($sources === []) {
+            return $task->options;
+        }
+
+        $cursors = array_intersect_key(Cast::array($task->options['cursors'] ?? []), array_flip($sources));
+
+        foreach ($sources as $source) {
+            $cursors[$source] = now()->utc()->toDateTimeString();
+        }
+
+        return [...$task->options ?? [], 'cursors' => $cursors];
     }
 }
