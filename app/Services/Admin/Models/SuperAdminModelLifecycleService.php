@@ -39,7 +39,7 @@ class SuperAdminModelLifecycleService
     }
 
     /**
-     * @return array{replacement: ?string, agents: int, preferences: int, workspaces: int}
+     * @return array{replacement: ?string, agents: int, preferences: int, workspaces: int, orb_settings: int}
      */
     public function retire(SuperAdmin $actor, ModelCatalog $model, ?string $replacementSlug, string $reason): array
     {
@@ -48,6 +48,22 @@ class SuperAdminModelLifecycleService
         $this->audit->record($actor, 'models.retired', $model, ['is_active' => true], $summary, $reason);
 
         return $summary;
+    }
+
+    /**
+     * Retire every model whose date has come, recording each in the audit log as the scheduler's doing.
+     *
+     * @return array{retired: array<string, array{replacement: ?string, agents: int, preferences: int, workspaces: int, orb_settings: int}>, failed: array<string, string>}
+     */
+    public function retireDue(): array
+    {
+        $result = $this->lifecycle->retireDue();
+
+        foreach ($result['retired'] as $slug => $summary) {
+            $this->audit->record(null, 'models.retired', ModelCatalog::query()->where('slug', $slug)->first(), ['is_active' => true], $summary, 'Its retirement date came.', 'scheduler');
+        }
+
+        return $result;
     }
 
     public function restore(SuperAdmin $actor, ModelCatalog $model, string $reason): ModelCatalog
@@ -64,7 +80,7 @@ class SuperAdminModelLifecycleService
     /**
      * What retiring the model would move, for the confirmation screen.
      *
-     * @return array{agents: int, preferences: int, workspaces: int}
+     * @return array{agents: int, preferences: int, workspaces: int, orb_settings: int}
      */
     public function usage(ModelCatalog $model): array
     {

@@ -30,6 +30,8 @@ Schedule::command('billing:expire-plan-grants')->hourly()->onOneServer()->withou
 
 Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer();
 
+Schedule::command('model-catalog:retire-due')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

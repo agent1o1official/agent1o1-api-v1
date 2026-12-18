@@ -9,6 +9,7 @@ use App\Models\Agents\Agent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\WorkspaceModelPreference;
 use App\Models\Ai\WorkspaceModelSettings;
+use App\Models\Orb\OrbSettings;
 use App\Services\Ai\Catalog\ModelCatalogResolver;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  *  - `deprecate`: announce a retirement date and a replacement; nothing
  *    changes until the date.
  *  - `retire`: switch the model off and move everything that picked it
- *    (agents, member preferences, workspace default and allow-lists) to its
+ *    (agents, member preferences, Orb settings, workspace default and allow-lists) to its
  *    replacement. Anything still holding the old slug (a workflow's Ask AI
  *    node) is served by the replacement through `ModelCatalogResolver`.
  *  - `retireDue`: what the scheduler runs to retire models whose date has
@@ -50,7 +51,7 @@ class ModelLifecycle
     }
 
     /**
-     * @return array{replacement: ?string, agents: int, preferences: int, workspaces: int}
+     * @return array{replacement: ?string, agents: int, preferences: int, workspaces: int, orb_settings: int}
      *
      * @throws ModelLifecycleException
      */
@@ -61,10 +62,10 @@ class ModelLifecycle
 
         $users = $this->usage($model);
 
-        if (! $replacement instanceof ModelCatalog && ($users['agents'] + $users['preferences'] + $users['workspaces'] > 0 || $model->is_internal)) {
+        if (! $replacement instanceof ModelCatalog && ($users['agents'] + $users['preferences'] + $users['workspaces'] + $users['orb_settings'] > 0 || $model->is_internal)) {
             throw new ModelLifecycleException($model->is_internal
                 ? 'An internal model is used by the platform itself, so it needs a replacement.'
-                : "{$users['agents']} agent(s), {$users['preferences']} member preference(s) and {$users['workspaces']} workspace setting(s) use this model. Choose a replacement to move them to.");
+                : "{$users['agents']} agent(s), {$users['preferences']} member preference(s) and {$users['workspaces']} workspace setting(s) and {$users['orb_settings']} Orb setting(s) use this model. Choose a replacement to move them to.");
         }
 
         DB::transaction(function () use ($model, $replacement): void {
@@ -108,7 +109,7 @@ class ModelLifecycle
      * replacement. One that fails is reported and left alone, so a single
      * bad entry cannot stop the rest.
      *
-     * @return array{retired: array<string, array{replacement: ?string, agents: int, preferences: int, workspaces: int}>, failed: array<string, string>}
+     * @return array{retired: array<string, array{replacement: ?string, agents: int, preferences: int, workspaces: int, orb_settings: int}>, failed: array<string, string>}
      */
     public function retireDue(): array
     {
@@ -135,7 +136,7 @@ class ModelLifecycle
     /**
      * What a model's retirement would move.
      *
-     * @return array{agents: int, preferences: int, workspaces: int}
+     * @return array{agents: int, preferences: int, workspaces: int, orb_settings: int}
      */
     public function usage(ModelCatalog $model): array
     {
@@ -146,6 +147,7 @@ class ModelLifecycle
                 fn (WorkspaceModelSettings $settings): bool => $settings->default_model_catalog_id === $model->id
                     || in_array($model->id, (array) $settings->allowed_model_catalog_ids, true),
             )->count(),
+            'orb_settings' => OrbSettings::query()->where('model_catalog_id', $model->id)->count(),
         ];
     }
 
@@ -189,6 +191,7 @@ class ModelLifecycle
             ->each(fn (Agent $agent) => $agent->update(['model_catalog_id' => $to->id]));
 
         WorkspaceModelPreference::query()->where('model_catalog_id', $from->id)->update(['model_catalog_id' => $to->id, 'model_route_id' => null]);
+        OrbSettings::query()->where('model_catalog_id', $from->id)->update(['model_catalog_id' => $to->id]);
 
         WorkspaceModelSettings::query()->get()->each(function (WorkspaceModelSettings $settings) use ($from, $to): void {
             $allowed = $settings->allowed_model_catalog_ids;

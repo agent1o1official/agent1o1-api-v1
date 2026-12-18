@@ -12,6 +12,7 @@ use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPriceVersion;
 use App\Models\Ai\ModelRoute;
+use App\Models\Orb\OrbSettings;
 use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Routing\ProviderPauses;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,6 +51,23 @@ it('retires a model to a replacement and moves the agents on it', function (): v
     $this->postJson(MODELS_API."/{$this->model->id}/retire", stepUp($this->admin, ['replacement_slug' => 'gpt-b']), $this->headers)->assertOk();
 
     expect($agent->refresh()->getAttribute('model_catalog_id'))->toBe($replacement->id);
+});
+
+it('retires a model on its date, moving Orb settings to the replacement with an audit entry', function (): void {
+    $replacement = ModelCatalog::query()->create(['slug' => 'gpt-b', 'display_name' => 'GPT B', 'brand' => 'openai', 'is_active' => true]);
+    $this->model->forceFill(['is_active' => true, 'retires_at' => now()->addDay(), 'replacement_slug' => 'gpt-b'])->save();
+    $workspace = Workspace::factory()->create();
+    $settings = OrbSettings::query()->create(['workspace_id' => $workspace->id, 'user_id' => $workspace->owner_id, 'model_catalog_id' => $this->model->id]);
+
+    $this->artisan('model-catalog:retire-due')->assertSuccessful();
+    expect($this->model->refresh()->is_active)->toBeTrue();
+
+    $this->travel(2)->days();
+    $this->artisan('model-catalog:retire-due')->assertSuccessful();
+
+    expect($this->model->refresh()->is_active)->toBeFalse()
+        ->and($settings->refresh()->model_catalog_id)->toBe($replacement->id)
+        ->and(SuperAdminAuditLog::query()->where('action', 'models.retired')->sole()->getAttribute('after'))->toMatchArray(['orb_settings' => 1]);
 });
 
 it('sets a price as a new version and verifies it', function (): void {
