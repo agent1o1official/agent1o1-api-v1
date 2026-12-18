@@ -25,11 +25,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | Outside the local environment, only users with these email addresses
-    | may open the Horizon dashboard. Set them as a comma separated list.
+    | may open the Horizon dashboard. Set them as a comma separated list;
+    | when unset, the people who get super admin alerts may open it.
     |
     */
 
-    'allowed_emails' => array_values(array_filter(explode(',', (string) env('ADMIN_ALERT_EMAILS', '')))),
+    'allowed_emails' => array_values(array_filter(explode(',', (string) (env('ADMIN_ALERT_EMAILS') ?: env('SUPER_ADMIN_ALERT_EMAILS', ''))))),
 
     /*
     |--------------------------------------------------------------------------
