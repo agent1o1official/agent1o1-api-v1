@@ -19,6 +19,7 @@ use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Ai\Tools\Request;
 
@@ -45,12 +46,30 @@ it('weighs each customer revenue against what their AI use cost', function (): v
 it('works out recommendations once, and keeps a dismissed one dismissed', function (): void {
     ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
 
-    $this->postJson('/api/super-admin/v1/intelligence/recommendations/refresh', [], $this->headers)->assertOk()->assertJsonPath('data.open', 2);
+    Log::spy();
+
+    $this->postJson('/api/super-admin/v1/intelligence/recommendations/refresh', [], $this->headers)->assertOk()->assertJsonPath('data.open', 3);
     $id = AdminRecommendation::query()->where('kind', 'price')->value('id');
     $this->patchJson("/api/super-admin/v1/intelligence/recommendations/{$id}", ['status' => 'dismissed'], $this->headers)->assertOk();
 
     $this->artisan('super-admin:recommend')->assertSuccessful();
-    expect(AdminRecommendation::query()->where('status', 'open')->count())->toBe(1);
+    expect(AdminRecommendation::query()->where('status', 'open')->count())->toBe(2);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, '3 new recommendations'))->once();
+});
+
+it('applies a recommendation in one click and refuses one with nothing to apply', function (): void {
+    ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+    $this->artisan('super-admin:recommend')->assertSuccessful();
+
+    $enforce = AdminRecommendation::query()->where('kind', 'price_enforcement')->value('id');
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$enforce}/apply", stepUp($owner), $headers)->assertOk()->assertJsonPath('data.status', 'done');
+    expect(PriceEnforcement::current())->toBe(PriceEnforcement::Enforce);
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$enforce}/apply", stepUp($owner), $headers)->assertStatus(409);
+
+    $price = AdminRecommendation::query()->where('kind', 'price')->value('id');
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$price}/apply", stepUp($owner), $headers)->assertStatus(409);
 });
 
 it('forecasts revenue and spend ahead', function (): void {
