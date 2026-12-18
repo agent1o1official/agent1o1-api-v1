@@ -7,6 +7,7 @@ namespace App\Models\Agents;
 use App\Enums\Agents\DeploymentStatus;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelSetting;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -45,10 +46,18 @@ class AgentDeployment extends Model
             ->sum('credits');
     }
 
+    /** Get the most credits it may spend a month: its own limit, else the channel's platform default. */
+    public function creditLimit(): ?int
+    {
+        return $this->monthly_credit_limit ?? ChannelSetting::query()->where('kind', ChannelAccount::query()->whereKey($this->channel_account_id)->select('kind'))->first()?->default_monthly_credits;
+    }
+
     /** Determine whether it has used up its monthly credits. */
     public function isOverLimit(): bool
     {
-        return $this->monthly_credit_limit !== null && $this->creditsThisMonth() >= $this->monthly_credit_limit;
+        $limit = $this->creditLimit();
+
+        return $limit !== null && $this->creditsThisMonth() >= $limit;
     }
 
     /**

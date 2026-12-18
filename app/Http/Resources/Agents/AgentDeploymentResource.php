@@ -31,6 +31,7 @@ final class AgentDeploymentResource extends JsonResource
             'channel' => $this->whenLoaded('channelAccount', fn (): array => ['kind' => $this->channelAccount->kind->value, 'name' => $this->channelAccount->name]),
             'status' => $this->status->value,
             'monthly_credit_limit' => $this->monthly_credit_limit,
+            'effective_monthly_credit_limit' => $this->creditLimit(),
             'credits_this_month' => $this->creditsThisMonth(),
             'idle_minutes' => $this->idle_minutes,
             'fallback_message' => $this->fallback_message,

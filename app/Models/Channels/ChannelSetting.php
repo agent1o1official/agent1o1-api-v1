@@ -22,15 +22,16 @@ use Override;
  * @property bool $paused_by_system
  * @property ?string $scheduled_status
  * @property ?CarbonImmutable $scheduled_for
+ * @property ?int $default_monthly_credits the most credits an agent may spend a month on this channel when its deployment sets none
  */
-#[Fillable(['kind', 'status', 'message', 'auto_pause', 'paused_by_system', 'scheduled_status', 'scheduled_for', 'scheduled_by'])]
+#[Fillable(['kind', 'status', 'message', 'auto_pause', 'paused_by_system', 'scheduled_status', 'scheduled_for', 'scheduled_by', 'default_monthly_credits'])]
 class ChannelSetting extends Model
 {
     use HasUuids;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['status' => 'enabled', 'message' => null, 'auto_pause' => false, 'paused_by_system' => false, 'scheduled_status' => null, 'scheduled_for' => null, 'scheduled_by' => null];
+    protected $attributes = ['status' => 'enabled', 'message' => null, 'auto_pause' => false, 'paused_by_system' => false, 'scheduled_status' => null, 'scheduled_for' => null, 'scheduled_by' => null, 'default_monthly_credits' => null];
 
     /**
      * Get the attributes that should be cast.
@@ -39,6 +40,6 @@ class ChannelSetting extends Model
      */
     protected function casts(): array
     {
-        return ['kind' => ChannelKind::class, 'status' => ChannelStatus::class, 'auto_pause' => 'boolean', 'paused_by_system' => 'boolean', 'scheduled_for' => 'datetime'];
+        return ['default_monthly_credits' => 'integer', 'kind' => ChannelKind::class, 'status' => ChannelStatus::class, 'auto_pause' => 'boolean', 'paused_by_system' => 'boolean', 'scheduled_for' => 'datetime'];
     }
 }
