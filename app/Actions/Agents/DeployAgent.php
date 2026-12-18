@@ -80,7 +80,7 @@ final readonly class DeployAgent
             throw new DeploymentRefused('Only Slack, Teams and Discord accounts can give agents their own channels.');
         }
 
-        if (! $others->contains(fn (AgentDeployment $other): bool => $other->isDefault())) {
+        if ($others->doesntContain(fn (AgentDeployment $other): bool => $other->isDefault())) {
             throw new DeploymentRefused('Put a default agent on this account first.');
         }
 

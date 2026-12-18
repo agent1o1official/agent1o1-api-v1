@@ -259,7 +259,7 @@ it('tells the apps the assistant\'s name and look before anyone signs in', funct
     auth()->forgetGuards();
 
     $this->getJson('/api/v1/app-config')->assertOk()->assertJsonPath('data.brand.name', 'Nova')->assertJsonStructure(['data' => ['brand' => ['tagline', 'color', 'icon_url', 'avatar_url', 'feature_names' => ['brief', 'inbox']]]])->assertJsonPath('data.brand.features.voice', true);
-    config()->set('ai.default_for_transcription', null);
+    config()->set('ai.default_for_transcription');
     $this->getJson('/api/v1/app-config')->assertJsonPath('data.brand.features.voice', false);
 
     Event::fake([BrandChanged::class]);

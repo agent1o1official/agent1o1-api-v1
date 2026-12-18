@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Orb\Tasks;
 
+use App\Enums\Notifications\NotificationType;
 use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\MessageRole;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
@@ -56,7 +57,7 @@ final readonly class TaskAnnouncer
 
         $this->delivery->send($message);
 
-        if (! $failed && OrbTaskReady::typeFor($task->preset) !== null) {
+        if (! $failed && OrbTaskReady::typeFor($task->preset) instanceof NotificationType) {
             User::query()->find($task->user_id)?->notify(new OrbTaskReady($task, $text, $message->id));
         }
     }

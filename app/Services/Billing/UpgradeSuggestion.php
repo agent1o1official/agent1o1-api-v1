@@ -27,26 +27,26 @@ final readonly class UpgradeSuggestion
 
         $next = Plan::query()->where('is_active', true)->where('is_public', true)->whereNull('archived_at')
             ->where('tier', '>', $current->tier ?? 0)
-            ->where('credits_monthly', '>', self::number($current->getAttribute('credits_monthly')))
+            ->where('credits_monthly', '>', $this->number($current->getAttribute('credits_monthly')))
             ->orderBy('tier')->orderBy('price_monthly')->first();
 
         return $next instanceof Plan ? [
             'plan_id' => $next->id,
-            'slug' => self::text($next->getAttribute('slug')),
-            'name' => self::text($next->getAttribute('name')),
-            'credits_monthly' => self::number($next->getAttribute('credits_monthly')),
-            'price_monthly' => $next->getAttribute('price_monthly') === null ? null : self::number($next->getAttribute('price_monthly')),
+            'slug' => $this->text($next->getAttribute('slug')),
+            'name' => $this->text($next->getAttribute('name')),
+            'credits_monthly' => $this->number($next->getAttribute('credits_monthly')),
+            'price_monthly' => $next->getAttribute('price_monthly') === null ? null : $this->number($next->getAttribute('price_monthly')),
         ] : null;
     }
 
     /** Read a column as a whole number. */
-    private static function number(mixed $value): int
+    private function number(mixed $value): int
     {
         return is_numeric($value) ? (int) $value : 0;
     }
 
     /** Read a column as text. */
-    private static function text(mixed $value): string
+    private function text(mixed $value): string
     {
         return is_string($value) ? $value : '';
     }

@@ -6,6 +6,7 @@ namespace App\Services\Channels;
 
 use App\Enums\Channels\ChannelAccountStatus;
 use App\Enums\Channels\ChannelKind;
+use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
@@ -76,7 +77,7 @@ final class PlatformEmail
     {
         $current = $user->currentWorkspace;
 
-        if ($current instanceof Workspace && $current->roleOf($user) !== null) {
+        if ($current instanceof Workspace && $current->roleOf($user) instanceof Role) {
             return $current;
         }
 

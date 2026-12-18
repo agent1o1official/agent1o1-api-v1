@@ -33,7 +33,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Buttons are written as options the person can text back. Workspaces without a
  * number can use the platform's shared one, routed by the sender's linked mobile.
  */
-final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, RoutesByPayload
+final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, RoutesByPayload
 {
     private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
 
