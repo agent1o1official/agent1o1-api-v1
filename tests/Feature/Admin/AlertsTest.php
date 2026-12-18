@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Billing\NotifyCreditUsage;
 use App\Enums\Admin\AlertSeverity;
 use App\Enums\Admin\AlertStatus;
 use App\Enums\Admin\SuperAdminRole;
@@ -11,6 +12,7 @@ use App\Models\Admin\Backup;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\Subscription;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Billing\WebhookFailure;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\SecurityAlert;
@@ -195,4 +197,17 @@ it('sends a test alert where alerts go, and fails when they go nowhere', functio
 
     config(['super_admin_alerts.recipients.mail' => []]);
     $this->artisan('super-admin:alert-test')->assertFailed();
+});
+
+it('alerts the operators once a workspace uses most of its credits, and not below the share', function (): void {
+    config(['super_admin_alerts.usage_threshold_percent' => 90]);
+    $workspace = Workspace::factory()->create();
+    $period = UsagePeriod::query()->create(['workspace_id' => $workspace->id, 'starts_at' => now()->startOfMonth(), 'ends_at' => now()->endOfMonth(), 'credits_used' => 80, 'credits_limit' => 100]);
+
+    resolve(NotifyCreditUsage::class)->handle($workspace, $period);
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 0);
+
+    $period->update(['credits_used' => 95]);
+    resolve(NotifyCreditUsage::class)->handle($workspace, $period->refresh());
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 1);
 });

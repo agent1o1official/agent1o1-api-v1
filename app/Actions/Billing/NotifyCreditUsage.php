@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Actions\Notifications\SendNotification;
+use App\Events\Billing\CreditUsageCrossed;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\CreditsRunningLow;
@@ -41,6 +42,7 @@ final readonly class NotifyCreditUsage
         if ($crossed !== []) {
             $period->update(['notified_thresholds' => [...$notified, ...$crossed]]);
 
+            event(new CreditUsageCrossed($workspace, max($crossed)));
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new CreditsRunningLow($workspace->id, $workspace->name, max($crossed), $this->upgrades->for($workspace)));
         }
 
