@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Orb;
 
+use App\Enums\Orb\RuleEffect;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -12,15 +13,16 @@ use Illuminate\Database\Eloquent\Model;
 use Override;
 
 /**
- * Something a member told Orb it may do without asking: one action, optionally only to one destination or to certain recipients.
+ * Something a member told Orb about one action, optionally only to one destination or to certain recipients: it may run without asking, must always ask, or must never happen.
  *
- * Rules never cover payments, purchases, deletions or creating accounts.
+ * Rules that let an action run never cover payments, purchases, deletions or creating accounts.
  *
+ * @property RuleEffect $effect
  * @property ?list<string> $recipients
  * @property bool $enabled
  * @property ?CarbonImmutable $last_used_at
  */
-#[Fillable(['workspace_id', 'user_id', 'tool', 'destination', 'recipients', 'description', 'enabled', 'last_used_at'])]
+#[Fillable(['workspace_id', 'user_id', 'tool', 'effect', 'destination', 'recipients', 'description', 'enabled', 'last_used_at'])]
 #[Table(name: 'orb_rules')]
 class Rule extends Model
 {
@@ -28,7 +30,7 @@ class Rule extends Model
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['enabled' => true];
+    protected $attributes = ['enabled' => true, 'effect' => 'allow'];
 
     /**
      * Determine whether it covers a call to its action with this destination and these recipients.
@@ -67,6 +69,7 @@ class Rule extends Model
     protected function casts(): array
     {
         return [
+            'effect' => RuleEffect::class,
             'recipients' => 'array',
             'enabled' => 'boolean',
             'last_used_at' => 'datetime',

@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Internal\V1\Orb\HandoffHandBackController;
 use App\Http\Controllers\Api\Internal\V1\Orb\HandoffReplyController;
 use App\Http\Controllers\Api\Internal\V1\Orb\InboxController;
 use App\Http\Controllers\Api\Internal\V1\Orb\InboxLabelController;
+use App\Http\Controllers\Api\Internal\V1\Orb\InstructionsSettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MeetingController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryResetController;
@@ -62,6 +63,8 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::patch('settings/privacy', [PrivacySettingsController::class, 'update'])->name('settings.privacy.update');
     Route::get('settings/proactive', [ProactiveSettingsController::class, 'show'])->name('settings.proactive.show');
     Route::put('settings/proactive', [ProactiveSettingsController::class, 'update'])->name('settings.proactive.update');
+    Route::get('settings/instructions', [InstructionsSettingsController::class, 'show'])->name('settings.instructions.show');
+    Route::put('settings/instructions', [InstructionsSettingsController::class, 'update'])->name('settings.instructions.update');
     Route::get('settings/model', [ModelSettingsController::class, 'show'])->name('settings.model.show');
     Route::put('settings/model', [ModelSettingsController::class, 'update'])->name('settings.model.update');
     Route::delete('data', [OrbDataController::class, 'destroy'])->name('data.destroy');

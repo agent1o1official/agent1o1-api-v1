@@ -20,9 +20,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?bool $style_learning
  * @property ?string $model_catalog_id the model the member chose, else the workspace's default
  * @property ?ModelEffort $effort
+ * @property ?string $custom_instructions what the member wants Orb to follow in every chat
  * @property ?CarbonImmutable $proactive_started_at when their brief and check-ins were first set up
  */
-#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes', 'chat_search_enabled', 'style_learning', 'model_catalog_id', 'effort', 'proactive_started_at'])]
+#[Fillable(['workspace_id', 'user_id', 'schedules_paused_at', 'delivery_routes', 'chat_search_enabled', 'style_learning', 'model_catalog_id', 'effort', 'proactive_started_at', 'custom_instructions'])]
 #[Table(name: 'orb_settings')]
 class OrbSettings extends Model
 {

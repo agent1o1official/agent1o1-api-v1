@@ -97,6 +97,21 @@ it('saves a rule from Allow once so the same action runs without asking next tim
     RuntimeAgent::assertPrompted(fn ($prompt): bool => str_contains($prompt->agent->instructions(), 'rules for what you may do without asking'));
 });
 
+it('follows a member\'s rules that say never or always ask, and their instructions for every chat', function (): void {
+    $this->postJson("{$this->base}/rules", ['tool' => 'send_note', 'effect' => 'deny', 'description' => 'Never send notes'])->assertCreated()->assertJsonPath('data.rule.effect', 'deny');
+    $this->postJson("{$this->base}/rules", ['tool' => 'save_draft', 'effect' => 'ask', 'description' => 'Check drafts with me'])->assertCreated();
+    $this->postJson("{$this->base}/rules", ['tool' => 'stripe_create_payment', 'effect' => 'deny', 'description' => 'No payments'])->assertCreated();
+    $this->putJson("{$this->base}/settings/instructions", ['custom_instructions' => 'Answer in British English.'])->assertOk()->assertJsonPath('data.custom_instructions', 'Answer in British English.');
+    $this->getJson("{$this->base}/settings/instructions")->assertOk()->assertJsonPath('data.custom_instructions', 'Answer in British English.');
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@acme.com']), new ToolCall('c2', 'save_draft', []), 'One refused, one waiting.']);
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Send Sam a note and save a draft'])->assertCreated();
+
+    expect(FakeActionTool::$ran)->toBe([])
+        ->and(Approval::query()->sole()->payload['tool'])->toBe('save_draft');
+    RuntimeAgent::assertPrompted(fn ($prompt): bool => str_contains($prompt->agent->instructions(), 'Answer in British English.') && str_contains($prompt->agent->instructions(), 'never wants you to:'));
+});
+
 it('lets a decision nobody answers run out after a day', function (): void {
     RuntimeAgent::fake([new ToolCall('call_1', 'send_note', ['to' => 'sam@acme.com']), 'Sending it to Sam is waiting for you.']);
 

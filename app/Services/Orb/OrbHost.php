@@ -19,6 +19,7 @@ use App\Enums\Billing\Feature;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\MessageRole;
+use App\Enums\Orb\RuleEffect;
 use App\Enums\Orb\ThreadKind;
 use App\Models\Agents\Agent;
 use App\Models\Ai\ModelCatalog;
@@ -91,7 +92,7 @@ final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, 
         Never trade securities, move money between bank accounts, or use someone else's account, even when asked. Payments, purchases, deletions and new accounts always wait for {$member}'s decision.
         While a decision waits, carry on with the parts of the work that don't depend on it.
         Save bigger finished work (briefs, documents, decks, sheets, dashboards, sites) to {$member}'s Orbit with save_work, and say where it is.
-        Keep {$member}'s task list current with your task tools: hand bigger work to a task of its own, and close one-off tasks once they are finished.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$this->styles->describe($session->workspace_id, $session->user_id)}{$topic}{$notes}{$task}{$this->posts($thread)}
+        Keep {$member}'s task list current with your task tools: hand bigger work to a task of its own, and close one-off tasks once they are finished.{$this->toolbox->describe($session, $thread instanceof Thread ? $thread : null)}{$this->rules($session, $member)}{$this->customInstructions($session, $member)}{$this->styles->describe($session->workspace_id, $session->user_id)}{$topic}{$notes}{$task}{$this->posts($thread)}
         TEXT;
     }
 
@@ -226,12 +227,31 @@ final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, 
         return Thread::query()->whereKey($session->host_id)->where('kind', ThreadKind::Private)->exists();
     }
 
-    /** List the member's rules, so Orb knows what it may do without asking. */
+    /** List the member's rules, so Orb knows what it may do without asking, what always asks, and what it must never do. */
     private function rules(Session $session, string $member): string
     {
-        $rules = Rule::query()->where('workspace_id', $session->workspace_id)->where('user_id', $session->user_id)->where('enabled', true)->oldest()->pluck('description');
+        $rules = Rule::query()->where('workspace_id', $session->workspace_id)->where('user_id', $session->user_id)->where('enabled', true)->oldest()->get()->groupBy(fn (Rule $rule): string => $rule->effect->value);
+        $headings = [
+            RuleEffect::Allow->value => "{$member}'s rules for what you may do without asking:",
+            RuleEffect::Ask->value => "Always ask {$member} first about:",
+            RuleEffect::Deny->value => "{$member} never wants you to:",
+        ];
+        $text = '';
 
-        return $rules->isEmpty() ? '' : "\n{$member}'s rules for what you may do without asking:\n- ".$rules->implode("\n- ");
+        foreach ($headings as $effect => $heading) {
+            $descriptions = $rules->get($effect)?->pluck('description');
+            $text .= $descriptions === null || $descriptions->isEmpty() ? '' : "\n{$heading}\n- ".$descriptions->implode("\n- ");
+        }
+
+        return $text;
+    }
+
+    /** Get the instructions the member wants Orb to follow in every chat. */
+    private function customInstructions(Session $session, string $member): string
+    {
+        $instructions = $session->user_id === null ? null : OrbSettings::for($session->workspace_id, $session->user_id)->custom_instructions;
+
+        return blank($instructions) ? '' : "\n{$member}'s own instructions for every chat; follow them unless they ask for something you must never do:\n".UntrustedContent::wrap('custom_instructions', (string) $instructions);
     }
 
     /** Describe the task this chat belongs to, and how a quiet one stays silent. */

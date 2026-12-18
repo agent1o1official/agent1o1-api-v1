@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Orb;
 
 use App\Actions\Orb\CreateRule;
+use App\Enums\Orb\RuleEffect;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Orb\StoreRuleRequest;
@@ -47,6 +48,7 @@ final class RuleController extends Controller
             $request->string('description')->toString(),
             $request->filled('destination') ? $request->string('destination')->toString() : null,
             $recipients,
+            $request->enum('effect', RuleEffect::class) ?? RuleEffect::Allow,
         );
 
         return ApiResponse::created(['rule' => RuleResource::make($rule)], 'Rule saved.');
