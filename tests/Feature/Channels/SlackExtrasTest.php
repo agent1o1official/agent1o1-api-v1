@@ -9,6 +9,7 @@ use App\Models\Agents\AgentPlaceChoice;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Runtime\Message;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -97,6 +98,23 @@ it('lets a member who manages agents pick who answers in a channel, and takes th
     $say('C2', '7.0', 'hello there');
     expect(AgentConversation::query()->latest('id')->first()->agent_id)->toBe($this->agents[0]->id)
         ->and(AgentConversation::query()->where('agent_id', $this->agents[1]->id)->count())->toBe(1);
+});
+
+it('hands one message to the agent a member asks for, without switching who answers', function (): void {
+    RuntimeAgent::fake(['From support.', 'Sales here: 20% off.', 'Support again.']);
+    $say = fn (string $ts, string $text) => slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => $ts, 'text' => "<@UBOT> {$text}"]);
+
+    $say('1.0', 'ask Sales bot: any discounts?');
+    expect(AgentConversation::query()->sole()->agent_id)->toBe($this->agents[0]->id);
+
+    $this->email = $this->workspace->owner->email;
+    $say('2.0', 'ask sales bot: any discounts?');
+    $asked = AgentConversation::query()->where('agent_id', $this->agents[1]->id)->sole();
+    expect(Message::query()->where('session_id', $asked->runtime_session_id)->where('role', 'user')->value('content'))->toBe('any discounts?');
+
+    $say('3.0', 'thanks');
+    expect(AgentPlaceChoice::query()->count())->toBe(0)
+        ->and(slackCalls('chat.postMessage')[2]['text'])->toBe('Support again.');
 });
 
 it('puts a long answer in a canvas, or posts it whole when Slack won\'t', function (): void {
