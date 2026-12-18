@@ -12,6 +12,7 @@ use App\Notifications\Billing\OutOfCredits;
 use App\Notifications\Billing\OverageCapReached;
 use App\Services\Billing\Credits\CreditOverage;
 use App\Services\Billing\Credits\CreditWallet;
+use App\Services\Billing\UpgradeSuggestion;
 
 /** Email owners and admins as a period's allowance runs down, each threshold once. */
 final readonly class NotifyCreditUsage
@@ -20,6 +21,7 @@ final readonly class NotifyCreditUsage
         private CreditWallet $wallet,
         private CreditOverage $overage,
         private SendNotification $sendNotification,
+        private UpgradeSuggestion $upgrades,
     ) {}
 
     /** Send the alerts the period has newly earned. */
@@ -39,7 +41,7 @@ final readonly class NotifyCreditUsage
         if ($crossed !== []) {
             $period->update(['notified_thresholds' => [...$notified, ...$crossed]]);
 
-            $this->sendNotification->handle($workspace->ownersAndAdmins(), new CreditsRunningLow($workspace->id, $workspace->name, max($crossed)));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new CreditsRunningLow($workspace->id, $workspace->name, max($crossed), $this->upgrades->for($workspace)));
         }
 
         $outOfCredits = $this->wallet->balance($workspace) <= 0 && $this->overage->remainingFor($workspace, $period) === 0;

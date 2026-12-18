@@ -6,6 +6,7 @@ namespace App\Services\Billing\Credits;
 
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\UpgradeSuggestion;
 
 /** Check a workspace has the credits to start something before it starts. */
 final readonly class CreditGate
@@ -15,6 +16,7 @@ final readonly class CreditGate
         private UsagePeriods $usagePeriods,
         private CreditOverage $overage,
         private CreditHolds $holds,
+        private UpgradeSuggestion $upgrades,
     ) {}
 
     /** Get the credits available now, or null when the workspace's plan has no limit. */
@@ -52,6 +54,6 @@ final readonly class CreditGate
             return;
         }
 
-        throw new InsufficientCredits($credits, max(0, $available));
+        throw new InsufficientCredits($credits, max(0, $available), $this->upgrades->for($workspace));
     }
 }
