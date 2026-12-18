@@ -239,6 +239,38 @@ it('adds plan time, stacks it, and gives credits instead to someone already on a
         ->and(CreditGrant::query()->where('source', CreditGrantSource::Referral)->sole()->amount)->toBe(75);
 });
 
+it('follows a rule\'s own dates, hold, plan conditions and share of the plan price', function (): void {
+    $team = Plan::factory()->create(['slug' => 'team', 'price_monthly' => 5000]);
+    rewardRule($this->program, ['name' => 'Ended', 'ends_at' => now()->subDay()]);
+    rewardRule($this->program, ['name' => 'Other plans', 'conditions' => ['plan_slugs' => ['enterprise']]]);
+    rewardRule($this->program, ['name' => 'Share', 'reward' => 'invoice_credit', 'credits' => null, 'amount_percent' => 20, 'hold_days' => 3, 'conditions' => ['plan_slugs' => ['team']]]);
+
+    $referral = joinWith($this->code->code);
+    payFor($referral, ['plan_id' => $team->id]);
+    resolve(Referrals::class)->advanceAll();
+
+    $reward = ReferralReward::query()->sole();
+    expect($reward->amount_cents)->toBe(1000)->and((int) round(now()->diffInDays($reward->grant_after)))->toBe(3);
+});
+
+it('gives fallback credits, adds the time anyway, or skips a plan reward for someone already on as good a plan, as the rule says', function (string $onPlan, int $planGrants, int $credits, string $status): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30, 'credits' => null, 'fallback_credits' => 90, 'if_already_on_plan' => $onPlan]);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+
+    expect(PlanGrant::query()->count())->toBe($planGrants)
+        ->and((int) CreditGrant::query()->where('source', CreditGrantSource::Referral)->sum('amount'))->toBe($credits)
+        ->and(ReferralReward::query()->sole()->status->value)->toBe($status);
+})->with([
+    'credits' => ['credits', 0, 90, 'granted'],
+    'extend' => ['extend', 1, 0, 'granted'],
+    'skip' => ['skip', 0, 0, 'revoked'],
+]);
+
 it('lets a member choose free words and only a workspace they own', function (): void {
     $taken = resolve(ReferralCodes::class)->for(User::factory()->create());
     Passport::actingAs($this->referrer);
