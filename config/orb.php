@@ -14,7 +14,16 @@ return [
         'emoji' => env('ORB_EMOJI', '🔮'),
         'color' => env('ORB_COLOR', '#7C3AED'),
         'icon_url' => env('ORB_ICON_URL', '/brand/assistant/icon.svg'),
+        'avatar_url' => env('ORB_AVATAR_URL', '/brand/assistant/avatar.png'),
+        'feature_names' => [
+            'brief' => env('ORB_BRIEF_NAME', 'Daily brief'),
+            'meeting_prep' => env('ORB_MEETING_PREP_NAME', 'Meeting prep'),
+            'inbox' => env('ORB_INBOX_NAME', 'Smart inbox'),
+            'follow_ups' => env('ORB_FOLLOW_UPS_NAME', 'Follow-ups'),
+        ],
     ],
+
+    'voice' => (bool) env('ORB_VOICE', true),
 
     'quiet_reply' => 'NOTHING_TO_REPORT',
 

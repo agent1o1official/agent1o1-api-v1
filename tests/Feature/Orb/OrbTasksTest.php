@@ -11,6 +11,7 @@ use App\Enums\Orb\ThreadKind;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Workspaces\Role;
+use App\Events\Orb\BrandChanged;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
 use App\Models\Ai\ModelCatalog;
@@ -24,6 +25,7 @@ use App\Notifications\Orb\OrbTaskReady;
 use App\Services\Http\SafeHttp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -256,5 +258,11 @@ it('tells the apps the assistant\'s name and look before anyone signs in', funct
     config()->set('orb.name', 'Nova');
     auth()->forgetGuards();
 
-    $this->getJson('/api/v1/app-config')->assertOk()->assertJsonPath('data.brand.name', 'Nova')->assertJsonStructure(['data' => ['brand' => ['tagline', 'color', 'icon_url']]]);
+    $this->getJson('/api/v1/app-config')->assertOk()->assertJsonPath('data.brand.name', 'Nova')->assertJsonStructure(['data' => ['brand' => ['tagline', 'color', 'icon_url', 'avatar_url', 'feature_names' => ['brief', 'inbox']]]])->assertJsonPath('data.brand.features.voice', true);
+    config()->set('ai.default_for_transcription', null);
+    $this->getJson('/api/v1/app-config')->assertJsonPath('data.brand.features.voice', false);
+
+    Event::fake([BrandChanged::class]);
+    $this->artisan('orb:brand-refresh')->assertSuccessful();
+    Event::assertDispatched(BrandChanged::class, fn (BrandChanged $event): bool => $event->broadcastWith()['brand']['name'] === 'Nova');
 });
