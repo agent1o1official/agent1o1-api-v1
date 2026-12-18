@@ -47,6 +47,11 @@ return [
         'authserv_id' => env('CHANNELS_EMAIL_AUTHSERV_ID'),
     ],
 
+    'sms' => [
+        'max_parts' => (int) env('CHANNELS_SMS_MAX_PARTS', 3),
+        'orb_daily_messages' => (int) env('CHANNELS_SMS_ORB_DAILY_MESSAGES', 50),
+    ],
+
     'teams' => [
         'app_id' => env('CHANNELS_TEAMS_APP_ID'),
         'app_password' => env('CHANNELS_TEAMS_APP_PASSWORD'),

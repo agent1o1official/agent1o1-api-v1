@@ -9,6 +9,8 @@ use App\Contracts\Channels\ChannelDestination;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Data\Orb\IncomingMessage;
+use App\Enums\Billing\Feature;
+use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Orb\OrbUnavailable;
@@ -20,6 +22,7 @@ use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
 use App\Services\Orb\Decisions\Decisions;
 use App\Services\Orb\Delivery\ChannelCards;
+use Illuminate\Support\Facades\RateLimiter;
 
 /** Orb as where channel messages go: a linked member's message becomes an IncomingMessage, answered back in the same conversation, and a card's button or typed answer decides it. */
 final readonly class OrbChannelDestination implements ChannelDestination
@@ -48,6 +51,14 @@ final readonly class OrbChannelDestination implements ChannelDestination
             return;
         }
 
+        $refusal = $conversation->account->kind === ChannelKind::Sms ? $this->smsRefusal($conversation, $user) : null;
+
+        if ($refusal !== null) {
+            $this->outbox->send($conversation, new OutgoingMessage($refusal), "orb-sms-refused:{$message->id}");
+
+            return;
+        }
+
         if ($this->decide($conversation, $message, $inbound, $user)) {
             return;
         }
@@ -64,6 +75,18 @@ final readonly class OrbChannelDestination implements ChannelDestination
         } catch (OrbUnavailable|InsufficientCredits $exception) {
             $this->outbox->send($conversation, new OutgoingMessage($exception->getMessage()), "orb-refused:{$message->id}");
         }
+    }
+
+    /** Get why a member can't text Orb now: the plan doesn't include it, or they reached today's limit; null when they can. */
+    private function smsRefusal(ChannelConversation $conversation, User $user): ?string
+    {
+        if (! ($conversation->workspace->currentPlan()?->hasFeature(Feature::AssistantSms) ?? false)) {
+            return 'Texting Orb isn\'t part of this workspace\'s plan. Use the app, or ask an admin to upgrade.';
+        }
+
+        $allowed = RateLimiter::attempt("orb-sms:{$conversation->workspace_id}:{$user->id}:".now()->toDateString(), config()->integer('channels.sms.orb_daily_messages', 50), fn (): bool => true, 86400);
+
+        return $allowed ? null : 'You\'ve reached today\'s limit for texting Orb. Carry on in the app, or text again tomorrow.';
     }
 
     /** Decide a card when the message is a press of its button, or a typed "allow" or "decline" for the latest card waiting; get whether it was. */

@@ -164,23 +164,70 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
     {
         $account = $conversation->account;
         $body = $message->text.($message->buttons === [] ? '' : "\n\nReply: ".implode(' / ', array_map(fn (Button $button): string => $button->label, $message->buttons)));
-        $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
-            'From' => $account->credential('phone_number'),
-            'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
-            'Body' => mb_substr($body, 0, self::MAX_TEXT),
-        ]);
+        $sid = '';
 
-        if ($response->failed()) {
-            throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
+        foreach ($this->parts($body) as $part) {
+            $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
+                'From' => $account->credential('phone_number'),
+                'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
+                'Body' => $part,
+            ]);
+
+            if ($response->failed()) {
+                throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
+            }
+
+            $sid = Cast::string($response->json('sid'));
         }
 
-        return Cast::string($response->json('sid'));
+        return $sid;
     }
 
-    /** Get what SMS can show. */
+    /**
+     * Split a long text into numbered texts at line or word breaks, up to the configured number; the last says the rest is in the app.
+     *
+     * @return list<string>
+     */
+    private function parts(string $body): array
+    {
+        if (mb_strlen($body) <= self::MAX_TEXT) {
+            return [$body];
+        }
+
+        $max = max(1, config()->integer('channels.sms.max_parts', 3));
+        $room = self::MAX_TEXT - 12;
+        $parts = [];
+        $rest = $body;
+
+        while ($rest !== '' && count($parts) < $max) {
+            $cut = mb_strlen($rest) <= $room ? mb_strlen($rest) : $this->breakBefore($rest, $room);
+            $parts[] = rtrim(mb_substr($rest, 0, $cut));
+            $rest = ltrim(mb_substr($rest, $cut));
+        }
+
+        if ($rest !== '') {
+            $parts[count($parts) - 1] = mb_substr($parts[count($parts) - 1], 0, $room - 30).'… (the rest is in the app)';
+        }
+
+        $total = count($parts);
+
+        return array_map(fn (string $part, int $index): string => $part.' ('.($index + 1)."/{$total})", $parts, array_keys($parts));
+    }
+
+    /** Find where to break a text before a length: the last line break, else the last space, else the length itself. */
+    private function breakBefore(string $text, int $length): int
+    {
+        $head = mb_substr($text, 0, $length);
+        $break = mb_strrpos($head, "\n");
+        $break = $break === false || $break < $length / 2 ? mb_strrpos($head, ' ') : $break;
+
+        return $break === false || $break < $length / 2 ? $length : $break;
+    }
+
+    /** Get what SMS can show: a long reply goes out as several numbered texts. */
     public function capabilities(): ChannelCapabilities
     {
-        return new ChannelCapabilities(buttons: false, maxTextLength: self::MAX_TEXT, maxButtons: 0);
+        return new ChannelCapabilities(buttons: false, maxTextLength: (self::MAX_TEXT - 12) * max(1, config()->integer('channels.sms.max_parts', 3)), maxButtons: 0);
     }
 
     /** Get the Twilio client for an account. */
