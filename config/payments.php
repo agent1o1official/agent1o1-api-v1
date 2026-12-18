@@ -35,6 +35,7 @@ return [
             'enabled' => (bool) env('STRIPE_ENABLED', true),
             'key' => env('STRIPE_KEY'),
             'secret' => env('STRIPE_SECRET'),
+            'api_version' => (string) env('STRIPE_API_VERSION', ''),
             'webhook' => [
                 'secret' => env('STRIPE_WEBHOOK_SECRET'),
                 'tolerance' => (int) env('STRIPE_WEBHOOK_TOLERANCE', 300),
