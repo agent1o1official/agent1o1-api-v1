@@ -99,6 +99,25 @@ it('changes nothing in plan mode until a plan is approved, then runs each step o
         ->and(Approval::query()->where('status', ApprovalStatus::Pending)->sole()->recommendation_reason)->toBe("It isn't part of the plan you approved.");
 });
 
+it('lists a conversation\'s plans, skips a step, and runs the rest of an approved plan at once', function (): void {
+    $step = fn (string $to): array => ['tool' => 'send_note', 'summary' => "Write to {$to}", 'arguments_json' => json_encode(['to' => $to])];
+    $note = fn (string $id, string $to): ToolCall => new ToolCall($id, 'send_note', ['to' => $to]);
+    RuntimeAgent::fake([new ToolCall('p1', 'submit_plan', ['goal' => 'Tell everyone', 'steps' => [$step('Sam'), $step('Ana'), $step('Bo')]]), 'Here is my plan.', 'I will start when you say.', $note('c1', 'Sam'), $note('c2', 'Bo'), 'All done.']);
+    $agent = ruledAgent($this, ['autonomy' => 'plan']);
+    decide($this)->assertOk();
+    $plans = "{$this->api}/agents/{$agent->id}/conversations/{$this->conversation['id']}/plans";
+
+    $plan = $this->getJson($plans)->assertOk()->assertJsonCount(1, 'data.plans')->assertJsonPath('data.plans.0.steps.1.state', 'pending')->json('data.plans.0');
+
+    $this->patchJson("{$plans}/{$plan['id']}", ['skip_step' => 1])->assertOk()->assertJsonPath('data.plan.steps.1.state', 'skipped');
+    $this->patchJson("{$plans}/{$plan['id']}", ['skip_step' => 1])->assertStatus(409);
+    $this->patchJson("{$plans}/{$plan['id']}", ['run' => true])->assertStatus(202);
+
+    expect(FakeActionTool::$ran)->toHaveCount(2)
+        ->and(AgentPlan::query()->sole()->status)->toBe(PlanStatus::Done);
+    $this->patchJson("{$plans}/{$plan['id']}", ['run' => true])->assertStatus(409);
+});
+
 it('lets the reviewer pass low-risk actions in smart mode, and asks about the rest', function (): void {
     ActionReviewerAgent::fake([['risk' => 'low', 'reason' => 'They asked for it.'], ['risk' => 'medium', 'reason' => 'Sam was not mentioned.']]);
     RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'ana@example.com']), new ToolCall('c2', 'send_note', ['to' => 'sam@example.com']), new ToolCall('c3', 'wipe_records', []), 'Two are waiting.']);

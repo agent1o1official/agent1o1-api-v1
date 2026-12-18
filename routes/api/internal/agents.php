@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Internal\V1\Agents\AgentEvalRunController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentEvalSuiteController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentInstructionController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentMemoryController;
+use App\Http\Controllers\Api\Internal\V1\Agents\AgentPlanController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentPolicyController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentReflectionApplyController;
 use App\Http\Controllers\Api\Internal\V1\Agents\AgentReflectionController;
@@ -63,6 +64,8 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('agents/{agent}/conversations/{conversation}', [AgentConversationController::class, 'show'])->whereUuid(['agent', 'conversation'])->name('conversations.show');
     Route::patch('agents/{agent}/conversations/{conversation}', [AgentConversationController::class, 'update'])->whereUuid(['agent', 'conversation'])->name('conversations.update');
     Route::delete('agents/{agent}/conversations/{conversation}', [AgentConversationController::class, 'destroy'])->whereUuid(['agent', 'conversation'])->name('conversations.destroy');
+    Route::get('agents/{agent}/conversations/{conversation}/plans', [AgentPlanController::class, 'index'])->whereUuid(['agent', 'conversation'])->name('plans.index');
+    Route::patch('agents/{agent}/conversations/{conversation}/plans/{plan}', [AgentPlanController::class, 'update'])->whereUuid(['agent', 'conversation', 'plan'])->name('plans.update');
     Route::post('agents/{agent}/conversations/{conversation}/messages', [AgentConversationMessageController::class, 'store'])->whereUuid(['agent', 'conversation'])->middleware('throttle:60,1')->name('conversations.messages.store');
     Route::get('agents/{agent}/eval-suites', [AgentEvalSuiteController::class, 'index'])->whereUuid('agent')->name('eval-suites.index');
     Route::post('agents/{agent}/eval-suites', [AgentEvalSuiteController::class, 'store'])->whereUuid('agent')->name('eval-suites.store');
