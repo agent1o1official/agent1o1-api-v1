@@ -10,9 +10,12 @@ use App\Services\Admin\System\Checks\CacheCheck;
 use App\Services\Admin\System\Checks\DatabaseCheck;
 use App\Services\Admin\System\Checks\DiskCheck;
 use App\Services\Admin\System\Checks\EnvironmentCheck;
+use App\Services\Admin\System\Checks\HorizonCheck;
 use App\Services\Admin\System\Checks\MailCheck;
 use App\Services\Admin\System\Checks\PaymentsCheck;
 use App\Services\Admin\System\Checks\QueueCheck;
+use App\Services\Admin\System\Checks\RedisCheck;
+use App\Services\Admin\System\Checks\ReverbCheck;
 use App\Services\Admin\System\Checks\SchedulerCheck;
 use App\Services\Admin\System\Checks\SetupDataCheck;
 use App\Services\Admin\System\Checks\StorageCheck;
@@ -24,7 +27,7 @@ use Throwable;
 final readonly class HealthChecks
 {
     /** @var list<class-string<HealthCheck>> */
-    public const array CHECKS = [DatabaseCheck::class, CacheCheck::class, QueueCheck::class, SchedulerCheck::class, StorageCheck::class, DiskCheck::class, MailCheck::class, PaymentsCheck::class, StuckWorkCheck::class, EnvironmentCheck::class, SetupDataCheck::class];
+    public const array CHECKS = [DatabaseCheck::class, CacheCheck::class, QueueCheck::class, SchedulerCheck::class, StorageCheck::class, DiskCheck::class, MailCheck::class, PaymentsCheck::class, StuckWorkCheck::class, EnvironmentCheck::class, SetupDataCheck::class, HorizonCheck::class, RedisCheck::class, ReverbCheck::class];
 
     /**
      * Run every check.
