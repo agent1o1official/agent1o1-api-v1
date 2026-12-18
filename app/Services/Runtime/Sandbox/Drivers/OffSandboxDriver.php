@@ -33,6 +33,12 @@ final class OffSandboxDriver implements SandboxDriver
         throw new DriverOff('Running code');
     }
 
+    /** Refuse to read a file. */
+    public function readFile(string $id, ?string $accessToken, string $path): ?string
+    {
+        throw new DriverOff('Running code');
+    }
+
     /** Refuse to keep a computer alive. */
     public function keepAlive(string $id, int $idleSeconds): void
     {

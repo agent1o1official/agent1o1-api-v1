@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Artifacts\Artifact;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Runtime\Sandbox;
 use App\Models\Runtime\Session;
@@ -75,6 +76,33 @@ it('starts a fresh computer when the old one stopped', function (): void {
 
     expect(Sandbox::query()->sole()->provider_sandbox_id)->toBe('new')
         ->and(ToolCall::query()->sole()->result)->toContain('NameError: x');
+});
+
+it('hands over a file the code saved, as a new version each time, and only from the home folder', function (): void {
+    Http::fake([
+        'api.e2b.dev/sandboxes' => Http::response(['sandboxID' => 'sbx1', 'envdAccessToken' => 'tok']),
+        '49999-sbx1.e2b.app/execute' => Http::response(json_encode(['type' => 'stdout', 'text' => "saved\n"])),
+        '49983-sbx1.e2b.app/files?path=%2Fhome%2Fuser%2Fmissing.csv*' => Http::response(['code' => 404, 'message' => 'file not found'], 404),
+        '49983-sbx1.e2b.app/files*' => Http::response("a,b\n1,2\n"),
+    ]);
+    RuntimeAgent::fake([
+        new ToolCallData('c1', 'run_code', ['code' => 'df.to_csv("out.csv")']),
+        new ToolCallData('c2', 'export_file', ['path' => 'out.csv', 'title' => 'Totals']),
+        new ToolCallData('c3', 'export_file', ['path' => '/home/user/out.csv']),
+        new ToolCallData('c4', 'export_file', ['path' => '/etc/passwd']),
+        new ToolCallData('c5', 'export_file', ['path' => '/home/user/missing.csv']),
+        'Here is your file.',
+    ]);
+
+    resolve(TurnLoop::class)->send($this->session, 'Make me a CSV');
+
+    $artifact = Artifact::query()->latest('version')->first();
+    expect($artifact->version)->toBe(2)
+        ->and($artifact->filename)->toBe('out.csv')
+        ->and($artifact->mime_type)->toBe('text/csv')
+        ->and(ToolCall::query()->where('tool_call_id', 'c4')->value('result'))->toBe('Give the path of a file under /home/user.')
+        ->and(ToolCall::query()->where('tool_call_id', 'c5')->value('result'))->toContain('There is no file');
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), '49983-sbx1') && $request->hasHeader('X-Access-Token', 'tok'));
 });
 
 it('offers code running only with a driver on and a host that allows it, and keeps browser and devices off', function (): void {
