@@ -24,6 +24,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Throwable;
@@ -69,15 +70,33 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
         }
 
+        $this->describe($token);
         $account->settings = [...$account->settings ?? [], 'username' => Cast::string($bot->json('result.username'))];
 
         return new ConnectedAccount(Cast::string($bot->json('result.id')), '@'.Cast::string($bot->json('result.username')));
     }
 
-    /** Point the bot's webhook at the address given, keeping the updates waiting for it, as after the app moved to a new domain. */
+    /** Point the bot's webhook at the address given, keeping the updates waiting for it, as after the app moved to a new domain, and refresh its menu. */
     public function repoint(ChannelAccount $account, string $webhookUrl): void
     {
         $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => false]);
+        $this->describe($account->credential('token') ?? '');
+    }
+
+    /** Give the bot its command menu and description; a bot that refuses keeps working without them. */
+    private function describe(string $token): void
+    {
+        try {
+            $this->call($token, 'setMyCommands', ['commands' => [
+                ['command' => 'help', 'description' => 'What you can send'],
+                ['command' => 'stop', 'description' => 'Stop the reply being written'],
+                ['command' => 'link', 'description' => 'Link your account'],
+            ]]);
+            $this->call($token, 'setMyDescription', ['description' => Cast::string(config('channels.telegram.description'))]);
+            $this->call($token, 'setMyShortDescription', ['short_description' => Str::limit(Cast::string(config('channels.telegram.short_description')), 120, '')]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /** Remove the webhook. */

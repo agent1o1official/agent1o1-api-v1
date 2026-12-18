@@ -66,6 +66,11 @@ return [
         ],
     ],
 
+    'telegram' => [
+        'description' => env('CHANNELS_TELEGRAM_DESCRIPTION', 'Send a message and get an answer here. Send /help to see what you can do, or /stop to stop a reply.'),
+        'short_description' => env('CHANNELS_TELEGRAM_SHORT_DESCRIPTION', 'Answers your messages, powered by '.env('APP_NAME', 'Agent1o1').'.'),
+    ],
+
     'teams' => [
         'app_id' => env('CHANNELS_TEAMS_APP_ID'),
         'app_password' => env('CHANNELS_TEAMS_APP_PASSWORD'),

@@ -33,6 +33,7 @@ it('connects a Telegram bot, reads private messages, mentions in groups and butt
     Http::fake([
         "api.telegram.org/bot{$token}/getMe" => Http::response(['ok' => true, 'result' => ['id' => 777, 'username' => 'helper_bot']]),
         "api.telegram.org/bot{$token}/setWebhook" => Http::response(['ok' => true, 'result' => true]),
+        "api.telegram.org/bot{$token}/setMy*" => Http::response(['ok' => true, 'result' => true]),
         "api.telegram.org/bot{$token}/answerCallbackQuery" => Http::response(['ok' => true, 'result' => true]),
         "api.telegram.org/bot{$token}/sendMessage" => Http::response(['ok' => true, 'result' => ['message_id' => 55]]),
     ]);
@@ -145,6 +146,8 @@ it('points every Telegram bot at the current address without dropping waiting me
         ->assertSuccessful();
 
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setWebhook') && $request['url'] === route('hooks.channels', ['account' => $bot->id, 'secret' => $bot->webhook_secret]) && $request['drop_pending_updates'] === false);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyCommands') && in_array('stop', array_column($request['commands'], 'command'), true));
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyDescription'));
 });
 
 it('reports a half set up channel and fails, and passes once it is complete or off', function (): void {
