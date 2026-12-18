@@ -22,7 +22,7 @@ final readonly class CreateAgent
     public function __construct(private PlanLimits $limits) {}
 
     /**
-     * Make it.
+     * Make it, with the slug given in the attributes or one from its name.
      *
      * @param  array<string, mixed>  $attributes
      *
@@ -36,7 +36,7 @@ final readonly class CreateAgent
             ...$attributes,
             'workspace_id' => $workspace->id,
             'name' => $name,
-            'slug' => $this->slug($workspace, $name),
+            'slug' => is_string($attributes['slug'] ?? null) && $attributes['slug'] !== '' ? $attributes['slug'] : $this->slug($workspace, $name),
             'created_by' => $user?->id,
         ]);
     }

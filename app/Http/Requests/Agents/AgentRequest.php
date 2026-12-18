@@ -36,6 +36,7 @@ final class AgentRequest extends FormRequest
 
         return [
             'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:120'],
+            'slug' => $creating ? ['sometimes', 'nullable', 'string', 'max:60', 'lowercase', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('agents', 'slug')->where('workspace_id', $workspace->id)] : ['prohibited'],
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'instructions' => ['sometimes', 'nullable', 'string', 'max:50000'],
             'model_catalog_id' => ['sometimes', 'nullable', 'uuid', function (string $attribute, mixed $value, Closure $fail) use ($workspace): void {

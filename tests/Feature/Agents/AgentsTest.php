@@ -72,6 +72,10 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
     $agent = makeAgent($this, ['description' => 'Helps customers']);
     $second = makeAgent($this);
     expect($agent->slug)->toBe('support-bot')->and($second->slug)->toBe('support-bot-2');
+    expect(makeAgent($this, ['slug' => 'helpdesk'])->slug)->toBe('helpdesk');
+    $this->postJson($this->base, ['name' => 'Taken', 'slug' => 'helpdesk'])->assertJsonValidationErrors('slug');
+    $this->postJson($this->base, ['name' => 'Odd', 'slug' => 'Not A Slug'])->assertJsonValidationErrors('slug');
+    $this->patchJson("{$this->base}/{$agent->id}", ['slug' => 'renamed'])->assertJsonValidationErrors('slug');
 
     $this->patchJson("{$this->base}/{$agent->id}", ['autonomy' => 'autopilot', 'instructions' => 'Be kind.'])->assertOk()->assertJsonPath('data.agent.autonomy', 'autopilot');
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'knowledge', 'ref' => 'faq'])->assertCreated();
@@ -82,7 +86,7 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
     $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
     $this->getJson("{$this->base}?trashed=1")->assertOk()->assertJsonCount(1, 'data');
     $this->postJson("{$this->base}/{$agent->id}/restore")->assertOk();
-    $this->getJson($this->base)->assertJsonCount(3, 'data');
+    $this->getJson($this->base)->assertJsonCount(4, 'data');
 
     $viewer = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
