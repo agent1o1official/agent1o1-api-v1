@@ -14,10 +14,11 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Services\Admin\Audit\AdminAudit;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
-/** List referral programmes with how they are doing, and make, change and delete them. */
+/** List referral programmes with how they are doing, show one, and make, change and delete them. */
 final readonly class ReferralProgramController
 {
     public function __construct(private AdminAudit $audit) {}
@@ -26,6 +27,12 @@ final readonly class ReferralProgramController
     public function index(): JsonResponse
     {
         return ApiResponse::success(['live' => ReferralProgram::live()?->id, 'programs' => ReferralProgram::query()->with('rules.plan')->latest()->get()->map($this->present(...))->all()]);
+    }
+
+    /** Show one with its rules in order and its results. */
+    public function show(ReferralProgram $program): JsonResponse
+    {
+        return ApiResponse::success($this->present($program->load(['rules' => fn (HasMany $query): HasMany => $query->orderBy('sort_order'), 'rules.plan'])));
     }
 
     /** Make one. */
