@@ -22,10 +22,6 @@ use Throwable;
 /** Watch email threads a member waits on, and remind them in their main chat when nobody replied in time. */
 final readonly class ReplyWatches
 {
-    private const int MAX_WAITING = 50;
-
-    private const int MAX_DAYS = 90;
-
     public function __construct(private Inboxes $inboxes, private Threads $threads, private Delivery $delivery) {}
 
     /** Watch a thread, or move the date of one already watched, getting what to tell the model. */
@@ -41,11 +37,11 @@ final readonly class ReplyWatches
 
         $watch = $this->waiting($workspace->id, $user->id)->where('mail_thread_id', $mailThread)->first();
 
-        if (! $watch instanceof ReplyWatch && $this->waiting($workspace->id, $user->id)->count() >= self::MAX_WAITING) {
+        if (! $watch instanceof ReplyWatch && $this->waiting($workspace->id, $user->id)->count() >= config()->integer('orb.follow_ups.max_waiting')) {
             return 'Too many threads are watched already. Stop one first.';
         }
 
-        $days = max(1, min($days, self::MAX_DAYS));
+        $days = max(1, min($days, config()->integer('orb.follow_ups.max_days')));
         $watch ??= new ReplyWatch(['workspace_id' => $workspace->id, 'user_id' => $user->id, 'mail_thread_id' => $mailThread]);
         $watch->fill(array_filter(['subject' => $subject === null ? null : Str::limit(Str::squish($subject), 200, ''), 'note' => $note === null ? null : Str::limit(Str::squish($note), 500, '')], filled(...)));
         $watch->fill(['remind_at' => now()->addDays($days)])->save();

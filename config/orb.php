@@ -39,6 +39,16 @@ return [
     'meeting_prep_minutes' => (int) env('ORB_MEETING_PREP_MINUTES', 30),
     'chat_pause_minutes' => (int) env('ORB_CHAT_PAUSE_MINUTES', 5),
 
+    'inbox' => [
+        'min_confidence' => (float) env('ORB_INBOX_MIN_CONFIDENCE', 0.6),
+        'labels_per_email' => (int) env('ORB_INBOX_LABELS_PER_EMAIL', 3),
+    ],
+
+    'follow_ups' => [
+        'max_waiting' => (int) env('ORB_FOLLOW_UPS_MAX_WAITING', 50),
+        'max_days' => (int) env('ORB_FOLLOW_UPS_MAX_DAYS', 90),
+    ],
+
     'max_announce_waits' => (int) env('ORB_MAX_ANNOUNCE_WAITS', 6),
 
 ];
