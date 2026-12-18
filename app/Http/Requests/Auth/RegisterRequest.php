@@ -24,6 +24,8 @@ final class RegisterRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
+            'referral_code' => ['sometimes', 'nullable', 'string', 'max:32'],
+            'referral_visitor_id' => ['sometimes', 'nullable', 'string', 'max:64'],
         ];
     }
 
@@ -34,6 +36,8 @@ final class RegisterRequest extends FormRequest
             name: $this->string('name')->toString(),
             email: $this->string('email')->toString(),
             password: $this->string('password')->toString(),
+            referralCode: $this->string('referral_code')->toString() ?: null,
+            referralVisitorId: $this->string('referral_visitor_id')->toString() ?: null,
         );
     }
 

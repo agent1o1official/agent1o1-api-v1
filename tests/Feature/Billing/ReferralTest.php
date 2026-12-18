@@ -19,6 +19,7 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
+use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\ReferralJoined;
@@ -84,6 +85,22 @@ it('greets a visitor, joins them to the link, and shows the referrer only a firs
         ->assertJsonPath('data.totals.joined', 1)
         ->assertJsonPath('data.referrals.0.name', 'Asha');
     expect($response->getContent())->not->toContain('Patel')->not->toContain($joined->email);
+});
+
+it('keeps where a visit came from, and joins a new account to its link at signup with that campaign', function (): void {
+    createPasswordClient();
+    $this->postJson('/api/v1/referrals/visits', ['code' => $this->code->code, 'visitor_id' => 'v-1', 'landing_url' => 'https://example.test/pricing', 'referrer_url' => 'https://news.test/post', 'utm_source' => 'newsletter', 'utm_campaign' => 'spring'])->assertOk();
+    $visit = ReferralVisit::query()->sole();
+    expect($visit->ip_hash)->toHaveLength(64)->and($visit->ip_hash)->not->toBe('127.0.0.1');
+
+    $this->postJson('/api/v1/auth/register', ['name' => 'Asha Patel', 'email' => 'asha@patel-studio.test', 'password' => 'Str0ng-pass!', 'password_confirmation' => 'Str0ng-pass!', 'referral_code' => strtolower($this->code->code), 'referral_visitor_id' => 'v-1'])->assertCreated();
+    $referral = Referral::query()->sole();
+    expect($referral->referrer_id)->toBe($this->referrer->id)
+        ->and($referral->source)->toBe(['utm_source' => 'newsletter', 'utm_campaign' => 'spring', 'landing_url' => 'https://example.test/pricing', 'referrer_url' => 'https://news.test/post'])
+        ->and($visit->refresh()->claimed_by)->toBe($referral->referred_id);
+
+    $this->postJson('/api/v1/auth/register', ['name' => 'Bo', 'email' => 'bo@other-studio.test', 'password' => 'Str0ng-pass!', 'password_confirmation' => 'Str0ng-pass!', 'referral_code' => 'NOTACODE'])->assertCreated();
+    expect(Referral::query()->count())->toBe(1);
 });
 
 it('pays once, only after the hold, when the new person starts paying', function (): void {

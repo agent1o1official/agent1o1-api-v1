@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Referrals;
 
+use App\Data\Billing\ReferralVisitDetails;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\ReferralCode;
+use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\ReferralVisitDay;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Support\Facades\DB;
@@ -33,10 +35,24 @@ final readonly class ReferralCodes
         return ReferralCode::query()->createOrFirst(['user_id' => $user->id], ['code' => $code]);
     }
 
-    /** Count a visit to the link, in its running total and in today's count. */
-    public function recordVisit(ReferralCode $code): void
+    /** Count a visit to the link, in its running total and in today's count, and keep where it came from when told. */
+    public function recordVisit(ReferralCode $code, ?ReferralVisitDetails $details = null): void
     {
         $code->increment('visits');
+
+        if ($details instanceof ReferralVisitDetails) {
+            ReferralVisit::query()->create([
+                'referral_code_id' => $code->id,
+                'visitor_id' => $details->visitorId,
+                'landing_url' => $details->landingUrl,
+                'referrer_url' => $details->referrerUrl,
+                'utm_source' => $details->utmSource,
+                'utm_medium' => $details->utmMedium,
+                'utm_campaign' => $details->utmCampaign,
+                'ip_hash' => $details->ip === null ? null : hash_hmac('sha256', $details->ip, config()->string('app.key')),
+            ]);
+        }
+
         ReferralVisitDay::query()->upsert(
             [['id' => (string) Str::uuid7(), 'referral_code_id' => $code->id, 'day' => today()->toDateString(), 'visits' => 1, 'created_at' => now(), 'updated_at' => now()]],
             ['referral_code_id', 'day'],

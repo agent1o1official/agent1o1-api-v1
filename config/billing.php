@@ -96,6 +96,8 @@ return [
     'overage' => [
         'default_limit' => is_numeric(env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000)) ? (int) env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000) : null,
         'minimum_invoice_cents' => (int) env('BILLING_OVERAGE_MINIMUM_INVOICE_CENTS', 50),
+        'referral_visits_keep_days' => (int) env('BILLING_REFERRAL_VISITS_KEEP_DAYS', 90),
+
         'credit_value_usd' => (float) env('BILLING_OVERAGE_CREDIT_VALUE_USD', 0.0065),
     ],
 
