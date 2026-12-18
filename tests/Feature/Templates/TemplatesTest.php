@@ -80,6 +80,22 @@ it('makes an agent from a template keeping only what exists in the new workspace
         ->and($copy->tools->pluck('kind')->map->value->all())->toEqualCanonicalizing(['knowledge', 'node']);
 });
 
+it('writes Playbook and agent templates from scratch without private settings, and makes things from them', function (): void {
+    $graph = ['nodes' => [['key' => 'in', 'type' => 'workflow_input', 'config' => ['name' => 'email']], ['key' => 'send', 'type' => 'gmail_send_email', 'config' => ['credential_id' => (string) Str::uuid(), 'to' => '{{ input.email }}']]], 'edges' => [['from' => 'in', 'to' => 'send']]];
+    $playbook = $this->postJson("{$this->api}/templates", ['type' => 'workflow', 'name' => 'Welcome mail', 'category' => 'sales', 'content' => ['graph' => $graph]])
+        ->assertCreated()->assertJsonPath('data.template.type', 'workflow')->json('data.template.id');
+    expect(json_encode(Template::query()->findOrFail($playbook)->content))->not->toContain('credential_id');
+    $made = $this->postJson("{$this->api}/templates/{$playbook}/use")->assertCreated()->json('data.made.id');
+    expect(collect(Workflow::query()->findOrFail($made)->editorGraph()['nodes'])->pluck('key')->all())->toEqualCanonicalizing(['in', 'send']);
+
+    $agent = $this->postJson("{$this->api}/templates", ['type' => 'agent', 'name' => 'Greeter', 'content' => ['instructions' => 'Say hello.', 'autonomy' => 'ask', 'tools' => [['kind' => 'knowledge', 'ref' => 'faq']]]])->assertCreated()->json('data.template.id');
+    $made = $this->postJson("{$this->api}/templates/{$agent}/use")->assertCreated()->json('data.made.id');
+    expect(Agent::query()->findOrFail($made)->instructions)->toBe('Say hello.');
+
+    $this->postJson("{$this->api}/templates", ['type' => 'workflow', 'name' => 'Broken', 'content' => ['instructions' => 'x']])->assertJsonValidationErrors(['content.graph', 'content.instructions']);
+    $this->postJson("{$this->api}/templates", ['type' => 'page', 'name' => 'Page', 'content' => []])->assertJsonValidationErrors('type');
+});
+
 it('makes a page from a template wired to the Playbook it runs', function (): void {
     $page = Page::query()->findOrFail($this->postJson("{$this->api}/pages", ['workflow_id' => $this->workflow->id])->json('data.page.id'));
     $id = $this->postJson("{$this->api}/pages/{$page->id}/template", ['name' => 'Lead form'])->assertCreated()->assertJsonPath('data.template.name', 'Lead form')->json('data.template.id');

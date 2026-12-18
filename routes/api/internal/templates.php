@@ -17,6 +17,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('dashboard/getting-started', [GettingStartedController::class, 'show'])->name('getting-started.show');
     Route::delete('dashboard/getting-started', [GettingStartedController::class, 'destroy'])->name('getting-started.dismiss');
     Route::get('templates', [TemplateController::class, 'index'])->name('index');
+    Route::post('templates', [TemplateController::class, 'store'])->name('store');
     Route::get('templates/{template}', [TemplateController::class, 'show'])->whereUuid('template')->name('show');
     Route::patch('templates/{template}', [TemplateController::class, 'update'])->whereUuid('template')->name('update');
     Route::delete('templates/{template}', [TemplateController::class, 'destroy'])->whereUuid('template')->name('destroy');
