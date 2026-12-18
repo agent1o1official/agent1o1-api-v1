@@ -13,7 +13,7 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Support\Str;
 
 /**
- * A step of a running turn, as `runtime.<type>`: delta (a chunk of the reply), tool-started or tool-finished.
+ * A step of a running turn, as `runtime.<type>`: delta (a chunk of the reply), reasoning (a chunk of the model's thinking), tool-started or tool-finished.
  *
  * Strings are cut to STRING_LIMIT so the event stays under Reverb's size limit.
  */

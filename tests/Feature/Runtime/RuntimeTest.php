@@ -14,6 +14,7 @@ use App\Services\Runtime\Hosts\SessionHosts;
 use App\Services\Runtime\Loop\TurnLoop;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeSessionHost;
@@ -52,6 +53,16 @@ it('runs a turn with the host tools, streams it and logs each tool call', functi
 
     $this->getJson("{$this->base}/sessions/{$this->session->id}")->assertOk()->assertJsonCount(2, 'data.session.messages');
     $this->getJson("{$this->base}/turns/{$turn->id}")->assertOk()->assertJsonPath('data.turn.tool_calls.0.status', 'succeeded');
+});
+
+it('streams the model\'s reasoning before its answer', function (): void {
+    Event::fake([TurnActivity::class, TurnChanged::class]);
+    RuntimeAgent::fake([AgentResponse::fakeWithReasoning('First I check the calendar.', 'You are free at noon.')]);
+
+    $turn = resolve(TurnLoop::class)->send($this->session, 'When am I free?');
+
+    expect($turn->replyMessage->content)->toBe('You are free at noon.');
+    Event::assertDispatched(TurnActivity::class, fn (TurnActivity $event): bool => $event->type === 'reasoning' && $event->broadcastAs() === 'runtime.reasoning' && str_contains((string) $event->payload['delta'], 'calendar'));
 });
 
 it('queues a message behind the running turn and starts it when the session frees up', function (): void {
