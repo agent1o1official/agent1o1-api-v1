@@ -25,19 +25,26 @@ use Illuminate\Validation\Rule;
 /** Show a member their link, what it earns and who joined with it, and let them change its words and where rewards go. */
 final readonly class ReferralController
 {
-    private const int LIMIT = 100;
+    private const int PER_PAGE = 25;
+
+    private const int MAX_PER_PAGE = 100;
 
     public function __construct(private ReferralCodes $codes) {}
 
-    /** Show it all; people who joined are shown by first name only. */
-    public function show(#[CurrentUser] User $user): JsonResponse
+    /** Show it all, a page of people and rewards at a time; people who joined are shown by first name only. */
+    public function show(Request $request, #[CurrentUser] User $user): JsonResponse
     {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE]]);
+        $page = $request->integer('page', 1);
+        $perPage = $request->integer('per_page', self::PER_PAGE);
         $code = $this->codes->for($user);
         $program = ReferralProgram::live();
         $referrals = Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', '!=', ReferralStatus::Rejected);
         $rewards = ReferralReward::query()->where('user_id', $user->id);
 
         return ApiResponse::success([
+            'enabled' => $program instanceof ReferralProgram,
+            'can_customize_code' => $program->allow_custom_codes ?? false,
             'code' => $code->code,
             'link' => $this->codes->link($code),
             'reward_workspace_id' => $this->codes->rewardWorkspace($user)?->id,
@@ -55,8 +62,15 @@ final readonly class ReferralController
                 'credits_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('credit_grant_id')->sum('credits'),
                 'credits_coming' => (int) (clone $rewards)->whereIn('status', [ReferralRewardStatus::Held, ReferralRewardStatus::AwaitingApproval])->where('reward', ReferralRewardType::Credits)->sum('credits'),
             ],
-            'referrals' => $referrals->latest()->limit(self::LIMIT)->get()->map(fn (Referral $referral): array => ['id' => $referral->id, 'name' => Str::before(trim($referral->referred->name), ' '), 'status' => $referral->status->value, 'joined_at' => $referral->created_at])->all(),
-            'rewards' => $rewards->with('plan')->latest()->limit(self::LIMIT)->get()->map(fn (ReferralReward $reward): array => [...$reward->only(['id', 'trigger', 'reward', 'credits', 'days', 'amount_cents', 'status', 'grant_after', 'granted_at']), 'plan' => $reward->plan?->name])->all(),
+            'pages' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'referrals_total' => $joined = (clone $referrals)->count(),
+                'rewards_total' => $earned = (clone $rewards)->count(),
+                'has_more' => $page * $perPage < max($joined, $earned),
+            ],
+            'referrals' => $referrals->latest()->latest('id')->forPage($page, $perPage)->get()->map(fn (Referral $referral): array => ['id' => $referral->id, 'name' => Str::before(trim($referral->referred->name), ' '), 'status' => $referral->status->value, 'joined_at' => $referral->created_at])->all(),
+            'rewards' => $rewards->with('plan')->latest()->latest('id')->forPage($page, $perPage)->get()->map(fn (ReferralReward $reward): array => [...$reward->only(['id', 'trigger', 'reward', 'credits', 'days', 'amount_cents', 'status', 'grant_after', 'granted_at']), 'plan' => $reward->plan?->name])->all(),
         ]);
     }
 
@@ -74,6 +88,10 @@ final readonly class ReferralController
         $code = $this->codes->for($user);
 
         if ($request->filled('code')) {
+            if (ReferralProgram::live()?->allow_custom_codes !== true) {
+                throw new ReferralRefused('Choosing your own link isn\'t open right now.');
+            }
+
             $this->codes->rename($code, $request->string('code')->toString());
         }
 
@@ -81,6 +99,6 @@ final readonly class ReferralController
             $code->update(['reward_workspace_id' => $request->input('reward_workspace_id')]);
         }
 
-        return $this->show($user);
+        return $this->show($request, $user);
     }
 }

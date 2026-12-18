@@ -28,15 +28,16 @@ use Override;
  * @property int $min_account_age_days
  * @property bool $block_same_domain
  * @property int $network_daily_limit
+ * @property bool $allow_custom_codes whether members may choose their link's words
  */
-#[Fillable(['name', 'description', 'is_active', 'is_default', 'starts_at', 'ends_at', 'claim_hours', 'hold_days', 'manual_approval', 'monthly_credit_cap', 'monthly_referral_limit', 'min_account_age_days', 'block_same_domain', 'network_daily_limit'])]
+#[Fillable(['name', 'description', 'is_active', 'is_default', 'starts_at', 'ends_at', 'claim_hours', 'hold_days', 'manual_approval', 'monthly_credit_cap', 'monthly_referral_limit', 'min_account_age_days', 'block_same_domain', 'network_daily_limit', 'allow_custom_codes'])]
 class ReferralProgram extends Model
 {
     use HasUuids;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['is_active' => false, 'is_default' => false, 'claim_hours' => 24, 'hold_days' => 14, 'manual_approval' => false, 'min_account_age_days' => 0, 'block_same_domain' => true, 'network_daily_limit' => 5];
+    protected $attributes = ['is_active' => false, 'is_default' => false, 'claim_hours' => 24, 'hold_days' => 14, 'manual_approval' => false, 'min_account_age_days' => 0, 'block_same_domain' => true, 'network_daily_limit' => 5, 'allow_custom_codes' => true];
 
     /** Keep one default at most: making one the default stops the others being it. */
     protected static function booted(): void
@@ -74,6 +75,6 @@ class ReferralProgram extends Model
      */
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_default' => 'boolean', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'claim_hours' => 'integer', 'hold_days' => 'integer', 'manual_approval' => 'boolean', 'monthly_credit_cap' => 'integer', 'monthly_referral_limit' => 'integer', 'min_account_age_days' => 'integer', 'block_same_domain' => 'boolean', 'network_daily_limit' => 'integer'];
+        return ['is_active' => 'boolean', 'is_default' => 'boolean', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'claim_hours' => 'integer', 'hold_days' => 'integer', 'manual_approval' => 'boolean', 'monthly_credit_cap' => 'integer', 'monthly_referral_limit' => 'integer', 'min_account_age_days' => 'integer', 'block_same_domain' => 'boolean', 'network_daily_limit' => 'integer', 'allow_custom_codes' => 'boolean'];
     }
 }

@@ -246,7 +246,23 @@ it('lets a member choose free words and only a workspace they own', function ():
     $this->patchJson('/api/v1/referrals', ['code' => 'ravi-teams'])->assertOk()->assertJsonPath('data.code', 'RAVI-TEAMS');
     $this->patchJson('/api/v1/referrals', ['code' => $taken->code])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => Workspace::factory()->create()->id])->assertUnprocessable();
-    $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id);
+    $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id)
+        ->assertJsonPath('data.enabled', true)->assertJsonPath('data.can_customize_code', true);
+
+    $this->program->update(['allow_custom_codes' => false]);
+    $this->patchJson('/api/v1/referrals', ['code' => 'ravi-again'])->assertUnprocessable();
+    $this->getJson('/api/v1/referrals')->assertJsonPath('data.can_customize_code', false);
+});
+
+it('pages through the people who joined', function (): void {
+    foreach (range(1, 3) as $ignored) {
+        joinWith($this->code->code);
+    }
+
+    Passport::actingAs($this->referrer);
+    $this->getJson('/api/v1/referrals?per_page=2')->assertOk()->assertJsonCount(2, 'data.referrals')->assertJsonPath('data.pages.referrals_total', 3)->assertJsonPath('data.pages.has_more', true);
+    $this->getJson('/api/v1/referrals?per_page=2&page=2')->assertJsonCount(1, 'data.referrals')->assertJsonPath('data.pages.has_more', false);
+    $this->getJson('/api/v1/referrals?per_page=500')->assertUnprocessable();
 });
 
 it('rewards each later payment once, with money off the next Stripe invoice that can be taken back', function (): void {
