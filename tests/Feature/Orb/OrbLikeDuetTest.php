@@ -29,6 +29,7 @@ use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
 use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\Routing\SourceId;
 use App\Services\Artifacts\DocumentRenderer;
 use App\Services\Artifacts\OfficeText;
 use App\Services\Triggers\TriggerBreaker;
@@ -253,7 +254,7 @@ it('runs Orb on the model and effort the member chose, only where the model has 
     $plain = $make('plain-model', []);
     $url = "{$this->base}/settings/model";
 
-    $this->getJson($url)->assertOk()->assertJsonCount(2, 'data.models')->assertJsonPath('data.model', ['model_catalog_id' => null, 'effort' => null]);
+    $this->getJson($url)->assertOk()->assertJsonCount(2, 'data.models')->assertJsonPath('data.model', ['model_catalog_id' => null, 'effort' => null, 'model_source' => ['source' => 'auto', 'strict' => false]]);
     $this->putJson($url, ['model_catalog_id' => $plain->id, 'effort' => 'high'])->assertUnprocessable();
     $this->putJson($url, ['model_catalog_id' => ModelCatalog::query()->where('is_internal', true)->sole()->id])->assertUnprocessable();
     $this->putJson($url, ['model_catalog_id' => $deep->id, 'effort' => 'high'])->assertOk()->assertJsonPath('data.model.effort', 'high');
@@ -265,6 +266,27 @@ it('runs Orb on the model and effort the member chose, only where the model has 
     $deep->update(['is_active' => false]);
     $this->postJson("{$this->base}/messages", ['text' => 'Again'])->assertCreated();
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Again' && $prompt->model === 'claude-x' && $prompt->agent->providerOptions(Lab::Anthropic) === []);
+});
+
+it('runs Orb where the member chose, and straight on the configured provider when the catalogue has no model', function (): void {
+    config()->set('ai.providers.openai', ['driver' => 'openai', 'key' => 'platform-openai']);
+    $model = ModelCatalog::query()->create(['slug' => 'two-way', 'display_name' => 'Two way', 'brand' => 'x']);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'two-a', 'priority' => 0, 'is_enabled' => true]);
+    $second = $model->routes()->create(['execution_provider' => 'openai', 'execution_model_id' => 'two-o', 'member_label' => 'Second', 'priority' => 1, 'is_enabled' => true]);
+    $url = "{$this->base}/settings/model";
+
+    $this->putJson($url, ['model_catalog_id' => $model->id, 'model_source' => ['source' => 'src_nowhere']])->assertUnprocessable()->assertJsonValidationErrors('model_source.source');
+    $this->putJson($url, ['model_catalog_id' => $model->id, 'model_source' => ['source' => SourceId::forRoute($second->id), 'strict' => true]])->assertOk()
+        ->assertJsonPath('data.model.model_source.strict', true)
+        ->assertJsonPath('data.sources.0.id', 'auto');
+    RuntimeAgent::fake(['Second route.', 'Raw.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Where'])->assertCreated();
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Where' && $prompt->model === 'two-o');
+
+    ModelCatalog::query()->update(['is_active' => false]);
+    config()->set(['orb.provider' => 'openai', 'orb.model' => 'raw-model']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Raw'])->assertCreated();
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Raw' && $prompt->model === 'raw-model');
 });
 
 it('makes a PowerPoint file, and reads Word, Excel and PowerPoint files sent to it', function (): void {

@@ -6,6 +6,9 @@ return [
 
     'model_catalog' => env('ORB_MODEL_CATALOG', 'personal-assistant'),
 
+    'provider' => env('ORB_PROVIDER', ''),
+    'model' => env('ORB_MODEL', ''),
+
     'name' => env('ORB_NAME', 'Orb'),
 
     'brand' => [

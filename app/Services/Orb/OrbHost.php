@@ -32,6 +32,7 @@ use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Agents\AgentHost;
 use App\Services\Ai\Catalog\WorkspaceModels;
+use App\Services\Ai\Routing\SourceId;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Capabilities\AppCapabilities;
@@ -40,6 +41,7 @@ use App\Services\Orb\Decisions\OrbScreening;
 use App\Services\Orb\Style\StyleProfiles;
 use App\Services\Orb\Tasks\TaskSummary;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -102,13 +104,22 @@ final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, 
         return $this->chosenModel($session)->slug ?? $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog');
     }
 
-    /** Let Orb search and read the web, and think as hard as the member chose, where the model can be set. */
+    /** Let Orb search and read the web, think as hard and run where the member chose, and fall back to the configured provider when the catalogue has no model. */
     public function modelSettings(Session $session): ModelSettings
     {
-        $effort = $session->user_id === null ? null : OrbSettings::for($session->workspace_id, $session->user_id)->effort;
-        $model = ModelCatalog::query()->where('slug', $this->model($session))->first();
+        $settings = $session->user_id === null ? null : OrbSettings::for($session->workspace_id, $session->user_id);
+        $effort = $settings?->effort;
+        $model = ModelCatalog::query()->with(['routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)])->where('slug', $this->model($session))->first();
+        $source = Cast::string($settings?->model_source['source'] ?? '');
 
-        return new ModelSettings(webSearch: true, webFetch: true, effort: $effort !== null && in_array($effort, $model?->efforts() ?? [], true) ? $effort : null);
+        return new ModelSettings(
+            webSearch: true,
+            webFetch: true,
+            effort: $effort !== null && in_array($effort, $model?->efforts() ?? [], true) ? $effort : null,
+            source: $source === '' ? null : SourceId::resolve($source, $model->routes ?? [], ($settings?->model_source['strict'] ?? false) === true),
+            provider: config()->string('orb.provider', '') ?: null,
+            providerModel: config()->string('orb.model', '') ?: null,
+        );
     }
 
     /** Get Orb's own tools over tasks, rules, knowledge, skills, Playbooks and topics. */

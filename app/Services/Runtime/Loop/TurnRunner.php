@@ -21,6 +21,8 @@ use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Jobs\Runtime\ResumeTurnJob;
 use App\Jobs\Runtime\RunTurnJob;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
@@ -99,7 +101,7 @@ final readonly class TurnRunner
                 $session->workspace,
                 config()->integer('billing.holds.assistant_reply'),
                 fn (): AiCallOutcome => $this->calls->run(
-                    new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
+                    $this->callFor($turn, $session, $host, $model),
                     fn (array $providers): array => $this->answer($turn, $host, $agent, $providers),
                 ),
                 fn () => $this->creditGate->assertCanSpend($session->workspace),
@@ -122,6 +124,27 @@ final readonly class TurnRunner
 
             $this->fail($turn, $exception);
         }
+    }
+
+    /**
+     * Build the turn's model call: on the catalogue model, or straight on the host's provider when the catalogue has no such model.
+     */
+    private function callFor(Turn $turn, Session $session, SessionHost $host, string $model): AiCallRequest
+    {
+        $settings = $host instanceof TunesModel ? $host->modelSettings($session) : null;
+        $direct = $settings?->provider !== null && ! ModelCatalog::query()->where('slug', $model)->where('is_active', true)->exists();
+
+        return new AiCallRequest(
+            $session->workspace,
+            'runtime_turn',
+            userId: $session->user_id,
+            model: $direct ? null : $model,
+            provider: $direct ? $settings->provider : null,
+            providerModel: $direct ? $settings->providerModel : null,
+            chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage,
+            reason: $host->chargeReason(),
+            preference: $direct ? null : $settings?->source,
+        );
     }
 
     /**
