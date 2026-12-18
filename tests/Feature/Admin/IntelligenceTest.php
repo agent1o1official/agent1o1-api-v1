@@ -34,7 +34,7 @@ beforeEach(function (): void {
 
 it('weighs each customer revenue against what their AI use cost', function (): void {
     $this->getJson('/api/super-admin/v1/intelligence/economics', $this->headers)->assertOk()
-        ->assertJsonPath('data.revenue_cents', 3000)->assertJsonPath('data.ai_cost_cents', 1650)->assertJsonPath('data.subsidised_workspaces', 1);
+        ->assertJsonPath('data.revenue_cents', 3000)->assertJsonPath('data.payment_fees_cents', 90)->assertJsonPath('data.ai_cost_cents', 1650)->assertJsonPath('data.margin_cents', 1260)->assertJsonPath('data.subsidised_workspaces', 1);
 
     $this->getJson('/api/super-admin/v1/intelligence/economics/customers', $this->headers)->assertOk()->assertJsonPath('data.0.name', 'Heavy Free User');
     $this->getJson('/api/super-admin/v1/intelligence/risks/margin-at-risk', $this->headers)->assertOk()->assertJsonCount(1, 'data');

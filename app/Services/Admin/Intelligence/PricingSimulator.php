@@ -20,7 +20,7 @@ use Carbon\CarbonImmutable;
  * allowance, so the comparison is like for like. A customer whose allowance
  * shrinks below what they use is assumed to keep using it and pay overage
  * where the plan offers it; otherwise their use, and its cost, is cut to the
- * allowance.
+ * allowance. Margin is revenue less the card processor's fee and AI cost.
  */
 final readonly class PricingSimulator
 {
@@ -78,7 +78,8 @@ final readonly class PricingSimulator
         }
 
         foreach (['current', 'proposed'] as $side) {
-            $totals[$side]['margin_cents'] = $totals[$side]['revenue_cents'] - $totals[$side]['cost_cents'];
+            $totals[$side]['payment_fees_cents'] = UnitEconomics::paymentFee($totals[$side]['revenue_cents']);
+            $totals[$side]['margin_cents'] = $totals[$side]['revenue_cents'] - $totals[$side]['payment_fees_cents'] - $totals[$side]['cost_cents'];
         }
 
         return [

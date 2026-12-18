@@ -87,7 +87,7 @@ final readonly class ExperimentLab
             $count = count($ids);
             $payingCount = count(array_intersect_key($paying, array_flip($ids)));
 
-            $results[] = ['variant' => (string) $variant, 'workspaces' => $count, 'paying' => $payingCount, 'conversion_rate' => round($payingCount / max(1, $count), 4), 'revenue_cents' => $revenue, 'ai_cost_cents' => $cost, 'margin_per_workspace_cents' => round(($revenue - $cost) / max(1, $count), 2)];
+            $results[] = ['variant' => (string) $variant, 'workspaces' => $count, 'paying' => $payingCount, 'conversion_rate' => round($payingCount / max(1, $count), 4), 'revenue_cents' => $revenue, 'ai_cost_cents' => $cost, 'margin_per_workspace_cents' => round(($revenue - UnitEconomics::paymentFee($revenue) - $cost) / max(1, $count), 2)];
         }
 
         return $results;

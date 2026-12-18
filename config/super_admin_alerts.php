@@ -70,6 +70,7 @@ return [
         'audit_tampering' => true,
         'lockdown' => true,
         'workspace_usage_high' => true,
+        'margin_floor' => true,
     ],
 
     'usage_threshold_percent' => (int) env('ADMIN_ALERT_USAGE_THRESHOLD_PERCENT', 90),

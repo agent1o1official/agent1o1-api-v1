@@ -28,6 +28,8 @@ Schedule::command('billing:expire-trials')->hourly()->onOneServer()->withoutOver
 
 Schedule::command('billing:expire-plan-grants')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer();
+
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
