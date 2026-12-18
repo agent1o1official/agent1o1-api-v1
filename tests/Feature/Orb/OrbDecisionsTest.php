@@ -97,6 +97,21 @@ it('saves a rule from Allow once so the same action runs without asking next tim
     RuntimeAgent::assertPrompted(fn ($prompt): bool => str_contains($prompt->agent->instructions(), 'rules for what you may do without asking'));
 });
 
+it('lets a decision nobody answers run out after a day', function (): void {
+    RuntimeAgent::fake([new ToolCall('call_1', 'send_note', ['to' => 'sam@acme.com']), 'Sending it to Sam is waiting for you.']);
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Send the note to Sam'])->assertCreated();
+    $approval = Approval::query()->sole();
+    expect($approval->expires_at?->isSameMinute(now()->addDay()))->toBeTrue();
+
+    $this->travel(25)->hours();
+    $this->artisan('approvals:expire')->assertSuccessful();
+
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Expired)
+        ->and(Message::query()->where('kind', MessageKind::Decision)->sole()->card['status'] ?? null)->not->toBe('pending')
+        ->and(FakeActionTool::$ran)->toBe([]);
+});
+
 it('never moves money, always asks about payments, and refuses rules that would cover them', function (): void {
     RuntimeAgent::fake([
         new ToolCall('call_1', 'bank_transfer_funds', ['to' => 'savings']),

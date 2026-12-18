@@ -32,6 +32,23 @@ final readonly class OrbScreening
      */
     public function screen(Session $session, string $tool, array $arguments, ActionEffect $effect, ActionPreview $preview): ?ActionVerdict
     {
+        $verdict = $this->verdict($session, $tool, $arguments, $effect, $preview);
+        $minutes = config()->integer('orb.decision_expires_minutes');
+
+        if ($verdict?->screening !== Screening::Ask || $minutes <= 0) {
+            return $verdict;
+        }
+
+        return new ActionVerdict($verdict->screening, $verdict->reason, $verdict->safety, now()->addMinutes($minutes));
+    }
+
+    /**
+     * Decide on a call before the time limit on asking is added.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function verdict(Session $session, string $tool, array $arguments, ActionEffect $effect, ActionPreview $preview): ?ActionVerdict
+    {
         if ($effect === ActionEffect::Read) {
             return null;
         }
