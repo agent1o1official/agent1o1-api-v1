@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Orb\UpdateTask;
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Enums\Notifications\NotificationType;
 use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
@@ -19,10 +20,12 @@ use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
 use App\Models\Triggers\TriggerEvent;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Orb\OrbTaskReady;
 use App\Services\Http\SafeHttp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -69,9 +72,12 @@ it('makes the morning brief from its preset as a scheduled task with its own cha
 
 it('runs a due task in its own chat, records the run, and messages the member first in the main thread', function (): void {
     RuntimeAgent::fake(['Three things need you today: sign the lease, reply to Sam, and prep the 10am.']);
+    Notification::fake();
     $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief'])->json('data.task.id'));
 
     runDueTask($task);
+
+    Notification::assertSentTo($this->workspace->owner, OrbTaskReady::class, fn (OrbTaskReady $notice): bool => $notice->type === NotificationType::OrbBriefReady && str_contains((string) $notice->body, 'sign the lease'));
 
     $run = Run::query()->sole();
     expect($run->status)->toBe(RunStatus::Completed)
