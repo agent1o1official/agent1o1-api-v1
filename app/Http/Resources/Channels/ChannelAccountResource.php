@@ -35,6 +35,7 @@ final class ChannelAccountResource extends JsonResource
             'destination' => $this->destination,
             'destination_id' => $this->destination_id,
             'answers_groups' => $this->when($this->kind === ChannelKind::Telegram, fn (): bool => ($this->settings['answers_groups'] ?? true) !== false),
+            'allow_chat_approvals' => $this->when(in_array($this->kind, [ChannelKind::Slack, ChannelKind::Teams, ChannelKind::Discord], true), fn (): bool => ($this->settings['allow_chat_approvals'] ?? false) === true),
             'conversations_count' => $this->whenCounted('conversations'),
             'created_at' => $this->created_at,
         ];

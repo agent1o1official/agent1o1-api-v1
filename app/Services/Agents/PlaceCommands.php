@@ -162,7 +162,7 @@ final readonly class PlaceCommands
     }
 
     /** Find the member who wrote: linked to the sender, or by the email Slack shares. */
-    private function member(ChannelConversation $conversation, InboundMessage $inbound): ?User
+    public function member(ChannelConversation $conversation, InboundMessage $inbound): ?User
     {
         $driver = $this->channels->for($conversation->account->kind);
 

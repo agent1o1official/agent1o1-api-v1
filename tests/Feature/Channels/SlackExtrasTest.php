@@ -3,19 +3,26 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Contracts\Runtime\ToolSource;
+use App\Enums\Approvals\ApprovalStatus;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentPlaceChoice;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Approvals\Approval;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Runtime\Message;
+use App\Models\Runtime\Turn;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
+use Tests\Fakes\FakeActionTool;
 
 uses(RefreshDatabase::class);
 
@@ -183,4 +190,39 @@ it('answers a slash command in a thread of its own, switches agents with it, and
     $this->email = $this->workspace->owner->email;
     $command('use Sales bot', 't2');
     expect(AgentPlaceChoice::query()->sole()->agent_id)->toBe($this->agents[1]->id);
+});
+
+it('lets a member decide an agent\'s held action from the Slack thread, once the account allows it', function (): void {
+    resolve(ToolRegistry::class)->register(new class implements ToolSource
+    {
+        public function tools(Turn $turn): array
+        {
+            return [new FakeActionTool('send_note')];
+        }
+    });
+    FakeActionTool::$ran = [];
+    $this->patchJson("{$this->api}/channels/accounts/{$this->account->id}", ['allow_chat_approvals' => true])->assertOk()->assertJsonPath('data.account.allow_chat_approvals', true);
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['text' => 'hi']), 'Waiting for approval.', 'Sent it.']);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> send the note']);
+    $approval = Approval::query()->sole();
+    $card = collect(slackCalls('chat.postMessage'))->first(fn (array $call): bool => str_starts_with($call['text'], 'Approval needed'));
+    expect(json_encode($card['blocks'] ?? []))->toContain("agent:approve:{$approval->id}");
+
+    $press = function (string $user, string $trigger) use ($approval): void {
+        $payload = (string) json_encode(['type' => 'block_actions', 'trigger_id' => $trigger, 'user' => ['id' => $user], 'container' => ['channel_id' => 'C1', 'thread_ts' => '1.0'], 'actions' => [['action_id' => 'a', 'value' => "agent:approve:{$approval->id}"]]]);
+        $body = 'payload='.urlencode($payload);
+        $at = time();
+        $this->call('POST', route('hooks.channels', ['account' => $this->account->id, 'secret' => $this->account->webhook_secret]), ['payload' => $payload], [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_SLACK_REQUEST_TIMESTAMP' => (string) $at, 'HTTP_X_SLACK_SIGNATURE' => 'v0='.hash_hmac('sha256', "v0:{$at}:{$body}", $this->secret)], $body)->assertOk();
+    };
+
+    $press('U1', 'tr1');
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Pending)
+        ->and(last(slackCalls('chat.postMessage'))['text'])->toBe('That approval isn\'t yours to decide.');
+
+    $this->email = $this->workspace->owner->email;
+    $press('U2', 'tr2');
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and($approval->decision_channel)->toBe('slack')
+        ->and(FakeActionTool::$ran)->toHaveCount(1);
 });

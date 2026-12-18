@@ -29,6 +29,7 @@ final class UpdateChannelAccountRequest extends FormRequest
             'template_name' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
             'template_language' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:15', 'regex:/^[a-z]{2,3}(_[A-Z]{2})?$/'],
             'answers_groups' => [$this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
+            'allow_chat_approvals' => [$this->isKind(ChannelKind::Slack) || $this->isKind(ChannelKind::Teams) || $this->isKind(ChannelKind::Discord) ? 'sometimes' : 'prohibited', 'boolean:strict'],
         ];
     }
 
@@ -54,11 +55,12 @@ final class UpdateChannelAccountRequest extends FormRequest
     public function accountChanges(): array
     {
         /** @var array<string, mixed> $changes */
-        $changes = $this->safe()->except(['template_name', 'template_language', 'answers_groups']);
+        $changes = $this->safe()->except(['template_name', 'template_language', 'answers_groups', 'allow_chat_approvals']);
         $account = $this->route('account');
+        $flags = array_map(boolval(...), $this->safe()->only(['answers_groups', 'allow_chat_approvals']));
 
-        if ($this->has('answers_groups') && $account instanceof ChannelAccount) {
-            $changes['settings'] = [...$account->settings ?? [], 'answers_groups' => $this->boolean('answers_groups')];
+        if ($flags !== [] && $account instanceof ChannelAccount) {
+            $changes['settings'] = [...$account->settings ?? [], ...$flags];
         }
 
         return $changes;
