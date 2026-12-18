@@ -114,6 +114,8 @@ return [
     'limits' => [
         'credit_grant_max' => (int) env('SUPER_ADMIN_CREDIT_GRANT_MAX', 100000),
         'broadcast_max_recipients' => (int) env('SUPER_ADMIN_BROADCAST_MAX_RECIPIENTS', 50000),
+        'broadcast_daily_limit' => (int) env('SUPER_ADMIN_BROADCAST_DAILY_LIMIT', 0),
+        'broadcast_per_second' => (int) env('SUPER_ADMIN_BROADCAST_PER_SECOND', 0),
     ],
 
     'idempotency_ttl_hours' => 24,

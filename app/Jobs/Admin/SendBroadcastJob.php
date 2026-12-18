@@ -11,17 +11,27 @@ use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
-/** Send a campaign to its pending recipients, a batch at a time, queueing itself again until none are left. */
+/** Send a campaign to its pending recipients, a batch at a time within the daily limit and per-second rate, queueing itself again until none are left. */
 final class SendBroadcastJob implements ShouldQueue
 {
     use Queueable;
 
     private const int BATCH = 200;
 
+    private const int PACE_SECONDS = 10;
+
+    /** Create a new job instance. */
     public function __construct(public readonly string $campaignId) {}
+
+    /** Get the cache key that holds a campaign stopped at the daily limit until the next day. */
+    public static function heldKey(string $campaignId): string
+    {
+        return "broadcasts:held:{$campaignId}";
+    }
 
     /** Execute the job. */
     public function handle(): void
@@ -32,7 +42,15 @@ final class SendBroadcastJob implements ShouldQueue
             return;
         }
 
-        $batch = BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->limit(self::BATCH)->get();
+        $room = $this->roomToday();
+
+        if ($room === 0) {
+            Cache::put(self::heldKey($campaign->id), now()->addDay()->startOfDay()->getTimestamp(), now()->addDays(2));
+
+            return;
+        }
+
+        $batch = BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->limit(min($this->batchSize(), $room))->get();
 
         foreach ($batch as $recipient) {
             if (BroadcastRecipient::query()->whereKey($recipient->id)->where('status', 'pending')->update(['status' => 'sending']) === 0) {
@@ -52,11 +70,27 @@ final class SendBroadcastJob implements ShouldQueue
         }
 
         if (BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->exists()) {
-            dispatch(new self($campaign->id));
+            dispatch(new self($campaign->id))->delay(config()->integer('super_admin_security.limits.broadcast_per_second') > 0 ? now()->addSeconds(self::PACE_SECONDS) : null);
 
             return;
         }
 
         $campaign->update(['status' => 'sent', 'finished_at' => now()]);
+    }
+
+    /** Get how many may go in one batch: a fixed number, or what the per-second rate allows between batches. */
+    private function batchSize(): int
+    {
+        $perSecond = config()->integer('super_admin_security.limits.broadcast_per_second');
+
+        return $perSecond > 0 ? max(1, min(self::BATCH, $perSecond * self::PACE_SECONDS)) : self::BATCH;
+    }
+
+    /** Get how many more campaign messages may go out today across every campaign. */
+    private function roomToday(): int
+    {
+        $daily = config()->integer('super_admin_security.limits.broadcast_daily_limit');
+
+        return $daily > 0 ? max(0, $daily - BroadcastRecipient::query()->where('sent_at', '>=', today())->count()) : PHP_INT_MAX;
     }
 }

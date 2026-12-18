@@ -50,6 +50,23 @@ it('sends a campaign once to everyone previewed, refusing a stale count', functi
     $this->patchJson("/api/super-admin/v1/broadcasts/{$id}", ['name' => 'Changed'], $this->headers)->assertStatus(409);
 });
 
+it('stops a campaign for the day at the daily limit and carries on later', function (): void {
+    Notification::fake();
+    config()->set('super_admin_security.limits.broadcast_daily_limit', 2);
+    User::factory()->count(2)->create();
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Launch', 'subject' => 'Orb is here', 'body' => 'Meet Orb.'], $this->headers)->assertCreated()->json('data.id');
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 3]), $this->headers)->assertOk();
+
+    Notification::assertSentTimes(BroadcastMessage::class, 2);
+    expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sending');
+
+    $this->travelTo(now()->addDay()->startOfDay()->addMinute());
+    $this->artisan('super-admin:growth-due')->assertSuccessful();
+    Notification::assertSentTimes(BroadcastMessage::class, 3);
+    expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sent');
+});
+
 it('writes a campaign email from Markdown in the branded layout, dropping raw HTML', function (): void {
     $campaign = BroadcastCampaign::query()->create(['name' => 'Launch', 'subject' => 'Orb is here', 'body' => "## Meet Orb\n\n- Reads your apps\n\n<script>alert(1)</script> [Try it](javascript:alert(1))", 'category' => 'marketing']);
     $html = (string) (new BroadcastMessage($campaign))->toMail(User::factory()->create())->render();
