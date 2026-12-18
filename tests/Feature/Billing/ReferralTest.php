@@ -23,6 +23,7 @@ use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\ReferralJoined;
+use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\ReferralRewards;
@@ -214,6 +215,7 @@ it('keeps a referrer within the monthly cap and gives a milestone once', functio
 
     expect(ReferralReward::query()->where('trigger', 'milestone')->count())->toBe(1)
         ->and((int) ReferralReward::query()->sum('credits'))->toBe(800);
+    Notification::assertSentToTimes($this->referrer, ReferralMilestoneReached::class, 1);
 });
 
 it('adds plan time, stacks it, and gives credits instead to someone already on a better plan', function (): void {

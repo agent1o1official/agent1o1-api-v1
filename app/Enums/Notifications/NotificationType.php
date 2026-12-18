@@ -50,6 +50,7 @@ enum NotificationType: string
     case SecurityAlert = 'auth.security_alert';
     case ReferralJoined = 'referral.joined';
     case ReferralRewardGranted = 'referral.reward_granted';
+    case ReferralMilestoneReached = 'referral.milestone_reached';
     case OrbBriefReady = 'orb.brief_ready';
     case OrbMeetingBriefReady = 'orb.meeting_brief_ready';
     case OrbFollowUpDue = 'orb.follow_up_due';
@@ -94,6 +95,7 @@ enum NotificationType: string
             self::SecurityAlert => 'Security alerts',
             self::ReferralJoined => 'Someone joins with your link',
             self::ReferralRewardGranted => 'You earn a referral reward',
+            self::ReferralMilestoneReached => 'You reach a referral milestone',
             self::OrbBriefReady => 'Your daily brief is ready',
             self::OrbMeetingBriefReady => 'A meeting brief is ready',
             self::OrbFollowUpDue => 'A follow-up reminder',
@@ -283,6 +285,12 @@ enum NotificationType: string
                 severity: NotificationSeverity::Info,
                 scope: NotificationScope::Account,
             ),
+            self::ReferralMilestoneReached => new NotificationDefinition(
+                category: NotificationCategory::Referrals,
+                severity: NotificationSeverity::Success,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+            ),
             self::ReferralRewardGranted => new NotificationDefinition(
                 category: NotificationCategory::Referrals,
                 severity: NotificationSeverity::Info,
@@ -331,7 +339,7 @@ enum NotificationType: string
             return '/settings/privacy';
         }
 
-        if ($this === self::ReferralJoined || $this === self::ReferralRewardGranted) {
+        if (in_array($this, [self::ReferralJoined, self::ReferralRewardGranted, self::ReferralMilestoneReached], true)) {
             return '/settings/referrals';
         }
 

@@ -23,6 +23,7 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
@@ -74,7 +75,7 @@ final readonly class ReferralRewards
                 continue;
             }
 
-            ReferralReward::query()->createOrFirst(['idempotency_key' => $trigger === ReferralTrigger::Milestone ? "rule:{$rule->id}:user:{$recipient->id}" : "rule:{$rule->id}:referral:{$referral->id}".($occasion === null ? '' : ":{$occasion}")], [
+            $reward = ReferralReward::query()->createOrFirst(['idempotency_key' => $trigger === ReferralTrigger::Milestone ? "rule:{$rule->id}:user:{$recipient->id}" : "rule:{$rule->id}:referral:{$referral->id}".($occasion === null ? '' : ":{$occasion}")], [
                 'referral_id' => $referral->id,
                 'rule_id' => $rule->id,
                 'user_id' => $recipient->id,
@@ -87,6 +88,10 @@ final readonly class ReferralRewards
                 'status' => $referral->program->manual_approval ? ReferralRewardStatus::AwaitingApproval : ReferralRewardStatus::Held,
                 'grant_after' => now()->addDays($rule->hold_days ?? $referral->program->hold_days),
             ]);
+
+            if ($trigger === ReferralTrigger::Milestone && $reward->wasRecentlyCreated) {
+                $this->send->handle([$recipient], new ReferralMilestoneReached((int) $rule->milestone));
+            }
         }
     }
 
