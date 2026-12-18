@@ -30,6 +30,8 @@ Schedule::command('billing:expire-plan-grants')->hourly()->onOneServer()->withou
 
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('notifications:send-summaries')->dailyAt(config()->string('notifications.digest.send_at'))->onOneServer()->withoutOverlapping();
 
 Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();

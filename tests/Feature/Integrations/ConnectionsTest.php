@@ -124,6 +124,19 @@ it('renews an access token about to run out, and asks for a reconnect when the a
     expect($credential->fresh()?->data)->toHaveKey('refresh_rejected_at');
 });
 
+it('renews tokens that run out in the next few minutes ahead of time, but not ones with time left', function (): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $connector = Connector::factory()->oauth()->create(['key' => 'acme']);
+    $soon = account($this->workspace, $connector, ['name' => 'Soon', 'data' => ['access_token' => 'old', 'refresh_token' => 'rt_1'], 'expires_at' => now()->addMinutes(5)]);
+    $later = account($this->workspace, $connector, ['name' => 'Later', 'data' => ['access_token' => 'old', 'refresh_token' => 'rt_2'], 'expires_at' => now()->addHour()]);
+    Http::fake(['provider.example.com/token' => Http::response(['access_token' => 'new', 'expires_in' => 3600])]);
+
+    $this->artisan('connectors:refresh-expiring')->expectsOutputToContain('Queued 1 token refreshes')->assertSuccessful();
+
+    expect($soon->fresh()?->data['access_token'])->toBe('new')
+        ->and($later->fresh()?->data['access_token'])->toBe('old');
+});
+
 it('uses the account a step names, else the default', function (): void {
     $connector = Connector::factory()->create(['key' => 'acme']);
     $first = account($this->workspace, $connector, ['name' => 'First']);
