@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Templates\AgentTemplateController;
 use App\Http\Controllers\Api\Internal\V1\Templates\GettingStartedController;
+use App\Http\Controllers\Api\Internal\V1\Templates\HomeOverviewController;
 use App\Http\Controllers\Api\Internal\V1\Templates\PageTemplateController;
 use App\Http\Controllers\Api\Internal\V1\Templates\TemplateCollectionController;
 use App\Http\Controllers\Api\Internal\V1\Templates\TemplateCollectionItemController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Api\Internal\V1\Templates\WorkflowTemplateController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('templates.')->group(function (): void {
+    Route::get('dashboard', [HomeOverviewController::class, 'show'])->name('dashboard.overview');
     Route::get('dashboard/getting-started', [GettingStartedController::class, 'show'])->name('getting-started.show');
     Route::delete('dashboard/getting-started', [GettingStartedController::class, 'destroy'])->name('getting-started.dismiss');
     Route::get('templates', [TemplateController::class, 'index'])->name('index');
