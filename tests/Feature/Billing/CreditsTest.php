@@ -12,7 +12,6 @@ use App\Services\Billing\Credits\CreditGate;
 use App\Services\Billing\Credits\CreditWallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
-use Pest\Mixins\Expectation;
 
 uses(RefreshDatabase::class);
 
@@ -119,5 +118,7 @@ it('suggests the next plan up when a workspace runs out of credits', function ()
     }
 
     Plan::query()->whereKeyNot($current?->id)->update(['is_public' => false]);
-    expect(fn () => resolve(CreditGate::class)->assertCanSpend($workspace, 100_000_000))->toThrow(fn (InsufficientCredits $exception): Expectation => expect($exception->upgrade)->toBeNull());
+    expect(fn () => resolve(CreditGate::class)->assertCanSpend($workspace, 100_000_000))->toThrow(function (InsufficientCredits $exception): void {
+        expect($exception->upgrade)->toBeNull();
+    });
 });
