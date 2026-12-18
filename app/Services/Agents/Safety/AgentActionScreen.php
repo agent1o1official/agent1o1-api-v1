@@ -12,10 +12,12 @@ use App\Enums\Integrations\ActionEffect;
 use App\Enums\Runtime\Screening;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
+use App\Enums\Workspaces\Role;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentPolicy;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
+use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Agents\Trust\AgentTrust;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
@@ -78,7 +80,46 @@ final readonly class AgentActionScreen
 
         $minutes = $policy->approval_expires_minutes;
 
-        return new ActionVerdict($verdict->screening, $verdict->reason, expiresAt: $verdict->screening === Screening::Ask && $minutes !== null ? now()->addMinutes($minutes) : null);
+        $asks = $verdict->screening === Screening::Ask;
+
+        return new ActionVerdict($verdict->screening, $verdict->reason, expiresAt: $asks && $minutes !== null ? now()->addMinutes($minutes) : null, approverIds: $asks ? $this->approvers($session->workspace_id, $rule ?? []) : []);
+    }
+
+    /**
+     * Get the members the tool's rule names to decide, by user or by role.
+     *
+     * @param  array<string, mixed>  $rule
+     *
+     * @return list<string>
+     */
+    private function approvers(string $workspaceId, array $rule): array
+    {
+        $named = Cast::strings($rule['approvers'] ?? []);
+
+        if ($named === []) {
+            return [];
+        }
+
+        $users = [];
+        $roles = [];
+
+        foreach ($named as $approver) {
+            [$kind, $value] = array_pad(explode(':', $approver, 2), 2, '');
+
+            if ($kind === 'user') {
+                $users[] = $value;
+            } elseif (Role::tryFrom($value) instanceof Role) {
+                $roles[] = $value;
+            }
+        }
+
+        return Cast::strings(WorkspaceMember::query()
+            ->where('workspace_id', $workspaceId)
+            ->where(fn (Builder $query): Builder => $query->whereIn('user_id', $users)->orWhereIn('role', $roles))
+            ->pluck('user_id')
+            ->unique()
+            ->values()
+            ->all());
     }
 
     /** Get the mode an agent really acts in: its own, unless the workspace holds it to a stricter one. */

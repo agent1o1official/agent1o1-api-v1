@@ -167,6 +167,30 @@ function ruledAgentWithTable(object $test, array $rule): Agent
     return $agent;
 }
 
+it('asks only the people a tool\'s rule names, by person or by role', function (): void {
+    $editor = User::factory()->create();
+    $member = User::factory()->create();
+    $bystander = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $editor->id, 'role' => 'editor', 'joined_at' => now()]);
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member', 'joined_at' => now()]);
+    $this->workspace->members()->create(['user_id' => $bystander->id, 'role' => 'member', 'joined_at' => now()]);
+    $agent = Agent::query()->findOrFail($this->postJson("{$this->api}/agents", ['name' => 'Trimmer', 'autonomy' => 'autopilot'])->json('data.agent.id'));
+
+    $this->postJson("{$this->api}/agents/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'table', 'rule' => ['mode' => 'ask', 'approvers' => ['group:finance']]])->assertJsonValidationErrors('rule.approvers.0');
+    $this->postJson("{$this->api}/agents/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'table', 'rule' => ['mode' => 'ask', 'approvers' => ['role:editor', "user:{$member->id}"]]])->assertCreated();
+
+    RuntimeAgent::fake([new ToolCall('c1', 'table', ['rows' => [['a' => 1]], 'operation' => 'limit']), 'Waiting.']);
+    $this->postJson("{$this->api}/agents/{$agent->id}/conversations", ['draft' => true, 'text' => 'Trim it'])->assertCreated();
+
+    $approval = Approval::query()->sole();
+    expect($approval->approver_ids)->toEqualCanonicalizing([$editor->id, $member->id]);
+
+    Passport::actingAs($bystander);
+    decide($this)->assertForbidden();
+    Passport::actingAs($editor);
+    decide($this)->assertOk();
+});
+
 it('matches conditions on a call\'s arguments', function (string $operator, mixed $value, array $arguments, bool $matches): void {
     expect(new RuleConditions()->matches(['field' => 'f', 'op' => $operator, 'value' => $value], $arguments))->toBe($matches);
 })->with([

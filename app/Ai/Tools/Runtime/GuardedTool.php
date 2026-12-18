@@ -100,7 +100,7 @@ final readonly class GuardedTool implements Tool
             recommendation: ($verdict->safety['level'] ?? null) === 'block' ? ApprovalRecommendation::Reject : ($recommendation === '' ? null : ApprovalRecommendation::Approve),
             recommendationReason: ($verdict->safety['level'] ?? null) === 'block' ? implode(' ', $verdict->safety['reasons'] ?? []) : ($recommendation === '' ? $verdict?->reason : $recommendation),
             safetyVerdict: $verdict?->safety,
-            approverIds: $session->user_id === null ? [] : [$session->user_id],
+            approverIds: $verdict?->approverIds ?: ($session->user_id === null ? [] : [$session->user_id]),
             requestedBy: $session->user,
             expiresAt: $verdict?->expiresAt,
         ));
