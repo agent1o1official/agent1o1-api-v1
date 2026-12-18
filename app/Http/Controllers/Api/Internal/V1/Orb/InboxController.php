@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Orb;
 
+use App\Enums\Billing\Feature;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Orb\InboxUnavailable;
 use App\Http\Controllers\Controller;
@@ -56,6 +57,10 @@ final class InboxController extends Controller
         $inbox = $this->inboxes->for($workspace, $user);
         $inbox->fill($changes);
         $switchedOn = $inbox->enabled && $inbox->isDirty('enabled');
+
+        if ($switchedOn && ! ($workspace->currentPlan()?->hasFeature(Feature::SmartInbox) ?? false)) {
+            throw new InboxUnavailable('Smart Inbox is not on your plan. Upgrade to switch it on.');
+        }
 
         if ($inbox->enabled && ! $this->inboxes->account($inbox) instanceof ConnectorCredential) {
             throw new InboxUnavailable('Connect your own Gmail or Outlook in Apps first.');

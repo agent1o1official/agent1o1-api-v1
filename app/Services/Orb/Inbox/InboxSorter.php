@@ -9,6 +9,7 @@ use App\Ai\Agents\Orb\ReplyDrafterAgent;
 use App\Contracts\Orb\Mailbox;
 use App\Data\Ai\AiCallRequest;
 use App\Data\Orb\MailMessage;
+use App\Enums\Billing\Feature;
 use App\Enums\Orb\InboxMessageStatus;
 use App\Enums\Orb\InboxReplyStatus;
 use App\Enums\Orb\StyleKind;
@@ -51,7 +52,7 @@ final readonly class InboxSorter
     /** Sort what arrived since the last check, oldest first, getting how many emails; what doesn't fit is left for the next check. */
     public function check(Inbox $inbox): int
     {
-        if (! $inbox->enabled) {
+        if (! $inbox->enabled || ! ($inbox->workspace->currentPlan()?->hasFeature(Feature::SmartInbox) ?? false)) {
             return 0;
         }
 

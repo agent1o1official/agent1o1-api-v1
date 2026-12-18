@@ -9,6 +9,7 @@ use App\Data\Orb\MailMessage;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Orb\Inbox;
@@ -31,6 +32,7 @@ beforeEach(function (): void {
     $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
     $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
     syncSetup('connectors');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['smart_inbox' => true]]);
     $this->workspace = Workspace::factory()->create();
     $this->workspace->owner->forceFill(['email' => 'me@acme.test'])->save();
     $this->orb = "/api/v1/workspaces/{$this->workspace->id}/orb";
@@ -90,6 +92,13 @@ it('archives only mail whose every label says so, and drafts nothing for strange
 
     $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertOk()->assertJsonPath('data.inbox.recent.0.archived', true)->assertJsonPath('data.inbox.recent.0.reply_status', null);
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/modify') && $request['removeLabelIds'] === ['INBOX']);
+});
+
+it('refuses to switch Smart Inbox on without it on the plan', function (): void {
+    Plan::query()->update(['features' => []]);
+    ($this->connect)('gmail');
+
+    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertUnprocessable()->assertJsonPath('message', 'Smart Inbox is not on your plan. Upgrade to switch it on.');
 });
 
 it('keeps the member’s own labels', function (): void {
