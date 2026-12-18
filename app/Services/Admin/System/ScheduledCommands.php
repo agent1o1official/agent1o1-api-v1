@@ -6,6 +6,9 @@ namespace App\Services\Admin\System;
 
 use App\Models\Admin\ScheduledCommandRun;
 use App\Services\Integrations\Nodes\Cast;
+use Carbon\CarbonImmutable;
+use Cron\CronExpression;
+use DateTimeZone;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -41,7 +44,7 @@ final class ScheduledCommands
     /**
      * List the schedule.
      *
-     * @return list<array{command: string, expression: string, last_started_at: ?string, last_exit_code: ?int, last_duration_ms: ?int, last_error: ?string, failures_last_day: int}>
+     * @return list<array{command: string, expression: string, last_started_at: ?string, last_exit_code: ?int, last_duration_ms: ?int, last_error: ?string, failures_last_day: int, overdue: bool}>
      */
     public function overview(Schedule $schedule): array
     {
@@ -58,10 +61,45 @@ final class ScheduledCommands
                 'last_duration_ms' => $last instanceof ScheduledCommandRun && $last->getAttribute('duration_ms') !== null ? Cast::int($last->getAttribute('duration_ms')) : null,
                 'last_error' => $last instanceof ScheduledCommandRun && $last->getAttribute('error') !== null ? Cast::string($last->getAttribute('error')) : null,
                 'failures_last_day' => ScheduledCommandRun::query()->where('command', $name)->where('started_at', '>=', now()->subDay())->where('exit_code', '!=', 0)->count(),
+                'overdue' => $this->isOverdue($task, $last),
             ];
         }
 
         return $tasks;
+    }
+
+    /**
+     * List the commands that should have started by now but haven't.
+     *
+     * @return list<string>
+     */
+    public function overdue(Schedule $schedule): array
+    {
+        $late = [];
+
+        foreach ($schedule->events() as $task) {
+            $name = $this->name($task);
+
+            if ($this->isOverdue($task, ScheduledCommandRun::query()->where('command', $name)->latest('started_at')->first())) {
+                $late[] = $name;
+            }
+        }
+
+        return $late;
+    }
+
+    /** Determine whether a task missed its last due time by more than the grace; one that never ran is late only once the schedule has run since it was due. */
+    private function isOverdue(Event $task, ?ScheduledCommandRun $last): bool
+    {
+        $grace = config()->integer('super_admin_health.scheduler.overdue_grace_seconds');
+        $timezone = $task->timezone instanceof DateTimeZone ? $task->timezone : new DateTimeZone(is_string($task->timezone) ? $task->timezone : config()->string('app.timezone'));
+        $due = CarbonImmutable::instance(new CronExpression($task->expression)->getPreviousRunDate(now($timezone)->subSeconds($grace)->toDateTimeImmutable(), 0, true));
+
+        if ($last instanceof ScheduledCommandRun) {
+            return $last->started_at->lt($due->subSeconds(5));
+        }
+
+        return ScheduledCommandRun::query()->where('started_at', '>=', $due)->exists() && ScheduledCommandRun::query()->where('started_at', '<', $due)->exists();
     }
 
     /** Drop runs past their keep. */

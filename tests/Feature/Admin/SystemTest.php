@@ -34,6 +34,20 @@ it('runs the health checks and keeps a snapshot', function (): void {
     $this->getJson(SYSTEM_API.'/health/history', $this->headers)->assertOk()->assertJsonCount(1, 'data');
 });
 
+it('names a scheduled command that missed its time, and skips Horizon, Redis and Reverb where they are not used', function (): void {
+    ScheduledCommandRun::query()->create(['command' => 'super-admin:health-snapshot', 'started_at' => now()->subMinutes(20)]);
+    ScheduledCommandRun::query()->create(['command' => 'triggers:run-due', 'started_at' => now()]);
+
+    $this->getJson(SYSTEM_API.'/health', $this->headers)->assertOk()
+        ->assertJsonPath('data.checks.scheduler.status', 'degraded')
+        ->assertJsonPath('data.checks.horizon.status', 'skipped')
+        ->assertJsonPath('data.checks.redis.status', 'skipped')
+        ->assertJsonPath('data.checks.reverb.status', 'skipped')
+        ->assertJsonPath('data.checks.queues.details.longest_wait_seconds', 0);
+    expect($this->getJson(SYSTEM_API.'/health', $this->headers)->json('data.checks.scheduler.details.overdue'))->toContain('super-admin:health-snapshot');
+    $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertJsonFragment(['command' => 'super-admin:health-snapshot', 'overdue' => true]);
+});
+
 it('reports a run stuck for hours', function (): void {
     Run::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'runnable_type' => 'workflow', 'runnable_id' => (string) Str::uuid7(), 'status' => RunStatus::Running, 'started_at' => now()->subHours(3)]);
 
