@@ -34,6 +34,8 @@ final class DecideApprovalRequest extends FormRequest
             'message' => ['nullable', 'string', 'max:1000'],
             'inputs' => ['nullable', 'array'],
             'arguments' => ['nullable', 'array'],
+            'remember' => ['sometimes', 'boolean'],
+            'stop' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -103,6 +105,18 @@ final class DecideApprovalRequest extends FormRequest
     public function approves(): bool
     {
         return $this->input('decision') === 'approve';
+    }
+
+    /** Determine whether an approved action should run without asking next time. */
+    public function remembers(): bool
+    {
+        return $this->approves() && $this->boolean('remember');
+    }
+
+    /** Determine whether a rejection should also stop the work that asked. */
+    public function stops(): bool
+    {
+        return ! $this->approves() && $this->boolean('stop');
     }
 
     /** Get the note left with the decision. */

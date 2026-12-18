@@ -13,6 +13,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Runtime\ToolCallStatus;
+use App\Enums\Runtime\TurnStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Role;
@@ -246,6 +247,34 @@ it('suggests trusting a Playbook a person keeps approving unchanged, then runs i
     expect(Approval::query()->count())->toBe(1);
 
     $this->deleteJson("{$this->base}/{$agent->id}/trust/playbook_refund_order")->assertOk()->assertJsonPath('data.trusted', []);
+});
+
+it('remembers an approved Playbook, and stops the agent when a rejection asks to, deciding in a batch', function (): void {
+    $agent = makeAgent($this);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refund order', 'slug' => 'refund-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $workflow->id])->assertCreated();
+
+    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.', 'Done.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
+    $approvals = "/api/v1/workspaces/{$this->workspace->id}/approvals";
+
+    $this->postJson("{$approvals}/".Approval::query()->sole()->id.'/decision', ['decision' => 'approve', 'remember' => true])->assertOk();
+    $this->getJson("{$this->base}/{$agent->id}/trust")->assertOk()->assertJsonPath('data.trusted', ['playbook_refund_order']);
+
+    RuntimeAgent::fake([new ToolCall('c2', 'wipe_records', []), 'Wiped.', 'Done.']);
+    $conversation = AgentConversation::query()->findOrFail($this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Wipe it all', 'draft' => true])->assertCreated()->json('data.conversation.id'));
+    $held = Approval::query()->where('status', 'pending')->sole();
+
+    $this->postJson("{$approvals}/decisions", ['decisions' => array_fill(0, 101, ['id' => (string) Str::uuid(), 'decision' => 'reject'])])->assertJsonValidationErrors('decisions');
+    $this->postJson("{$approvals}/decisions", ['decisions' => [['id' => $held->id, 'decision' => 'reject', 'stop' => true], ['id' => (string) Str::uuid(), 'decision' => 'approve']]])
+        ->assertOk()
+        ->assertJsonPath('data.approvals.0.status', 'rejected')
+        ->assertJsonPath('data.skipped.0.reason', 'Not found.');
+
+    expect(Turn::query()->where('session_id', $conversation->runtime_session_id)->latest()->first()?->status)->toBe(TurnStatus::Cancelled)
+        ->and(FakeActionTool::$ran)->toBe([]);
 });
 
 it('lists, corrects and forgets what an agent remembers, and only its own memories', function (): void {

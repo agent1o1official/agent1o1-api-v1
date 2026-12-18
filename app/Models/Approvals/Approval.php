@@ -38,6 +38,8 @@ use Override;
  * @property ?list<string> $approver_ids
  * @property ?array<string, mixed> $decision_inputs
  * @property ?array<string, mixed> $edited_arguments
+ * @property bool $remember_decision
+ * @property bool $stop_requested
  * @property CarbonImmutable $requested_at
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $decided_at
@@ -58,6 +60,8 @@ class Approval extends Model
     #[Override]
     protected $attributes = [
         'status' => 'pending',
+        'remember_decision' => false,
+        'stop_requested' => false,
     ];
 
     /**
@@ -171,6 +175,8 @@ class Approval extends Model
             'approver_ids' => 'array',
             'decision_inputs' => 'array',
             'edited_arguments' => 'array',
+            'remember_decision' => 'boolean',
+            'stop_requested' => 'boolean',
             'requested_at' => 'datetime',
             'expires_at' => 'datetime',
             'decided_at' => 'datetime',

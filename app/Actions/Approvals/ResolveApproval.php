@@ -22,7 +22,7 @@ final readonly class ResolveApproval
      *
      * @throws ApprovalClosed
      */
-    public function handle(Approval $approval, bool $approved, ?User $decidedBy = null, ?string $note = null, array $inputs = [], string $channel = 'web', array $edits = []): Approval
+    public function handle(Approval $approval, bool $approved, ?User $decidedBy = null, ?string $note = null, array $inputs = [], string $channel = 'web', array $edits = [], bool $remember = false, bool $stop = false): Approval
     {
         $status = $approved ? ApprovalStatus::Approved : ApprovalStatus::Rejected;
 
@@ -38,6 +38,8 @@ final readonly class ResolveApproval
                 'decision_inputs' => $approved && $inputs !== [] ? json_encode($inputs) : null,
                 'decision_channel' => $channel,
                 'edited_arguments' => $approved && $edits !== [] ? json_encode($edits) : null,
+                'remember_decision' => $approved && $remember,
+                'stop_requested' => ! $approved && $stop,
                 'updated_at' => now(),
             ]);
 
