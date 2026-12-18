@@ -112,7 +112,7 @@ final readonly class PlaceCommands
     }
 
     /** Get the place a conversation is in, on the services that have several. */
-    private function place(ChannelConversation $conversation): ?string
+    public function place(ChannelConversation $conversation): ?string
     {
         $context = $conversation->context ?? [];
         $place = Cast::string($context['channel'] ?? $context['channel_id'] ?? $context['conversation_id'] ?? '');

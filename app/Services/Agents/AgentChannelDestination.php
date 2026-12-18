@@ -31,10 +31,19 @@ final readonly class AgentChannelDestination implements ChannelDestination
             return;
         }
 
-        $deployment = AgentDeployment::query()->with('agent')->find($conversation->destination_id ?? $conversation->account->destination_id);
+        $deployment = $this->deploymentFor($conversation);
 
         if ($deployment instanceof AgentDeployment && ! $this->commands->handle($deployment, $conversation, $message, $inbound)) {
             $this->receive->handle($deployment, $conversation, $message, $inbound);
         }
+    }
+
+    /** Get the deployment that answers a conversation: the one given its channel, else the one it names, else the account's default. */
+    private function deploymentFor(ChannelConversation $conversation): ?AgentDeployment
+    {
+        $place = $this->commands->place($conversation);
+        $scoped = $place === null ? null : AgentDeployment::query()->with('agent')->where('channel_account_id', $conversation->account_id)->whereJsonContains('places', $place)->first();
+
+        return $scoped ?? AgentDeployment::query()->with('agent')->find($conversation->destination_id ?? $conversation->account->destination_id);
     }
 }

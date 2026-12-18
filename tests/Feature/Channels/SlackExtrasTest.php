@@ -226,3 +226,22 @@ it('lets a member decide an agent\'s held action from the Slack thread, once the
         ->and($approval->decision_channel)->toBe('slack')
         ->and(FakeActionTool::$ran)->toHaveCount(1);
 });
+
+it('lets a second agent answer only in the channels it is given, with the default one everywhere else', function (): void {
+    RuntimeAgent::fake(['From support.', 'From sales.']);
+    $deploy = fn (array $body) => $this->postJson("{$this->api}/agents/{$this->agents[1]->id}/deployments", ['channel_account_id' => $this->account->id, ...$body]);
+
+    $deploy([])->assertStatus(422);
+    $scoped = $deploy(['places' => ['C2']])->assertCreated()->assertJsonPath('data.deployment.places', ['C2'])->assertJsonPath('data.deployment.is_default', false)->json('data.deployment.id');
+    $deploy(['places' => ['C2']])->assertStatus(422);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> hello']);
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C2', 'ts' => '2.0', 'text' => '<@UBOT> pricing?']);
+
+    expect(AgentConversation::query()->oldest('id')->pluck('agent_id')->all())->toBe([$this->agents[0]->id, $this->agents[1]->id]);
+
+    $default = $this->account->refresh()->destination_id;
+    $this->deleteJson("{$this->api}/agent-deployments/{$default}")->assertStatus(422);
+    $this->deleteJson("{$this->api}/agent-deployments/{$scoped}")->assertNoContent();
+    $this->deleteJson("{$this->api}/agent-deployments/{$default}")->assertNoContent();
+});

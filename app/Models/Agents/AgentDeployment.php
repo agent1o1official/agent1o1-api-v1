@@ -21,6 +21,7 @@ use Override;
  * A published agent answering customers on one channel account, within a monthly credit limit, falling back to a set message past it.
  *
  * @property DeploymentStatus $status
+ * @property ?list<string> $places
  * @property ?int $monthly_credit_limit
  * @property int $idle_minutes
  * @property-read Workspace $workspace
@@ -28,14 +29,20 @@ use Override;
  * @property-read ChannelAccount $channelAccount
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
+#[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'places', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
 class AgentDeployment extends Model
 {
     use HasUuids;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['status' => 'active', 'idle_minutes' => 1440];
+    protected $attributes = ['status' => 'active', 'idle_minutes' => 1440, 'places' => null];
+
+    /** Determine whether it answers everywhere on its account not given to another agent. */
+    public function isDefault(): bool
+    {
+        return $this->places === null || $this->places === [];
+    }
 
     /** Get the credits its conversations used this month. */
     public function creditsThisMonth(): int
@@ -121,6 +128,7 @@ class AgentDeployment extends Model
             'status' => DeploymentStatus::class,
             'monthly_credit_limit' => 'integer',
             'idle_minutes' => 'integer',
+            'places' => 'array',
         ];
     }
 }

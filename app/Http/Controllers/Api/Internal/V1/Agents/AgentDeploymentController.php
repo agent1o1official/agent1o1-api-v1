@@ -17,6 +17,7 @@ use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
 use App\Services\Agents\AccountWarnings;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,12 +49,14 @@ final class AgentDeploymentController extends Controller
 
         $validated = $request->validate([
             'channel_account_id' => ['required', 'uuid', Rule::exists('channel_accounts', 'id')->where('workspace_id', $workspace->id)],
+            'places' => ['sometimes', 'array', 'max:50'],
+            'places.*' => ['string', 'distinct', 'max:255'],
             ...$this->settingsRules(),
         ]);
 
         /** @var array{monthly_credit_limit?: ?int, idle_minutes?: int, fallback_message?: ?string} $settings */
-        $settings = array_diff_key($validated, ['channel_account_id' => true]);
-        $deployment = $deploy->handle($agent, ChannelAccount::query()->findOrFail($request->string('channel_account_id')->toString()), $user, $settings);
+        $settings = array_diff_key($validated, ['channel_account_id' => true, 'places' => true]);
+        $deployment = $deploy->handle($agent, ChannelAccount::query()->findOrFail($request->string('channel_account_id')->toString()), $user, $settings, Cast::strings($validated['places'] ?? []));
 
         return ApiResponse::created(['deployment' => AgentDeploymentResource::make($deployment->load('channelAccount')), 'warnings' => $warnings->for($agent)], "{$agent->name} now answers this channel.");
     }
@@ -71,7 +74,11 @@ final class AgentDeploymentController extends Controller
         return ApiResponse::success(['deployment' => AgentDeploymentResource::make($deployment->load('channelAccount'))], 'Saved.');
     }
 
-    /** Take the agent off the channel account. */
+    /**
+     * Take the agent off the channel account.
+     *
+     * @throws DeploymentRefused
+     */
     public function destroy(Workspace $workspace, AgentDeployment $deployment, DeployAgent $deploy): Response
     {
         $this->authorizeDeploying($workspace);
