@@ -166,6 +166,22 @@ it('lets autonomy decide what waits: ask holds changes, autopilot acts but holds
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'You are read-only'));
 });
 
+it('simulates what the agent does in a conversation set to test, and hides archived conversations', function (): void {
+    $agent = makeAgent($this, ['autonomy' => 'autopilot']);
+    RuntimeAgent::fake(['Hi.', new ToolCall('c1', 'send_note', ['to' => 'sam@acme.com']), 'Sent (simulated).']);
+    $conversation = $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Hello', 'draft' => true])->assertCreated()->json('data.conversation.id');
+    $url = "{$this->base}/{$agent->id}/conversations/{$conversation}";
+
+    $this->patchJson($url, ['test_mode' => true])->assertOk()->assertJsonPath('data.conversation.test_mode', true);
+    $this->postJson("{$url}/messages", ['text' => 'Email Sam'])->assertStatus(202);
+    expect(FakeActionTool::$ran)->toBe([]);
+
+    $this->patchJson($url, ['archived' => true])->assertOk()->assertJsonPath('data.conversation.archived_at', fn (?string $at): bool => $at !== null);
+    $this->getJson("{$this->base}/{$agent->id}/conversations")->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->base}/{$agent->id}/conversations?archived=1")->assertOk()->assertJsonCount(1, 'data');
+    $this->patchJson($url, ['archived' => false])->assertOk()->assertJsonPath('data.conversation.archived_at', null);
+});
+
 it('gives the agent its Playbooks, skills and sub-agents, and keeps memory per agent', function (): void {
     $agent = makeAgent($this);
     $helper = makeAgent($this, ['name' => 'Researcher', 'description' => 'Finds facts']);

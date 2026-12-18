@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
 
 /**
  * One conversation with an agent, on the version it started with (or the draft, for a test), answered by a runtime session.
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?AgentAutonomy $autonomy how freely the agent acts in this conversation, instead of its own setting
  * @property ?CarbonImmutable $last_message_at
  * @property ?CarbonImmutable $handed_off_at
+ * @property bool $test_mode whether what the agent does here is only simulated, whatever the agent's own setting
+ * @property ?CarbonImmutable $archived_at
  * @property-read Workspace $workspace
  * @property-read Agent $agent
  * @property-read ?AgentVersion $version
@@ -32,11 +35,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?AgentDeployment $deployment
  * @property-read ?ChannelConversation $channelConversation
  */
-#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id', 'autonomy'])]
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id', 'autonomy', 'test_mode', 'archived_at'])]
 #[Table(name: 'agent_threads')]
 class AgentConversation extends Model
 {
     use HasUuids;
+
+    /** @var array<string, mixed> */
+    #[Override]
+    protected $attributes = ['test_mode' => false, 'archived_at' => null];
 
     /** Determine whether a person has taken it over from the agent. */
     public function isHandedOff(): bool
@@ -126,6 +133,8 @@ class AgentConversation extends Model
             'autonomy' => AgentAutonomy::class,
             'last_message_at' => 'datetime',
             'handed_off_at' => 'datetime',
+            'test_mode' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 }

@@ -33,6 +33,8 @@ final class AgentConversationResource extends JsonResource
             'runtime_session_id' => $this->runtime_session_id,
             'title' => $this->title,
             'autonomy' => $this->autonomy?->value,
+            'test_mode' => $this->test_mode,
+            'archived_at' => $this->archived_at,
             'last_message_at' => $this->last_message_at,
             'created_at' => $this->created_at,
         ];
