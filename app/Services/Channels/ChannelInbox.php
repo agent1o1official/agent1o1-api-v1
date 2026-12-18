@@ -7,6 +7,7 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDestination;
 use App\Data\Channels\InboundMessage;
 use App\Enums\Channels\ChannelMessageStatus;
+use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
@@ -26,6 +27,7 @@ final readonly class ChannelInbox
     public function __construct(
         private ChannelDestinations $destinations,
         private ChannelLinkCodes $linkCodes,
+        private PlatformEmail $platformEmail,
     ) {}
 
     /** Route the message. */
@@ -38,6 +40,10 @@ final readonly class ChannelInbox
                 ['account_id' => $account->id, 'external_user_id' => $inbound->externalUserId],
                 ['display_name' => $inbound->displayName, 'email' => $inbound->email, 'phone' => $inbound->phone],
             );
+
+            if ($identity->user_id === null && ($member = $this->platformEmail->memberFor($account, $inbound->email)) instanceof User) {
+                $identity->forceFill(['user_id' => $member->id])->save();
+            }
 
             $conversation = ChannelConversation::query()->firstOrCreate(
                 ['account_id' => $account->id, 'thread_key' => $inbound->threadKey],

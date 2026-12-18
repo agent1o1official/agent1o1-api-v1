@@ -45,6 +45,10 @@ return [
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),
         'require_proven_sender' => (bool) env('CHANNELS_EMAIL_REQUIRE_PROVEN_SENDER', true),
         'authserv_id' => env('CHANNELS_EMAIL_AUTHSERV_ID'),
+        'platform_address' => env('CHANNELS_EMAIL_PLATFORM_ADDRESS'),
+        'platform_aliases' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CHANNELS_EMAIL_PLATFORM_ALIASES', ''))))),
+        'platform_name' => env('CHANNELS_EMAIL_PLATFORM_NAME', env('ORB_NAME', 'Orb')),
+        'platform_destination' => 'orb',
     ],
 
     'sms' => [
