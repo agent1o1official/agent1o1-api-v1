@@ -252,6 +252,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurePlanLimits(): void
     {
+        $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Agents, fn (Workspace $workspace): int => Agent::query()->where('workspace_id', $workspace->id)->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Pages, fn (Workspace $workspace): int => Page::query()->where('workspace_id', $workspace->id)->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Workflows, fn (Workspace $workspace): int => Workflow::query()->where('workspace_id', $workspace->id)->visible()->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::ActiveTriggers, fn (Workspace $workspace): int => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count());

@@ -21,6 +21,7 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
@@ -88,6 +89,20 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
     Passport::actingAs($viewer);
     $this->getJson("{$this->base}/{$agent->id}")->assertOk();
     $this->patchJson("{$this->base}/{$agent->id}", ['name' => 'Mine'])->assertForbidden();
+});
+
+it('keeps agents within the plan when making, copying and restoring them', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['agents' => 2]]);
+    $agent = makeAgent($this);
+    makeAgent($this);
+
+    $this->postJson($this->base, ['name' => 'One too many'])->assertStatus(402);
+    $this->postJson("{$this->base}/{$agent->id}/duplicate")->assertStatus(402);
+
+    $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
+    makeAgent($this, ['name' => 'Takes the slot']);
+    $this->postJson("{$this->base}/{$agent->id}/restore")->assertStatus(402);
 });
 
 it('only adds tools that exist in the workspace, and app steps only on the team\'s or the editor\'s own account', function (): void {
