@@ -229,8 +229,9 @@ return [
     | price_enforcement decides what a call on the platform's key does when
     | its price isn't verified: off, warn (runs and is counted) or enforce
     | (refused). A model with no price is billed at the dearest price of its
-    | cost tier, or unpriced_fallback per million tokens, so a missing price
-    | overcharges instead of losing money. Cached tokens without their own
+    | cost tier, or unpriced_fallback per million tokens ("flat" mode always
+    | uses the fallback), so a missing price overcharges instead of losing
+    | money. Super admins can change both from spend controls. Cached tokens without their own
     | price are billed at the input price times cache_price_fallback.
     |
     */
@@ -242,6 +243,7 @@ return [
         'credits_per_tool_call' => (int) env('AI_CREDITS_PER_TOOL_CALL', 1),
         'price_enforcement' => env('AI_PRICE_ENFORCEMENT', 'warn'),
         'unpriced_fallback' => [
+            'mode' => env('AI_UNPRICED_MODE', 'tier_max'),
             'input' => (float) env('AI_UNPRICED_INPUT_PER_MTOK', 15.0),
             'output' => (float) env('AI_UNPRICED_OUTPUT_PER_MTOK', 75.0),
         ],

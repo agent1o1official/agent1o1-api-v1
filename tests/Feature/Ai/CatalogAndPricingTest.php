@@ -54,6 +54,15 @@ it('bills an unpriced model at the dearest price of its tier', function (): void
         ->and(resolve(CreditMeter::class)->providerCost($usage))->toMatchArray(['usd' => 30.0, 'priced' => false, 'status' => 'unpriced']);
 });
 
+it('bills every unpriced model at the configured fallback in flat mode', function (): void {
+    config()->set('ai.pricing.unpriced_fallback', ['mode' => 'flat', 'input' => 5.0, 'output' => 10.0]);
+    catalogModel('dear', [['acme', 'dear', true]], ['cost_tier' => 3]);
+    catalogModel('unknown', [['acme', 'unknown', true]], ['cost_tier' => 3]);
+    ModelPrice::query()->create(['provider' => 'acme', 'model_id' => 'dear', 'input_per_mtok' => 30.0, 'output_per_mtok' => 60.0]);
+
+    expect(resolve(CreditMeter::class)->providerCost(['provider' => 'acme', 'model' => 'unknown', 'input_tokens' => 1_000_000, 'output_tokens' => 0]))->toMatchArray(['usd' => 5.0, 'priced' => false]);
+});
+
 it('charges a call on the workspace key only for compute and its own fee', function (): void {
     config()->set('ai.pricing.own_key_fee_rate', 0.5);
     ModelPrice::query()->create(['provider' => 'acme', 'model_id' => 'm1', 'input_per_mtok' => 10.0, 'output_per_mtok' => 10.0]);

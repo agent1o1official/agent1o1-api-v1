@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Agents\Admin\AdminAnalystAgent;
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Ai\PriceEnforcement;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Admin\AdminRecommendation;
 use App\Models\Ai\AiCallEvent;
@@ -14,6 +15,7 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\WeeklyBriefingMessage;
+use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,6 +83,20 @@ it('simulates pricing and routing without changing anything', function (): void 
         ->assertOk()->assertJsonPath('data.projected_cost_usd', 2)->assertJsonPath('data.saving_usd', 16);
 
     expect($plan->refresh()->price_monthly)->toBe(3000);
+});
+
+it('switches price enforcement and unpriced billing without a deploy', function (): void {
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+
+    $this->putJson('/api/super-admin/v1/intelligence/spend-controls', stepUp($owner, ['price_enforcement' => 'enforce', 'unpriced_fallback_mode' => 'flat']), $headers)
+        ->assertOk()->assertJsonPath('data.price_enforcement', 'enforce')->assertJsonPath('data.unpriced_fallback_mode', 'flat');
+    $this->putJson('/api/super-admin/v1/intelligence/spend-controls', stepUp($owner, ['price_enforcement' => 'sometimes']), $headers)->assertUnprocessable();
+
+    config()->set('ai.pricing.price_enforcement', 'warn');
+    resolve(BillingSettings::class)->apply();
+
+    expect(PriceEnforcement::current())->toBe(PriceEnforcement::Enforce)->and(config('ai.pricing.unpriced_fallback.mode'))->toBe('flat');
 });
 
 it('shows live operations, changes spend controls and pauses one workspace', function (): void {
