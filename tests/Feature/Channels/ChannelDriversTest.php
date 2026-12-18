@@ -53,6 +53,10 @@ it('connects a Telegram bot, reads private messages, mentions in groups and butt
     $this->postJson($url, $update(3, 'group', '@helper_bot what time is it?'), $headers)->assertOk();
     $this->postJson($url, ['update_id' => 4, 'callback_query' => ['id' => 'cb1', 'from' => ['id' => 9, 'first_name' => 'Sam'], 'message' => ['chat' => ['id' => 9]], 'data' => 'approve:1']], $headers)->assertOk();
 
+    $this->patchJson("{$this->base}/accounts/{$account->id}", ['answers_groups' => false])->assertOk()->assertJsonPath('data.account.answers_groups', false);
+    $this->postJson($url, $update(5, 'group', '@helper_bot are you there?'), $headers)->assertOk();
+    $this->patchJson("{$this->base}/accounts/{$account->id}", ['template_name' => 'x'])->assertJsonValidationErrors('template_name');
+
     expect(array_column($this->destination->received, 'text'))->toBe(['hi', 'what time is it?', ''])
         ->and(ChannelMessage::query()->where('payload->button_id', 'approve:1')->exists())->toBeTrue()
         ->and(ChannelConversation::query()->count())->toBe(2);

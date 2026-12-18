@@ -32,7 +32,8 @@ use Throwable;
  * Telegram bots: connected with a BotFather token, the webhook set to the account URL with its secret, messages and button presses read, replies sent with inline buttons.
  *
  * In a group the bot answers only a command or a message that names it, and
- * the group is one conversation (a forum topic its own).
+ * the group is one conversation (a forum topic its own); with answers_groups
+ * off in the account's settings it stays quiet in groups altogether.
  */
 final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces
 {
@@ -122,6 +123,10 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
 
         $private = ($chat['type'] ?? null) === 'private';
         $username = Cast::string($account->settings['username'] ?? null);
+
+        if (! $private && ($account->settings['answers_groups'] ?? true) === false) {
+            return [];
+        }
 
         if (! $private && ! str_starts_with($text, '/') && ($username === '' || ! str_contains(mb_strtolower($text), '@'.mb_strtolower($username)))) {
             return [];
