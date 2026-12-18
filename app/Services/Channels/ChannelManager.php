@@ -70,7 +70,7 @@ final class ChannelManager extends Manager
     /** Create the SMS driver. */
     protected function createSmsDriver(): ChannelDriver
     {
-        return new SmsDriver;
+        return new SmsDriver(new PlatformSms);
     }
 
     /** Create the Slack driver. */

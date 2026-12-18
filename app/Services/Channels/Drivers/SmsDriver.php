@@ -7,6 +7,7 @@ namespace App\Services\Channels\Drivers;
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -18,6 +19,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\PlatformSms;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
@@ -28,13 +30,17 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * SMS on a Twilio number: connecting points the number's incoming messages at the account's URL; each text must carry Twilio's signature, and replies go out from the same number.
  *
- * Buttons are written as options the person can text back.
+ * Buttons are written as options the person can text back. Workspaces without a
+ * number can use the platform's shared one, routed by the sender's linked mobile.
  */
-final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles
+final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, RoutesByPayload
 {
     private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
 
     private const int MAX_TEXT = 1600;
+
+    /** Create a new driver instance. */
+    public function __construct(private PlatformSms $platform) {}
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -88,6 +94,18 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
         }
     }
 
+    /** Answer nothing on the shared number's URL: every text is checked against its signature when read. */
+    public function platformHandshake(Request $request): ?Response
+    {
+        return null;
+    }
+
+    /** Find the account a text to the shared number is for. */
+    public function accountFor(Request $request): ?ChannelAccount
+    {
+        return $this->platform->isConfigured() && Cast::string($request->input('To')) === $this->platform->credential('phone_number') ? $this->platform->accountForSender(Cast::string($request->input('From'))) : null;
+    }
+
     /** Twilio makes no verification call. */
     public function handshake(Request $request, ChannelAccount $account): ?Response
     {
@@ -109,7 +127,7 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
             $signed .= $key.Cast::string($value);
         }
 
-        $expected = base64_encode(hash_hmac('sha1', $signed, $account->credential('auth_token') ?? '', true));
+        $expected = base64_encode(hash_hmac('sha1', $signed, $this->credential($account, 'auth_token'), true));
 
         if (! hash_equals($expected, Cast::string($request->header('X-Twilio-Signature')))) {
             throw new InvalidChannelSignature;
@@ -148,7 +166,7 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
             throw new RuntimeException('That file isn\'t kept by Twilio.');
         }
 
-        $response = Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(30)->get($file->ref);
+        $response = Http::withBasicAuth($this->credential($account, 'account_sid'), $this->credential($account, 'auth_token'))->timeout(30)->get($file->ref);
 
         return $response->successful() ? $response->body() : throw new RuntimeException("Twilio wouldn't give the file: HTTP {$response->status()}.");
     }
@@ -164,11 +182,13 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
     {
         $account = $conversation->account;
         $body = $message->text.($message->buttons === [] ? '' : "\n\nReply: ".implode(' / ', array_map(fn (Button $button): string => $button->label, $message->buttons)));
+        $signature = $this->platform->isPlatform($account) ? Cast::string(config('channels.sms.platform.signature')) : '';
+        $body .= $signature === '' ? '' : "\n{$signature}";
         $sid = '';
 
         foreach ($this->parts($body) as $part) {
             $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
-                'From' => $account->credential('phone_number'),
+                'From' => $this->credential($account, 'phone_number'),
                 'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
                 'Body' => $part,
             ]);
@@ -224,6 +244,12 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
         return $break === false || $break < $length / 2 ? $length : $break;
     }
 
+    /** Get a Twilio credential: the shared number's for a hidden account, else the account's own. */
+    private function credential(ChannelAccount $account, string $key): string
+    {
+        return $this->platform->isPlatform($account) ? $this->platform->credential($key) : ($account->credential($key) ?? '');
+    }
+
     /** Get what SMS can show: a long reply goes out as several numbered texts. */
     public function capabilities(): ChannelCapabilities
     {
@@ -233,12 +259,12 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
     /** Get the Twilio client for an account. */
     private function api(ChannelAccount $account): PendingRequest
     {
-        return Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(15)->acceptJson();
+        return Http::withBasicAuth($this->credential($account, 'account_sid'), $this->credential($account, 'auth_token'))->timeout(15)->acceptJson();
     }
 
     /** Get the account's API base. */
     private function base(ChannelAccount $account): string
     {
-        return self::API.($account->credential('account_sid') ?? '').'/';
+        return self::API.$this->credential($account, 'account_sid').'/';
     }
 }

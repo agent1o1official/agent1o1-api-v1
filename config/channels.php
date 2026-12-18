@@ -54,6 +54,16 @@ return [
     'sms' => [
         'max_parts' => (int) env('CHANNELS_SMS_MAX_PARTS', 3),
         'orb_daily_messages' => (int) env('CHANNELS_SMS_ORB_DAILY_MESSAGES', 50),
+        'platform' => [
+            'account_sid' => env('TWILIO_ACCOUNT_SID'),
+            'auth_token' => env('TWILIO_AUTH_TOKEN'),
+            'phone_number' => env('TWILIO_PHONE_NUMBER'),
+            'name' => env('CHANNELS_SMS_PLATFORM_NAME', env('ORB_NAME', 'Orb')),
+            'signature' => env('CHANNELS_SMS_PLATFORM_SIGNATURE', '— '.env('ORB_NAME', 'Orb')),
+            'destination' => 'orb',
+            'per_minute' => (int) env('CHANNELS_SMS_PLATFORM_PER_MINUTE', 20),
+            'per_hour' => (int) env('CHANNELS_SMS_PLATFORM_PER_HOUR', 200),
+        ],
     ],
 
     'teams' => [

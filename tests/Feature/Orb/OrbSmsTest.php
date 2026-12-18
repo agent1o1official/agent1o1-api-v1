@@ -11,6 +11,7 @@ use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
@@ -59,4 +60,35 @@ it('answers texts only on a plan that includes them, up to a daily limit, splitt
     textOrb($this, 'again', 'SM3');
     textOrb($this, 'once more', 'SM4');
     expect(last(textsSent()))->toContain('today\'s limit');
+});
+
+it('lets a workspace without a number text Orb on the platform\'s shared number, signed and within limits', function (): void {
+    config()->set('channels.sms.platform', [...config()->array('channels.sms.platform'), 'account_sid' => 'AC'.str_repeat('b', 32), 'auth_token' => str_repeat('p', 32), 'phone_number' => '+15559999', 'signature' => '— Orb', 'per_minute' => 1, 'per_hour' => 200]);
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['assistant_sms' => true]]);
+    $other = Workspace::factory()->create();
+    $member = $other->owner;
+    Passport::actingAs($member);
+
+    $this->postJson("/api/v1/workspaces/{$other->id}/channels/phone-link", ['phone' => '+15550777'])->assertSuccessful();
+    $hidden = ChannelAccount::query()->where('workspace_id', $other->id)->sole();
+    expect($hidden->settings['platform'])->toBeTrue()
+        ->and(Http::recorded(fn (HttpRequest $request): bool => str_contains($request->url(), 'AC'.str_repeat('b', 32)) && $request['From'] === '+15559999'))->toHaveCount(1);
+
+    ChannelIdentity::query()->create(['account_id' => $hidden->id, 'external_user_id' => '+15550777', 'phone' => '+15550777', 'user_id' => $member->id, 'linked_at' => now()]);
+    $member->forceFill(['current_workspace_id' => $other->id])->save();
+    RuntimeAgent::fake(['Hi there.']);
+    $url = route('hooks.channels.platform', ['kind' => 'sms']);
+    $text = function (string $body, string $sid) use ($url): void {
+        $fields = ['Body' => $body, 'From' => '+15550777', 'MessageSid' => $sid, 'To' => '+15559999'];
+        ksort($fields);
+        $signature = base64_encode(hash_hmac('sha1', $url.implode('', array_map(fn (string $key, string $value): string => $key.$value, array_keys($fields), $fields)), str_repeat('p', 32), true));
+        $this->post($url, $fields, ['X-Twilio-Signature' => $signature])->assertOk();
+    };
+
+    $text('hello', 'SM1');
+    $text('too soon', 'SM2');
+    $replies = Http::recorded(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'Messages.json') && $request['To'] === '+15550777' && ! str_contains((string) $request['Body'], 'code'));
+    expect($replies)->toHaveCount(1)
+        ->and((string) $replies->first()[0]['Body'])->toBe("Hi there.\n— Orb")
+        ->and($replies->first()[0]['From'])->toBe('+15559999');
 });

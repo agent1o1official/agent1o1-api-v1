@@ -14,6 +14,7 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -34,7 +35,7 @@ final readonly class PhoneLinks
 
     private const int CODES_PER_HOUR = 5;
 
-    public function __construct(private ChannelManager $channels) {}
+    public function __construct(private ChannelManager $channels, private PlatformSms $platform) {}
 
     /**
      * Text a code to a number.
@@ -49,9 +50,11 @@ final readonly class PhoneLinks
             throw new PhoneLinkRefused('Enter the number in international format, e.g. +14155550123.');
         }
 
-        $account = ChannelAccount::query()->where('workspace_id', $workspace->id)->where('kind', ChannelKind::Sms)->where('status', ChannelAccountStatus::Active)->oldest()->first() ?? throw new PhoneLinkRefused('This workspace has no SMS number yet. Connect one in Channels first.');
+        $account = ChannelAccount::query()->where('workspace_id', $workspace->id)->where('kind', ChannelKind::Sms)->where('status', ChannelAccountStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('settings->platform')->orWhere('settings->platform', false))->oldest()->first()
+            ?? ($this->platform->isConfigured() ? $this->platform->accountFor($workspace, $user) : throw new PhoneLinkRefused('This workspace has no SMS number yet. Connect one in Channels first.'));
 
-        if (ChannelIdentity::query()->where('account_id', $account->id)->where('external_user_id', $phone)->whereNotNull('user_id')->where('user_id', '!=', $user->id)->exists()) {
+        if (ChannelIdentity::query()->where('account_id', $account->id)->where('external_user_id', $phone)->whereNotNull('user_id')->where('user_id', '!=', $user->id)->exists()
+            || ($this->platform->isPlatform($account) && $this->platform->linkedToSomeoneElse($phone, $user))) {
             throw new PhoneLinkRefused('That number is already linked to someone else.');
         }
 
