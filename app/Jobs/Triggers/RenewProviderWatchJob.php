@@ -19,7 +19,10 @@ final class RenewProviderWatchJob implements ShouldQueue
 
     public function __construct(
         public string $watchId,
-    ) {}
+    ) {
+        $lane = config('queue.lanes.triggers');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /**
      * Let one renewal per watch run at a time.

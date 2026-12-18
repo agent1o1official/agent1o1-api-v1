@@ -46,6 +46,8 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
     public function __construct(
         public Trigger $trigger,
     ) {
+        $lane = config('queue.lanes.triggers');
+        $this->onQueue(is_string($lane) ? $lane : null);
         $this->uniqueFor = config()->integer('triggers.poll_lock_seconds');
         $this->timeout = config()->integer('triggers.poll_timeout_seconds');
     }

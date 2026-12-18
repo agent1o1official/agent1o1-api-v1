@@ -37,6 +37,8 @@ final class FireTriggerEventJob implements ShouldQueue
     public function __construct(
         public TriggerEvent $event,
     ) {
+        $lane = config('queue.lanes.triggers');
+        $this->onQueue(is_string($lane) ? $lane : null);
         $this->maxExceptions = config()->integer('triggers.fire_max_exceptions');
         $this->timeout = config()->integer('triggers.fire_timeout_seconds');
     }

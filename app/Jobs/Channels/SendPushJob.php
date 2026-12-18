@@ -26,7 +26,10 @@ final class SendPushJob implements ShouldQueue
     public function __construct(
         public string $deviceId,
         public PushMessage $message,
-    ) {}
+    ) {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Push it. */
     public function handle(PushManager $push): void

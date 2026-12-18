@@ -11,11 +11,13 @@ use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
 /** Send a campaign to its pending recipients, a batch at a time within the daily limit and per-second rate, queueing itself again until none are left. */
+#[Timeout(80)]
 final class SendBroadcastJob implements ShouldQueue
 {
     use Queueable;
@@ -25,7 +27,11 @@ final class SendBroadcastJob implements ShouldQueue
     private const int PACE_SECONDS = 10;
 
     /** Create a new job instance. */
-    public function __construct(public readonly string $campaignId) {}
+    public function __construct(public readonly string $campaignId)
+    {
+        $lane = config('queue.lanes.broadcasts');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Get the cache key that holds a campaign stopped at the daily limit until the next day. */
     public static function heldKey(string $campaignId): string

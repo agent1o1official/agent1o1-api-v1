@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Runs\RunStatus;
+use App\Jobs\Admin\SendBroadcastJob;
+use App\Jobs\Channels\SendChannelMessageJob;
+use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Runs\Run;
@@ -79,4 +82,15 @@ it('pings the health check address every minute only when one is set', function 
     config()->set('services.healthchecks.scheduler_url', 'https://hc-ping.test/abc');
 
     expect($heartbeat?->filtersPass(app()))->toBeTrue();
+});
+
+it('puts busy jobs on their own queues under Horizon and keeps the default queue otherwise', function (): void {
+    config()->set('queue.lanes', []);
+    expect(new SendChannelMessageJob('m1')->queue)->toBeNull();
+
+    config()->set('queue.lanes', ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']);
+    expect(new SendChannelMessageJob('m1')->queue)->toBe('channels')
+        ->and(new SendBroadcastJob('c1')->queue)->toBe('broadcasts')
+        ->and(new RunTurnJob('t1')->queue)->toBe('ai')
+        ->and(collect(config('horizon.defaults'))->pluck('queue')->flatten()->all())->toContain('channels', 'triggers', 'broadcasts', 'ai');
 });

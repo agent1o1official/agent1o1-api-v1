@@ -126,6 +126,17 @@ return [
 
     'long_running_connection' => env('LONG_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-long' : env('QUEUE_CONNECTION', 'database')),
 
+    /*
+    | Under Horizon each busy area gets its own queue, so a flood of channel
+    | replies, trigger events, a broadcast or long AI turns can't hold up the
+    | rest. AI turns stay on the long-running connection. Without Redis every
+    | job keeps its connection's default queue.
+    */
+
+    'lanes' => (bool) env('QUEUE_LANES', env('QUEUE_CONNECTION', 'database') === 'redis')
+        ? ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']
+        : [],
+
     'workflows_connection' => env('WORKFLOWS_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-workflows' : env('QUEUE_CONNECTION', 'database')),
 
     'batching' => [

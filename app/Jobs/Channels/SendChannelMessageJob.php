@@ -25,7 +25,11 @@ final class SendChannelMessageJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public string $messageId) {}
+    public function __construct(public string $messageId)
+    {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Send it, unless it was already sent or its account is paused. */
     public function handle(ChannelManager $channels): void

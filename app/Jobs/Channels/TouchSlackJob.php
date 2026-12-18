@@ -25,7 +25,11 @@ final class TouchSlackJob implements ShouldQueue
     /**
      * @param  array<array-key, mixed>  $event
      */
-    public function __construct(public string $accountId, public array $event) {}
+    public function __construct(public string $accountId, public array $event)
+    {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Do them. */
     public function handle(ChannelManager $channels, LinkPreviews $previews): void

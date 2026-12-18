@@ -23,7 +23,7 @@ return [
     ],
 
     'queues' => [
-        'names' => ['default', 'long', 'workflows-dispatch', 'workflows-execute'],
+        'names' => ['default', 'long', 'workflows-dispatch', 'workflows-execute', 'channels', 'triggers', 'broadcasts', 'ai'],
         'size_warning' => (int) env('HEALTH_QUEUE_SIZE_WARNING', 500),
         'size_critical' => (int) env('HEALTH_QUEUE_SIZE_CRITICAL', 5000),
         'failed_jobs_warning' => (int) env('HEALTH_FAILED_JOBS_WARNING', 25),
