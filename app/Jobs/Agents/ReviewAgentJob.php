@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
+use Throwable;
 
 /** Review one agent's recent conversations on the long-running queue. */
 #[Timeout(300)]
@@ -31,5 +32,11 @@ final class ReviewAgentJob implements ShouldQueue
         if ($agent instanceof Agent) {
             $reviews->run($agent);
         }
+    }
+
+    /** Fail the review the job left running. */
+    public function failed(?Throwable $exception): void
+    {
+        resolve(ReflectionReviews::class)->failRunning($this->agentId, $exception?->getMessage() ?? 'The review stopped before it finished.');
     }
 }

@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
+use Throwable;
 
 /** Grade an eval case once the agent's turn answering it finished; a rubric asks a judge model, so it runs off the request. */
 #[Timeout(120)]
@@ -31,5 +32,11 @@ final class GradeEvalCaseJob implements ShouldQueue
         if ($turn instanceof Turn) {
             $runs->gradeTurn($turn);
         }
+    }
+
+    /** Record an error for the case the job could not grade. */
+    public function failed(?Throwable $exception): void
+    {
+        resolve(EvalRuns::class)->errorTurn($this->turnId, $exception?->getMessage() ?? 'Grading stopped before it finished.');
     }
 }

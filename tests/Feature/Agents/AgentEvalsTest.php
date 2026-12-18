@@ -5,9 +5,12 @@ declare(strict_types=1);
 use App\Ai\Agents\Agents\EvalJudgeAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
+use App\Enums\Agents\EvalResultStatus;
 use App\Enums\Agents\EvalRunStatus;
+use App\Enums\Agents\ReflectionRunStatus;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentEvalRun;
+use App\Models\Agents\AgentReflectionRun;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Runtime\Memory;
@@ -89,6 +92,25 @@ it('runs each case in a fresh conversation where actions never run, and grades t
         ->assertJsonPath('data.run.results.1.status', 'failed')
         ->assertJsonPath('data.run.results.1.assertions.0.reason', 'The answer is rude.');
     EvalJudgeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'The answer is polite.') && str_contains($prompt->prompt, 'Go away.'));
+});
+
+it('fails eval cases and reviews whose worker died', function (): void {
+    $suite = suiteWith($this, [['name' => 'Greets', 'input' => 'hi', 'assertions' => [['type' => 'contains', 'value' => 'hello']]]]);
+    RuntimeAgent::fake(['hello']);
+    $run = AgentEvalRun::query()->findOrFail($this->postJson("{$this->api}/agent-eval-suites/{$suite}/runs", ['draft' => true])->json('data.run.id'));
+    $run->update(['status' => EvalRunStatus::Running, 'finished_at' => null]);
+    $run->results()->update(['status' => EvalResultStatus::Running]);
+    $review = AgentReflectionRun::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $run->agent_id, 'started_at' => now()]);
+
+    $this->artisan('agents:fail-stuck-work')->assertSuccessful();
+    expect($run->refresh()->status)->toBe(EvalRunStatus::Running);
+
+    $this->travel(61)->minutes();
+    $this->artisan('agents:fail-stuck-work')->assertSuccessful();
+
+    expect($run->refresh()->status)->toBe(EvalRunStatus::Completed)
+        ->and($run->results()->sole()->status)->toBe(EvalResultStatus::Errored)
+        ->and($review->refresh()->status)->toBe(ReflectionRunStatus::Failed);
 });
 
 it('runs suites on each publish and tells managers when a new version does worse', function (): void {

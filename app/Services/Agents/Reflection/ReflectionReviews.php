@@ -27,6 +27,7 @@ use App\Services\Agents\AgentHost;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -59,6 +60,20 @@ final readonly class ReflectionReviews
         private AgentHost $host,
         private SendNotification $notify,
     ) {}
+
+    /** Fail an agent's reviews still running, when their job died, and get how many failed. */
+    public function failRunning(string $agentId, string $error): int
+    {
+        return AgentReflectionRun::query()->where('agent_id', $agentId)->where('status', ReflectionRunStatus::Running)
+            ->update(['status' => ReflectionRunStatus::Failed, 'error' => $error, 'finished_at' => now()]);
+    }
+
+    /** Fail reviews still running since before a time, and get how many failed. */
+    public function failStuck(CarbonInterface $before): int
+    {
+        return AgentReflectionRun::query()->where('status', ReflectionRunStatus::Running)->where('started_at', '<', $before)
+            ->update(['status' => ReflectionRunStatus::Failed, 'error' => 'The review never finished.', 'finished_at' => now()]);
+    }
 
     /** Review the agent now. */
     public function run(Agent $agent, ?User $user = null): AgentReflectionRun
