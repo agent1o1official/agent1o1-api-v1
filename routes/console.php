@@ -88,7 +88,7 @@ Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.night
 
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
 
-Schedule::command('super-admin:watch-channels')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping();
 
 Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 

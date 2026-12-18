@@ -22,9 +22,10 @@ use Override;
  * @property bool $paused_by_system
  * @property ?string $scheduled_status
  * @property ?CarbonImmutable $scheduled_for
+ * @property ?string $launch_changelog_entry_id the changelog entry published when the scheduled launch happens
  * @property ?int $default_monthly_credits the most credits an agent may spend a month on this channel when its deployment sets none
  */
-#[Fillable(['kind', 'status', 'message', 'auto_pause', 'paused_by_system', 'scheduled_status', 'scheduled_for', 'scheduled_by', 'default_monthly_credits'])]
+#[Fillable(['kind', 'status', 'message', 'auto_pause', 'paused_by_system', 'scheduled_status', 'scheduled_for', 'scheduled_by', 'default_monthly_credits', 'launch_changelog_entry_id'])]
 class ChannelSetting extends Model
 {
     use HasUuids;

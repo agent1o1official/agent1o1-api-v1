@@ -78,7 +78,7 @@ final readonly class ChannelSettings
     /**
      * Set what a channel does by itself: go into maintenance when its messages keep failing, open at a set time, and cap agents' monthly credits by default.
      *
-     * @param  array{auto_pause?: bool, scheduled_status?: ?string, scheduled_for?: ?string, default_monthly_credits?: ?int}  $changes
+     * @param  array{auto_pause?: bool, scheduled_status?: ?string, scheduled_for?: ?string, default_monthly_credits?: ?int, launch_changelog_entry_id?: ?string}  $changes
      */
     public function plan(SuperAdmin $actor, ChannelKind $kind, array $changes): ChannelSetting
     {

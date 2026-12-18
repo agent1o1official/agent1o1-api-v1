@@ -13,6 +13,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Channels\ChannelSetting;
 use App\Models\Channels\ChannelStatusChange;
+use App\Models\Notifications\ChangelogEntry;
 
 /**
  * Change channels without a person: open one when its launch is due, put one whose messages keep failing in maintenance, and bring it back once they go through.
@@ -23,7 +24,7 @@ final readonly class ChannelWatch
 {
     public function __construct(private ChannelSettings $settings) {}
 
-    /** Launch the channels due now, getting how many. */
+    /** Launch the channels due now, publishing each one's changelog entry, getting how many. */
     public function launchDue(): int
     {
         $due = ChannelSetting::query()->whereNotNull('scheduled_status')->where('scheduled_for', '<=', now())->get();
@@ -31,8 +32,13 @@ final readonly class ChannelWatch
         foreach ($due as $setting) {
             $status = ChannelStatus::tryFrom((string) $setting->scheduled_status) ?? ChannelStatus::Enabled;
             $admin = $setting->scheduled_by === null ? null : SuperAdmin::query()->find($setting->scheduled_by);
-            $setting->update(['scheduled_status' => null, 'scheduled_for' => null, 'scheduled_by' => null]);
+            $entryId = $setting->launch_changelog_entry_id;
+            $setting->update(['scheduled_status' => null, 'scheduled_for' => null, 'scheduled_by' => null, 'launch_changelog_entry_id' => null]);
             $this->settings->apply($setting->kind, $status, $setting->message, 'Scheduled launch', $admin);
+
+            if ($entryId !== null) {
+                ChangelogEntry::query()->whereKey($entryId)->where('status', '!=', 'published')->update(['status' => 'published', 'published_at' => now(), 'scheduled_for' => null]);
+            }
         }
 
         return $due->count();
