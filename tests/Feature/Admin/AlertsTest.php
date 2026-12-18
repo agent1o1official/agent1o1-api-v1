@@ -9,6 +9,7 @@ use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
 use App\Models\Admin\Backup;
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\Subscription;
@@ -48,6 +49,19 @@ it('opens an event for a problem, mails it once within the cooldown, and resolve
 
     expect($event->refresh()->status)->toBe(AlertStatus::Resolved);
     Notification::assertSentOnDemandTimes(SecurityAlert::class, 2);
+});
+
+it('alerts when a busy provider route misses its targets, but not a quiet one', function (): void {
+    $call = ['feature' => 'orb', 'kind' => 'text', 'provider' => 'openai', 'model' => 'gpt', 'latency_ms' => 900, 'provider_cost_usd' => 0, 'price_status' => 'verified'];
+    collect(range(1, 25))->each(fn (int $i): AiCallEvent => AiCallEvent::query()->create([...$call, 'occurred_at' => now()->subMinutes(5), 'status' => $i <= 5 ? 'failed' : 'ok']));
+    collect(range(1, 3))->each(fn (): AiCallEvent => AiCallEvent::query()->create([...$call, 'model' => 'quiet', 'occurred_at' => now()->subMinutes(5), 'status' => 'failed']));
+
+    $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
+
+    expect(AlertEvent::query()->where('fingerprint', 'openai/gpt')->value('title'))->toContain('success_rate')
+        ->and(AlertEvent::query()->where('fingerprint', 'openai/quiet')->exists())->toBeFalse();
+    $this->getJson('/api/super-admin/v1/intelligence/live', superAdminHeaders(superAdmin(SuperAdminRole::Owner)))->assertOk()
+        ->assertJsonPath('data.slo.success_rate', 0.98)->assertJsonPath('data.routes.0.breaches', ['success_rate']);
 });
 
 it('records but stays quiet while a rule is snoozed, and can be switched off', function (): void {
