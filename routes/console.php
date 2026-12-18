@@ -25,6 +25,8 @@ Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOver
 
 Schedule::command('billing:expire-trials')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:expire-plan-grants')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('notifications:send-summaries')->dailyAt(config()->string('notifications.digest.send_at'))->onOneServer()->withoutOverlapping();

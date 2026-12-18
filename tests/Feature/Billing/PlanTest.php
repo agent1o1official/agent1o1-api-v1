@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Enums\Billing\PlanGrantSource;
+use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -69,4 +73,20 @@ it('keeps billing away from people who are not members', function (): void {
     Passport::actingAs(User::factory()->create());
 
     $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")->assertForbidden();
+});
+
+it('expires a granted plan past its end and shrinks the allowance back to the plan left', function (): void {
+    $workspace = Workspace::factory()->create();
+    $pro = Plan::query()->where('slug', 'pro')->sole();
+    $grant = PlanGrant::query()->create(['workspace_id' => $workspace->id, 'plan_id' => $pro->id, 'source' => PlanGrantSource::Manual, 'status' => PlanGrantStatus::Active, 'price_cents' => 0, 'currency' => 'USD', 'granted_at' => now()->subMonth(), 'expires_at' => now()->addMinute()]);
+    $kept = PlanGrant::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'plan_id' => $pro->id, 'source' => PlanGrantSource::Manual, 'status' => PlanGrantStatus::Active, 'price_cents' => 0, 'currency' => 'USD', 'granted_at' => now(), 'expires_at' => now()->addMonth()]);
+    $period = resolve(UsagePeriods::class)->sync($workspace);
+    expect($period->credits_limit)->toBe($pro->credits_monthly);
+
+    $this->travel(2)->minutes();
+    $this->artisan('billing:expire-plan-grants')->assertSuccessful();
+
+    expect($grant->fresh()?->status)->toBe(PlanGrantStatus::Expired)
+        ->and($kept->fresh()?->status)->toBe(PlanGrantStatus::Active)
+        ->and($period->fresh()?->credits_limit)->toBe(Plan::query()->where('slug', 'free')->value('credits_monthly'));
 });
