@@ -43,8 +43,16 @@ final readonly class AgentFollowUps
             if ($slot->isPast()) {
                 return "That time has passed: it is {$this->clock($timezone)} for them now.";
             }
+
+            $maxDays = config()->integer('agents.follow_ups.max_days_ahead');
+
+            if ($slot->gt(now()->addDays($maxDays))) {
+                return "That is too far ahead: a follow-up can be at most {$maxDays} days away.";
+            }
         } elseif (! CronExpression::isValidExpression($cron)) {
             return 'That isn\'t a valid cron expression.';
+        } elseif ($this->repeatsTooOften($cron, $timezone)) {
+            return 'A repeating follow-up can run at most once every '.config()->integer('agents.follow_ups.min_interval_minutes').' minutes.';
         }
 
         if ($this->waiting($conversation)->count() >= self::MAX_ACTIVE) {
@@ -113,6 +121,23 @@ final readonly class AgentFollowUps
         return Trigger::query()->where('workspace_id', $conversation->workspace_id)->where('target_type', AgentTriggerTarget::TYPE)->where('target_id', $conversation->agent_id)
             ->where('is_active', true)->whereNotNull('config->follow_up->conversation_id')
             ->when($conversation->user_id === null, fn (Builder $query): Builder => $query->whereNull('created_by'), fn (Builder $query): Builder => $query->where('created_by', $conversation->user_id));
+    }
+
+    /**
+     * Determine if a cron runs more often than the minimum, checked over its next few runs so a burst inside one hour can't slip through.
+     */
+    private function repeatsTooOften(string $cron, string $timezone): bool
+    {
+        $minimum = config()->integer('agents.follow_ups.min_interval_minutes');
+        $runs = new CronExpression($cron)->getMultipleRunDates(6, now(), timeZone: $timezone);
+
+        for ($index = 1, $count = count($runs); $index < $count; $index++) {
+            if (($runs[$index]->getTimestamp() - $runs[$index - 1]->getTimestamp()) / 60 < $minimum) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Say what time it is somewhere. */
