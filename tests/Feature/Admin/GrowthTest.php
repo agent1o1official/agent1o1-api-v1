@@ -50,6 +50,14 @@ it('sends a campaign once to everyone previewed, refusing a stale count', functi
     $this->patchJson("/api/super-admin/v1/broadcasts/{$id}", ['name' => 'Changed'], $this->headers)->assertStatus(409);
 });
 
+it('writes a campaign email from Markdown in the branded layout, dropping raw HTML', function (): void {
+    $campaign = BroadcastCampaign::query()->create(['name' => 'Launch', 'subject' => 'Orb is here', 'body' => "## Meet Orb\n\n- Reads your apps\n\n<script>alert(1)</script> [Try it](javascript:alert(1))", 'category' => 'marketing']);
+    $html = (string) (new BroadcastMessage($campaign))->toMail(User::factory()->create())->render();
+
+    expect($html)->toMatch('/<h2[^>]*>Meet Orb<\/h2>/')->toMatch('/<li[^>]*>Reads your apps<\/li>/')->toContain('Unsubscribe')
+        ->not->toContain('<script>')->not->toContain('javascript:alert');
+});
+
 it('publishes a changelog entry for visitors and counts what a member has not read', function (): void {
     $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'orb-launch', 'title' => 'Orb', 'summary' => 'Meet Orb', 'body' => 'Long text'], $this->headers)->assertCreated()->json('data.id');
     $this->getJson('/api/v1/changelog')->assertOk()->assertJsonCount(0, 'data.data');
