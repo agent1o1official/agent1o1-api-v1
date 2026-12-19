@@ -8,6 +8,7 @@ use App\Ai\Agents\Agents\AgentInstructionsAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
 use App\Data\Triggers\IncomingEvent;
+use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Integrations\ConnectorCredentialScope;
@@ -221,6 +222,19 @@ it('starts a published agent from a trigger, recording a run that settles with i
         ->and($run->output['reply'] ?? null)->toBe('Thanked the customer for order A1.')
         ->and(AgentConversation::query()->sole()->source)->toBe(ConversationSource::Trigger);
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'A new order arrived.') && str_contains($prompt->prompt, '"order": "A1"'));
+});
+
+it("runs a triggered conversation with the trigger's own autonomy and test mode", function (): void {
+    $agent = makeAgent($this);
+    $this->postJson("{$this->base}/{$agent->id}/versions")->assertCreated();
+    $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'agent', 'target_id' => $agent->id, 'type' => TriggerType::Webhook, 'config' => ['autonomy' => 'read_only', 'test_mode' => true], 'created_by' => $this->workspace->owner_id]);
+    RuntimeAgent::fake(['Done.']);
+
+    resolve(TriggerIntake::class)->receive($trigger, new IncomingEvent(TriggerType::Webhook, ['order' => 'A1'], 'd1'));
+
+    expect(AgentConversation::query()->sole())
+        ->autonomy->toBe(AgentAutonomy::ReadOnly)
+        ->test_mode->toBeTrue();
 });
 
 it('suggests trusting a Playbook a person keeps approving unchanged, then runs it without asking', function (): void {

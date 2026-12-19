@@ -8,6 +8,7 @@ use App\Actions\Agents\SendAgentMessage;
 use App\Actions\Agents\StartAgentConversation;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Triggers\TriggerTarget;
+use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Agents\DeploymentStatus;
 use App\Enums\Runs\RunStatus;
@@ -21,6 +22,7 @@ use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
@@ -90,6 +92,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
         $conversation = $followUp === null ? $this->start->handle($agent, $trigger->actingUser(), ConversationSource::Trigger, title: "{$trigger->type->value} trigger") : ($this->followedUp($trigger) ?? throw new TriggerTargetMissing($trigger->id));
 
         if ($followUp === null) {
+            $this->applyConversationSettings($trigger, $conversation);
             $this->postTo($trigger, $agent, $conversation);
         }
 
@@ -119,7 +122,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     }
 
     /**
-     * Get the extra setting an agent trigger has: what to tell the agent.
+     * Get the extra settings an agent trigger has: what to tell the agent, how freely it acts, whether it only simulates, and where it reports.
      *
      * @return array<string, mixed>
      */
@@ -127,16 +130,35 @@ final readonly class AgentTriggerTarget implements TriggerTarget
     {
         return [
             'config.prompt' => ['nullable', 'string', 'max:5000'],
+            'config.autonomy' => ['nullable', Rule::enum(AgentAutonomy::class)],
+            'config.test_mode' => ['nullable', 'boolean'],
             'config.follow_up' => ['prohibited'],
             'config.email_report' => ['sometimes', 'nullable', 'array:recipients,subject,attach_pdf'],
             'config.email_report.recipients' => ['required_with:config.email_report', 'array', 'min:1', 'max:20'],
             'config.email_report.recipients.*' => ['uuid', 'exists:users,id'],
             'config.email_report.subject' => ['nullable', 'string', 'max:200'],
             'config.email_report.attach_pdf' => ['nullable', 'boolean'],
-            'config.post_to' => ['sometimes', 'nullable', 'array:deployment_id,place'],
+            'config.post_to' => ['sometimes', 'nullable', 'array:deployment_id,place,place_name'],
             'config.post_to.deployment_id' => ['required_with:config.post_to', 'uuid', 'exists:agent_deployments,id'],
             'config.post_to.place' => ['required_with:config.post_to', 'string', 'max:128'],
+            'config.post_to.place_name' => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /** Run the triggered conversation with the trigger's own autonomy and test mode, when it sets them. */
+    private function applyConversationSettings(Trigger $trigger, AgentConversation $conversation): void
+    {
+        $autonomy = AgentAutonomy::tryFrom(is_string($trigger->config['autonomy'] ?? null) ? $trigger->config['autonomy'] : '');
+        $testMode = $trigger->config['test_mode'] ?? null;
+
+        if ($autonomy === null && ! is_bool($testMode)) {
+            return;
+        }
+
+        $conversation->forceFill([
+            ...($autonomy instanceof AgentAutonomy ? ['autonomy' => $autonomy] : []),
+            ...(is_bool($testMode) ? ['test_mode' => $testMode] : []),
+        ])->save();
     }
 
     /**
