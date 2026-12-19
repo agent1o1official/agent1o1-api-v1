@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Jobs\Channels;
 
+use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Channels\SendsFiles;
+use App\Data\Channels\OutgoingFile;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
+use App\Models\Artifacts\Artifact;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
 use App\Services\Channels\ChannelManager;
@@ -15,6 +19,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /** Send one logged message through its service's driver, retrying a few times before marking it failed. */
@@ -50,6 +55,14 @@ final class SendChannelMessageJob implements ShouldQueue
 
         $message->increment('attempts');
         $driver = $channels->for($message->account->kind);
+        $artifactId = $message->payload['artifact_id'] ?? null;
+
+        if (is_string($artifactId)) {
+            $this->sendFile($message, $conversation, $driver, $artifactId);
+
+            return;
+        }
+
         $externalId = $driver->send($conversation, OutgoingMessage::fromArray($message->payload ?? []));
 
         $message->forceFill(['status' => ChannelMessageStatus::Sent, 'external_message_id' => $externalId, 'error' => null])->save();
@@ -59,6 +72,21 @@ final class SendChannelMessageJob implements ShouldQueue
         if ($thread !== null && ChannelConversation::query()->where('account_id', $conversation->account_id)->where('thread_key', $thread['thread_key'])->doesntExist()) {
             $conversation->forceFill($thread)->save();
         }
+    }
+
+    /** Upload a file the message carries, where the service takes it; otherwise it stays in the app. */
+    private function sendFile(ChannelMessage $message, ChannelConversation $conversation, ChannelDriver $driver, string $artifactId): void
+    {
+        $artifact = Artifact::query()->find($artifactId);
+
+        if (! $driver instanceof SendsFiles || ! $artifact instanceof Artifact || ! $driver->canSendFile($artifact->size)) {
+            $message->forceFill(['status' => ChannelMessageStatus::Failed, 'error' => 'This service can\'t take the file; it stays in the app.'])->save();
+
+            return;
+        }
+
+        $externalId = $driver->sendFile($conversation, new OutgoingFile($artifact->filename, $artifact->mime_type, (string) Storage::disk($artifact->disk)->get($artifact->path)));
+        $message->forceFill(['status' => ChannelMessageStatus::Sent, 'external_message_id' => $externalId, 'error' => null])->save();
     }
 
     /** Mark the message failed once the retries are used up. */

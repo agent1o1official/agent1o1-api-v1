@@ -13,12 +13,14 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\Turn;
 use App\Services\Agents\AgentHost;
+use App\Services\Channels\ChannelOutbox;
 use App\Services\Channels\LiveReplies;
+use App\Services\Runtime\TurnFiles;
 
-/** When a deployed agent finishes a turn, send its reply to the customer; a failed turn sends the fallback message. */
+/** When a deployed agent finishes a turn, send its reply and the files it made to the customer; a failed turn sends the fallback message. */
 final readonly class AnswerCustomer
 {
-    public function __construct(private ReplyToCustomer $reply, private LiveReplies $live) {}
+    public function __construct(private ReplyToCustomer $reply, private LiveReplies $live, private ChannelOutbox $outbox, private TurnFiles $files) {}
 
     /** Handle the event. */
     public function handle(TurnFinished $event): void
@@ -44,6 +46,10 @@ final readonly class AnswerCustomer
 
         if ($channel === null || trim($text) === '' || ! $this->live->finish($channel, "agent:{$turn->id}", $text)) {
             $this->reply->handle($conversation, $text, "agent:{$turn->id}");
+        }
+
+        if ($channel !== null && $turn->status !== TurnStatus::Failed) {
+            $this->outbox->sendFiles($channel, $this->files->of($turn), "agent:{$turn->id}");
         }
     }
 

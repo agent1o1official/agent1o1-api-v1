@@ -8,11 +8,13 @@ use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Channels\SendsFiles;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
 use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
+use App\Data\Channels\OutgoingFile;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -36,11 +38,16 @@ use Throwable;
  * the group is one conversation (a forum topic its own); with answers_groups
  * off in the account's settings it stays quiet in groups altogether.
  */
-final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces
+final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, SendsFiles
 {
     private const string API = 'https://api.telegram.org/bot';
 
     private const int MAX_TEXT = 4096;
+
+    /** The Bot API takes uploads up to 50 MB, and photos up to 10 MB. */
+    private const int MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+    private const int MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -210,6 +217,36 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             'link_preview_options' => ['is_disabled' => true],
             'reply_markup' => $keyboard === [] ? null : ['inline_keyboard' => $keyboard],
         ], fn (mixed $value): bool => $value !== null));
+
+        return Cast::string($response->json('result.message_id'));
+    }
+
+    /** Determine whether the file fits the Bot API's upload limit. */
+    public function canSendFile(int $bytes): bool
+    {
+        return $bytes > 0 && $bytes <= self::MAX_UPLOAD_BYTES;
+    }
+
+    /** Upload a file: an image Telegram shows inline as a photo, anything else as a document. */
+    public function sendFile(ChannelConversation $conversation, OutgoingFile $file): string
+    {
+        $context = $conversation->context ?? [];
+        $asPhoto = in_array($file->mimeType, ['image/jpeg', 'image/png', 'image/webp'], true) && strlen($file->contents) <= self::MAX_PHOTO_BYTES;
+        $method = $asPhoto ? 'sendPhoto' : 'sendDocument';
+        $fields = array_filter([
+            'chat_id' => Cast::string($context['chat_id'] ?? null),
+            'message_thread_id' => isset($context['topic_id']) ? Cast::string($context['topic_id']) : null,
+        ], fn (?string $value): bool => $value !== null && $value !== '');
+
+        try {
+            $response = Http::timeout(60)->attach($asPhoto ? 'photo' : 'document', $file->contents, $file->filename)->post(self::API.($conversation->account->credential('token') ?? '').'/'.$method, $fields);
+        } catch (ConnectionException) {
+            throw new RuntimeException("Telegram couldn't be reached ({$method}).");
+        }
+
+        if ($response->json('ok') !== true) {
+            throw new RuntimeException("Telegram refused {$method}: ".Cast::string($response->json('description') ?? "HTTP {$response->status()}"));
+        }
 
         return Cast::string($response->json('result.message_id'));
     }

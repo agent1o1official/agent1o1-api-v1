@@ -8,6 +8,7 @@ use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Channels\MessageDirection;
 use App\Jobs\Channels\SendChannelMessageJob;
+use App\Models\Artifacts\Artifact;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
 use Illuminate\Support\Str;
@@ -37,5 +38,31 @@ final readonly class ChannelOutbox
         }
 
         return $logged;
+    }
+
+    /**
+     * Queue files after a reply, one message each, where the service takes files; each is sent once per key.
+     *
+     * @param  list<Artifact>  $files
+     */
+    public function sendFiles(ChannelConversation $conversation, array $files, string $idempotencyKey): void
+    {
+        foreach ($files as $file) {
+            $logged = ChannelMessage::query()->firstOrCreate(
+                ['idempotency_key' => "out:{$idempotencyKey}:file:{$file->group_id}"],
+                [
+                    'account_id' => $conversation->account_id,
+                    'conversation_id' => $conversation->id,
+                    'direction' => MessageDirection::Outbound,
+                    'status' => ChannelMessageStatus::Queued,
+                    'text' => $file->filename,
+                    'payload' => ['text' => '', 'buttons' => [], 'artifact_id' => $file->id],
+                ],
+            );
+
+            if ($logged->wasRecentlyCreated) {
+                dispatch(new SendChannelMessageJob($logged->id))->afterCommit();
+            }
+        }
     }
 }

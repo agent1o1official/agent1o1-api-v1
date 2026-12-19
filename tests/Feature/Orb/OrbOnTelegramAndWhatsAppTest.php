@@ -5,15 +5,19 @@ declare(strict_types=1);
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
 use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Channels\ChannelMessageStatus;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelMessage;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelLinkCodes;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeActionTool;
@@ -92,3 +96,18 @@ it('links a member on the free plan, answers them there, and takes their decisio
     'telegram' => ['telegram', ['token' => '123456:'.str_repeat('A', 35)]],
     'whatsapp' => ['whatsapp', ['phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'app_secret' => str_repeat('s', 32)]],
 ]);
+
+it('posts the files Orb made in a turn after its reply on Telegram', function (): void {
+    Storage::fake('local');
+    config()->set('artifacts.disk', 'local');
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+    $telegram = ChannelAccount::query()->findOrFail($this->postJson("/api/v1/workspaces/{$workspace->id}/channels/accounts", ['kind' => 'telegram', 'destination' => 'orb', 'credentials' => ['token' => '123456:'.str_repeat('A', 35)]])->assertCreated()->json('data.account.id'));
+    writeToOrb($this, $telegram, 1, 'link '.resolve(ChannelLinkCodes::class)->issue($workspace, $workspace->owner));
+    RuntimeAgent::fake([new ToolCall('f1', 'create_file', ['filename' => 'report.md', 'content' => '# Report']), 'Here is your report.']);
+
+    writeToOrb($this, $telegram, 2, 'Write me a report');
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/sendDocument'));
+    expect(ChannelMessage::query()->where('payload->artifact_id', '!=', null)->sole()->status)->toBe(ChannelMessageStatus::Sent);
+});

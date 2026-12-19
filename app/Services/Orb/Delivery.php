@@ -11,12 +11,14 @@ use App\Events\Orb\MessageCreated;
 use App\Events\Orb\MessageUpdated;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Orb\Message;
+use App\Models\Runtime\Turn;
 use App\Services\Channels\ChannelManager;
 use App\Services\Channels\ChannelOutbox;
 use App\Services\Channels\Push\PushSender;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Delivery\ChannelCards;
 use App\Services\Orb\Delivery\DeliveryRoutes;
+use App\Services\Runtime\TurnFiles;
 use Illuminate\Support\Str;
 
 /**
@@ -32,6 +34,7 @@ final readonly class Delivery
         private ChannelCards $cards,
         private PushSender $push,
         private ChannelManager $channels,
+        private TurnFiles $files,
     ) {}
 
     /** Show a changed message, such as a decided card, in the member's apps. */
@@ -53,6 +56,11 @@ final readonly class Delivery
 
         if ($conversation instanceof ChannelConversation) {
             $this->outbox->send($conversation, $this->cards->render($message, $this->channels->for($conversation->loadMissing('account')->account->kind)->capabilities()->maxTextLength), "orb:{$message->id}");
+            $turn = $message->runtime_turn_id === null ? null : Turn::query()->find($message->runtime_turn_id);
+
+            if ($turn instanceof Turn && ! $message->failed) {
+                $this->outbox->sendFiles($conversation, $this->files->of($turn), "orb:{$message->id}");
+            }
         }
 
         if (in_array($message->kind, DeliveryRoutes::ROUTABLE, true)) {
