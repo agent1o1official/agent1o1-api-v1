@@ -8,6 +8,8 @@ use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
 use Stripe\ApiRequestor;
 
@@ -62,4 +64,15 @@ it('records why someone cancelled and what they were offered', function (): void
         ->and($record->reason?->value)->toBe('too_expensive')
         ->and($record->offer?->value)->toBe('discount')
         ->and($record->comment)->toBe('Over budget');
+});
+
+it('alerts the operators when a subscriber asks for help instead of cancelling', function (): void {
+    config(['super_admin_alerts.recipients.discord' => 'https://discord.test/hook']);
+    Http::fake(['discord.test/*' => Http::response()]);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/cancellation/accept-offer", ['offer' => 'help', 'reason' => 'too_hard', 'comment' => 'Setup is confusing'])
+        ->assertOk()
+        ->assertJsonPath('data.outcome', 'help_requested');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'asked for help instead of cancelling'));
 });

@@ -10,6 +10,7 @@ use App\Enums\Billing\CancellationOffer;
 use App\Enums\Billing\CancellationOutcome;
 use App\Enums\Billing\CancellationReason;
 use App\Enums\Workspaces\AuditAction;
+use App\Events\Billing\CancellationHelpRequested;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Auth\User;
@@ -19,7 +20,6 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Billing\CancellationOffers;
 use App\Services\Billing\Payments\PaymentManager;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /** Keep a subscriber who takes the offer: apply the discount, or ask for help. */
@@ -50,7 +50,7 @@ final readonly class AcceptCancellationOffer
             if ($offer === CancellationOffer::Discount) {
                 $this->payments->driver($subscription->gateway)->applyRetentionDiscount($subscription, (int) $available->percentOff, (int) $available->months);
             } else {
-                Log::warning("{$workspace->name} asked for help instead of cancelling", ['workspace_id' => $workspace->id, 'requested_by' => $user->email, 'comment' => $comment]);
+                event(new CancellationHelpRequested($workspace, $user, $comment, $subscription->plan?->slug));
             }
 
             $record = SubscriptionCancellation::query()->create([

@@ -72,6 +72,7 @@ return [
         'workspace_usage_high' => true,
         'margin_floor' => true,
         'recommendations_new' => true,
+        'cancellation_help_requested' => true,
     ],
 
     /*
