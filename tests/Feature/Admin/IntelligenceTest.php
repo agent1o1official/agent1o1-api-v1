@@ -93,7 +93,7 @@ it('says when ai spend will reach the platform daily budget', function (): void 
 });
 
 it('records forecasts nightly and judges them on what really happened', function (): void {
-    $this->travelTo(now()->startOfDay()->addHour());
+    $this->travelTo(today()->addHour());
     $madeOn = now()->toDateString();
 
     $this->artisan('super-admin:record-forecasts')->assertSuccessful();
