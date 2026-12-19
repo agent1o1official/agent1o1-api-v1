@@ -33,18 +33,19 @@ final readonly class SendBuilderMessage
      * Send it, getting the pending reply.
      *
      * @param  ?array{nodes?: list<string>, credentials?: list<string>}  $context
+     * @param  list<string>  $attachments  workspace files sent with it
      *
      * @throws BuilderConflict
      * @throws InsufficientCredits
      * @throws ValidationException
      */
-    public function handle(WorkflowBuilderSession $session, User $sender, string $message, BuilderMessageMode $mode = BuilderMessageMode::Build, ?array $context = null, ?string $modelCatalogId = null): WorkflowBuilderMessage
+    public function handle(WorkflowBuilderSession $session, User $sender, string $message, BuilderMessageMode $mode = BuilderMessageMode::Build, ?array $context = null, ?string $modelCatalogId = null, array $attachments = []): WorkflowBuilderMessage
     {
         $session->assertEditable();
         $this->creditGate->assertCanSpend($session->workspace);
         $this->models->assertAvailableFor($session->workspace_id, $sender->id);
 
-        [$userMessage, $reply] = DB::transaction(function () use ($session, $sender, $message, $mode, $context, $modelCatalogId): array {
+        [$userMessage, $reply] = DB::transaction(function () use ($session, $sender, $message, $mode, $context, $modelCatalogId, $attachments): array {
             WorkflowBuilderSession::query()->whereKey($session->id)->lockForUpdate()->first();
             $session->failStaleReplies();
 
@@ -52,7 +53,7 @@ final readonly class SendBuilderMessage
                 throw BuilderConflict::replyInProgress();
             }
 
-            $userMessage = $session->messages()->create(['role' => 'user', 'mode' => $mode, 'context' => $context, 'model_catalog_id' => $modelCatalogId, 'user_id' => $sender->id, 'content' => $message]);
+            $userMessage = $session->messages()->create(['role' => 'user', 'mode' => $mode, 'context' => $context, 'model_catalog_id' => $modelCatalogId, 'user_id' => $sender->id, 'content' => $message, 'attachments' => $attachments === [] ? null : array_values(array_unique($attachments))]);
             $reply = $session->messages()->create(['role' => 'assistant', 'mode' => $mode, 'content' => '', 'processing_status' => BuilderMessageStatus::Pending]);
             $session->forceFill(['last_activity_at' => now()])->save();
 

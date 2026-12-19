@@ -33,6 +33,7 @@ final class BuilderMessageResource extends JsonResource
             'content' => $this->content,
             'actions' => $this->actions,
             'context' => $this->context,
+            'attachments' => $this->attachments ?? [],
             'processing_status' => $this->processing_status->value,
             'error_message' => $this->error_message,
             'user_id' => $this->user_id,

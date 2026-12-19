@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Requests\Workflows;
 
 use App\Enums\Workflows\BuilderMessageMode;
+use App\Rules\Artifacts\MessageFiles;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/** Validate a builder message, with the steps and accounts it picked. */
+/** Validate a builder message, with the steps, accounts and files it picked. */
 final class StoreBuilderMessageRequest extends FormRequest
 {
     /**
@@ -21,7 +22,7 @@ final class StoreBuilderMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'message' => ['required', 'string', 'max:10000'],
+            'message' => ['required_without_all:files,attachments', 'nullable', 'string', 'max:10000'],
             'mode' => ['nullable', Rule::enum(BuilderMessageMode::class)],
             'model_catalog_id' => ['nullable', 'uuid', Rule::exists('model_catalog', 'id')->where('is_active', true)->where('is_internal', false)],
             'context' => ['nullable', 'array:nodes,credentials'],
@@ -33,6 +34,7 @@ final class StoreBuilderMessageRequest extends FormRequest
             }],
             'context.credentials' => ['array', 'max:20'],
             'context.credentials.*' => ['uuid', 'distinct'],
+            ...MessageFiles::rules(),
         ];
     }
 }

@@ -22,11 +22,12 @@ use Override;
  * @property BuilderMessageStatus $processing_status
  * @property ?list<array<string, mixed>> $actions
  * @property ?array{nodes?: list<string>, credentials?: list<string>} $context
+ * @property ?list<string> $attachments the workspace files sent with it
  * @property-read WorkflowBuilderSession $session
  * @property-read ?User $user
  * @property-read ?ModelCatalog $modelCatalog
  */
-#[Fillable(['session_id', 'draft_version_id', 'user_id', 'model_catalog_id', 'role', 'mode', 'content', 'actions', 'context', 'processing_status', 'error_message'])]
+#[Fillable(['session_id', 'draft_version_id', 'user_id', 'model_catalog_id', 'role', 'mode', 'content', 'actions', 'context', 'attachments', 'processing_status', 'error_message'])]
 class WorkflowBuilderMessage extends Model
 {
     use HasUuids;
@@ -90,6 +91,7 @@ class WorkflowBuilderMessage extends Model
             'processing_status' => BuilderMessageStatus::class,
             'actions' => 'array',
             'context' => 'array',
+            'attachments' => 'array',
         ];
     }
 }

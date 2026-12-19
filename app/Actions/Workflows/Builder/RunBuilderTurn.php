@@ -13,6 +13,7 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Services\Runs\LiveEvents;
+use App\Services\Runtime\Context\PromptFiles;
 use App\Services\Workflows\Builder\BuilderModels;
 use App\Services\Workflows\Builder\DraftDiff;
 use App\Services\Workflows\Builder\MessageReferences;
@@ -44,6 +45,7 @@ final readonly class RunBuilderTurn
         private BuilderModels $models,
         private MessageReferences $references,
         private LiveEvents $stream,
+        private PromptFiles $files,
     ) {}
 
     /** Run the turn. */
@@ -120,7 +122,7 @@ final readonly class RunBuilderTurn
     private function stream(WorkflowBuilderSession $session, WorkflowBuilderMessage $userMessage, WorkflowBuilderMessage $reply, array $providers): array
     {
         $prompt = implode("\n\n", array_filter([$userMessage->content, $this->references->describe($userMessage)]));
-        $stream = new WorkflowBuilderAgent($session, $userMessage->id, $userMessage->user, $userMessage->mode)->stream($prompt, provider: $providers);
+        $stream = new WorkflowBuilderAgent($session, $userMessage->id, $userMessage->user, $userMessage->mode)->stream($prompt, $this->files->forIds($userMessage->attachments ?? [], $session->workspace_id), provider: $providers);
 
         $text = '';
         $buffer = '';

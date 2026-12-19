@@ -11,12 +11,16 @@ use App\Enums\Workflows\BuilderSessionStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Workflows\BuilderActivity;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
 
@@ -64,6 +68,21 @@ it('builds a draft through the agent tools, streams the reply and records what c
     Event::assertDispatched(BuilderActivity::class, fn (BuilderActivity $event): bool => $event->type === 'status' && $event->payload['status'] === 'completed');
 
     $this->getJson("{$this->base}/{$session->id}")->assertOk()->assertJsonCount(2, 'data.session.messages')->assertJsonPath('data.session.draft_graph.nodes.0.key', 'read');
+});
+
+it('reads the files sent with a builder message', function (): void {
+    Storage::fake(config()->string('artifacts.disk'));
+    WorkflowBuilderAgent::fake(['Started.', 'I read your spec.']);
+    $session = WorkflowBuilderSession::query()->findOrFail($this->postJson($this->base, ['title' => 'Digest', 'prompt' => 'Read my feed'])->assertCreated()->json('data.session.id'));
+
+    $this->post("{$this->base}/{$session->id}/messages", ['files' => [UploadedFile::fake()->createWithContent('spec.md', 'Send a digest every Monday.')]], ['Accept' => 'application/json'])
+        ->assertCreated();
+
+    $sent = $session->messages()->where('role', 'user')->latest()->latest('id')->firstOrFail();
+    expect($sent->attachments)->toHaveCount(1)
+        ->and(Artifact::query()->findOrFail($sent->attachments[0])->filename)->toBe('spec.md');
+    WorkflowBuilderAgent::assertPrompted(fn (AgentPrompt $prompt): bool => count($prompt->attachments) === 1);
+    $this->getJson("{$this->base}/{$session->id}/messages")->assertOk()->assertJsonPath('data.messages.2.attachments', $sent->attachments);
 });
 
 it('syncs the canvas, refuses a stale copy, and undoes to a snapshot', function (): void {

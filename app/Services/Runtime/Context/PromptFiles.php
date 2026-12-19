@@ -39,7 +39,18 @@ final readonly class PromptFiles
      */
     public function for(Message $message, string $workspaceId): array
     {
-        $ids = $message->attachments ?? [];
+        return $this->forIds($message->attachments ?? [], $workspaceId);
+    }
+
+    /**
+     * Get the workspace files with these ids, in that order.
+     *
+     * @param  list<string>  $ids
+     *
+     * @return list<Image|Document>
+     */
+    public function forIds(array $ids, string $workspaceId): array
+    {
 
         if ($ids === []) {
             return [];
