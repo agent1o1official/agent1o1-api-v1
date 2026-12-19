@@ -13,6 +13,9 @@ return [
     | default for AI operations when no explicit provider is provided
     | for the operation. This should be any provider defined below.
     |
+    | `transcription_model` picks the transcription model; empty uses the
+    | provider's default.
+    |
     */
 
     'default' => 'openai',
@@ -51,6 +54,9 @@ return [
     | Below are each of your AI providers defined for this application. Each
     | represents an AI provider and API key combination which can be used
     | to perform tasks like text, image, and audio creation via agents.
+    |
+    | Gemini embeddings are stored at 768 dimensions instead of the default
+    | 3,072, which keeps stored chunks a quarter of the size.
     |
     */
 
@@ -114,7 +120,6 @@ return [
             'key' => env('GEMINI_API_KEY'),
             'url' => env('GEMINI_URL', 'https://generativelanguage.googleapis.com/v1beta/'),
             'models' => [
-                // Gemini embeddings default to 3,072 dimensions. 768 keeps stored chunks a quarter of the size.
                 'embeddings' => ['dimensions' => (int) env('GEMINI_EMBEDDINGS_DIMENSIONS', 768)],
             ],
         ],
@@ -222,17 +227,17 @@ return [
     |--------------------------------------------------------------------------
     |
     | How a model call becomes credits. A call is billed at its real dollar
-    | cost from the model_prices table (credit_value_usd in billing.php),
+    | cost from the model_prices table (`credit_value_usd` in billing.php),
     | plus compute time and a fee for running it. A call on the workspace's
     | own key pays no model cost, only compute and its own fee rate.
     |
-    | price_enforcement decides what a call on the platform's key does when
-    | its price isn't verified: off, warn (runs and is counted) or enforce
-    | (refused). A model with no price is billed at the dearest price of its
-    | cost tier, or unpriced_fallback per million tokens ("flat" mode always
-    | uses the fallback), so a missing price overcharges instead of losing
-    | money. Super admins can change both from spend controls. Cached tokens without their own
-    | price are billed at the input price times cache_price_fallback.
+    | `price_enforcement` decides what a call on the platform's key does when
+    | its price isn't verified: "off", "warn" (runs and is counted) or
+    | "enforce" (refused). A model with no price is billed at the dearest
+    | price of its cost tier, or `unpriced_fallback` per million tokens, so a
+    | missing price overcharges instead of losing money. Cached tokens without
+    | their own price are billed at the input price times
+    | `cache_price_fallback`.
     |
     */
 
@@ -247,6 +252,7 @@ return [
             'input' => (float) env('AI_UNPRICED_INPUT_PER_MTOK', 15.0),
             'output' => (float) env('AI_UNPRICED_OUTPUT_PER_MTOK', 75.0),
         ],
+
         'cache_price_fallback' => [
             'read' => (float) env('AI_CACHE_READ_MULTIPLIER', 1.0),
             'write' => (float) env('AI_CACHE_WRITE_MULTIPLIER', 1.0),

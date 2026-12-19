@@ -14,6 +14,9 @@ return [
     | location for this type of information, allowing packages to have
     | a conventional file to locate the various service credentials.
     |
+    | Healthchecks.io expects a ping from the scheduler every minute; leave
+    | `healthchecks.scheduler_url` empty to switch it off.
+    |
     */
 
     'postmark' => [

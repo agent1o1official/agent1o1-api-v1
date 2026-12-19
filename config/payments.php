@@ -6,15 +6,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Currency and Default Gateway
+    | Currency
     |--------------------------------------------------------------------------
     |
-    | Prices are charged in one currency. The default gateway is offered first
-    | when a customer hasn't picked one; any enabled gateway can be chosen.
+    | Prices are charged in this one currency, whichever gateway the customer
+    | picks.
     |
     */
 
     'currency' => strtolower((string) env('BILLING_CURRENCY', 'usd')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Default Gateway
+    |--------------------------------------------------------------------------
+    |
+    | The gateway offered first when a customer hasn't picked one; any enabled
+    | gateway can be chosen.
+    |
+    */
 
     'default_gateway' => env('BILLING_DEFAULT_GATEWAY', 'stripe'),
 
@@ -23,10 +33,10 @@ return [
     | Gateways
     |--------------------------------------------------------------------------
     |
-    | "enabled" lets a gateway take new payments. A gateway with keys keeps
-    | serving the subscriptions and webhooks of customers already on it,
-    | even while switched off. Razorpay subscriptions need a finite number
-    | of cycles ("total_count"); after the last one the customer renews.
+    | `enabled` lets a gateway take new payments. A gateway with keys keeps
+    | serving the subscriptions and webhooks of customers already on it, even
+    | while switched off. Razorpay subscriptions need a finite number of
+    | cycles (`total_count`); after the last one the customer renews.
     |
     */
 

@@ -19,12 +19,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Free Credits, Trials and Abuse Checks
+    | Free Credits
     |--------------------------------------------------------------------------
     |
-    | Who receives free and trial credits. abuse.enforcement is "enforce" to
-    | apply the checks, "shadow" to record what they would deny without
-    | denying it, or "off". disposable_domains lists throwaway email domains.
+    | Who receives the free plan's monthly credits. With `one_per_owner`, only
+    | the owner's first workspace gets them, and `require_verified_email`
+    | waits for a verified address.
     |
     */
 
@@ -33,11 +33,32 @@ return [
         'require_verified_email' => (bool) env('BILLING_FREE_CREDITS_REQUIRE_VERIFIED_EMAIL', true),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Trials
+    |--------------------------------------------------------------------------
+    |
+    | How often a free trial can be started: once per user, once per card, and
+    | never on a prepaid card.
+    |
+    */
+
     'trials' => [
         'one_per_user' => (bool) env('BILLING_TRIALS_ONE_PER_USER', true),
         'one_per_card' => (bool) env('BILLING_TRIALS_ONE_PER_CARD', true),
         'block_prepaid_cards' => (bool) env('BILLING_TRIALS_BLOCK_PREPAID_CARDS', true),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Abuse Checks
+    |--------------------------------------------------------------------------
+    |
+    | `enforcement` is "enforce" to apply the free-credit checks, "shadow" to
+    | record what they would deny without denying it, or "off".
+    | `disposable_domains` lists throwaway email domains.
+    |
+    */
 
     'abuse' => [
         'enforcement' => env('FREE_CREDIT_ENFORCEMENT', 'enforce'),
@@ -54,8 +75,8 @@ return [
     | Reminders
     |--------------------------------------------------------------------------
     |
-    | How many days before a trial turns into a charge, or paid time runs
-    | out, owners and admins are reminded.
+    | How many days before a trial turns into a charge, or paid time runs out,
+    | owners and admins are reminded.
     |
     */
 
@@ -87,9 +108,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | A workspace on a plan with credit overage can keep running past zero
-    | credits, up to its limit (never above default_limit), and is billed
-    | after the period ends at credit_value_usd per credit. Totals under
-    | minimum_invoice_cents wait for the next run.
+    | credits, up to its limit (never above `default_limit`), and is billed
+    | after the period ends at `credit_value_usd` per credit. Totals under
+    | `minimum_invoice_cents` wait for the next run.
     |
     */
 
@@ -100,22 +121,40 @@ return [
         'credit_value_usd' => (float) env('BILLING_OVERAGE_CREDIT_VALUE_USD', 0.0065),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Referral Visits
+    |--------------------------------------------------------------------------
+    |
+    | How many days a referral link visit is kept before it is pruned.
+    |
+    */
+
     'referral_visits_keep_days' => (int) env('BILLING_REFERRAL_VISITS_KEEP_DAYS', 90),
 
     /*
     |--------------------------------------------------------------------------
-    | Payment Fees And Margin Floor
+    | Payment Fees
     |--------------------------------------------------------------------------
     |
-    | payment_fee_rate is the share of each payment the card processor keeps,
-    | so margins are worked out on revenue net of it. A plan, price or pack
-    | whose net price leaves less than margin_floor.rate after what its
-    | credits can cost is refused; a lifetime price is spread over
-    | lifetime_months. billing:margin-check reports anything on sale below it.
+    | The share of each payment the card processor keeps, so margins are
+    | worked out on revenue net of it.
     |
     */
 
     'payment_fee_rate' => (float) env('BILLING_PAYMENT_FEE_RATE', 0.03),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Margin Floor
+    |--------------------------------------------------------------------------
+    |
+    | A plan, price or pack whose net price leaves less than `rate` after what
+    | its credits can cost is refused; a lifetime price is spread over
+    | `lifetime_months`. `billing:margin-check` reports anything on sale below
+    | it.
+    |
+    */
 
     'margin_floor' => [
         'enabled' => (bool) env('BILLING_MARGIN_FLOOR_ENABLED', true),
@@ -140,25 +179,44 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | AI Cost Guardrails
+    | Credit Value
     |--------------------------------------------------------------------------
     |
-    | credit_value_usd is what one credit costs us. Spend is measured in
-    | credits at that value until the AI area reports provider cost.
-    | kill_switch is "off", "free_and_trial" or "everyone". The free tier
-    | budget caps what free and trial credits may cost in a day; the platform
-    | budget pauses free and trial usage when reached, and everyone at
-    | platform_hard_stop_ratio times the budget.
+    | What one credit costs us, in USD. Spend is measured in credits at this
+    | value until the AI area reports provider cost.
     |
     */
 
     'credit_value_usd' => (float) env('BILLING_CREDIT_VALUE_USD', 0.005),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Credit Holds
+    |--------------------------------------------------------------------------
+    |
+    | Credits held while an assistant reply or an AI call is running, so the
+    | balance check sees work in flight. A hold expires after
+    | `expire_after_minutes`.
+    |
+    */
 
     'holds' => [
         'assistant_reply' => (int) env('BILLING_HOLD_ASSISTANT_REPLY', 15),
         'ai_call' => (int) env('BILLING_HOLD_AI_CALL', 5),
         'expire_after_minutes' => (int) env('BILLING_HOLD_EXPIRES_MINUTES', 30),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI Cost Guardrails
+    |--------------------------------------------------------------------------
+    |
+    | `kill_switch` is "off", "free_and_trial" or "everyone". The free tier
+    | budget caps what free and trial credits may cost in a day; the platform
+    | budget pauses free and trial usage when reached, and everyone at
+    | `platform_hard_stop_ratio` times the budget.
+    |
+    */
 
     'guardrails' => [
         'enabled' => (bool) env('BILLING_GUARDRAILS_ENABLED', true),
@@ -174,8 +232,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | A monthly subscriber cancelling because of price is offered
-    | discount_percent off for discount_months, at most once per
-    | offer_cooldown_months. Set the percent to 0 to never offer it.
+    | `discount_percent` off for `discount_months`, at most once per
+    | `offer_cooldown_months`. Set the percent to 0 to never offer it.
     |
     */
 
@@ -187,12 +245,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Gateway Plan Ids
+    | Stripe Plan IDs
     |--------------------------------------------------------------------------
     |
-    | The Stripe prices and Razorpay plans behind each paid plan, read by
-    | PlanSeeder when it creates the plans. They live here because env()
-    | returns null once the config is cached.
+    | The Stripe prices and products behind each paid plan, read by PlanSeeder
+    | when it creates the plans. They live here because env() returns null
+    | once the config is cached.
     |
     */
 
@@ -215,14 +273,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Razorpay Plan Ids
+    | Razorpay Plan IDs
     |--------------------------------------------------------------------------
     |
-    | The Razorpay Plan (`plan_...`) behind each paid plan's recurring
-    | intervals, seeded into `plans.razorpay_plan_id_*` by `database/setup/
-    | plans.php`. Create each in the Razorpay dashboard (Subscriptions >
-    | Plans) with the same amount and currency as the plan's `price_*`. A
-    | lifetime purchase needs none: Razorpay charges it as a plain order.
+    | The Razorpay Plan behind each paid plan's recurring intervals. Create
+    | each in the Razorpay dashboard with the same amount and currency as the
+    | plan's price. A lifetime purchase needs none: Razorpay charges it as a
+    | plain order.
     |
     */
 
@@ -278,7 +335,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | The cheapest plan that may use a model of each cost tier, unless the
-    | model names its own minimum plan. Tiers not listed are open to every plan.
+    | model names its own minimum plan. Tiers not listed are open to every
+    | plan.
     |
     */
 

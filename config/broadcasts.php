@@ -6,12 +6,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Read-only maintenance
+    | Read-Only Maintenance
     |--------------------------------------------------------------------------
     |
     | While a published maintenance notice that blocks writes is open, member
-    | requests that change something get a 503. These paths stay open: sign-in,
-    | webhooks from payment gateways, apps and channels, and the admin panel.
+    | requests that change something get a 503. These paths stay open:
+    | sign-in, webhooks from payment gateways, apps and channels, and the
+    | admin panel.
     |
     */
 
@@ -21,7 +22,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Changelog areas
+    | Changelog Areas
     |--------------------------------------------------------------------------
     |
     | The parts of the product a changelog entry can be filed under, so

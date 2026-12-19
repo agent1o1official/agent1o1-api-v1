@@ -6,14 +6,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Model spend watching
+    | Platform Spend Budget
     |--------------------------------------------------------------------------
     |
-    | Thresholds the spend guard reports on: the platform's daily provider
-    | spend against a budget, a workspace costing far more than usual, and a
-    | paying workspace costing nearly what it pays. A free or trial workspace
-    | that spikes is paused until the end of the day while auto_throttle is on;
-    | a paying one is only reported. With no thresholds set it says nothing.
+    | The spend guard reports the platform's daily provider spend against
+    | `daily_usd`, warning at `warn_ratio` of it. With no budget set it says
+    | nothing.
     |
     */
 
@@ -21,6 +19,18 @@ return [
         'daily_usd' => is_numeric(env('MODEL_DAILY_BUDGET_USD')) ? (float) env('MODEL_DAILY_BUDGET_USD') : null,
         'warn_ratio' => (float) env('MODEL_BUDGET_WARN_RATIO', 0.8),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Workspace Spend
+    |--------------------------------------------------------------------------
+    |
+    | A workspace costing far more than usual (`spike_factor` times its usual
+    | spend, once past `spike_min_usd`), or a paying workspace costing nearly
+    | what it pays, is reported. A free or trial workspace that spikes is
+    | paused until the end of the day while `auto_throttle` is on.
+    |
+    */
 
     'workspace' => [
         'daily_usd' => is_numeric(env('MODEL_WORKSPACE_DAILY_USD')) ? (float) env('MODEL_WORKSPACE_DAILY_USD') : null,
@@ -34,13 +44,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Provider service level targets
+    | Provider Service Level Targets
     |--------------------------------------------------------------------------
     |
     | What a provider route should manage: the share of calls that succeed,
     | the share that fail over to another route, and the 95th percentile
-    | latency. Routes with fewer than min_calls in the window are not judged.
-    | Live operations marks misses and the provider_slo_breach alert fires.
+    | latency. Routes with fewer than `min_calls` in the window are not
+    | judged.
     |
     */
 
@@ -51,6 +61,17 @@ return [
         'min_calls' => (int) env('MODEL_SLO_MIN_CALLS', 20),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Price Sync
+    |--------------------------------------------------------------------------
+    |
+    | `models:sync-prices` reads a public list of model prices (OpenRouter's
+    | by default) to fill in missing ones, and reports verified prices that
+    | no longer match it.
+    |
+    */
+
     'price_sync' => [
         'enabled' => (bool) env('MODEL_PRICE_SYNC_ENABLED', true),
         'feed_url' => env('MODEL_PRICE_SYNC_FEED_URL', 'https://openrouter.ai/api/v1/models'),
@@ -58,11 +79,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Abuse risk list
+    | Abuse Risk List
     |--------------------------------------------------------------------------
     |
-    | A workspace that pays nothing shows on the abuse list once its AI use
-    | in the last week passes either mark.
+    | A workspace that pays nothing shows on the abuse list once its AI use in
+    | the last week passes either mark.
     |
     */
 
@@ -73,7 +94,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Admin analyst
+    | Admin Analyst
     |--------------------------------------------------------------------------
     |
     | The model catalogue entry the admin analyst runs on. Its calls are the

@@ -56,6 +56,17 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Frontend URL
+    |--------------------------------------------------------------------------
+    |
+    | This URL is where the single-page frontend is served. It is used when
+    | the API builds links that people open in the browser, such as email
+    | verification, password reset and OAuth return pages.
+    |
+    */
+
     'frontend_url' => env('APP_FRONTEND_URL', 'http://localhost:5173'),
 
     /*

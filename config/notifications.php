@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 return [
 
+    /*
+    |--------------------------------------------------------------------------
+    | Retention
+    |--------------------------------------------------------------------------
+    |
+    | How many days read and unread inbox notifications, and delivery records,
+    | are kept before they are pruned.
+    |
+    */
+
     'retention' => [
         'read_days' => (int) env('NOTIFICATIONS_READ_RETENTION_DAYS', 90),
         'unread_days' => (int) env('NOTIFICATIONS_UNREAD_RETENTION_DAYS', 180),
@@ -16,7 +26,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Webhook, Slack and Discord channels a workspace sends notifications to.
-    | A channel that fails disable_after_failures times in a row is switched
+    | A channel that fails `disable_after_failures` times in a row is switched
     | off. Webhooks are signed: the signature header carries "sha256=" and an
     | HMAC of "{timestamp}.{body}" with the channel's signing secret.
     |

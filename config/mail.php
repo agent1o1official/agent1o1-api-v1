@@ -119,11 +119,10 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Design
+    | Markdown Mail
     |--------------------------------------------------------------------------
     |
-    | Every email is drawn with the theme in resources/views/vendor/mail and
-    | shows this brand. The logo must be a full address a mail app can open.
+    | Every email is drawn with the theme in resources/views/vendor/mail.
     |
     */
 
@@ -131,6 +130,16 @@ return [
         'theme' => env('MAIL_MARKDOWN_THEME', 'agent1o1'),
         'paths' => [resource_path('views/vendor/mail')],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Email Branding
+    |--------------------------------------------------------------------------
+    |
+    | The brand every email shows. The logo must be a full address a mail app
+    | can open.
+    |
+    */
 
     'brand' => [
         'name' => env('MAIL_BRAND_NAME', 'Agent1o1'),

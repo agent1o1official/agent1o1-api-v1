@@ -26,6 +26,10 @@ return [
     | used by your application. An example configuration is provided for
     | each backend supported by Laravel. You're also free to add more.
     |
+    | Workflow steps run on `redis-workflows`, kept off `default` so a big
+    | loop can't hold up replies and mail. Its `retry_after` must stay above
+    | the step job's 120s timeout, or a slow step would run twice.
+    |
     | Drivers: "sync", "database", "beanstalkd", "sqs", "redis",
     |          "deferred", "background", "failover", "null"
     |
@@ -84,8 +88,6 @@ return [
             'after_commit' => false,
         ],
 
-        // Playbook steps and the moves between them, kept off `default` so a big loop can't hold up replies and mail.
-        // retry_after must stay above the step job's 120s timeout, or a slow step would run twice.
         'redis-workflows' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
@@ -115,6 +117,47 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Long-Running Job Connection
+    |--------------------------------------------------------------------------
+    |
+    | The connection long AI turns and other long jobs are dispatched on. On
+    | Redis that's `redis-long`, whose `retry_after` is longer than their
+    | timeouts; any other driver keeps the default connection.
+    |
+    */
+
+    'long_running_connection' => env('LONG_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-long' : env('QUEUE_CONNECTION', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Queue Lanes
+    |--------------------------------------------------------------------------
+    |
+    | Under Horizon each busy area gets its own queue, so a flood of channel
+    | replies, trigger events, a broadcast or long AI turns can't hold up the
+    | rest. AI turns stay on the long-running connection. Without Redis every
+    | job keeps its connection's default queue.
+    |
+    */
+
+    'lanes' => (bool) env('QUEUE_LANES', env('QUEUE_CONNECTION', 'database') === 'redis')
+        ? ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']
+        : [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Workflow Connection
+    |--------------------------------------------------------------------------
+    |
+    | The connection workflow steps run on: `redis-workflows` on Redis,
+    | otherwise the default connection.
+    |
+    */
+
+    'workflows_connection' => env('WORKFLOWS_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-workflows' : env('QUEUE_CONNECTION', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
     | Job Batching
     |--------------------------------------------------------------------------
     |
@@ -123,21 +166,6 @@ return [
     | connection and table which has been defined by your application.
     |
     */
-
-    'long_running_connection' => env('LONG_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-long' : env('QUEUE_CONNECTION', 'database')),
-
-    /*
-    | Under Horizon each busy area gets its own queue, so a flood of channel
-    | replies, trigger events, a broadcast or long AI turns can't hold up the
-    | rest. AI turns stay on the long-running connection. Without Redis every
-    | job keeps its connection's default queue.
-    */
-
-    'lanes' => (bool) env('QUEUE_LANES', env('QUEUE_CONNECTION', 'database') === 'redis')
-        ? ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']
-        : [],
-
-    'workflows_connection' => env('WORKFLOWS_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database') === 'redis' ? 'redis-workflows' : env('QUEUE_CONNECTION', 'database')),
 
     'batching' => [
         'database' => env('DB_CONNECTION', 'sqlite'),

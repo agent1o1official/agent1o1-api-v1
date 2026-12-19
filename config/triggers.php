@@ -8,28 +8,46 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Circuit breaker
+    | Circuit Breaker
     |--------------------------------------------------------------------------
     |
     | A trigger switches itself off, and its owners are told, after this many
-    | failed events in a row, or this many dropped without running. A trigger
-    | may set its own failure limit within the range.
+    | failed events in a row.
     |
     */
 
     'failures_before_disable' => (int) env('TRIGGERS_FAILURES_BEFORE_DISABLE', 3),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Failure Limit Range
+    |--------------------------------------------------------------------------
+    |
+    | A trigger may set its own failure limit within this range.
+    |
+    */
+
     'max_failures_range' => [1, 20],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Skipped Events
+    |--------------------------------------------------------------------------
+    |
+    | A trigger also switches itself off after this many events in a row are
+    | dropped without running.
+    |
+    */
 
     'skips_before_disable' => (int) env('TRIGGERS_SKIPS_BEFORE_DISABLE', 25),
 
     /*
     |--------------------------------------------------------------------------
-    | Storm detector and holding events
+    | Storm Detector
     |--------------------------------------------------------------------------
     |
-    | More events in a minute than the limit switch a trigger off. A trigger
-    | that waits for quiet still runs once its oldest held event is this old.
+    | More events in a minute than `max_events_per_minute` switch a trigger
+    | off, so a loop upstream can't start thousands of runs.
     |
     */
 
@@ -38,27 +56,76 @@ return [
         'max_events_per_minute' => (int) env('TRIGGERS_STORM_MAX_EVENTS_PER_MINUTE', 300),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Waiting for Quiet
+    |--------------------------------------------------------------------------
+    |
+    | A trigger that waits for quiet still runs once its oldest held event is
+    | `max_wait_seconds` old.
+    |
+    */
+
     'debounce' => [
         'max_wait_seconds' => (int) env('TRIGGERS_DEBOUNCE_MAX_WAIT_SECONDS', 3600),
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Webhooks
+    | Webhook Rate Limit
     |--------------------------------------------------------------------------
     |
-    | POST /api/hooks/{token}: the token is the whole of the auth, so a leaked
-    | or hammered URL stays cheap. Only the allowed headers are ever stored.
+    | `POST /api/hooks/{token}` is authenticated by its token alone, so each
+    | token may be called this many times per minute, keeping a leaked or
+    | hammered URL cheap.
     |
     */
 
     'hook_rate_limit_per_minute' => (int) env('TRIGGERS_HOOK_RATE_LIMIT_PER_MINUTE', 120),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Webhook Body Size
+    |--------------------------------------------------------------------------
+    |
+    | Webhook bodies larger than this many kilobytes are refused before
+    | anything is parsed or stored.
+    |
+    */
+
     'max_webhook_body_kb' => (int) env('TRIGGERS_MAX_WEBHOOK_BODY_KB', 1024),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Payload Snippet
+    |--------------------------------------------------------------------------
+    |
+    | How much of a webhook's raw body an event keeps for display.
+    |
+    */
 
     'payload_snippet_chars' => (int) env('TRIGGERS_PAYLOAD_SNIPPET_CHARS', 5000),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Synchronous Responses
+    |--------------------------------------------------------------------------
+    |
+    | The longest a webhook that answers with its run's result may wait for
+    | the run, in seconds.
+    |
+    */
+
     'max_sync_wait_seconds' => (int) env('TRIGGERS_MAX_SYNC_WAIT_SECONDS', 25),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Stored Headers
+    |--------------------------------------------------------------------------
+    |
+    | The only webhook request headers ever stored on an event.
+    |
+    */
 
     'allowed_headers' => [
         'X-Notion-Signature',
@@ -74,17 +141,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Schedules and stuck events
+    | Schedules
     |--------------------------------------------------------------------------
     |
-    | triggers:run-due fires each schedule whose next run has arrived. A slot
-    | missed while the scheduler was down still fires once if it is recent
-    | enough; older ones are skipped. Events left queued or running past
-    | their grace period are put back on the queue by triggers:retry-stuck.
+    | `triggers:run-due` fires each schedule whose next run has arrived. A
+    | slot missed while the scheduler was down still fires once if it is no
+    | older than this many minutes; older ones are skipped.
     |
     */
 
     'schedule_catch_up_minutes' => (int) env('TRIGGERS_SCHEDULE_CATCH_UP_MINUTES', 10),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Stuck Events
+    |--------------------------------------------------------------------------
+    |
+    | Events left queued or running past these grace periods are put back on
+    | the queue by `triggers:retry-stuck`.
+    |
+    */
 
     'stuck' => [
         'queued_after_minutes' => (int) env('TRIGGERS_STUCK_QUEUED_AFTER_MINUTES', 10),
@@ -94,31 +170,83 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Polling
+    | Polling Interval
     |--------------------------------------------------------------------------
     |
-    | Plain URLs and app readers switched on as triggers. No trigger polls more
-    | often than the minimum or its plan allows; one poll looks at a capped
-    | number of items. A "deleted" trigger keeps at most max_tracked ids to
-    | notice what went missing; a longer list is refused. A quiet trigger waits one more interval for every few
-    | empty polls, up to a multiple. A temporary error (a rate limit, a 5xx)
-    | only counts toward the breaker after many in a row.
+    | How often a plain URL or an app reader switched on as a trigger is
+    | polled, unless it sets its own interval.
     |
     */
 
     'poll_every_minutes' => (int) env('TRIGGERS_POLL_EVERY_MINUTES', 15),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Minimum Polling Interval
+    |--------------------------------------------------------------------------
+    |
+    | No trigger polls more often than this, or than its plan allows.
+    |
+    */
+
     'min_poll_interval_minutes' => (int) env('TRIGGERS_MIN_POLL_INTERVAL_MINUTES', 1),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Items per Poll
+    |--------------------------------------------------------------------------
+    |
+    | How many items one poll looks at; the rest wait for the next poll.
+    |
+    */
+
     'poll_max_items' => (int) env('TRIGGERS_POLL_MAX_ITEMS', 100),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Deleted-Item Triggers
+    |--------------------------------------------------------------------------
+    |
+    | A "deleted" trigger keeps at most `max_tracked` ids to notice what went
+    | missing; a longer list is refused.
+    |
+    */
 
     'removal' => [
         'max_tracked' => (int) env('TRIGGERS_REMOVAL_MAX_TRACKED', 2000),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Poll Lock
+    |--------------------------------------------------------------------------
+    |
+    | How long a poll holds its trigger's lock if the worker dies mid-poll.
+    |
+    */
+
     'poll_lock_seconds' => (int) env('TRIGGERS_POLL_LOCK_SECONDS', 600),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Poll Timeout
+    |--------------------------------------------------------------------------
+    |
+    | The longest one poll job may run, in seconds.
+    |
+    */
+
     'poll_timeout_seconds' => (int) env('TRIGGERS_POLL_TIMEOUT_SECONDS', 55),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Adaptive Polling
+    |--------------------------------------------------------------------------
+    |
+    | A quiet trigger waits one more interval for every `after_empty_polls`
+    | empty polls in a row, up to `max_multiplier` intervals.
+    |
+    */
 
     'adaptive_poll' => [
         'enabled' => (bool) env('TRIGGERS_ADAPTIVE_POLL', true),
@@ -126,21 +254,52 @@ return [
         'max_multiplier' => (int) env('TRIGGERS_ADAPTIVE_POLL_MAX', 4),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Transient Poll Failures
+    |--------------------------------------------------------------------------
+    |
+    | A temporary error (a rate limit, a 5xx) only counts toward the circuit
+    | breaker after this many in a row.
+    |
+    */
+
     'poll_transient_failures_before_count' => (int) env('TRIGGERS_POLL_TRANSIENT_FAILURES_BEFORE_COUNT', 30),
 
     /*
     |--------------------------------------------------------------------------
-    | Instant delivery
+    | Push Reconciliation
     |--------------------------------------------------------------------------
     |
-    | A polling trigger whose provider pushes its changes only polls this often,
-    | to catch anything push missed. Pushed events are kept a few days.
+    | A polling trigger whose provider pushes its changes only polls this
+    | often, to catch anything push missed.
     |
     */
 
     'push_reconcile_poll_minutes' => (int) env('TRIGGERS_PUSH_RECONCILE_POLL_MINUTES', 15),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Pushed Event Retention
+    |--------------------------------------------------------------------------
+    |
+    | How many days events pushed by providers are kept.
+    |
+    */
+
     'provider_events_retention_days' => (int) env('TRIGGERS_PROVIDER_EVENTS_RETENTION_DAYS', 7),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Instant Delivery
+    |--------------------------------------------------------------------------
+    |
+    | Per-provider switches for push delivery; off, a trigger polls instead.
+    | Apps connected with the member's own bot or key are on by default. Slack
+    | needs a signing secret, and Gmail and Google Forms a Pub/Sub topic and
+    | verification token.
+    |
+    */
 
     'push' => [
         'telegram' => ['enabled' => (bool) env('TRIGGERS_PUSH_TELEGRAM_ENABLED', true)],
@@ -205,37 +364,88 @@ return [
             'enabled' => (bool) env('TRIGGERS_PUSH_LINEAR_ENABLED', false),
             'max_age_seconds' => 300,
         ],
+
         'jira' => ['enabled' => (bool) env('TRIGGERS_PUSH_JIRA_ENABLED', false)],
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Firing
+    | Fire Timeout
     |--------------------------------------------------------------------------
     |
-    | Each event starts its run in a queued job, retried with backoff. A
-    | trigger or workspace over its concurrency cap waits and tries again.
+    | Each event starts its run in a queued job, which may run this many
+    | seconds.
     |
     */
 
     'fire_timeout_seconds' => (int) env('TRIGGERS_FIRE_TIMEOUT_SECONDS', 55),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Fire Retries
+    |--------------------------------------------------------------------------
+    |
+    | How many exceptions a firing may throw before its event is marked
+    | failed.
+    |
+    */
+
     'fire_max_exceptions' => (int) env('TRIGGERS_FIRE_MAX_EXCEPTIONS', 5),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Fire Backoff
+    |--------------------------------------------------------------------------
+    |
+    | Seconds to wait before each retry of a failed firing.
+    |
+    */
+
     'fire_backoff_seconds' => [10, 30, 90, 300, 900],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Fire Lock
+    |--------------------------------------------------------------------------
+    |
+    | One firing per event at a time. `release_after_seconds` is how soon a
+    | blocked copy retries; `expire_after_seconds` frees a lock whose worker
+    | died.
+    |
+    */
 
     'fire_lock' => [
         'release_after_seconds' => (int) env('TRIGGERS_FIRE_LOCK_RELEASE_AFTER_SECONDS', 30),
         'expire_after_seconds' => (int) env('TRIGGERS_FIRE_LOCK_EXPIRE_AFTER_SECONDS', 300),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Concurrent Runs
+    |--------------------------------------------------------------------------
+    |
+    | Runs one workspace may have going at once through its triggers. A
+    | trigger or workspace over its cap waits and tries again.
+    |
+    */
+
     'max_concurrent_runs_per_workspace' => (int) env('TRIGGERS_MAX_CONCURRENT_RUNS_PER_WORKSPACE', 25),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Concurrency Release
+    |--------------------------------------------------------------------------
+    |
+    | How many seconds an event over the concurrency cap waits before it tries
+    | again.
+    |
+    */
 
     'concurrency_release_seconds' => (int) env('TRIGGERS_CONCURRENCY_RELEASE_SECONDS', 15),
 
     /*
     |--------------------------------------------------------------------------
-    | Retention
+    | Event Retention
     |--------------------------------------------------------------------------
     |
     | Events older than this are deleted; a polling trigger's are emptied
@@ -244,6 +454,15 @@ return [
     */
 
     'events_retention_days' => (int) env('TRIGGERS_EVENTS_RETENTION_DAYS', 30),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Prune Chunk
+    |--------------------------------------------------------------------------
+    |
+    | How many event rows are deleted at a time.
+    |
+    */
 
     'prune_chunk' => (int) env('TRIGGERS_PRUNE_CHUNK', 1000),
 

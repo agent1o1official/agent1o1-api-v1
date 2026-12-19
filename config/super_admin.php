@@ -6,7 +6,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Master switch
+    | Master Switch
     |--------------------------------------------------------------------------
     |
     | The one and only on/off switch for the whole Super Admin panel. Off (the
@@ -23,16 +23,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | URL prefix and host
+    | URL Prefix
     |--------------------------------------------------------------------------
     |
-    | Routes live under `/api/{prefix}`. Setting a host serves them only on
-    | that domain (e.g. an admin-only deployment hostname); leave it empty to
-    | answer on every host the application is reachable on.
+    | Super Admin routes are registered under `/api/{prefix}`.
     |
     */
 
     'prefix' => 'super-admin/v1',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Host
+    |--------------------------------------------------------------------------
+    |
+    | Setting a host serves the Super Admin routes only on that domain, such
+    | as an admin-only deployment hostname. Leave it empty to answer on every
+    | host the application is reachable on.
+    |
+    */
 
     'host' => env('SUPER_ADMIN_HOST'),
 

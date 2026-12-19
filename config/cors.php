@@ -4,12 +4,27 @@ declare(strict_types=1);
 
 return [
 
+    /*
+    |--------------------------------------------------------------------------
+    | Cross-Origin Resource Sharing (CORS) Configuration
+    |--------------------------------------------------------------------------
+    |
+    | Here you may configure your settings for cross-origin resource sharing
+    | or "CORS". This determines what cross-origin operations may execute
+    | in web browsers. You are free to adjust these settings as needed.
+    |
+    | To learn more: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+    |
+    | The Super Admin frontend's origins are added to `allowed_origins` only
+    | while the panel is switched on (`config/super_admin_security.php`
+    | documents the variable).
+    |
+    */
+
     'paths' => ['api/*'],
 
     'allowed_methods' => ['*'],
 
-    // The Super Admin frontend's origins are added only while the panel is
-    // switched on (`config/super_admin_security.php` documents the variable).
     'allowed_origins' => array_values(array_unique(array_filter(array_map(
         trim(...),
         explode(',', implode(',', [
