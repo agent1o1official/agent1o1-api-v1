@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Intelligence;
 
+use App\Data\Ai\ModelRates;
 use App\Enums\Ai\ModelPriceStatus;
 use App\Enums\Ai\PriceEnforcement;
 use App\Exceptions\Admin\AdminRefused;
@@ -22,6 +23,7 @@ use App\Services\Admin\Models\SuperAdminModelService;
 use App\Services\Admin\Pricing\MarginFloor;
 use App\Services\Ai\Catalog\ModelPrices;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Contracts\Database\Query\Builder;
 
 /**
  * Suggestions worked out from the data: customers who cost more than they pay, prices nobody verified, routes that keep failing, workspaces about to run dry, abuse, prices under the margin floor, models that lose money, free tier and budget overruns, internal features on premium models and models that barely use the prompt cache.
@@ -317,10 +319,10 @@ final readonly class Recommendations
     {
         $best = null;
 
-        foreach (ModelRoute::query()->where('is_enabled', true)->whereHas('modelCatalog', fn ($query) => $query->where('is_active', true)->where('cost_tier', 1))->with('modelCatalog')->get() as $route) {
+        foreach (ModelRoute::query()->where('is_enabled', true)->whereHas('modelCatalog', fn (Builder $query) => $query->where('is_active', true)->where('cost_tier', 1))->with('modelCatalog')->get() as $route) {
             $rates = $this->prices->for($route->execution_provider, $route->execution_model_id);
 
-            if ($rates === null) {
+            if (! $rates instanceof ModelRates) {
                 continue;
             }
 

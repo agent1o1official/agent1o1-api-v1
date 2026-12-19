@@ -12,6 +12,7 @@ use App\Services\Ai\Routing\RoutePlanner;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Time how long planning where a model call runs takes, on this catalogue's real chains: with no key, a workspace key and a chosen source. Nothing is gated on the numbers. */
 #[Signature('models:bench-routing {--iterations=5000 : Calls planned per case}')]
@@ -23,7 +24,7 @@ final class BenchRoutingCommand extends Command
     {
         $chains = [];
 
-        foreach (ModelCatalog::query()->where('is_active', true)->with(['routes' => fn ($query) => $query->where('is_enabled', true)->orderBy('priority')])->get() as $model) {
+        foreach (ModelCatalog::query()->where('is_active', true)->with(['routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)->orderBy('priority')])->get() as $model) {
             $routes = $model->routes;
             $first = $routes->first();
 

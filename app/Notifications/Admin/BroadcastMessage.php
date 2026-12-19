@@ -22,11 +22,11 @@ use Override;
  */
 final class BroadcastMessage extends AppNotification
 {
-    private string $channel;
+    private readonly string $channel;
 
-    private bool $marketing;
+    private readonly bool $marketing;
 
-    private ?string $summary;
+    private readonly ?string $summary;
 
     /**
      * Create a new notification instance.
