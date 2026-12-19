@@ -113,7 +113,7 @@ final readonly class AgentToolbox
 
         return array_values(array_filter([
             $isCustomer ? new HandOffTool($conversation) : null,
-            $conversation->source === ConversationSource::Test && $conversation->user_id !== null ? new AskUserTool : null,
+            ($conversation->source === ConversationSource::Test && $conversation->user_id !== null) || ($conversation->source === ConversationSource::Channel && $conversation->channel_conversation_id !== null) ? new AskUserTool : null,
             $mode === AgentAutonomy::Plan && $conversation->source !== ConversationSource::Eval ? new SubmitPlanTool($conversation) : null,
         ]));
     }

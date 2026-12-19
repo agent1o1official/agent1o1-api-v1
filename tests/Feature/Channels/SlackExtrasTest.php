@@ -244,6 +244,22 @@ it('points to the app for an agent\'s held action when the account doesn\'t allo
         ->and(json_encode($card['blocks'] ?? []))->not->toContain('agent:approve:');
 });
 
+it('asks the agent\'s question in the thread and takes a typed reply as the answer', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), 'Let me know.', 'Going with Pro.']);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> upgrade me']);
+
+    $question = collect(slackCalls('chat.postMessage'))->first(fn (array $call): bool => str_starts_with($call['text'], 'Which plan?'));
+    $approval = Approval::query()->sole();
+    expect($question['text'])->toContain('2. Pro')
+        ->and(json_encode($question['blocks'] ?? []))->toContain("agent:answer:{$approval->id}:1");
+
+    slackEvent($this, ['type' => 'message', 'channel' => 'C1', 'thread_ts' => '1.0', 'ts' => '1.1', 'text' => '2']);
+
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and(last(slackCalls('chat.postMessage'))['text'])->toBe('Going with Pro.');
+});
+
 it('lets a second agent answer only in the channels it is given, with the default one everywhere else', function (): void {
     RuntimeAgent::fake(['From support.', 'From sales.']);
     $deploy = fn (array $body) => $this->postJson("{$this->api}/agents/{$this->agents[1]->id}/deployments", ['channel_account_id' => $this->account->id, ...$body]);
