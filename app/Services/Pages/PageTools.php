@@ -30,11 +30,9 @@ final readonly class PageTools implements ToolSource
             return [];
         }
 
-        $role = $session->workspace->roleOf($user);
-
         return [
-            ...($role?->has(Permission::PageView) === true ? [new ListPagesTool($session)] : []),
-            ...($role?->has(Permission::PageManage) === true ? [new MakePageTool($session), new PublishPageTool($session)] : []),
+            ...($session->workspace->allows($user, Permission::PageView) ? [new ListPagesTool($session)] : []),
+            ...($session->workspace->allows($user, Permission::PageManage) ? [new MakePageTool($session), new PublishPageTool($session)] : []),
         ];
     }
 }

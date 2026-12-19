@@ -10,18 +10,17 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\UsagePeriods;
 
 /**
- * Mark granted plans past their end as expired, and resize each workspace's allowance to the plan it has left.
+ * Close the fixed-term plan grants whose time has run out.
+ *
+ * A lapsed grant stops entitling at once, but the month's allowance was sized while it was live, so it is resized here instead of at the next period.
  */
 final readonly class ExpirePlanGrants
 {
-    /**
-     * Create a new action instance.
-     */
-    public function __construct(private UsagePeriods $usagePeriods) {}
+    public function __construct(
+        private UsagePeriods $usagePeriods,
+    ) {}
 
-    /**
-     * Handle the grants that ended and get how many expired.
-     */
+    /** Expire every lapsed grant once and get how many there were. */
     public function handle(): int
     {
         $expired = 0;
@@ -31,7 +30,12 @@ final readonly class ExpirePlanGrants
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now())
             ->eachById(function (PlanGrant $grant) use (&$expired): void {
-                $grant->update(['status' => PlanGrantStatus::Expired]);
+                $claimed = PlanGrant::query()->whereKey($grant->id)->where('status', PlanGrantStatus::Active)->update(['status' => PlanGrantStatus::Expired]);
+
+                if ($claimed === 0) {
+                    return;
+                }
+
                 $this->usagePeriods->sync(Workspace::query()->findOrFail($grant->workspace_id));
                 $expired++;
             });

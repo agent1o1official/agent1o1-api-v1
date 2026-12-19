@@ -183,7 +183,7 @@ final readonly class EvalRuns
         $run->refresh();
 
         if ($claimed && $run->regressed && $run->trigger !== EvalRunTrigger::Manual) {
-            $managers = $run->workspace->members()->with('user')->get()->map->user->filter(fn (?User $user): bool => $user instanceof User && ($run->workspace->roleOf($user)?->has(Permission::AgentManage) ?? false));
+            $managers = $run->workspace->members()->with('user')->get()->map->user->filter(fn (?User $user): bool => $user instanceof User && $run->workspace->allows($user, Permission::AgentManage));
             $this->notify->handle($managers->values(), new AgentEvalRegressed($run->load(['suite', 'agent', 'version'])));
         }
     }

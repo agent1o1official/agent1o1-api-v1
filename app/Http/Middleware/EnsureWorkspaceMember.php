@@ -25,7 +25,7 @@ final class EnsureWorkspaceMember
 
         abort_unless($workspace instanceof Workspace && $user instanceof User, 404);
         abort_if($workspace->isSuspended(), 403, 'This workspace has been suspended.');
-        abort_if($workspace->roleOf($user) === null, 403, 'You are not a member of this workspace.');
+        abort_if(! $workspace->isMember($user), 403, 'You are not a member of this workspace.');
 
         return $next($request);
     }

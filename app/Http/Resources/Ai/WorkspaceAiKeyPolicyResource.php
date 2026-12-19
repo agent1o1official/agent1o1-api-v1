@@ -27,7 +27,7 @@ final class WorkspaceAiKeyPolicyResource extends JsonResource
             'platform_usage' => $this->platform_usage->value,
             'allow_personal_keys' => $this->allow_personal_keys,
             'team_keys_cover_personal_assistants' => $this->team_keys_cover_personal_assistants,
-            'can_manage' => $user instanceof User && (Workspace::query()->find($this->workspace_id)?->roleOf($user)?->has(Permission::AiCredentialManage) ?? false),
+            'can_manage' => $user instanceof User && (Workspace::query()->find($this->workspace_id)?->allows($user, Permission::AiCredentialManage) ?? false),
             'updated_at' => $this->updated_at,
         ];
     }

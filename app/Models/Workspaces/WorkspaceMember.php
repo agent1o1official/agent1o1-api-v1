@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
 
 /**
  * A user's place in a workspace, with their role.
@@ -21,6 +22,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class WorkspaceMember extends Model
 {
     use HasUuids;
+
+    /** Forget the member's cached role whenever it changes. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saved(self::forgetCachedRole(...));
+        static::deleted(self::forgetCachedRole(...));
+    }
 
     /**
      * Get the workspace.
@@ -40,6 +49,12 @@ class WorkspaceMember extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** Forget the member's cached role, so their next request reads it again. */
+    private static function forgetCachedRole(self $member): void
+    {
+        Workspace::forgetRoleOf($member->workspace_id, $member->user_id);
     }
 
     /**

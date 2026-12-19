@@ -22,15 +22,13 @@ Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->with
 
 Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:expire-plan-grants')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+
+Schedule::command('billing:sync-ended-trials')->hourly()->onOneServer()->withoutOverlapping();
+
 Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
 
-Schedule::command('billing:expire-trials')->hourly()->onOneServer()->withoutOverlapping();
-
-Schedule::command('billing:expire-plan-grants')->hourly()->onOneServer()->withoutOverlapping();
-
 Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer();
-
-Schedule::command('model-catalog:retire-due')->hourly()->onOneServer()->withoutOverlapping();
 
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
 
@@ -97,6 +95,8 @@ Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->w
 Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 
 Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
+
+Schedule::command('models:retire-due')->dailyAt('03:50')->onOneServer()->withoutOverlapping();
 
 Schedule::command('models:sync-prices')->dailyAt('03:40')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_operations.price_sync.enabled'));
 

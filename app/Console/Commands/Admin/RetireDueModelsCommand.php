@@ -9,8 +9,8 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-/** Retire the models whose retirement date has come, moving what uses them to their replacement; run hourly. */
-#[Signature('model-catalog:retire-due')]
+/** Retire the models whose retirement date has come, moving what uses them to their replacement. */
+#[Signature('models:retire-due')]
 #[Description('Retire models whose retirement date has come and move their users to the replacement')]
 final class RetireDueModelsCommand extends Command
 {

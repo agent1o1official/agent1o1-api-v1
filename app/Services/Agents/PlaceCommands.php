@@ -47,7 +47,7 @@ final readonly class PlaceCommands
 
         $member = $this->member($conversation, $inbound);
 
-        if (! $member instanceof User || ! ($deployment->workspace->roleOf($member)?->has(Permission::AgentManage) ?? false)) {
+        if (! $member instanceof User || ! $deployment->workspace->allows($member, Permission::AgentManage)) {
             return false;
         }
 

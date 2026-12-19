@@ -46,7 +46,7 @@ final readonly class RunWorkflowSlackStep implements SlackStepHandler
         $account = $step->account;
         $member = $this->slack->memberFor($account, Cast::string($inputs['asked_by'] ?? null));
 
-        if (! $member instanceof User || ! ($account->workspace->roleOf($member)?->has(Permission::WorkflowTrigger) ?? false)) {
+        if (! $member instanceof User || ! $account->workspace->allows($member, Permission::WorkflowTrigger)) {
             throw new SlackStepRefused('The person in "Asked by" must be a member of the workspace who can run workflows, with the same email in Slack.');
         }
 

@@ -46,7 +46,7 @@ final class WorkspaceModelSettingsController extends Controller
         return [
             'default_model_catalog_id' => $settings->default_model_catalog_id,
             'allowed_model_catalog_ids' => $settings->allowed_model_catalog_ids,
-            'can_manage' => $workspace->roleOf($user)?->has(Permission::WorkspaceUpdate) ?? false,
+            'can_manage' => $workspace->allows($user, Permission::WorkspaceUpdate),
         ];
     }
 }

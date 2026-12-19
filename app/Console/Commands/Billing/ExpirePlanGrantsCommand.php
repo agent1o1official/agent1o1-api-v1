@@ -9,15 +9,15 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-/** Mark granted plans past their end as expired and shrink the allowance they gave. */
+/** Expire fixed-term plan grants whose time has run out and resize their workspaces' allowance. */
 #[Signature('billing:expire-plan-grants')]
-#[Description('Expire granted plans that are past their end')]
+#[Description('Expire lapsed fixed-term plan grants and resize their workspaces\' allowance')]
 final class ExpirePlanGrantsCommand extends Command
 {
     /** Execute the console command. */
-    public function handle(ExpirePlanGrants $expire): int
+    public function handle(ExpirePlanGrants $expirePlanGrants): int
     {
-        $this->components->info("{$expire->handle()} plan grants expired.");
+        $this->components->info("Expired {$expirePlanGrants->handle()} plan grants.");
 
         return self::SUCCESS;
     }

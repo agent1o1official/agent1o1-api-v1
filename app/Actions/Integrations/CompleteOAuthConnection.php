@@ -44,7 +44,7 @@ final readonly class CompleteOAuthConnection
             throw new ConnectorFailed('This connection was started from a different account. Sign in as that account, or start again.');
         }
 
-        if (! ($pending->workspace->roleOf($user)?->has(Permission::ConnectorManage) ?? false)) {
+        if (! $pending->workspace->allows($user, Permission::ConnectorManage)) {
             throw new ConnectorFailed("You can't connect apps in this workspace any more. Ask an admin.");
         }
 

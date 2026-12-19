@@ -7,6 +7,7 @@ namespace App\Models\Workspaces;
 use App\Enums\Billing\Feature;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Workspaces\Permission;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\User;
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 use Override;
 
 /**
@@ -40,6 +42,11 @@ class Workspace extends Model
 {
     /** @use HasFactory<WorkspaceFactory> */
     use HasFactory, HasUuids, SoftDeletes;
+
+    /**
+     * How long a member's role stays cached; every change through `WorkspaceMember` clears it at once.
+     */
+    private const int ROLE_CACHE_SECONDS = 300;
 
     /**
      * The model's default values for attributes.
@@ -253,7 +260,47 @@ class Workspace extends Model
             return Role::Owner;
         }
 
-        return once(fn (): ?Role => $this->members()->where('user_id', $user->id)->first()?->role);
+        return once(fn (): ?Role => Role::tryFrom($this->cachedRoleValue($user)));
+    }
+
+    /** Determine whether the user is a member here, the owner included. */
+    public function isMember(User $user): bool
+    {
+        return $this->roleOf($user) instanceof Role;
+    }
+
+    /** Determine whether the user's role here allows the permission. */
+    public function allows(User $user, Permission $permission): bool
+    {
+        return $this->roleOf($user)?->has($permission) ?? false;
+    }
+
+    /** Forget the cached role of a member, after it changes. */
+    public static function forgetRoleOf(string $workspaceId, string $userId): void
+    {
+        Cache::forget(self::roleCacheKey($workspaceId, $userId));
+    }
+
+    /** Get the member's stored role value, or an empty string when they are not a member. */
+    private function cachedRoleValue(User $user): string
+    {
+        $key = self::roleCacheKey($this->id, $user->id);
+        $value = Cache::get($key);
+
+        if (is_string($value)) {
+            return $value;
+        }
+
+        $value = $this->members()->where('user_id', $user->id)->first()?->role->value ?? '';
+        Cache::put($key, $value, self::ROLE_CACHE_SECONDS);
+
+        return $value;
+    }
+
+    /** Get the cache key of a member's role. */
+    private static function roleCacheKey(string $workspaceId, string $userId): string
+    {
+        return "workspaces:{$workspaceId}:roles:{$userId}";
     }
 
     /** Determine whether workflow changes need a review before they go live: switched on, and the plan includes it. */

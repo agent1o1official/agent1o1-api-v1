@@ -4,9 +4,12 @@ declare(strict_types=1);
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Workspaces\Role;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminToken;
+use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Workspaces\Workspace;
 use App\Services\Admin\Auth\SuperAdminTokens;
 use App\Services\Admin\Setup\SetupSyncer;
 use Illuminate\Support\Facades\Http;
@@ -86,6 +89,15 @@ function fakePayments(array $stripeResponses = []): FakeStripeHttpClient
     Http::preventStrayRequests();
 
     return $stripe;
+}
+
+/** Add a new user to the workspace with the role, and return them. */
+function workspaceMember(Workspace $workspace, Role $role = Role::Member): User
+{
+    $user = User::factory()->create();
+    $workspace->members()->create(['user_id' => $user->id, 'role' => $role, 'joined_at' => now()]);
+
+    return $user;
 }
 
 /** Make a super admin with two-factor set up. */

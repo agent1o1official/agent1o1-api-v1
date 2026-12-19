@@ -32,6 +32,6 @@ final class WorkspacePolicy
     /** Determine whether the user's role here has the permission; used as Gate::authorize('perform', [$workspace, $permission]). */
     public function perform(User $user, Workspace $workspace, Permission $permission): bool
     {
-        return $workspace->roleOf($user)?->has($permission) ?? false;
+        return $workspace->allows($user, $permission);
     }
 }

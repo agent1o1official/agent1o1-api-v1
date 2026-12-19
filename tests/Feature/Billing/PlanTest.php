@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Billing\ActivatePlanGrant;
 use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\SubscriptionStatus;
@@ -89,4 +90,20 @@ it('expires a granted plan past its end and shrinks the allowance back to the pl
     expect($grant->fresh()?->status)->toBe(PlanGrantStatus::Expired)
         ->and($kept->fresh()?->status)->toBe(PlanGrantStatus::Active)
         ->and($period->fresh()?->credits_limit)->toBe(Plan::query()->where('slug', 'free')->value('credits_monthly'));
+});
+
+it('shrinks the allowance back once a fixed-term plan grant runs out', function (): void {
+    $workspace = Workspace::factory()->create();
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+    $grant = PlanGrant::query()->create(['workspace_id' => $workspace->id, 'plan_id' => $pro->id, 'source' => PlanGrantSource::Manual, 'status' => PlanGrantStatus::Pending, 'price_cents' => 0, 'currency' => 'USD', 'expires_at' => now()->addHour()]);
+    resolve(ActivatePlanGrant::class)->handle($grant);
+
+    expect(resolve(UsagePeriods::class)->current($workspace)->credits_limit)->toBe($pro->credits_monthly);
+
+    $this->travel(2)->hours();
+    $this->artisan('billing:expire-plan-grants')->assertSuccessful();
+    $this->artisan('billing:expire-plan-grants')->expectsOutputToContain('Expired 0 plan grants.');
+
+    expect($grant->refresh()->status)->toBe(PlanGrantStatus::Expired)
+        ->and(resolve(UsagePeriods::class)->current($workspace->refresh())->credits_limit)->not->toBe($pro->credits_monthly);
 });

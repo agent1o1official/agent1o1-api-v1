@@ -103,7 +103,7 @@ final readonly class ReflectionReviews
         $settings->update(['reviewed_until' => $until]);
 
         if ($saved > 0) {
-            $managers = $agent->workspace->members()->with('user')->get()->map->user->filter(fn (?User $member): bool => $member instanceof User && ($agent->workspace->roleOf($member)?->has(Permission::AgentManage) ?? false));
+            $managers = $agent->workspace->members()->with('user')->get()->map->user->filter(fn (?User $member): bool => $member instanceof User && $agent->workspace->allows($member, Permission::AgentManage));
             $this->notify->handle($managers->values(), new AgentReflectionsReady($run->load('agent')));
         }
 

@@ -24,7 +24,9 @@ final readonly class DeleteWorkspace
 
             $this->recordAuditEvent->handle($workspace, AuditAction::WorkspaceDeleted, $workspace, ['name' => $workspace->name]);
 
-            $workspace->members()->delete();
+            foreach ($workspace->members()->get() as $member) {
+                $member->delete();
+            }
             $workspace->delete();
         });
     }

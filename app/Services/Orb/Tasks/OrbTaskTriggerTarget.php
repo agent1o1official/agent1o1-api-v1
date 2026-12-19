@@ -54,7 +54,7 @@ final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, Private
 
         return $task instanceof Task
             && $task->isActive()
-            && ($task->workspace->roleOf($task->user)?->has(Permission::AssistantUse) ?? false)
+            && $task->workspace->allows($task->user, Permission::AssistantUse)
             && (filled($trigger->config['run_once_at'] ?? null) || ! OrbSettings::schedulesPaused($task->workspace_id, $task->user_id));
     }
 

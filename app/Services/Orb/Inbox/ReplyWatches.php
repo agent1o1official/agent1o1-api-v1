@@ -62,7 +62,7 @@ final readonly class ReplyWatches
     /** Settle a watch whose date has come; a mailbox that can't be read leaves it for the next check. */
     public function check(ReplyWatch $watch): void
     {
-        if (! ($watch->workspace->roleOf($watch->user)?->has(Permission::AssistantUse) ?? false)) {
+        if (! $watch->workspace->allows($watch->user, Permission::AssistantUse)) {
             $watch->update(['status' => ReplyWatchStatus::Stopped]);
 
             return;
