@@ -29,13 +29,18 @@ final readonly class Forecasts
     }
 
     /**
-     * Project the platform's daily AI spend, in cents.
+     * Project the platform's daily AI spend in cents, with the first day it reaches the platform's daily budget when one is set.
      *
-     * @return array{history_days: int, projected: list<array{date: string, value: int}>}
+     * @return array{history_days: int, projected: list<array{date: string, value: int}>, daily_budget: ?int, budget_reached_on: ?string}
      */
     public function aiSpend(int $ahead): array
     {
-        return ['history_days' => 30, 'projected' => $this->project($this->dailySpend(30), $ahead)];
+        $projected = $this->project($this->dailySpend(30), $ahead);
+        $budgetUsd = Cast::float(config('billing.guardrails.platform_daily_budget_usd', 0));
+        $budget = $budgetUsd > 0 ? (int) round($budgetUsd * 100) : null;
+        $reached = $budget === null ? null : array_find($projected, fn (array $point): bool => $point['value'] >= $budget);
+
+        return ['history_days' => 30, 'projected' => $projected, 'daily_budget' => $budget, 'budget_reached_on' => $reached['date'] ?? null];
     }
 
     /**

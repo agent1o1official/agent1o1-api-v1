@@ -78,6 +78,18 @@ it('forecasts revenue and spend ahead', function (): void {
     $this->getJson('/api/super-admin/v1/intelligence/calls', superAdminHeaders(superAdmin(SuperAdminRole::Support)))->assertOk();
 });
 
+it('says when ai spend will reach the platform daily budget', function (): void {
+    $this->getJson('/api/super-admin/v1/intelligence/forecasts/spend?days=7', $this->headers)->assertOk()
+        ->assertJsonPath('data.daily_budget', null)
+        ->assertJsonPath('data.budget_reached_on', null);
+
+    config()->set('billing.guardrails.platform_daily_budget_usd', 1);
+
+    $this->getJson('/api/super-admin/v1/intelligence/forecasts/spend?days=7', $this->headers)->assertOk()
+        ->assertJsonPath('data.daily_budget', 100)
+        ->assertJsonPath('data.budget_reached_on', now()->addDay()->toDateString());
+});
+
 it('breaks economics down by day, model, feature and customer, and forecasts margin and accuracy', function (): void {
     AiCallEvent::query()->create(['occurred_at' => now(), 'workspace_id' => $this->free->id, 'feature' => 'orb', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude', 'status' => 'ok', 'latency_ms' => 900, 'provider_cost_usd' => 0.5, 'price_status' => 'verified']);
 
