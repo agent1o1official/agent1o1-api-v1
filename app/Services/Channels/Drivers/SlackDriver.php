@@ -11,6 +11,7 @@ use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
+use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -47,7 +48,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload, ShowsActivity
 {
     private const string API = 'https://slack.com/api/';
 
@@ -347,6 +348,19 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
         $user = $email === '' ? null : User::query()->where('email', Str::lower($email))->whereNotNull('email_verified_at')->first();
 
         return $user instanceof User && $account->workspace->isMember($user) ? $user : null;
+    }
+
+    /** React with 👀 to the message that was picked up; the Agents panel shows its own "is thinking…" instead. */
+    public function showPickedUp(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        $channel = Cast::string($conversation->context['channel'] ?? null);
+        $thread = $conversation->context['thread_ts'] ?? null;
+
+        if ($channel === '' || ($inbound->externalMessageId ?? '') === '' || (is_string($thread) && Cache::has($this->panelKey($conversation->account, $channel, $thread)))) {
+            return;
+        }
+
+        $this->call($conversation->account->credential('bot_token') ?? '', 'reactions.add', ['channel' => $channel, 'timestamp' => $inbound->externalMessageId, 'name' => 'eyes']);
     }
 
     /** Find the workspace member who sent a message, by their Slack profile email. */

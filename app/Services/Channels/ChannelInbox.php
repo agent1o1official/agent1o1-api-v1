@@ -6,6 +6,7 @@ namespace App\Services\Channels;
 
 use App\Contracts\Channels\ChannelDestination;
 use App\Contracts\Channels\IdentifiesMembers;
+use App\Contracts\Channels\ShowsActivity;
 use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -85,6 +86,10 @@ final readonly class ChannelInbox
             return;
         }
 
+        if ($inbound->buttonId === null) {
+            $this->acknowledge($conversation, $inbound);
+        }
+
         try {
             $destination->receive($conversation, $message, $inbound);
         } catch (Throwable $exception) {
@@ -132,5 +137,15 @@ final readonly class ChannelInbox
         $userId = Cache::remember("channels:vouched:{$account->id}:".hash('sha256', $inbound->externalUserId), now()->addDay(), fn (): string => $driver->memberOf($account, $inbound)->id ?? '');
 
         return $userId !== '' ? User::query()->find($userId) : null;
+    }
+
+    /** Show the sender their message was picked up, where the service can; a failure here never stops the reply. */
+    private function acknowledge(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        $driver = $this->channels->for($conversation->account->kind);
+
+        if ($driver instanceof ShowsActivity) {
+            rescue(fn () => $driver->showPickedUp($conversation, $inbound));
+        }
     }
 }

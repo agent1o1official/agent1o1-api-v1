@@ -9,6 +9,7 @@ use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\RoutesByPayload;
+use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -39,7 +40,7 @@ use Throwable;
  * `connect CODE` with a code from the app; replies go through the Bot
  * Connector API, with buttons on a card.
  */
-final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, RoutesByPayload
+final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, RoutesByPayload, ShowsActivity
 {
     public const int CODE_MINUTES = 30;
 
@@ -161,6 +162,13 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
         }
 
         return $this->activity(Cast::string($context['service_url'] ?? null), Cast::string($context['conversation_id'] ?? null), $activity);
+    }
+
+    /** Show typing while the reply is written. */
+    public function showPickedUp(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        $context = $conversation->context ?? [];
+        $this->activity(Cast::string($context['service_url'] ?? null), Cast::string($context['conversation_id'] ?? null), ['type' => 'typing']);
     }
 
     /** Find the workspace member who sent a message, by the email Teams holds for them in the conversation. */

@@ -9,6 +9,7 @@ use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\SendsFiles;
+use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -38,7 +39,7 @@ use Throwable;
  * the group is one conversation (a forum topic its own); with answers_groups
  * off in the account's settings it stays quiet in groups altogether.
  */
-final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, SendsFiles
+final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, SendsFiles, ShowsActivity
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -219,6 +220,20 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
         ], fn (mixed $value): bool => $value !== null));
 
         return Cast::string($response->json('result.message_id'));
+    }
+
+    /** Show typing, and react with 👀 to the message that was picked up. */
+    public function showPickedUp(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        $token = $conversation->account->credential('token') ?? '';
+        $chatId = Cast::string($conversation->context['chat_id'] ?? null);
+        $topic = $conversation->context['topic_id'] ?? null;
+
+        $this->call($token, 'sendChatAction', array_filter(['chat_id' => $chatId, 'action' => 'typing', 'message_thread_id' => $topic === null ? null : (int) Cast::string($topic)], fn (mixed $value): bool => $value !== null));
+
+        if (($inbound->externalMessageId ?? '') !== '') {
+            $this->call($token, 'setMessageReaction', ['chat_id' => $chatId, 'message_id' => (int) $inbound->externalMessageId, 'reaction' => [['type' => 'emoji', 'emoji' => '👀']]]);
+        }
     }
 
     /** Determine whether the file fits the Bot API's upload limit. */

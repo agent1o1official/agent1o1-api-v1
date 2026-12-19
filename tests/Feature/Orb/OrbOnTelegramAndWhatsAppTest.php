@@ -97,7 +97,7 @@ it('links a member on the free plan, answers them there, and takes their decisio
     'whatsapp' => ['whatsapp', ['phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'app_secret' => str_repeat('s', 32)]],
 ]);
 
-it('posts the files Orb made in a turn after its reply on Telegram', function (): void {
+it('shows typing and 👀 on Telegram, then posts the files Orb made in a turn after its reply', function (): void {
     Storage::fake('local');
     config()->set('artifacts.disk', 'local');
     $workspace = Workspace::factory()->create();
@@ -109,5 +109,7 @@ it('posts the files Orb made in a turn after its reply on Telegram', function ()
     writeToOrb($this, $telegram, 2, 'Write me a report');
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/sendDocument'));
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/sendChatAction') && $request['action'] === 'typing');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/setMessageReaction') && $request['message_id'] === 2);
     expect(ChannelMessage::query()->where('payload->artifact_id', '!=', null)->sole()->status)->toBe(ChannelMessageStatus::Sent);
 });
