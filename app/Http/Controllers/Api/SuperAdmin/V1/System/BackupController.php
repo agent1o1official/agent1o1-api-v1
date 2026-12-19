@@ -29,9 +29,9 @@ final readonly class BackupController
         return ApiResponse::success($backup->toArray());
     }
 
-    /** Run one now. */
+    /** Start one now, on the queue. */
     public function store(AdminRequest $request): JsonResponse
     {
-        return ApiResponse::created($this->backups->run($request->admin())->toArray());
+        return ApiResponse::created($this->backups->queue($request->admin())->toArray());
     }
 }

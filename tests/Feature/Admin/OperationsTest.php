@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Jobs\Admin\RunBackupJob;
 use App\Models\Admin\Backup;
 use App\Models\Admin\OperationsTask;
 use App\Notifications\Admin\SecurityAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
@@ -81,4 +83,13 @@ it('seeds the full checklist with links to panel pages, and the sync command add
     expect(OperationsTask::query()->where('key', 'weekly.margins')->value('title'))->toBe('Margins, our way');
     $this->getJson('/api/super-admin/v1/operations', $this->headers)->assertOk()
         ->assertJsonPath('data.tasks.0.target', 'admin-team');
+});
+
+it('runs a backup started from the panel on the queue, and refuses a second while it waits', function (): void {
+    Queue::fake();
+
+    $id = $this->postJson('/api/super-admin/v1/backups', [], $this->headers)->assertCreated()->assertJsonPath('data.status', 'pending')->json('data.id');
+
+    Queue::assertPushed(RunBackupJob::class, fn (RunBackupJob $job): bool => $job->backupId === $id);
+    $this->postJson('/api/super-admin/v1/backups', [], $this->headers)->assertConflict();
 });

@@ -6,6 +6,7 @@ namespace App\Services\Admin\System;
 
 use App\Enums\Admin\BackupStatus;
 use App\Exceptions\Admin\AdminRefused;
+use App\Jobs\Admin\RunBackupJob;
 use App\Models\Admin\Backup;
 use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Audit\AdminAudit;
@@ -29,22 +30,33 @@ final readonly class Backups
     public function __construct(private AdminAudit $audit) {}
 
     /**
-     * Record a backup and run it now; refused while another is running.
+     * Record a backup and run it now, as the scheduled command does; refused while another is running.
      *
      * @throws AdminRefused
      */
     public function run(?SuperAdmin $actor = null): Backup
     {
-        $this->failStale();
+        return $this->perform($this->open($actor));
+    }
 
-        if (Backup::query()->whereIn('status', [BackupStatus::Pending, BackupStatus::Running])->exists()) {
-            throw new AdminRefused('A backup is already running.', 409);
-        }
+    /**
+     * Record a backup and run it on the queue, so a large database doesn't time out the request; refused while another is running.
+     *
+     * @throws AdminRefused
+     */
+    public function queue(SuperAdmin $actor): Backup
+    {
+        $backup = $this->open($actor);
+        dispatch(new RunBackupJob($backup->id));
 
-        $backup = Backup::query()->create(['status' => BackupStatus::Running, 'disk' => config()->string('backups.disk'), 'triggered_by' => $actor?->id, 'started_at' => now()]);
+        return $backup->refresh();
+    }
 
-        if ($actor instanceof SuperAdmin) {
-            $this->audit->record($actor, 'backups.started', $backup);
+    /** Dump, compress, encrypt and store a recorded backup, marking how it went. */
+    public function perform(Backup $backup): Backup
+    {
+        if ($backup->status === BackupStatus::Pending) {
+            $backup->update(['status' => BackupStatus::Running, 'started_at' => now()]);
         }
 
         $path = trim(config()->string('backups.directory'), '/').'/'.now()->format('Y-m-d-His').'-'.$backup->id.'.sql.gz'.($this->password() === null ? '' : '.enc');
@@ -66,6 +78,28 @@ final readonly class Backups
         } catch (Throwable $e) {
             report($e);
             $backup->update(['status' => BackupStatus::Failed, 'error' => Str::limit($e->getMessage(), 2000, ''), 'finished_at' => now()]);
+        }
+
+        return $backup;
+    }
+
+    /**
+     * Record a pending backup, unless one is already under way.
+     *
+     * @throws AdminRefused
+     */
+    private function open(?SuperAdmin $actor): Backup
+    {
+        $this->failStale();
+
+        if (Backup::query()->whereIn('status', [BackupStatus::Pending, BackupStatus::Running])->exists()) {
+            throw new AdminRefused('A backup is already running.', 409);
+        }
+
+        $backup = Backup::query()->create(['status' => BackupStatus::Pending, 'disk' => config()->string('backups.disk'), 'triggered_by' => $actor?->id]);
+
+        if ($actor instanceof SuperAdmin) {
+            $this->audit->record($actor, 'backups.started', $backup);
         }
 
         return $backup;

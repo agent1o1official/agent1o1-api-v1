@@ -13,10 +13,12 @@ use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Notifications\MailDelivery;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
@@ -111,4 +113,19 @@ it('puts busy jobs on their own queues under Horizon and keeps the default queue
         ->and(new SendBroadcastJob('c1')->queue)->toBe('broadcasts')
         ->and(new RunTurnJob('t1')->queue)->toBe('ai')
         ->and(collect(config('horizon.defaults'))->pluck('queue')->flatten()->all())->toContain('channels', 'triggers', 'broadcasts', 'ai');
+});
+
+it('retries failed jobs in bulk by job class, when they failed and text in the error', function (): void {
+    Queue::fake();
+    $failed = fn (string $job, string $error, CarbonInterface $at): string => tap((string) Str::uuid(), fn (string $uuid) => DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'redis', 'queue' => 'default', 'payload' => json_encode(['displayName' => $job, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'data' => []]), 'exception' => $error, 'failed_at' => $at]));
+    $match = $failed('App\\Jobs\\SendThing', 'Timeout talking to Slack', now()->subHour());
+    $otherClass = $failed('App\\Jobs\\OtherThing', 'Timeout talking to Slack', now()->subHour());
+    $otherError = $failed('App\\Jobs\\SendThing', 'Bad payload', now()->subHour());
+    $tooOld = $failed('App\\Jobs\\SendThing', 'Timeout talking to Slack', now()->subDays(3));
+
+    $this->postJson(SYSTEM_API.'/failed-jobs/retry', ['job' => 'SendThing', 'search' => 'Timeout', 'from' => now()->subDay()->toIso8601String(), 'reason' => 'Slack was down for an hour'], $this->headers)
+        ->assertOk()->assertJsonPath('data.retried', 1);
+
+    expect(DB::table('failed_jobs')->pluck('uuid')->sort()->values()->all())->toBe(collect([$otherClass, $otherError, $tooOld])->sort()->values()->all())
+        ->and($match)->not->toBeIn(DB::table('failed_jobs')->pluck('uuid')->all());
 });

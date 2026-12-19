@@ -8,6 +8,7 @@ use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Audit\AdminAudit;
 use App\Services\Integrations\Nodes\Cast;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
@@ -72,17 +73,41 @@ final readonly class FailedJobs
     }
 
     /**
-     * Put many back on their queues, up to the bulk limit, getting how many.
+     * Put many back on their queues, up to the bulk limit, getting how many: by queue, job class, when they failed and text in the error.
+     *
+     * @param  array{job?: ?string, from?: ?CarbonInterface, to?: ?CarbonInterface, search?: ?string}  $filters
      */
-    public function retryAll(SuperAdmin $actor, ?string $queue, string $reason): int
+    public function retryAll(SuperAdmin $actor, ?string $queue, string $reason, array $filters = []): int
     {
-        $ids = DB::table('failed_jobs')->when($queue !== null, fn (Builder $query): Builder => $query->where('queue', $queue))->oldest('failed_at')->limit(config()->integer('super_admin_health.bulk_retry_limit'))->pluck('uuid')->map(fn (mixed $id): string => Cast::string($id))->all();
+        $job = $filters['job'] ?? null;
+        $search = $filters['search'] ?? null;
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        $ids = [];
+        $rows = DB::table('failed_jobs')
+            ->when($queue !== null, fn (Builder $query): Builder => $query->where('queue', $queue))
+            ->when($from !== null, fn (Builder $query): Builder => $query->where('failed_at', '>=', $from))
+            ->when($to !== null, fn (Builder $query): Builder => $query->where('failed_at', '<=', $to))
+            ->when($search !== null, fn (Builder $query): Builder => $query->where('exception', 'like', '%'.str_replace(['%', '_'], '', (string) $search).'%'))
+            ->oldest('failed_at')->cursor();
+
+        foreach ($rows as $row) {
+            $name = Cast::string(Cast::array(json_decode(Cast::string($row->payload ?? ''), true))['displayName'] ?? '');
+
+            if ($job === null || $job === $name || $job === class_basename($name)) {
+                $ids[] = Cast::string($row->uuid ?? '');
+            }
+
+            if (count($ids) >= config()->integer('super_admin_health.bulk_retry_limit')) {
+                break;
+            }
+        }
 
         if ($ids !== []) {
             Artisan::call('queue:retry', ['id' => $ids]);
         }
 
-        $this->audit->record($actor, 'system.failed_jobs.retried', after: ['queue' => $queue, 'count' => count($ids)], reason: $reason);
+        $this->audit->record($actor, 'system.failed_jobs.retried', after: ['queue' => $queue, 'job' => $job, 'search' => $search, 'count' => count($ids)], reason: $reason);
 
         return count($ids);
     }
