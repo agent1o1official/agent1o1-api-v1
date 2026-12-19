@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\Billing\ReferralActivation;
 use App\Models\Billing\ReferralProgram;
+use Illuminate\Validation\Rule;
 use Override;
 
 /** Validate a referral programme's dates, hold and limits. */
@@ -34,6 +36,9 @@ final class ReferralProgramRequest extends AdminRequest
             'block_same_domain' => ['sometimes', 'boolean:strict'],
             'allow_custom_codes' => ['sometimes', 'boolean:strict'],
             'network_daily_limit' => ['sometimes', 'integer', 'min:1', 'max:1000'],
+            'activation_work' => ['sometimes', Rule::enum(ReferralActivation::class)],
+            'activation_min_count' => ['sometimes', 'integer', 'min:1', 'max:1000'],
+            'activation_window_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
         ];
     }
 }

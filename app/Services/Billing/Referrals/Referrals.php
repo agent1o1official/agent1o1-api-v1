@@ -96,7 +96,7 @@ final readonly class Referrals
             $this->reach($referral, ReferralStatus::Pending, ReferralStatus::Verified, 'verified_at', ReferralTrigger::Verified);
         }
 
-        if ($referral->status === ReferralStatus::Verified && ($this->milestones->hasUsed($referral->referred) || $this->milestones->hasPaid($referral->referred))) {
+        if ($referral->status === ReferralStatus::Verified && ($this->milestones->hasActivated($referral) || $this->milestones->hasPaid($referral->referred))) {
             $this->reach($referral, ReferralStatus::Verified, ReferralStatus::Activated, 'activated_at', ReferralTrigger::Activated);
         }
 

@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\ReferralActivation;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralStatus;
 use App\Enums\Billing\SubscriptionStatus;
@@ -140,6 +142,42 @@ it('does not count an unverified account, a trial, or work in a team they only j
     expect($unverified->refresh()->status)->toBe(ReferralStatus::Pending)
         ->and($trial->refresh()->status)->toBe(ReferralStatus::Verified)
         ->and(ReferralReward::query()->exists())->toBeFalse();
+});
+
+/** Charge work of one kind to a workspace the referred person owns. */
+function chargeWork(Referral $referral, string $source, int $times = 1): void
+{
+    $workspace = Workspace::query()->where('owner_id', $referral->referred_id)->first() ?? Workspace::factory()->create(['owner_id' => $referral->referred_id]);
+
+    foreach (range(1, $times) as $piece) {
+        CreditTransaction::query()->create(['workspace_id' => $workspace->id, 'source_type' => $source, 'source_id' => (string) Str::uuid(), 'credits' => 1, 'reason' => 'work']);
+    }
+}
+
+it('activates a referral only once the work its program counts is done, enough times and in time', function (): void {
+    $this->program->update(['activation_work' => ReferralActivation::Chats, 'activation_min_count' => 3, 'activation_window_days' => 7]);
+    $playbooks = joinWith($this->code->code);
+    chargeWork($playbooks, 'node_run', 5);
+    $tooFew = joinWith($this->code->code);
+    chargeWork($tooFew, 'runtime_turn', 2);
+    $late = joinWith($this->code->code);
+    $this->travel(8)->days(fn () => chargeWork($late, 'runtime_turn', 3));
+    $enough = joinWith($this->code->code);
+    chargeWork($enough, 'runtime_turn', 3);
+
+    resolve(Referrals::class)->advanceAll();
+
+    expect($enough->refresh()->status)->toBe(ReferralStatus::Activated)
+        ->and([$playbooks->refresh()->status, $tooFew->refresh()->status, $late->refresh()->status])->each->toBe(ReferralStatus::Verified);
+});
+
+it('lets super admins set what activates a referral, and refuses a rule it does not know', function (): void {
+    $headers = superAdminHeaders(superAdmin(SuperAdminRole::Owner));
+
+    $this->patchJson("/api/super-admin/v1/referrals/programs/{$this->program->id}", ['activation_work' => 'playbooks', 'activation_min_count' => 2, 'activation_window_days' => 30], $headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/referrals/programs/{$this->program->id}", ['activation_work' => 'logins'], $headers)->assertJsonValidationErrors('activation_work');
+
+    expect($this->program->refresh())->activation_work->toBe(ReferralActivation::Playbooks)->activation_min_count->toBe(2)->activation_window_days->toBe(30);
 });
 
 it('never rewards a subscription that was refunded and canceled', function (): void {

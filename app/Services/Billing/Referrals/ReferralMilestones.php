@@ -24,10 +24,18 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class ReferralMilestones
 {
-    /** Determine whether they have used the product: any work charged to a workspace of theirs. */
-    public function hasUsed(User $user): bool
+    /** Determine whether the person who joined did the work their program asks for, in time: enough charged work of the kind it counts, within its window after joining. */
+    public function hasActivated(Referral $referral): bool
     {
-        return CreditTransaction::query()->whereIn('workspace_id', $this->owned($user))->exists();
+        $program = $referral->program;
+        $since = $referral->created_at;
+        $sources = $program->activation_work->sources();
+
+        return CreditTransaction::query()->whereIn('workspace_id', $this->owned($referral->referred))
+            ->when($sources !== null, fn (Builder $query): Builder => $query->whereIn('source_type', $sources ?? []))
+            ->when($since !== null, fn (Builder $query): Builder => $query->where('created_at', '>=', $since))
+            ->when($since !== null && $program->activation_window_days !== null, fn (Builder $query): Builder => $query->where('created_at', '<=', $since?->addDays($program->activation_window_days ?? 0)))
+            ->limit($program->activation_min_count)->count() >= $program->activation_min_count;
     }
 
     /** Determine whether they are paying or have bought something that wasn't refunded; a trial isn't paying. */
