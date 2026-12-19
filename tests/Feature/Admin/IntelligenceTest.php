@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Admin\AdminAnalystAgent;
+use App\Enums\Admin\ForecastKind;
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Ai\PriceEnforcement;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Admin\AdminRecommendation;
+use App\Models\Admin\Forecast;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
@@ -88,6 +90,33 @@ it('says when ai spend will reach the platform daily budget', function (): void 
     $this->getJson('/api/super-admin/v1/intelligence/forecasts/spend?days=7', $this->headers)->assertOk()
         ->assertJsonPath('data.daily_budget', 100)
         ->assertJsonPath('data.budget_reached_on', now()->addDay()->toDateString());
+});
+
+it('records forecasts nightly and judges them on what really happened', function (): void {
+    $this->travelTo(now()->startOfDay()->addHour());
+    $madeOn = now()->toDateString();
+
+    $this->artisan('super-admin:record-forecasts')->assertSuccessful();
+    $this->artisan('super-admin:record-forecasts')->assertSuccessful();
+
+    expect(Forecast::query()->whereDate('made_on', $madeOn)->count())->toBe(60)
+        ->and(Forecast::query()->whereNotNull('actual')->count())->toBe(0);
+
+    $this->travel(8)->days();
+    $this->artisan('super-admin:record-forecasts')->assertSuccessful();
+
+    $nextDay = Forecast::query()->where('kind', ForecastKind::Spend)->whereDate('made_on', $madeOn)->whereDate('target_date', now()->subDays(7)->toDateString())->sole();
+
+    expect($nextDay->actual)->toBe(0)
+        ->and(Forecast::query()->whereDate('made_on', $madeOn)->whereNotNull('actual')->count())->toBe(14)
+        ->and(Forecast::query()->whereDate('made_on', now()->toDateString())->whereNotNull('actual')->count())->toBe(0);
+
+    $this->getJson('/api/super-admin/v1/intelligence/forecasts/accuracy', $this->headers)->assertOk()
+        ->assertJsonPath('data.recorded.2.kind', 'spend')
+        ->assertJsonPath('data.recorded.2.days_ahead', 1)
+        ->assertJsonPath('data.recorded.2.samples', 1)
+        ->assertJsonPath('data.recorded.3.days_ahead', 7)
+        ->assertJsonPath('data.recorded.3.samples', 1);
 });
 
 it('breaks economics down by day, model, feature and customer, and forecasts margin and accuracy', function (): void {
