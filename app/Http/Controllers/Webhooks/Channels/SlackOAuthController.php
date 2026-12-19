@@ -31,18 +31,31 @@ final class SlackOAuthController extends Controller
 
         $workspace = Workspace::query()->find(Cast::string($state['workspace_id'] ?? null));
         $user = User::query()->find(Cast::string($state['user_id'] ?? null));
-        $back = config()->string('app.frontend_url')."/{$workspace?->id}/settings/channels";
+        $back = $this->back($state, $workspace);
 
         if (! $workspace instanceof Workspace || ! $user instanceof User || ! $request->filled('code')) {
-            return redirect()->away("{$back}?slack=cancelled");
+            return redirect()->away($back.'slack=cancelled');
         }
 
         try {
             $install->handle($workspace, $user, $request->string('code')->toString(), route('hooks.channels.slack-oauth'));
         } catch (ChannelConnectFailed $exception) {
-            return redirect()->away("{$back}?slack=".(str_contains($exception->getMessage(), 'another workspace') ? 'taken' : 'failed'));
+            return redirect()->away($back.'slack='.(str_contains($exception->getMessage(), 'another workspace') ? 'taken' : 'failed'));
         }
 
-        return redirect()->away("{$back}?slack=connected");
+        return redirect()->away($back.'slack=connected');
+    }
+
+    /**
+     * Get where to send the member back, ready for the outcome to be added: the app path the install started from, or the channel settings.
+     *
+     * @param  array<array-key, mixed>  $state
+     */
+    private function back(array $state, ?Workspace $workspace): string
+    {
+        $path = Cast::string($state['return_to'] ?? null);
+        $path = preg_match('#^/(?![/\\\\])[^\\\\]*$#', $path) === 1 ? $path : "/{$workspace?->id}/settings/channels";
+
+        return config()->string('app.frontend_url').$path.(str_contains($path, '?') ? '&' : '?');
     }
 }

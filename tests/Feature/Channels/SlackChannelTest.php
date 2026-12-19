@@ -78,6 +78,17 @@ it('connects a member’s own Slack app and reads DMs, mentions, known threads a
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'chat.postMessage') && $request['channel'] === 'C1' && $request['thread_ts'] === '2.0' && $request['blocks'][1]['elements'][0]['value'] === 'ok' && $request->hasHeader('Authorization', 'Bearer xoxb-123'));
 });
 
+it('sends the member back to the app page the Slack install started from, and only to a page in the app', function (): void {
+    Http::fake(['slack.com/api/oauth.v2.access' => Http::response(['ok' => true, 'access_token' => 'xoxb-platform', 'bot_user_id' => 'UBOT', 'team' => ['id' => 'T9', 'name' => 'Globex']])]);
+    $this->postJson("{$this->base}/slack/install", ['return_to' => '//evil.test'])->assertJsonValidationErrors('return_to');
+
+    $link = $this->postJson("{$this->base}/slack/install", ['return_to' => "/{$this->workspace->id}/agents/a1?tab=channels"])->assertOk()->json('data.url');
+    parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+
+    $this->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => $query['state']]))
+        ->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/agents/a1?tab=channels&slack=connected");
+});
+
 it('installs the platform Slack app by OAuth and routes its shared events by team', function (): void {
     Http::fake(['slack.com/api/oauth.v2.access' => Http::response(['ok' => true, 'access_token' => 'xoxb-platform', 'bot_user_id' => 'UBOT', 'team' => ['id' => 'T9', 'name' => 'Globex']])]);
 
