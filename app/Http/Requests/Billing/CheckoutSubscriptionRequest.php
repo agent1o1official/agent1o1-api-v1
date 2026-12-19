@@ -10,6 +10,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Rules\In;
 
 /** Validate a subscription checkout. */
 final class CheckoutSubscriptionRequest extends FormRequest
@@ -17,7 +18,7 @@ final class CheckoutSubscriptionRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<int, ValidationRule|Enum|string>>
+     * @return array<string, array<int, ValidationRule|Enum|In|string>>
      */
     public function rules(): array
     {
@@ -25,6 +26,13 @@ final class CheckoutSubscriptionRequest extends FormRequest
             'plan_id' => ['required', 'uuid', 'exists:plans,id'],
             'interval' => ['required', Rule::enum(BillingInterval::class)],
             'gateway' => ['sometimes', 'nullable', Rule::enum(PaymentGateway::class)],
+            'return_to' => ['sometimes', 'nullable', Rule::in(['onboarding'])],
         ];
+    }
+
+    /** Determine whether a hosted checkout should send the buyer back to the onboarding wizard rather than billing. */
+    public function returnsToOnboarding(): bool
+    {
+        return $this->input('return_to') === 'onboarding';
     }
 }

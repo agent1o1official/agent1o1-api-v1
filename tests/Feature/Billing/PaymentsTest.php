@@ -93,6 +93,25 @@ it('opens a stripe checkout with the plan trial for a first subscription', funct
         ->and($this->workspace->billingCustomerId(PaymentGateway::Stripe))->toBe('cus_123');
 });
 
+it('sends a buyer who started checkout from onboarding back to its plan step, paid or not', function (): void {
+    $stripe = new FakeStripeHttpClient([
+        'POST /v1/customers' => ['id' => 'cus_123', 'object' => 'customer'],
+        'POST /v1/checkout/sessions' => ['id' => 'cs_123', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/cs_123'],
+    ]);
+    ApiRequestor::setHttpClient($stripe);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", ['plan_id' => $this->pro->id, 'interval' => 'monthly', 'gateway' => 'stripe', 'return_to' => 'onboarding'])->assertOk();
+
+    $session = collect($stripe->requests)->firstWhere('url', 'https://api.stripe.com/v1/checkout/sessions');
+    expect(data_get($session, 'params.success_url'))->toBe('https://beta.example.test/onboarding?step=choose_plan&checkout=success')
+        ->and(data_get($session, 'params.cancel_url'))->toBe('https://beta.example.test/onboarding?step=choose_plan&checkout=cancel');
+});
+
+it('refuses to send a buyer back anywhere but billing or onboarding', function (): void {
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", ['plan_id' => $this->pro->id, 'interval' => 'monthly', 'gateway' => 'stripe', 'return_to' => 'https://evil.test'])
+        ->assertJsonValidationErrors('return_to');
+});
+
 it('refuses a plan that is not sold on the interval', function (): void {
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", ['plan_id' => $this->pro->id, 'interval' => 'yearly', 'gateway' => 'stripe'])
         ->assertUnprocessable()

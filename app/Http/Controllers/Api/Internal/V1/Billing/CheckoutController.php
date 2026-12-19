@@ -50,8 +50,8 @@ final class CheckoutController extends Controller
         }
 
         $session = $interval === BillingInterval::Lifetime
-            ? $checkoutLifetimePlan->handle($workspace, $plan, $user, $gateway)
-            : $checkoutSubscription->handle($workspace, $plan, $interval, $user, $gateway);
+            ? $checkoutLifetimePlan->handle($workspace, $plan, $user, $gateway, $request->returnsToOnboarding())
+            : $checkoutSubscription->handle($workspace, $plan, $interval, $user, $gateway, $request->returnsToOnboarding());
 
         return ApiResponse::success(['checkout' => $session->toArray(), 'checkout_url' => $session->url]);
     }

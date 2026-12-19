@@ -32,7 +32,7 @@ final readonly class CheckoutLifetimePlan
      * @throws PaymentsUnavailable
      * @throws PaymentGatewayFailed
      */
-    public function handle(Workspace $workspace, Plan $plan, User $buyer, ?PaymentGateway $gateway = null): CheckoutSession
+    public function handle(Workspace $workspace, Plan $plan, User $buyer, ?PaymentGateway $gateway = null, bool $returnToOnboarding = false): CheckoutSession
     {
         $gateway = $this->payments->forPurchase($gateway);
 
@@ -53,7 +53,7 @@ final readonly class CheckoutLifetimePlan
             'gateway' => $gateway,
         ]);
 
-        $billingUrl = config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing";
+        $back = $returnToOnboarding ? config()->string('app.frontend_url').'/onboarding?step=choose_plan&checkout=' : config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing?checkout=";
 
         $session = $this->payments->driver($gateway)->checkoutOneTime(new OneTimeCheckout(
             workspace: $workspace,
@@ -62,8 +62,8 @@ final readonly class CheckoutLifetimePlan
             description: "{$plan->name} (Lifetime)",
             amountCents: $plan->price_lifetime,
             buyer: $buyer,
-            successUrl: $billingUrl.'?checkout=success',
-            cancelUrl: $billingUrl.'?checkout=cancel',
+            successUrl: $back.'success',
+            cancelUrl: $back.'cancel',
             gatewayPriceId: $plan->gatewayPriceId($gateway, BillingInterval::Lifetime),
         ));
 

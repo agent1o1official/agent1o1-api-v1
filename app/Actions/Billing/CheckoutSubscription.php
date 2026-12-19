@@ -34,13 +34,13 @@ final readonly class CheckoutSubscription
     ) {}
 
     /**
-     * Open a checkout on the gateway asked for, or the default one.
+     * Open a checkout on the gateway asked for, or the default one; the buyer comes back to billing, or to the onboarding wizard's plan step.
      *
      * @throws BillingRequestRejected
      * @throws PaymentsUnavailable
      * @throws PaymentGatewayFailed
      */
-    public function handle(Workspace $workspace, Plan $plan, BillingInterval $interval, ?User $buyer = null, ?PaymentGateway $gateway = null): CheckoutSession
+    public function handle(Workspace $workspace, Plan $plan, BillingInterval $interval, ?User $buyer = null, ?PaymentGateway $gateway = null, bool $returnToOnboarding = false): CheckoutSession
     {
         if (! $interval->isRecurring()) {
             throw new BillingRequestRejected("Interval [{$interval->value}] is not a recurring subscription.");
@@ -58,7 +58,7 @@ final readonly class CheckoutSubscription
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$gateway->label()}.");
         }
 
-        $billingUrl = config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing";
+        $back = $returnToOnboarding ? config()->string('app.frontend_url').'/onboarding?step=choose_plan&checkout=' : config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing?checkout=";
 
         return $this->payments->driver($gateway)->checkoutSubscription(new SubscriptionCheckout(
             workspace: $workspace,
@@ -66,8 +66,8 @@ final readonly class CheckoutSubscription
             interval: $interval,
             buyer: $buyer,
             trialDays: $this->trials->trialDeniedReason($workspace, $buyer) === null && $plan->trial_days > 0 ? $plan->trial_days + $this->rewards->trialDays($workspace) : 0,
-            successUrl: $billingUrl.'?checkout=success',
-            cancelUrl: $billingUrl.'?checkout=cancel',
+            successUrl: $back.'success',
+            cancelUrl: $back.'cancel',
         ));
     }
 }
