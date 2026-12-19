@@ -31,7 +31,7 @@ final readonly class ResolveApprovals
      */
     public function handle(string $workspaceId, User $user, array $decisions): array
     {
-        $approvals = Approval::query()->where('workspace_id', $workspaceId)->whereKey(array_map(fn (ApprovalDecision $decision): string => $decision->approvalId, $decisions))->get()->keyBy('id');
+        $approvals = Approval::query()->with(['workspace', 'subject'])->where('workspace_id', $workspaceId)->whereKey(array_map(fn (ApprovalDecision $decision): string => $decision->approvalId, $decisions))->get()->keyBy('id');
         $decided = [];
         $skipped = [];
 
