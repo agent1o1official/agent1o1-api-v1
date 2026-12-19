@@ -43,6 +43,7 @@ enum NotificationType: string
     case PublishRequestDecided = 'workflow.publish_request_decided';
     case AgentEvalRegressed = 'agent.eval_regressed';
     case AgentReflectionsReady = 'agent.reflections_ready';
+    case AgentReviewSkipped = 'agent.review_skipped';
     case AgentChatNeedsAttention = 'agent.chat_needs_attention';
     case AgentReportReady = 'agent.report_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
@@ -88,6 +89,7 @@ enum NotificationType: string
             self::PublishRequestDecided => 'Workflow change reviewed',
             self::AgentEvalRegressed => 'An agent did worse in its tests',
             self::AgentReflectionsReady => 'An agent suggested improvements',
+            self::AgentReviewSkipped => 'An agent skipped its review',
             self::AgentChatNeedsAttention => 'A chat with an agent needs attention',
             self::AgentReportReady => 'A scheduled agent report',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
@@ -229,6 +231,11 @@ enum NotificationType: string
                 needsAction: true,
                 actionLabel: 'Review suggestions',
             ),
+            self::AgentReviewSkipped => new NotificationDefinition(
+                category: NotificationCategory::Runs,
+                severity: NotificationSeverity::Info,
+                actionLabel: 'See reviews',
+            ),
             self::AgentChatNeedsAttention => new NotificationDefinition(
                 category: NotificationCategory::Agents,
                 severity: NotificationSeverity::Warning,
@@ -369,7 +376,7 @@ enum NotificationType: string
             self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
             self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
-            self::AgentReflectionsReady => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
+            self::AgentReflectionsReady, self::AgentReviewSkipped => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
             self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/orb",
         };
     }

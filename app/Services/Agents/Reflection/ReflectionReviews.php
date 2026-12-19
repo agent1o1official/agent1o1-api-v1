@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Agents\Reflection;
 
+use App\Actions\Agents\ApplyReflection;
 use App\Actions\Notifications\SendNotification;
 use App\Ai\Agents\Agents\ReflectionReviewerAgent;
 use App\Data\Ai\AiCallRequest;
@@ -14,6 +15,7 @@ use App\Enums\Agents\ReflectionStatus;
 use App\Enums\Agents\ReflectionType;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Workspaces\Permission;
+use App\Exceptions\Agents\ReflectionNotApplicable;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentReflection;
@@ -23,6 +25,7 @@ use App\Models\Auth\User;
 use App\Models\Runtime\Message;
 use App\Models\Skills\Skill;
 use App\Notifications\Agents\AgentReflectionsReady;
+use App\Notifications\Agents\AgentReviewSkipped;
 use App\Services\Agents\AgentHost;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Ai\UntrustedContent;
@@ -42,10 +45,21 @@ use Throwable;
  * proposal cites, so a model can't claim more than it read; a proposal needs
  * two. Eval cases aren't reviewed. Only a completed review moves the window,
  * so a skipped or failed one leaves its conversations for the next.
+ *
+ * With auto-apply on, a confident proposal backed by at least three
+ * conversations is applied at once, but only when every one of them was a
+ * member's own (testing, Orb, a trigger or a playbook): what customers write
+ * on channels or through the API can't change an agent without review.
  */
 final readonly class ReflectionReviews
 {
     private const int MIN_SUPPORT = 2;
+
+    private const int AUTO_APPLY_MIN_SUPPORT = 3;
+
+    private const int AUTO_APPLY_MIN_CONFIDENCE = 75;
+
+    private const array OUTSIDE_SOURCES = [ConversationSource::Channel, ConversationSource::Api];
 
     private const int MAX_CONVERSATIONS = 50;
 
@@ -59,6 +73,7 @@ final readonly class ReflectionReviews
         private AiCalls $calls,
         private AgentHost $host,
         private SendNotification $notify,
+        private ApplyReflection $apply,
     ) {}
 
     /** Fail an agent's reviews still running, when their job died, and get how many failed. */
@@ -86,6 +101,10 @@ final readonly class ReflectionReviews
         if ($conversations->count() < $settings->min_conversations) {
             $run->update(['status' => ReflectionRunStatus::Skipped, 'conversations_count' => $conversations->count(), 'skip_reason' => "Only {$conversations->count()} new conversations; the review waits for {$settings->min_conversations}.", 'finished_at' => now()]);
 
+            if ($settings->notify_on_skip) {
+                $this->notify->handle($this->managers($agent), new AgentReviewSkipped($run->load('agent')));
+            }
+
             return $run;
         }
 
@@ -102,12 +121,49 @@ final readonly class ReflectionReviews
         $run->update(['status' => ReflectionRunStatus::Completed, 'conversations_count' => $conversations->count(), 'reflections_count' => $saved, 'finished_at' => now()]);
         $settings->update(['reviewed_until' => $until]);
 
+        if ($settings->auto_apply) {
+            $this->applyConfident($run, $conversations);
+        }
+
         if ($saved > 0) {
-            $managers = $agent->workspace->members()->with('user')->get()->map->user->filter(fn (?User $member): bool => $member instanceof User && $agent->workspace->allows($member, Permission::AgentManage));
-            $this->notify->handle($managers->values(), new AgentReflectionsReady($run->load('agent')));
+            $this->notify->handle($this->managers($agent), new AgentReflectionsReady($run->load('agent')));
         }
 
         return $run;
+    }
+
+    /**
+     * Apply the review's proposals that are confident, well supported and backed only by members' own conversations.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, AgentConversation>  $conversations
+     */
+    private function applyConfident(AgentReflectionRun $run, Collection $conversations): void
+    {
+        $outside = Cast::strings($conversations->filter(fn (AgentConversation $conversation): bool => in_array($conversation->source, self::OUTSIDE_SOURCES, true))->modelKeys());
+
+        foreach ($run->reflections()->with(['agent.creator', 'agent.workspace.owner', 'targetSkill'])->where('status', ReflectionStatus::Pending)->get() as $reflection) {
+            $evidence = Cast::strings($reflection->evidence ?? []);
+
+            if ($reflection->type === ReflectionType::ToolAccess || $reflection->confidence < self::AUTO_APPLY_MIN_CONFIDENCE || $reflection->support_count < self::AUTO_APPLY_MIN_SUPPORT || array_intersect($evidence, $outside) !== []) {
+                continue;
+            }
+
+            try {
+                $this->apply->handle($reflection);
+            } catch (ReflectionNotApplicable) {
+                continue;
+            }
+        }
+    }
+
+    /**
+     * Get the members who manage the agent's workspace's agents.
+     *
+     * @return Collection<int, User>
+     */
+    private function managers(Agent $agent): Collection
+    {
+        return $agent->workspace->members()->with('user')->get()->map->user->filter(fn (?User $member): bool => $member instanceof User && $agent->workspace->allows($member, Permission::AgentManage))->values();
     }
 
     /**

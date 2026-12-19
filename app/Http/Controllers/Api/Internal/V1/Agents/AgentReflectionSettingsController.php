@@ -39,6 +39,8 @@ final class AgentReflectionSettingsController extends Controller
             'cron' => ['sometimes', 'string', new ValidCron],
             'min_conversations' => ['sometimes', 'integer', 'between:1,500'],
             'extra_instructions' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'auto_apply' => ['sometimes', 'boolean'],
+            'notify_on_skip' => ['sometimes', 'boolean'],
         ]);
 
         $settings = AgentReflectionSettings::query()->firstOrNew(['agent_id' => $agent->id]);
@@ -59,6 +61,8 @@ final class AgentReflectionSettingsController extends Controller
             'cron' => $settings->cron,
             'min_conversations' => $settings->min_conversations,
             'extra_instructions' => $settings->extra_instructions,
+            'auto_apply' => $settings->auto_apply,
+            'notify_on_skip' => $settings->notify_on_skip,
             'reviewed_until' => $settings->reviewed_until,
             'next_run_at' => $settings->next_run_at,
         ];

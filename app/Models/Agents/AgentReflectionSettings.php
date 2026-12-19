@@ -19,11 +19,13 @@ use Override;
  * @property bool $enabled
  * @property string $cron
  * @property int $min_conversations
+ * @property bool $auto_apply whether confident improvements backed by members' own chats are applied without review
+ * @property bool $notify_on_skip
  * @property ?CarbonImmutable $reviewed_until
  * @property ?CarbonImmutable $next_run_at
  * @property-read Agent $agent
  */
-#[Fillable(['agent_id', 'enabled', 'cron', 'min_conversations', 'extra_instructions', 'reviewed_until', 'next_run_at'])]
+#[Fillable(['agent_id', 'enabled', 'cron', 'min_conversations', 'extra_instructions', 'auto_apply', 'notify_on_skip', 'reviewed_until', 'next_run_at'])]
 #[Table(name: 'agent_reflection_settings')]
 class AgentReflectionSettings extends Model
 {
@@ -31,7 +33,7 @@ class AgentReflectionSettings extends Model
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['enabled' => false, 'cron' => '0 22 * * *', 'min_conversations' => 5];
+    protected $attributes = ['enabled' => false, 'cron' => '0 22 * * *', 'min_conversations' => 5, 'auto_apply' => false, 'notify_on_skip' => false];
 
     /** Keep the next review time current: from the schedule while on, none while off. */
     #[Override]
@@ -70,6 +72,8 @@ class AgentReflectionSettings extends Model
         return [
             'enabled' => 'boolean',
             'min_conversations' => 'integer',
+            'auto_apply' => 'boolean',
+            'notify_on_skip' => 'boolean',
             'reviewed_until' => 'datetime',
             'next_run_at' => 'datetime',
         ];

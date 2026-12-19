@@ -20,6 +20,7 @@ use Override;
  * @property ReflectionRunStatus $status
  * @property int $conversations_count
  * @property int $reflections_count
+ * @property ?string $skip_reason
  * @property ?CarbonImmutable $started_at
  * @property ?CarbonImmutable $finished_at
  * @property-read Workspace $workspace
