@@ -23,7 +23,7 @@ final class ThreadMessageController extends Controller
     public function index(Request $request, Workspace $workspace, Thread $thread, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
-        abort_if($thread->workspace_id !== $workspace->id || $thread->user_id !== $user->id, 404);
+        abort_if($thread->workspace_id !== $workspace->id || $thread->user_id !== $user->id || $thread->hasExpired(), 404);
 
         $messages = $thread->messages()->latest()->latest('id')->cursorPaginate(min(100, max(1, $request->integer('per_page', 50))))->withQueryString();
 

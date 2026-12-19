@@ -92,11 +92,11 @@ final class ThreadController extends Controller
         return ApiResponse::noContent();
     }
 
-    /** Check the thread is the member's own in this workspace. */
+    /** Check the thread is the member's own in this workspace, and not a private chat whose time is up. */
     private function authorizeThread(Workspace $workspace, Thread $thread, User $user): void
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
-        abort_if($thread->workspace_id !== $workspace->id || $thread->user_id !== $user->id, 404);
+        abort_if($thread->workspace_id !== $workspace->id || $thread->user_id !== $user->id || $thread->hasExpired(), 404);
         abort_if($thread->kind === ThreadKind::Task, 422, 'A task\'s chat changes with the task.');
     }
 }

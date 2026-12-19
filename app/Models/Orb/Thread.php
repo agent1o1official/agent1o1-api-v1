@@ -100,6 +100,14 @@ class Thread extends Model
     }
 
     /**
+     * Determine if a private chat's time is up, so it is gone even before it is deleted.
+     */
+    public function hasExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

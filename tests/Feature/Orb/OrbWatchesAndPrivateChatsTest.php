@@ -103,8 +103,14 @@ it('keeps nothing from a private chat and forgets it after a day', function (): 
     $found = App\Models\Runtime\Message::query()->whereNotNull('tool_results')->sole()->tool_results;
     expect(json_encode($found))->not->toContain('surprise party');
 
+    $this->getJson("{$this->orb}/threads/{$private}/messages")->assertSuccessful()->assertJsonPath('data.0.content', 'Understood.');
+    $reply = Message::query()->where('thread_id', $private)->latest('id')->value('id');
+
     $this->travel(25)->hours();
     $this->postJson("{$this->orb}/messages", ['text' => 'Still there?', 'topic_id' => $private])->assertClientError();
+    $this->getJson("{$this->orb}/threads/{$private}/messages")->assertNotFound();
+    $this->patchJson("{$this->orb}/threads/{$private}", ['title' => 'Keep this'])->assertNotFound();
+    $this->postJson("{$this->orb}/messages/{$reply}/feedback", ['rating' => 'up'])->assertNotFound();
     $this->getJson("{$this->orb}/threads")->assertJsonCount(1, 'data.threads');
     $this->artisan('orb:forget-private-chats')->assertSuccessful();
     expect(Thread::query()->find($private))->toBeNull()
