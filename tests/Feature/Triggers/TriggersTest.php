@@ -7,6 +7,7 @@ use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Jobs\Triggers\FireTriggerEventJob;
 use App\Models\Billing\Plan;
+use App\Models\Notifications\Announcement;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Triggers\TriggerEvent;
@@ -80,6 +81,18 @@ it('fires a run from a webhook once per delivery, honouring filters and the resp
         ->and($trigger->refresh()->last_run_at)->not->toBeNull();
 
     $this->postJson('/api/hooks/'.str_repeat('a', 64), [])->assertNotFound();
+});
+
+it('skips events while the app is read-only for maintenance', function (): void {
+    $trigger = makeTrigger($this);
+    Announcement::query()->create(['type' => 'maintenance', 'title' => 'Upgrade', 'blocks_writes' => true, 'published_at' => now(), 'starts_at' => now()->subMinute(), 'ends_at' => now()->addHour()]);
+
+    $this->postJson("/api/hooks/{$trigger->token}", ['name' => 'Ana'])->assertOk();
+
+    expect(Run::query()->count())->toBe(0)
+        ->and(TriggerEvent::query()->sole())
+        ->status->toBe(TriggerEventStatus::Skipped)
+        ->error->toBe('Skipped: the app is in maintenance.');
 });
 
 it('checks webhook secrets and provider signatures, recording rejects', function (): void {

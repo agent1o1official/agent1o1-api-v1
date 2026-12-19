@@ -16,6 +16,7 @@ use App\Models\Triggers\TriggerEvent;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\ConditionEvaluator;
+use App\Services\Notifications\MaintenanceWindow;
 use App\Services\Runs\WorkflowRunSlots;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
@@ -37,9 +38,10 @@ final readonly class TriggerIntake
         private TriggerBreaker $breaker,
         private CreditGate $creditGate,
         private WorkflowRunSlots $slots,
+        private MaintenanceWindow $maintenance,
     ) {}
 
-    /** Record the event and queue it, unless the trigger is off, it is a redelivery, the filters or target refuse it, or the workspace can't run it. */
+    /** Record the event and queue it, unless the trigger is off, it is a redelivery, the filters or target refuse it, the app is in maintenance, or the workspace can't run it. */
     public function receive(Trigger $trigger, IncomingEvent $incoming): TriggerEvent
     {
         $manual = $incoming->source === TriggerType::Manual;
@@ -62,6 +64,10 @@ final readonly class TriggerIntake
 
         if ($trigger->workspace->isSuspended()) {
             return $this->settle($trigger, $incoming, TriggerEventStatus::Skipped, 'The workspace is suspended.');
+        }
+
+        if (! $manual && $this->maintenance->isOpen()) {
+            return $this->settle($trigger, $incoming, TriggerEventStatus::Skipped, 'Skipped: the app is in maintenance.');
         }
 
         if (! $this->hasCredits($trigger)) {

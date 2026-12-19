@@ -6,17 +6,17 @@ namespace App\Http\Middleware;
 
 use App\Http\Responses\ApiResponse;
 use App\Models\Notifications\Announcement;
-use App\Services\Integrations\Nodes\Cast;
+use App\Services\Notifications\MaintenanceWindow;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 /** Refuse member writes while a published maintenance notice that blocks writes is open; reads, sign-in, webhooks and the admin panel still work. */
 final readonly class BlockWritesDuringMaintenance
 {
     private const array READ_ONLY_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
+    public function __construct(private MaintenanceWindow $maintenance) {}
 
     /**
      * Handle an incoming request.
@@ -29,7 +29,7 @@ final readonly class BlockWritesDuringMaintenance
             return $next($request);
         }
 
-        $window = $this->openWindow();
+        $window = $this->maintenance->open();
 
         if (! $window instanceof Announcement) {
             return $next($request);
@@ -43,20 +43,5 @@ final readonly class BlockWritesDuringMaintenance
         }
 
         return $response;
-    }
-
-    /** Get the open window, checked at most every few seconds; a database problem never blocks requests. */
-    private function openWindow(): ?Announcement
-    {
-        try {
-            $id = Cache::remember('maintenance.blocking_window', 10, fn (): string => Cast::string(Announcement::query()->where('type', 'maintenance')->where('blocks_writes', true)->whereNotNull('published_at')
-                ->where('starts_at', '<=', now())->where('ends_at', '>', now())->value('id') ?? ''));
-
-            return $id === '' ? null : Announcement::query()->find($id);
-        } catch (Throwable $e) {
-            report($e);
-
-            return null;
-        }
     }
 }
