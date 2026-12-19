@@ -44,6 +44,7 @@ final class BillingController extends Controller
         return ApiResponse::success([
             'current_plan' => $plan instanceof Plan ? PlanResource::make($plan) : null,
             'subscription' => $subscription instanceof Subscription ? SubscriptionResource::make($subscription) : null,
+            'dunning' => $this->dunning($workspace),
             'plan_grant' => $planGrant instanceof PlanGrant ? PlanGrantResource::make($planGrant) : null,
             'limits' => $planLimits->summary($workspace),
             'free_credits' => $plan instanceof Plan && $plan->price_monthly === 0 && ! $subscription instanceof Subscription && ! $planGrant instanceof PlanGrant
@@ -55,5 +56,27 @@ final class BillingController extends Controller
                 'grants' => CreditGrantResource::collection(CreditGrant::query()->where('workspace_id', $workspace->id)->spendable()->get()),
             ],
         ]);
+    }
+
+    /**
+     * Get where a failing payment stands while the gateway keeps retrying, or null when nothing is failing.
+     *
+     * @return ?array{started_at: string, attempts: int, invoice_id: ?string, next_attempt_at: ?string, gateway: string}
+     */
+    private function dunning(Workspace $workspace): ?array
+    {
+        $subscription = $workspace->liveSubscription();
+
+        if (! $subscription instanceof Subscription || $subscription->dunning_started_at === null) {
+            return null;
+        }
+
+        return [
+            'started_at' => $subscription->dunning_started_at->toIso8601String(),
+            'attempts' => $subscription->dunning_attempts,
+            'invoice_id' => $subscription->dunning_invoice_id,
+            'next_attempt_at' => $subscription->dunning_next_attempt_at?->toIso8601String(),
+            'gateway' => $subscription->gateway->value,
+        ];
     }
 }

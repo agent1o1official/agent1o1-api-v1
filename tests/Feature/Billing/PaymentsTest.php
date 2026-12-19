@@ -10,9 +10,11 @@ use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\PaymentFailed;
 use App\Services\Billing\Credits\CreditGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
 use Stripe\ApiRequestor;
 use Tests\Fakes\FakeStripeHttpClient;
@@ -158,6 +160,24 @@ it('ignores a deleted stripe customer it never knew', function (): void {
 
     expect($this->workspace->billingCustomerId(PaymentGateway::Stripe))->toBe('cus_123')
         ->and(Subscription::query()->sole()->status)->toBe(SubscriptionStatus::Active);
+});
+
+it('tracks each failed charge stripe retries, tells admins once per attempt, and clears once paid', function (): void {
+    Notification::fake();
+    $failed = fn (string $id, int $attempt): array => ['id' => $id, 'type' => 'invoice.payment_failed', 'data' => ['object' => ['id' => 'in_1', 'customer' => 'cus_123', 'subscription' => 'sub_123', 'attempt_count' => $attempt, 'next_payment_attempt' => now()->addDays(3)->getTimestamp()]]];
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_2', 'customer.subscription.updated', $this->workspace, ['status' => 'past_due']));
+    $this->postJson('/api/stripe/webhook', $failed('evt_3', 1));
+    $this->postJson('/api/stripe/webhook', $failed('evt_4', 2));
+
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing")
+        ->assertJsonPath('data.dunning.attempts', 2)
+        ->assertJsonPath('data.dunning.invoice_id', 'in_1');
+    $keys = Notification::sent($this->workspace->owner, PaymentFailed::class)->map(fn (PaymentFailed $notification): ?string => $notification->idempotencyKey())->unique()->values();
+    expect($keys)->toHaveCount(2);
+
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_5', 'customer.subscription.updated', $this->workspace));
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing")->assertJsonPath('data.dunning', null);
 });
 
 it('refuses webhooks with a bad signature once a secret is set', function (): void {

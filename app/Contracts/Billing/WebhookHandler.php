@@ -6,6 +6,7 @@ namespace App\Contracts\Billing;
 
 use App\Data\Billing\CustomerDeleted;
 use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentAttemptFailed;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
@@ -30,9 +31,9 @@ interface WebhookHandler
     public function delivery(string $rawBody, array $headers): ?WebhookDelivery;
 
     /**
-     * Get what the delivery reports: subscription changes, paid purchases, reversed payments and deleted customers.
+     * Get what the delivery reports: subscription changes, paid purchases, reversed payments, deleted customers and failed charges.
      *
-     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|CustomerDeleted>
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|CustomerDeleted|PaymentAttemptFailed>
      */
     public function events(WebhookDelivery $delivery): array;
 }

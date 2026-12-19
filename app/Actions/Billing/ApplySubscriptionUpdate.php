@@ -113,11 +113,15 @@ final readonly class ApplySubscriptionUpdate
         }
 
         if ($before instanceof Subscription && ! $wasUnpaid && in_array($after->status, $unpaid, true)) {
-            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentFailed($workspace));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentFailed($workspace, max(1, $after->dunning_attempts), $after->id, $after->dunning_invoice_id, $after->dunning_next_attempt_at));
         }
 
         if ($recovered) {
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentRecovered($workspace));
+        }
+
+        if ($after->isEntitling() && $after->dunning_started_at !== null) {
+            $after->forceFill(['dunning_started_at' => null, 'dunning_attempts' => 0, 'dunning_invoice_id' => null, 'dunning_next_attempt_at' => null])->save();
         }
 
         if ($before instanceof Subscription && $this->renewed($before, $after)) {

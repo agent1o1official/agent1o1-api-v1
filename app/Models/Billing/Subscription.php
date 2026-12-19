@@ -31,6 +31,10 @@ use Override;
  * @property ?CarbonImmutable $current_period_ends_at
  * @property ?CarbonImmutable $trial_reminded_at
  * @property ?CarbonImmutable $end_reminded_at
+ * @property ?CarbonImmutable $dunning_started_at when charging it first failed, while the gateway still retries
+ * @property int $dunning_attempts
+ * @property ?string $dunning_invoice_id
+ * @property ?CarbonImmutable $dunning_next_attempt_at
  * @property-read ?Plan $plan
  * @property-read Workspace $workspace
  */
@@ -52,6 +56,10 @@ class Subscription extends Model
     protected $attributes = [
         'trial_ends_at' => null,
         'ends_at' => null,
+        'dunning_started_at' => null,
+        'dunning_attempts' => 0,
+        'dunning_invoice_id' => null,
+        'dunning_next_attempt_at' => null,
     ];
 
     /**
@@ -125,6 +133,9 @@ class Subscription extends Model
             'current_period_starts_at' => 'datetime',
             'current_period_ends_at' => 'datetime',
             'trial_reminded_at' => 'datetime',
+            'dunning_started_at' => 'datetime',
+            'dunning_attempts' => 'integer',
+            'dunning_next_attempt_at' => 'datetime',
             'end_reminded_at' => 'datetime',
         ];
     }

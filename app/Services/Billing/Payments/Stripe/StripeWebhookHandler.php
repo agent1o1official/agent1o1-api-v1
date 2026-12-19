@@ -7,11 +7,13 @@ namespace App\Services\Billing\Payments\Stripe;
 use App\Contracts\Billing\WebhookHandler;
 use App\Data\Billing\CustomerDeleted;
 use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentAttemptFailed;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
 use App\Enums\Billing\OneTimePurchase;
 use App\Enums\Billing\PaymentGateway;
+use Carbon\CarbonImmutable;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\WebhookSignature;
 
@@ -74,7 +76,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     /**
      * Get what a subscription, checkout, refund, dispute or deleted customer event reports.
      *
-     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|CustomerDeleted>
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|CustomerDeleted|PaymentAttemptFailed>
      */
     public function events(WebhookDelivery $delivery): array
     {
@@ -104,6 +106,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             'charge.refunded' => $this->reversal($object, 'Payment refunded'),
             'charge.dispute.created' => $this->reversal([...$object, 'customer' => $this->disputedCustomer($object)], 'Payment disputed'),
             'customer.deleted' => $this->customerDeleted($object),
+            'invoice.payment_failed' => [$this->paymentFailed($object)],
             default => [],
         };
     }
@@ -146,6 +149,25 @@ final readonly class StripeWebhookHandler implements WebhookHandler
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
         return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null))];
+    }
+
+    /**
+     * Read a failed invoice charge: which subscription, how many tries so far, and when Stripe tries again.
+     *
+     * @param  array<array-key, mixed>  $invoice
+     */
+    private function paymentFailed(array $invoice): PaymentAttemptFailed
+    {
+        $next = $invoice['next_payment_attempt'] ?? null;
+
+        return new PaymentAttemptFailed(
+            PaymentGateway::Stripe,
+            $this->id($invoice['subscription'] ?? data_get($invoice, 'parent.subscription_details.subscription')),
+            $this->id($invoice['customer'] ?? null),
+            $this->id($invoice['id'] ?? null),
+            max(1, is_numeric($invoice['attempt_count'] ?? null) ? (int) $invoice['attempt_count'] : 1),
+            is_numeric($next) ? CarbonImmutable::createFromTimestampUTC((int) $next) : null,
+        );
     }
 
     /**
