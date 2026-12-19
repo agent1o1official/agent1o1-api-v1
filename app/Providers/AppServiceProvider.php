@@ -11,6 +11,7 @@ use App\Models\Admin\AlertRule;
 use App\Models\Admin\Backup;
 use App\Models\Admin\BroadcastCampaign;
 use App\Models\Admin\BroadcastRecipient;
+use App\Models\Admin\Forecast;
 use App\Models\Admin\OperationsTask;
 use App\Models\Admin\OperationsTaskEntry;
 use App\Models\Admin\ProviderListing;
@@ -421,6 +422,7 @@ class AppServiceProvider extends ServiceProvider
             'channel_status_change' => ChannelStatusChange::class,
             'channel_setting' => ChannelSetting::class,
             'revenue_daily_snapshot' => RevenueDailySnapshot::class,
+            'forecast' => Forecast::class,
             'scheduled_command_run' => ScheduledCommandRun::class,
             'system_health_snapshot' => SystemHealthSnapshot::class,
             'alert_rule' => AlertRule::class,

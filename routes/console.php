@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Admin\Forecast;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Billing\ReferralVisit;
 use App\Models\Channels\ChannelMessage;
@@ -115,7 +116,7 @@ Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapp
 */
 
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
-Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, MailDelivery::class, ChannelMessage::class, ReferralVisit::class]])->daily()->onOneServer()->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, MailDelivery::class, ChannelMessage::class, ReferralVisit::class, Forecast::class]])->daily()->onOneServer()->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
 
 /*
@@ -201,6 +202,7 @@ Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withou
 
 Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer();
+Schedule::command('super-admin:record-forecasts')->dailyAt('00:20')->onOneServer();
 Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.nightly_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled'));

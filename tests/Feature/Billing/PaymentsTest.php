@@ -139,6 +139,27 @@ it('drops the workspace back to free when stripe ends the subscription', functio
         ->and($this->workspace->fresh()?->currentPlan()?->slug)->toBe('free');
 });
 
+it('forgets a customer stripe deleted and ends the subscriptions it took with it', function (): void {
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
+
+    $this->postJson('/api/stripe/webhook', ['id' => 'evt_2', 'type' => 'customer.deleted', 'data' => ['object' => ['id' => 'cus_123', 'object' => 'customer', 'deleted' => true]]])
+        ->assertOk();
+
+    expect($this->workspace->billingCustomerId(PaymentGateway::Stripe))->toBeNull()
+        ->and(Subscription::query()->sole()->status)->toBe(SubscriptionStatus::Canceled)
+        ->and($this->workspace->fresh()?->currentPlan()?->slug)->toBe('free');
+});
+
+it('ignores a deleted stripe customer it never knew', function (): void {
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
+
+    $this->postJson('/api/stripe/webhook', ['id' => 'evt_2', 'type' => 'customer.deleted', 'data' => ['object' => ['id' => 'cus_other', 'object' => 'customer', 'deleted' => true]]])
+        ->assertOk();
+
+    expect($this->workspace->billingCustomerId(PaymentGateway::Stripe))->toBe('cus_123')
+        ->and(Subscription::query()->sole()->status)->toBe(SubscriptionStatus::Active);
+});
+
 it('refuses webhooks with a bad signature once a secret is set', function (): void {
     config()->set('payments.gateways.stripe.webhook.secret', 'whsec_test');
     $payload = (string) json_encode(stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
