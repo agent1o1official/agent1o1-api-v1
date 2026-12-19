@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Ai\Routing;
 
+use App\Models\Ai\AiEndpoint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
-/** Keep calls to an operator endpoint within its per-workspace and total requests per minute. */
+/** Keep calls to an operator endpoint within its per-workspace and total requests per minute, counting those turned away each day. */
 final readonly class EndpointRateLimiter
 {
     public function __construct(
@@ -29,6 +31,10 @@ final readonly class EndpointRateLimiter
 
         foreach ($buckets as [$key, $max]) {
             if (RateLimiter::tooManyAttempts($key, $max)) {
+                $rejected = AiEndpoint::rejectedKey($provider);
+                Cache::add($rejected, 0, now()->addDays(2));
+                Cache::increment($rejected);
+
                 return max(1, RateLimiter::availableIn($key));
             }
         }

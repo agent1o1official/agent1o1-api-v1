@@ -9,6 +9,7 @@ use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
+use App\Services\Ai\Usage\UsageLabels;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class WorkspaceUsage
 {
-    public function __construct(private CreditUseReporters $reporters) {}
+    public function __construct(private CreditUseReporters $reporters, private UsageLabels $labels) {}
 
     /**
      * Get run totals, a daily series and the busiest workflows over the last days, for one workflow when given.
@@ -83,10 +84,9 @@ final readonly class WorkspaceUsage
             'by_kind' => array_values($spent()->selectRaw('source_type, count(*) as charges, sum(credits) as credits')->groupBy('source_type')->orderByDesc('credits')->toBase()->get()
                 ->map(fn (object $row): array => ['kind' => Cast::string($row->source_type ?? ''), 'charges' => Cast::int($row->charges ?? 0), 'credits' => Cast::int($row->credits ?? 0)])->all()),
             'top_workflows' => $this->topWorkflows($workspaceId, $since),
-            'models' => array_values(ModelUsageDaily::query()->where('workspace_id', $workspaceId)->where('date', '>=', $since->toDateString())
-                ->selectRaw('provider, model, sum(calls) as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens, sum(case when own_key then calls else 0 end) as own_key_calls')
-                ->groupBy('provider', 'model')->orderByDesc('calls')->limit(20)->toBase()->get()
-                ->map(fn (object $row): array => ['provider' => Cast::string($row->provider ?? ''), 'model' => Cast::string($row->model ?? ''), 'calls' => Cast::int($row->calls ?? 0), 'input_tokens' => Cast::int($row->input_tokens ?? 0), 'output_tokens' => Cast::int($row->output_tokens ?? 0), 'own_key_calls' => Cast::int($row->own_key_calls ?? 0)])->all()),
+            'models' => $this->labels->group(ModelUsageDaily::query()->where('workspace_id', $workspaceId)->where('date', '>=', $since->toDateString())
+                ->selectRaw('provider, model, own_key, sum(calls) as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens')
+                ->groupBy('provider', 'model', 'own_key')->orderByDesc('calls')->limit(40)->toBase()->get()->all(), ['calls', 'input_tokens', 'output_tokens']),
         ];
 
         foreach ($this->reporters->all() as $key => $reporter) {

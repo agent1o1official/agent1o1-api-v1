@@ -262,6 +262,12 @@ class ModelHealthReport
                 $findings->push($this->finding(self::ERROR, 'endpoint_disabled_but_routed', "The endpoint [{$endpoint->slug}] is switched off but [".$routed->pluck('slug')->implode(', ').'] still route to it.', 'endpoint', endpoint: $endpoint));
             }
 
+            $turnedAway = $endpoint->rateLimits() === null ? 0 : $endpoint->rejectedToday();
+
+            if ($turnedAway > 0) {
+                $findings->push($this->finding(self::INFO, 'endpoint_rate_limited', "The request limits on the endpoint [{$endpoint->slug}] turned away {$turnedAway} call(s) today. Raise a limit if that is more than you want, or add capacity.", 'endpoint', endpoint: $endpoint));
+            }
+
             if ($endpoint->is_enabled && $endpoint->last_check_ok === false) {
                 $findings->push($this->finding(self::WARNING, 'endpoint_check_failed', "The last test of the endpoint [{$endpoint->slug}] failed: ".($endpoint->last_check_message ?? 'no detail').'.', 'endpoint', endpoint: $endpoint));
             }

@@ -8,11 +8,9 @@ use App\Enums\Integrations\CoreCategory;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
-use App\Services\Ai\Providers\AiProviderSettings;
 use App\Services\Ai\Usage\CreditMeter;
-use App\Services\Integrations\Nodes\Cast;
+use App\Services\Ai\Usage\UsageLabels;
 use App\Services\Integrations\Registry\NodeRegistry;
-use stdClass;
 
 /**
  * Break a run's credits into what members recognise: steps run, AI steps, other steps, and each step,
@@ -25,7 +23,7 @@ final readonly class RunCostBreakdown
     public function __construct(
         private CreditMeter $meter,
         private NodeRegistry $registry,
-        private AiProviderSettings $providers,
+        private UsageLabels $labels,
     ) {}
 
     /**
@@ -64,27 +62,18 @@ final readonly class RunCostBreakdown
     }
 
     /**
-     * Sum the run's AI calls by model and key.
+     * Sum the run's AI calls by model and where they ran, as members may see them.
      *
-     * @return list<array{provider: string, provider_label: string, model: string, own_key: bool, calls: int, input_tokens: int, output_tokens: int}>
+     * @return list<array<string, mixed>>
      */
     private function models(Run $run): array
     {
-        return array_values(AiCallEvent::query()
+        return $this->labels->group(AiCallEvent::query()
             ->toBase()
             ->where('run_id', $run->id)
             ->selectRaw('provider, model, own_key, count(*) as calls, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens')
             ->groupBy('provider', 'model', 'own_key')
             ->get()
-            ->map(fn (stdClass $row): array => [
-                'provider' => Cast::string($row->provider),
-                'provider_label' => $this->providers->label(Cast::string($row->provider)),
-                'model' => Cast::string($row->model),
-                'own_key' => (bool) $row->own_key,
-                'calls' => is_numeric($row->calls) ? (int) $row->calls : 0,
-                'input_tokens' => is_numeric($row->input_tokens) ? (int) $row->input_tokens : 0,
-                'output_tokens' => is_numeric($row->output_tokens) ? (int) $row->output_tokens : 0,
-            ])
-            ->all());
+            ->all(), ['calls', 'input_tokens', 'output_tokens']);
     }
 }

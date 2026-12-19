@@ -9,6 +9,7 @@ use App\Events\Runs\RunCancelled;
 use App\Events\Runs\RunStateChanged;
 use App\Exceptions\Runs\RunBudgetExceeded;
 use App\Models\Ai\AiCallEvent;
+use App\Models\Ai\ModelCatalog;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
 use App\Models\Runs\NodeRun;
@@ -99,10 +100,11 @@ it('lists runs with filters, shows one with its steps and cost, and broadcasts t
     $this->getJson($this->base)->assertJsonCount(2, 'data');
     $this->getJson("{$this->base}/{$done->id}")->assertOk()->assertJsonPath('data.run.node_runs.0.key', 'ask')->assertJsonPath('data.run.total_credits_used', $charged);
     $this->getJson("{$this->base}/{$done->id}/node-runs/{$step->id}")->assertOk()->assertJsonPath('data.node_run.usage.input_tokens', 10);
+    ModelCatalog::query()->create(['slug' => 'smart', 'display_name' => 'Smart', 'brand' => 'anthropic', 'is_active' => true])->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
     $this->getJson("{$this->base}/{$done->id}/cost")->assertOk()
         ->assertJsonPath('data.charged_credits', $charged)
         ->assertJsonPath('data.steps.0.charged', true)
-        ->assertJsonPath('data.models.0', ['provider' => 'anthropic', 'provider_label' => 'Anthropic', 'model' => 'claude-x', 'own_key' => false, 'calls' => 1, 'input_tokens' => 10, 'output_tokens' => 10]);
+        ->assertJsonPath('data.models.0', ['model' => 'Smart', 'source' => 'Anthropic', 'own_key' => false, 'calls' => 1, 'input_tokens' => 10, 'output_tokens' => 10]);
 
     Event::assertDispatched(RunStateChanged::class, fn (RunStateChanged $event): bool => $event->run['id'] === $done->id && $event->broadcastOn()[1]->name === "private-workspaces.{$this->workspace->id}.runs.{$done->id}");
     Event::assertDispatched(NodeRunStateChanged::class, fn (NodeRunStateChanged $event): bool => $event->nodeRun['status'] === 'completed');

@@ -189,6 +189,7 @@ use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
+use App\Services\Ai\Http\RetriesProviderConnections;
 use App\Services\Auth\AccountPersonalData;
 use App\Services\Auth\PersonalData;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
@@ -214,6 +215,7 @@ use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -252,6 +254,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureSpendLimits();
         $this->configurePlanLimits();
         $this->configureBillingSettings();
+        Http::globalMiddleware(RetriesProviderConnections::middleware());
     }
 
     /**

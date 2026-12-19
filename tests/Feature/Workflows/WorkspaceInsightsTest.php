@@ -9,6 +9,7 @@ use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentTool;
+use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
@@ -44,6 +45,9 @@ it('reports how runs went, where credits went, and the steps the member used lat
     $this->getJson("{$this->base}/dashboard/credit-usage?days=7")->assertOk()
         ->assertJsonPath('data.total_credits', 30)->assertJsonPath('data.by_kind.0.kind', 'node_run')->assertJsonPath('data.top_workflows.0.credits', 30)->assertJsonPath('data.top_agents', []);
     $this->getJson("{$this->base}/billing/usage-insights")->assertOk()->assertJsonPath('data.total_credits', 30);
+    ModelUsageDaily::query()->create(['date' => today(), 'workspace_id' => $this->workspace->id, 'provider' => 'openai', 'model' => 'gpt-secret-backend', 'own_key' => true, 'calls' => 3, 'input_tokens' => 9, 'output_tokens' => 6]);
+    $this->getJson("{$this->base}/dashboard/credit-usage?days=7")->assertOk()
+        ->assertJsonPath('data.models.0', ['model' => 'Other model', 'source' => 'Your OpenAI key', 'own_key' => true, 'calls' => 3, 'input_tokens' => 9, 'output_tokens' => 6]);
     $this->getJson("{$this->base}/nodes/recently-used")->assertOk()->assertJsonPath('data.nodes.0.type', 'string');
     expect(Run::query()->count())->toBe(2);
 });

@@ -31,6 +31,7 @@ class SuperAdminEndpointResource extends JsonResource
             'is_enabled' => $this->is_enabled,
             'workspace_requests_per_minute' => $this->workspace_requests_per_minute,
             'total_requests_per_minute' => $this->total_requests_per_minute,
+            'rejected_today' => $this->rejectedToday(),
             'notes' => $this->notes,
             'last_checked_at' => $this->last_checked_at,
             'last_check_ok' => $this->last_check_ok,

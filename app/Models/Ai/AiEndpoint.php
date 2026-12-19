@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Override;
 
 /**
@@ -77,5 +78,19 @@ class AiEndpoint extends Model
             'last_checked_at' => 'datetime',
             'last_check_ok' => 'boolean',
         ];
+    }
+
+    /** Get the cache key counting today's calls to an endpoint that its limits turned away. */
+    public static function rejectedKey(string $slug): string
+    {
+        return 'endpoint-rejected:'.today()->toDateString().":{$slug}";
+    }
+
+    /** Get how many calls its limits turned away today. */
+    public function rejectedToday(): int
+    {
+        $count = Cache::get(self::rejectedKey($this->slug), 0);
+
+        return is_int($count) ? $count : 0;
     }
 }

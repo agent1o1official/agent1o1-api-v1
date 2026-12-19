@@ -8,13 +8,19 @@ use App\Models\Admin\ProviderListing;
 use App\Models\Admin\ProviderModelPriceChange;
 use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Agents\Agent;
+use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderPause;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelPriceVersion;
 use App\Models\Ai\ModelRoute;
 use App\Models\Orb\OrbSettings;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\Http\RetriesProviderConnections;
+use App\Services\Ai\Routing\EndpointRateLimiter;
 use App\Services\Ai\Routing\ProviderPauses;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
@@ -165,4 +171,38 @@ it('fails the model doctor while an active model has no route that runs', functi
     $this->model->update(['is_active' => true]);
 
     $this->artisan('model-catalog:doctor')->expectsOutputToContain('no_enabled_route')->assertFailed();
+});
+
+it('fails the price check while a route the platform pays for has no verified price, and benchmarks planning', function (): void {
+    config()->set('ai.providers.openai', ['driver' => 'openai', 'key' => 'platform-openai']);
+    $this->model->update(['is_active' => true]);
+    $this->model->routes()->create(['execution_provider' => 'openai', 'execution_model_id' => 'gpt-x', 'priority' => 0, 'is_enabled' => true]);
+    $price = ModelPrice::query()->create(['provider' => 'openai', 'model_id' => 'gpt-x', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
+
+    $this->artisan('model-prices:check')->expectsOutputToContain('openai:gpt-x')->assertFailed();
+
+    $price->update(['status' => 'verified']);
+    $this->artisan('model-prices:check')->expectsOutputToContain('has a verified price')->assertSuccessful();
+    $this->artisan('models:bench-routing', ['--iterations' => 10])->expectsOutputToContain('1 model(s), 10 call(s) per case.')->assertSuccessful();
+});
+
+it('counts the calls an endpoint\'s limits turn away today', function (): void {
+    $endpoint = AiEndpoint::query()->create(['slug' => 'local-llm', 'name' => 'Local', 'base_url' => 'https://llm.example.com/v1', 'is_enabled' => true, 'total_requests_per_minute' => 1]);
+    $limiter = resolve(EndpointRateLimiter::class);
+
+    expect($limiter->attempt('local-llm', 'w1'))->toBeNull()
+        ->and($limiter->attempt('local-llm', 'w1'))->toBeInt()
+        ->and($endpoint->rejectedToday())->toBe(1);
+});
+
+it('retries a dropped connection to an AI provider twice, backing off, but never other hosts', function (): void {
+    $provider = new GuzzleRequest('POST', 'https://api.anthropic.com/v1/messages');
+    $other = new GuzzleRequest('POST', 'https://example.com/hook');
+    $dropped = new ConnectException('Connection refused', $provider);
+
+    expect(RetriesProviderConnections::shouldRetry(0, $provider, $dropped))->toBeTrue()
+        ->and(RetriesProviderConnections::shouldRetry(2, $provider, $dropped))->toBeFalse()
+        ->and(RetriesProviderConnections::shouldRetry(0, $other, new ConnectException('Connection refused', $other)))->toBeFalse()
+        ->and(RetriesProviderConnections::shouldRetry(0, $provider, null))->toBeFalse()
+        ->and([RetriesProviderConnections::delayMilliseconds(1), RetriesProviderConnections::delayMilliseconds(2)])->toBe([500, 1500]);
 });
