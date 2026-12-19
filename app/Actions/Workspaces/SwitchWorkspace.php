@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Workspaces;
 
-use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,7 +18,7 @@ final readonly class SwitchWorkspace
      */
     public function handle(User $user, Workspace $workspace): void
     {
-        if (! $workspace->roleOf($user) instanceof Role) {
+        if (! $workspace->isMember($user)) {
             throw new AuthorizationException('You are not a member of this workspace.');
         }
 

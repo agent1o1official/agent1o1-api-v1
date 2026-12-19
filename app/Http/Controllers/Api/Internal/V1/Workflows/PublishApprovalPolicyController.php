@@ -58,14 +58,12 @@ final class PublishApprovalPolicyController extends Controller
      */
     private function policy(Workspace $workspace, User $user): array
     {
-        $role = $workspace->roleOf($user);
-
         return [
             'require_publish_approval' => $workspace->require_publish_approval,
             'plan_includes_approvals' => $this->planIncludesApprovals($workspace),
             'requires_approval' => $workspace->requiresPublishApproval(),
-            'can_manage' => $role?->has(Permission::WorkspaceUpdate) ?? false,
-            'can_approve' => $role?->has(Permission::WorkflowApprovePublish) ?? false,
+            'can_manage' => $workspace->allows($user, Permission::WorkspaceUpdate),
+            'can_approve' => $workspace->allows($user, Permission::WorkflowApprovePublish),
             'approver_count' => $this->publishRequests->approvers($workspace)->count(),
         ];
     }

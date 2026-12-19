@@ -22,7 +22,7 @@ final readonly class SetUpProactiveTasks
         $account = $event->account->loadMissing(['connector', 'workspace']);
         $user = $account->created_by === null ? null : User::query()->find($account->created_by);
 
-        if ($user instanceof User && in_array($account->connector->key, self::APPS, true) && ($account->workspace->roleOf($user)?->has(Permission::AssistantUse) ?? false)) {
+        if ($user instanceof User && in_array($account->connector->key, self::APPS, true) && $account->workspace->allows($user, Permission::AssistantUse)) {
             $this->tasks->setUp($account->workspace, $user);
         }
     }

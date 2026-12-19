@@ -20,7 +20,7 @@ final class SortInboxesCommand extends Command
     public function handle(): int
     {
         foreach (Inbox::query()->with(['workspace', 'user'])->where('enabled', true)->lazyById(100) as $inbox) {
-            if (! ($inbox->workspace->roleOf($inbox->user)?->has(Permission::AssistantUse) ?? false) || $inbox->workspace->isSuspended()) {
+            if (! $inbox->workspace->allows($inbox->user, Permission::AssistantUse) || $inbox->workspace->isSuspended()) {
                 $inbox->update(['enabled' => false, 'last_error' => 'You can no longer use Orb in this workspace.']);
 
                 continue;

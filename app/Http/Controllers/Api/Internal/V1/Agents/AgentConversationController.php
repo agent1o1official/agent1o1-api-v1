@@ -37,7 +37,7 @@ final class AgentConversationController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::AgentChat]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
-        $manages = $workspace->roleOf($user)?->has(Permission::AgentManage) ?? false;
+        $manages = $workspace->allows($user, Permission::AgentManage);
 
         $conversations = AgentConversation::query()
             ->where('agent_id', $agent->id)
@@ -114,7 +114,7 @@ final class AgentConversationController extends Controller
      */
     private function autonomyRules(Workspace $workspace, Agent $agent, User $user): array
     {
-        $manages = $workspace->roleOf($user)?->has(Permission::AgentManage) ?? false;
+        $manages = $workspace->allows($user, Permission::AgentManage);
         $agentMode = AgentAutonomy::tryFrom(Cast::string($agent->currentVersion->snapshot['autonomy'] ?? '')) ?? $agent->autonomy;
         $allowed = array_values(array_filter(AgentAutonomy::cases(), fn (AgentAutonomy $mode): bool => $manages || $mode->rank() <= $agentMode->rank()));
 
@@ -126,6 +126,6 @@ final class AgentConversationController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::AgentChat]);
         abort_if($agent->workspace_id !== $workspace->id || $conversation->agent_id !== $agent->id, 404);
-        abort_unless($conversation->user_id === $user->id || ($workspace->roleOf($user)?->has(Permission::AgentManage) ?? false), 404);
+        abort_unless($conversation->user_id === $user->id || $workspace->allows($user, Permission::AgentManage), 404);
     }
 }

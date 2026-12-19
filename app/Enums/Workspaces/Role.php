@@ -32,7 +32,20 @@ enum Role: string
     /** Determine whether the role has the permission. */
     public function has(Permission $permission): bool
     {
-        return in_array($permission, $this->permissions(), strict: true);
+        return isset($this->grantedPermissionValues()[$permission->value]);
+    }
+
+    /**
+     * Get the role's permission values as lookup keys, built once per process because checks run on every request.
+     *
+     * @return array<string, true>
+     */
+    private function grantedPermissionValues(): array
+    {
+        /** @var array<string, array<string, true>> $granted */
+        static $granted = [];
+
+        return $granted[$this->value] ??= array_fill_keys(array_map(fn (Permission $permission): string => $permission->value, $this->permissions()), true);
     }
 
     /**

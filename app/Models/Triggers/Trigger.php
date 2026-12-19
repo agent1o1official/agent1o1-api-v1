@@ -267,7 +267,7 @@ class Trigger extends Model
     {
         $creator = $this->creator;
 
-        if ($creator instanceof User && $this->workspace->roleOf($creator) !== null) {
+        if ($creator instanceof User && $this->workspace->isMember($creator)) {
             return $creator;
         }
 

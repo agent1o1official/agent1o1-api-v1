@@ -28,7 +28,7 @@ final readonly class CollectMessageFiles
     public function handle(FormRequest $request, Workspace $workspace, User $user): array
     {
         $ids = Cast::strings($request->input('attachments') ?? []);
-        $canManage = $workspace->roleOf($user)?->has(Permission::ArtifactManage) ?? false;
+        $canManage = $workspace->allows($user, Permission::ArtifactManage);
 
         if ($ids !== [] && Artifact::query()->whereKey($ids)->where('workspace_id', $workspace->id)->accessibleBy($user, $canManage)->count() !== count($ids)) {
             throw ValidationException::withMessages(['attachments' => 'One of those files isn\'t there or isn\'t yours to open.']);

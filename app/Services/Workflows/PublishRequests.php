@@ -155,7 +155,7 @@ final readonly class PublishRequests
     public function canReview(WorkflowPublishRequest $publishRequest, User $user): bool
     {
         return $publishRequest->requested_by !== $user->id
-            && ($publishRequest->workspace->roleOf($user)?->has(Permission::WorkflowApprovePublish) ?? false);
+            && $publishRequest->workspace->allows($user, Permission::WorkflowApprovePublish);
     }
 
     /**

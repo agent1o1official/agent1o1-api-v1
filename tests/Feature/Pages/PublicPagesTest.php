@@ -122,7 +122,7 @@ it('runs a visitor\'s submission as the owner once the member who published the 
     $this->page->forceFill(['published_by' => $member->id])->save();
     $first = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202)->json('data.submission.id');
 
-    $this->workspace->members()->where('user_id', $member->id)->delete();
+    $this->workspace->members()->where('user_id', $member->id)->firstOrFail()->delete();
     $second = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(202)->json('data.submission.id');
 
     expect(PageSubmission::query()->findOrFail($first)->run?->triggered_by)->toBe($member->id)
