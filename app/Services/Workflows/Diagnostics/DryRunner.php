@@ -112,7 +112,7 @@ final readonly class DryRunner
     }
 
     /**
-     * Get the steps in the order a run reaches them, starting from the entry steps.
+     * Get the steps in the order a run reaches them, starting from the entry steps; steps a failure connection back up the graph holds back come last.
      *
      * @param  Graph  $graph
      *
@@ -140,6 +140,12 @@ final readonly class DryRunner
                 if (--$inDegree[$next] === 0) {
                     $queue[] = $next;
                 }
+            }
+        }
+
+        foreach (array_column($graph['nodes'], 'key') as $key) {
+            if (! in_array($key, $order, true)) {
+                $order[] = $key;
             }
         }
 

@@ -201,6 +201,15 @@ it('refuses to publish a workflow that leads back to itself', function (): void 
     $this->postJson("{$this->base}/workflows/{$first->id}/validate")->assertOk()->assertJsonPath('data.details.0.message', 'This step would run this same workflow again, without end. Pick another workflow.');
 });
 
+it('publishes a failure connection back up the workflow, still starting at the top', function (): void {
+    $workflow = pathFlow($this, ['start' => pathText(), 'work' => pathBroken()], [['start', 'work'], ['work', 'start', 'error']]);
+
+    $run = pathRun($this, $workflow);
+
+    expect($workflow->isPublished())->toBeTrue()
+        ->and(pathSteps($run))->toMatchArray(['start' => 'completed', 'work' => 'failed']);
+});
+
 it('stops workflows that call each other, or nest too deep, while they run', function (): void {
     $loop = pathFlow($this, ['sub' => ['subflow', ['workflow_id' => '{{ input.next }}', 'input' => ['next' => '{{ input.next }}']]]]);
     $run = pathRun($this, $loop, ['next' => $loop->id]);

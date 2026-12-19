@@ -65,8 +65,7 @@ final readonly class GraphValidator
         }
 
         $keys = array_column($nodes, 'key');
-        $adjacency = self::adjacency($edges);
-        $cycle = $this->cycleIssues($keys, $adjacency);
+        $cycle = $this->cycleIssues($keys, self::healthyAdjacency($edges));
 
         if ($cycle !== []) {
             return $cycle;
@@ -187,7 +186,7 @@ final readonly class GraphValidator
     }
 
     /**
-     * Get the steps a run starts at: those nothing leads into, so a step that only handles another's failure isn't one.
+     * Get the steps a run starts at: those no success path leads into, leaving out steps that only handle another's failure; a step a failure connection leads back to from further down still starts the run, as nothing else would.
      *
      * @param  list<string>  $keys
      * @param  list<GraphEdge>  $edges
@@ -196,9 +195,56 @@ final readonly class GraphValidator
      */
     public static function entryKeys(array $keys, array $edges): array
     {
-        $targets = array_fill_keys(array_column($edges, 'to'), true);
+        $hasIncoming = [];
+        $handles = [];
 
-        return array_values(array_filter($keys, fn (string $key): bool => ! isset($targets[$key])));
+        foreach ($edges as $edge) {
+            if ($edge['condition'] === WorkflowEdge::ERROR_CONDITION) {
+                $handles[$edge['to']][] = $edge['from'];
+            } else {
+                $hasIncoming[$edge['to']] = true;
+            }
+        }
+
+        $healthy = self::healthyAdjacency($edges);
+
+        return array_values(array_filter($keys, fn (string $key): bool => ! isset($hasIncoming[$key]) && array_diff($handles[$key] ?? [], self::reachableFrom($key, $healthy)) === []));
+    }
+
+    /**
+     * Map each step to the steps it leads to when it succeeds, leaving out failure connections.
+     *
+     * @param  list<GraphEdge>  $edges
+     *
+     * @return array<string, list<string>>
+     */
+    public static function healthyAdjacency(array $edges): array
+    {
+        return self::adjacency(array_values(array_filter($edges, fn (array $edge): bool => $edge['condition'] !== WorkflowEdge::ERROR_CONDITION)));
+    }
+
+    /**
+     * Get the steps a step leads to, itself included.
+     *
+     * @param  array<string, list<string>>  $adjacency
+     *
+     * @return list<string>
+     */
+    private static function reachableFrom(string $key, array $adjacency): array
+    {
+        $reachable = [$key => true];
+        $queue = [$key];
+
+        while ($queue !== []) {
+            foreach ($adjacency[array_shift($queue)] ?? [] as $next) {
+                if (! isset($reachable[$next])) {
+                    $reachable[$next] = true;
+                    $queue[] = $next;
+                }
+            }
+        }
+
+        return array_map(strval(...), array_keys($reachable));
     }
 
     /**
