@@ -1,6 +1,22 @@
 <?php
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+declare(strict_types=1);
+use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Billing\BillingInterval;
+use App\Enums\Billing\PaymentGateway;
+use App\Enums\Workspaces\Role;
+use App\Models\Admin\SuperAdmin;
+use App\Models\Admin\SuperAdminToken;
+use App\Models\Auth\User;
+use App\Models\Billing\Plan;
+use App\Models\Workspaces\Workspace;
+use App\Services\Admin\Auth\SuperAdminTokens;
+use App\Services\Admin\Setup\SetupSyncer;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\ClientRepository;
+use PragmaRX\Google2FA\Google2FA;
+use Stripe\ApiRequestor;
+use Tests\Fakes\FakeStripeHttpClient;
 use Tests\TestCase;
 
 /*
@@ -29,9 +45,7 @@ pest()->extend(TestCase::class)
 |
 */
 
-expect()->extend('toBeOne', function () {
-    return $this->toBe(1);
-});
+expect()->extend('toBeOne', fn () => $this->toBe(1));
 
 /*
 |--------------------------------------------------------------------------
@@ -44,7 +58,84 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/** Create the first-party password client the auth endpoints sign in through. */
+function createPasswordClient(): void
 {
-    // ..
+    $client = resolve(ClientRepository::class)->createPasswordGrantClient('Agent1o1', 'users', confidential: true);
+
+    config()->set('passport.password_client_id', $client->getKey());
+    config()->set('passport.password_client_secret', $client->plainSecret);
+}
+
+/**
+ * Turn Stripe and Razorpay on with test keys, clear every gateway price, and answer Stripe from canned JSON.
+ *
+ * Any call a test hasn't set up fails, so no test reaches a real gateway.
+ *
+ * @param  array<string, array<string, mixed>>  $stripeResponses  Keyed by "METHOD path".
+ */
+function fakePayments(array $stripeResponses = []): FakeStripeHttpClient
+{
+    Plan::query()->update(collect(BillingInterval::cases())
+        ->flatMap(fn (BillingInterval $interval): array => array_filter([$interval->gatewayPriceColumn(PaymentGateway::Stripe), $interval->gatewayPriceColumn(PaymentGateway::Razorpay)]))
+        ->mapWithKeys(fn (string $column): array => [$column => null])
+        ->all());
+
+    config()->set('payments.gateways.stripe.secret', 'sk_test_123');
+    config()->set('payments.gateways.razorpay', [...config()->array('payments.gateways.razorpay'), 'enabled' => true, 'key_id' => 'rzp_test', 'key_secret' => 'rzp_secret']);
+
+    $stripe = new FakeStripeHttpClient($stripeResponses);
+    ApiRequestor::setHttpClient($stripe);
+    Http::preventStrayRequests();
+
+    return $stripe;
+}
+
+/** Add a new user to the workspace with the role, and return them. */
+function workspaceMember(Workspace $workspace, Role $role = Role::Member): User
+{
+    $user = User::factory()->create();
+    $workspace->members()->create(['user_id' => $user->id, 'role' => $role, 'joined_at' => now()]);
+
+    return $user;
+}
+
+/** Make a super admin with two-factor set up. */
+function superAdmin(SuperAdminRole $role = SuperAdminRole::Owner, array $attributes = []): SuperAdmin
+{
+    return SuperAdmin::factory()->role($role)->withTwoFactor()->create($attributes);
+}
+
+/**
+ * Get an Authorization header with a fresh token for a super admin.
+ *
+ * @return array<string, string>
+ */
+function superAdminHeaders(SuperAdmin $admin, string $scope = SuperAdminToken::SCOPE_FULL): array
+{
+    return ['Authorization' => 'Bearer '.resolve(SuperAdminTokens::class)->issue($admin, $scope)['access_token']];
+}
+
+/** Get the code an authenticator app shows now. */
+function superAdminTotp(SuperAdmin $admin): string
+{
+    return resolve(Google2FA::class)->getCurrentOtp((string) $admin->two_factor_secret);
+}
+
+/**
+ * Get the reason and fresh code a sensitive change needs.
+ *
+ * @param  array<string, mixed>  $payload
+ *
+ * @return array<string, mixed>
+ */
+function stepUp(SuperAdmin $admin, array $payload = []): array
+{
+    return ['reason' => 'Verified request from the account owner', 'totp_code' => superAdminTotp($admin), ...$payload];
+}
+
+/** Bring setup datasets in line with the code, as setup:catalog:sync does, with what they depend on. */
+function syncSetup(string ...$datasets): void
+{
+    resolve(SetupSyncer::class)->sync(array_values($datasets), force: true);
 }

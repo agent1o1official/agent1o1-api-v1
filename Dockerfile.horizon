@@ -1,0 +1,44 @@
+# -----------------------------------------------------------------------------
+# Agent1o1 API: horizon
+# -----------------------------------------------------------------------------
+# Runs the Horizon queue workers. Serves no HTTP traffic.
+# Deployed in Coolify as its own resource, next to web, reverb and scheduler.
+FROM serversideup/php:8.5-fpm-nginx
+
+# Same extensions as the web image, so jobs run in an identical environment.
+# pcntl is required: Horizon uses it to manage and signal its worker processes.
+USER root
+RUN install-php-extensions pcntl intl bcmath exif pdo_pgsql gd
+
+# pg_dump, for database backups. It must be as new as the PostgreSQL server, so it comes from PostgreSQL's own repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
+# OPcache on for production speed. TLS is off because nothing connects to this container.
+ENV PHP_OPCACHE_ENABLE=1 SSL_MODE=off
+
+USER www-data
+WORKDIR /var/www/html
+
+# Install dependencies before copying the code, so this layer stays cached
+# until composer.json or composer.lock change.
+COPY --chown=www-data:www-data composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction \
+    --prefer-dist --no-scripts --no-autoloader
+
+COPY --chown=www-data:www-data . .
+RUN composer dump-autoload --optimize --no-dev
+
+# SIGTERM drains gracefully: Horizon finishes the jobs in progress before it exits.
+# Set Coolify's stop timeout to 60-120 seconds, longer than the longest job timeout,
+# or jobs are killed halfway through a deploy.
+STOPSIGNAL SIGTERM
+
+# The image's horizon health check confirms Horizon is running and healthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["healthcheck-horizon"]
+
+CMD ["php", "/var/www/html/artisan", "horizon"]

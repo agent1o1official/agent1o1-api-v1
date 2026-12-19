@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing\Credits;
+
+use App\Enums\Billing\CreditGrantSource;
+use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Billing\CreditGrant;
+use App\Models\Billing\Plan;
+use App\Models\Billing\Subscription;
+use App\Models\Billing\UsagePeriod;
+use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Abuse\FreeCreditPolicy;
+use App\Services\Billing\Experiments;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Open each workspace's monthly usage periods and give each its allowance.
+ *
+ * A subscribed workspace's periods follow its billing cycle, a month at a
+ * time; any other workspace's follow the calendar month.
+ */
+final readonly class UsagePeriods
+{
+    public function __construct(
+        private CreditWallet $wallet,
+        private FreeCreditPolicy $freeCredits,
+        private Experiments $experiments,
+    ) {}
+
+    /** Get the period covering now, opening one if none does. */
+    public function current(Workspace $workspace): UsagePeriod
+    {
+        return $this->covering($workspace) ?? $this->open($workspace);
+    }
+
+    /**
+     * Bring the current period in line with a subscription change.
+     *
+     * A new billing cycle closes the period and opens the next; a plan change resizes the allowance, keeping what was spent.
+     */
+    public function sync(Workspace $workspace): UsagePeriod
+    {
+        return DB::transaction(function () use ($workspace): UsagePeriod {
+            $current = $this->covering($workspace, lock: true);
+            $subscription = $workspace->activeSubscription();
+            [$windowStart] = $this->window($subscription, CarbonImmutable::now());
+
+            if ($current instanceof UsagePeriod && $subscription?->current_period_starts_at !== null && $windowStart->gt($current->starts_at)) {
+                $this->close($current, $windowStart);
+                $current = null;
+            }
+
+            if (! $current instanceof UsagePeriod) {
+                return $this->open($workspace);
+            }
+
+            [$plan, $source, $credits] = $this->allowance($workspace);
+
+            $current->update(['plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits]);
+            $this->resizeAllowance($current, $source, $credits);
+
+            return $current;
+        });
+    }
+
+    /** Find the period covering now. */
+    private function covering(Workspace $workspace, bool $lock = false): ?UsagePeriod
+    {
+        return UsagePeriod::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('starts_at', '<=', now())
+            ->where('ends_at', '>', now())
+            ->latest('starts_at')
+            ->when($lock, fn (Builder $query): Builder => $query->lockForUpdate())
+            ->first();
+    }
+
+    /** Open the period covering now, with its allowance as a grant that lapses with it. */
+    private function open(Workspace $workspace): UsagePeriod
+    {
+        $subscription = $workspace->activeSubscription();
+        [$plan, $source, $credits] = $this->allowance($workspace);
+        [$startsAt, $endsAt] = $this->window($subscription, CarbonImmutable::now());
+
+        $previousEnd = UsagePeriod::query()->where('workspace_id', $workspace->id)->max('ends_at');
+
+        if (is_string($previousEnd) && CarbonImmutable::parse($previousEnd)->gt($startsAt)) {
+            $startsAt = CarbonImmutable::parse($previousEnd);
+        }
+
+        if ($startsAt->gte($endsAt)) {
+            $endsAt = $startsAt->addMonthNoOverflow();
+        }
+
+        $period = UsagePeriod::query()->firstOrCreate(
+            ['workspace_id' => $workspace->id, 'starts_at' => $startsAt],
+            ['ends_at' => $endsAt, 'plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits],
+        );
+
+        if ($period->wasRecentlyCreated) {
+            $this->resizeAllowance($period, $source, $credits);
+        }
+
+        return $period;
+    }
+
+    /**
+     * Decide the allowance: trial credits while trialing, free credits on a free plan when the abuse checks allow, else the plan's monthly credits.
+     *
+     * @return array{?Plan, CreditGrantSource, ?int}
+     */
+    private function allowance(Workspace $workspace): array
+    {
+        $plan = $workspace->currentPlan();
+
+        $source = match (true) {
+            $workspace->activeSubscription()?->status === SubscriptionStatus::Trialing => CreditGrantSource::Trial,
+            $plan instanceof Plan && $plan->price_monthly === 0 => CreditGrantSource::Free,
+            default => CreditGrantSource::Plan,
+        };
+
+        $credits = match ($source) {
+            CreditGrantSource::Trial => $plan instanceof Plan ? $this->trialCredits($workspace, $plan) : null,
+            CreditGrantSource::Free => $this->freeCredits->reasonDenied($workspace) === null ? $plan->credits_monthly : 0,
+            default => $plan?->credits_monthly,
+        };
+
+        return [$plan, $source, $credits];
+    }
+
+    /** Get a trial's credits: the plan's, unless a running trial-credits experiment gives this workspace another amount. */
+    private function trialCredits(Workspace $workspace, Plan $plan): int
+    {
+        $credits = $this->experiments->setting('trial-credits', $workspace->id, 'credits', $plan->trialCredits());
+
+        return is_numeric($credits) ? max(0, (int) $credits) : $plan->trialCredits();
+    }
+
+    /** Make the period's allowance grant match its limit, counting what the old grant already spent. */
+    private function resizeAllowance(UsagePeriod $period, CreditGrantSource $source, ?int $credits): void
+    {
+        $current = $this->allowanceGrants($period)->latest()->first();
+
+        if ($current !== null && $current->amount === $credits && $current->source === $source) {
+            return;
+        }
+
+        $spent = $current === null ? 0 : $current->amount - $current->remaining;
+        $version = $this->allowanceGrants($period)->count() + 1;
+
+        if ($current !== null) {
+            $this->wallet->revoke($current, "Allowance changed to {$credits}");
+        }
+
+        if ($credits === null || $credits === 0) {
+            return;
+        }
+
+        $this->wallet->grant($period->workspace, $source, $credits, [
+            'idempotency_key' => "allowance:{$period->id}:v{$version}",
+            'usage_period_id' => $period->id,
+            'starts_at' => $period->starts_at,
+            'expires_at' => $period->ends_at,
+            'remaining' => max(0, $credits - $spent),
+            'settle_debt' => $current === null,
+            'reason' => $current === null ? 'Allowance for the period' : 'Allowance changed with the plan',
+        ]);
+    }
+
+    /** End a period early, when a new billing cycle starts, and retire what is left of its allowance. */
+    private function close(UsagePeriod $period, CarbonImmutable $endsAt): void
+    {
+        $period->update(['ends_at' => $endsAt]);
+
+        $this->allowanceGrants($period)->get()->each(fn (CreditGrant $grant): int => $this->wallet->revoke($grant, 'Billing cycle ended'));
+    }
+
+    /**
+     * Query the period's allowance grants that are still in effect.
+     *
+     * @return Builder<CreditGrant>
+     */
+    private function allowanceGrants(UsagePeriod $period): Builder
+    {
+        return CreditGrant::query()
+            ->where('usage_period_id', $period->id)
+            ->whereIn('source', [CreditGrantSource::Plan, CreditGrantSource::Free, CreditGrantSource::Trial])
+            ->whereNull('revoked_at');
+    }
+
+    /**
+     * Get the month-long window a period opened now covers.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    private function window(?Subscription $subscription, CarbonImmutable $now): array
+    {
+        $cycleStart = $subscription?->current_period_starts_at;
+        $cycleEnd = $subscription?->current_period_ends_at;
+
+        if ($cycleStart === null || $cycleEnd === null || $now->lt($cycleStart) || $now->gte($cycleEnd)) {
+            $start = $now->startOfMonth();
+
+            return [$start, $start->addMonthNoOverflow()];
+        }
+
+        $start = $cycleStart->addMonthsNoOverflow((int) $cycleStart->diffInMonths($now));
+
+        if ($start->gt($now)) {
+            $start = $start->subMonthNoOverflow();
+        }
+
+        $end = $start->addMonthNoOverflow();
+
+        return [$start, $end->gt($cycleEnd) ? $cycleEnd : $end];
+    }
+}

@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Workspaces\Permission;
+use App\Events\Notifications\AnnouncementsChanged;
+use App\Models\Auth\User;
+use App\Models\Channels\Device;
+use App\Models\Pages\Page;
+use App\Models\Runs\Run;
+use App\Models\Runtime\Session;
+use App\Models\Workflows\WorkflowBuilderSession;
+use App\Models\Workspaces\Workspace;
+use App\Services\Agents\AgentHost;
+use App\Services\Runtime\Hosts\SessionHosts;
+use Illuminate\Support\Facades\Broadcast;
+
+/*
+|--------------------------------------------------------------------------
+| User Channel
+|--------------------------------------------------------------------------
+|
+| A member's private channel. User ids are UUIDs, so they are compared as
+| strings.
+|
+*/
+
+Broadcast::channel('App.Models.User.{id}', fn (User $user, string $id): bool => (string) $user->id === $id);
+
+/*
+|--------------------------------------------------------------------------
+| Announcements Channel
+|--------------------------------------------------------------------------
+|
+| Nudges every signed-in member to fetch their announcements again. It
+| carries nothing, so anyone signed in may listen.
+|
+*/
+
+Broadcast::channel(AnnouncementsChanged::CHANNEL, fn (User $user): bool => true);
+
+/*
+|--------------------------------------------------------------------------
+| Workspace Runs Channel
+|--------------------------------------------------------------------------
+|
+| Run updates across a workspace, for members who can view runs.
+|
+*/
+
+Broadcast::channel('workspaces.{workspace}.runs', fn (User $user, string $workspace): bool => Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::RunView) ?? false);
+
+/*
+|--------------------------------------------------------------------------
+| Run Channel
+|--------------------------------------------------------------------------
+|
+| One run's updates, for members who can view runs in that run's
+| workspace.
+|
+*/
+
+Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $workspace, string $run): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::RunView) ?? false) && Run::query()->whereKey($run)->where('workspace_id', $workspace)->exists());
+
+/*
+|--------------------------------------------------------------------------
+| Workflow Builder Channel
+|--------------------------------------------------------------------------
+|
+| A workflow builder session's streamed replies, for members who can use
+| the builder in its workspace.
+|
+*/
+
+Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowBuilderUse) ?? false) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
+
+/*
+|--------------------------------------------------------------------------
+| Device Channel
+|--------------------------------------------------------------------------
+|
+| Pushes to one of the member's own devices.
+|
+*/
+
+Broadcast::channel('device.{device}', fn (User $user, string $device): bool => Device::query()->whereKey($device)->where('user_id', $user->id)->exists());
+
+/*
+|--------------------------------------------------------------------------
+| Orb Channel
+|--------------------------------------------------------------------------
+|
+| A member's own Orb, which only they can listen to.
+|
+*/
+
+Broadcast::channel('orb.{user}', fn (User $user, string $id): bool => $user->id === $id);
+
+/*
+|--------------------------------------------------------------------------
+| Agent Session Channel
+|--------------------------------------------------------------------------
+|
+| An agent conversation's streamed turns, for whoever the session's host
+| lets in.
+|
+*/
+
+Broadcast::channel('agent-sessions.{session}', fn (User $user, string $session): bool => ($found = Session::query()->with('workspace')->find($session)) instanceof Session && $found->host === AgentHost::KEY && resolve(SessionHosts::class)->for($found)->canAccess($user, $found));
+
+/*
+|--------------------------------------------------------------------------
+| Page Channel
+|--------------------------------------------------------------------------
+|
+| Live updates to a page, for members who can view pages in its workspace.
+|
+*/
+
+Broadcast::channel('workspaces.{workspace}.pages.{page}', fn (User $user, string $workspace, string $page): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::PageView) ?? false) && Page::query()->whereKey($page)->where('workspace_id', $workspace)->exists());

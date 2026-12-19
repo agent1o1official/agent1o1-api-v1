@@ -1,5 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Data\Ai\CredentialRef;
+use App\Data\Ai\ModelRates;
+use App\Data\Ai\SeatContext;
+use App\Data\Ai\SourcePreference;
+use App\Enums\Ai\ModelPriceStatus;
+use App\Enums\Ai\ModelSourceKind;
+use App\Enums\Ai\PlatformKeyUsage;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 return [
@@ -36,7 +47,7 @@ return [
 
         'array' => [
             'driver' => 'array',
-            'serialize' => false,
+            'serialize' => (bool) env('CACHE_ARRAY_SERIALIZE', false),
         ],
 
         'database' => [
@@ -126,11 +137,23 @@ return [
     |--------------------------------------------------------------------------
     |
     | This value determines the classes that can be unserialized from cache
-    | storage. By default, no PHP classes will be unserialized from your
-    | cache to prevent gadget chain attacks if your APP_KEY is leaked.
+    | storage. Only these may be, to prevent gadget chain attacks if your
+    | APP_KEY is leaked: the app's own cached data, and what Pulse caches
+    | for its cards. Anything else comes back broken from a shared store.
     |
     */
 
-    'serializable_classes' => false,
+    'serializable_classes' => [
+        SeatContext::class,
+        CredentialRef::class,
+        SourcePreference::class,
+        PlatformKeyUsage::class,
+        ModelSourceKind::class,
+        ModelRates::class,
+        ModelPriceStatus::class,
+        Collection::class,
+        stdClass::class,
+        CarbonImmutable::class,
+    ],
 
 ];

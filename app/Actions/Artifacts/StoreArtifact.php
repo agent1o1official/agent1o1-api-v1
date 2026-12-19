@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Artifacts;
+
+use App\Enums\Artifacts\ArtifactKind;
+use App\Enums\Artifacts\ArtifactOrigin;
+use App\Models\Artifacts\Artifact;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use SplFileInfo;
+use Throwable;
+
+/**
+ * Store a file as an artifact: a new piece of work, or the next version of one when its group is given.
+ *
+ * The bytes land at a private staging path first and move into place only
+ * once this store wins its version number, so two stores at once never
+ * overwrite each other.
+ */
+final readonly class StoreArtifact
+{
+    private const int VERSION_ATTEMPTS = 5;
+
+    /**
+     * Store it.
+     *
+     * @param  list<array{title?: string, url?: string}>  $sources
+     * @param  array<string, mixed>  $metadata
+     */
+    public function handle(
+        Workspace $workspace,
+        string $filename,
+        string $mimeType,
+        string|SplFileInfo $contents,
+        ArtifactOrigin $origin,
+        ?User $createdBy = null,
+        ?string $title = null,
+        ?ArtifactKind $kind = null,
+        ?string $groupId = null,
+        ?Model $subject = null,
+        array $sources = [],
+        array $metadata = [],
+    ): Artifact {
+        $disk = config()->string('artifacts.disk');
+        $staging = "artifacts/{$workspace->id}/.incoming/".Str::uuid7();
+        if ($contents instanceof SplFileInfo) {
+            $stream = fopen($contents->getRealPath() ?: $contents->getPathname(), 'r');
+
+            if ($stream === false) {
+                throw new RuntimeException("Could not read [{$filename}].");
+            }
+
+            Storage::disk($disk)->put($staging, $stream);
+            fclose($stream);
+        } else {
+            Storage::disk($disk)->put($staging, $contents);
+        }
+
+        try {
+            $artifact = $this->createVersion($workspace, $filename, $mimeType, $contents, $disk, $origin, $createdBy, $title, $kind, $groupId, $subject, $sources, $metadata);
+
+            if (! Storage::disk($disk)->move($staging, $artifact->path)) {
+                $artifact->forceDelete();
+
+                throw new RuntimeException("Could not store [{$filename}].");
+            }
+        } catch (Throwable $exception) {
+            Storage::disk($disk)->delete($staging);
+
+            throw $exception;
+        }
+
+        return $artifact;
+    }
+
+    /**
+     * Record the next version, retrying when another store took the number first.
+     *
+     * @param  list<array{title?: string, url?: string}>  $sources
+     * @param  array<string, mixed>  $metadata
+     */
+    private function createVersion(Workspace $workspace, string $filename, string $mimeType, string|SplFileInfo $contents, string $disk, ArtifactOrigin $origin, ?User $createdBy, ?string $title, ?ArtifactKind $kind, ?string $groupId, ?Model $subject, array $sources, array $metadata): Artifact
+    {
+        for ($attempt = 1; ; $attempt++) {
+            $previous = $groupId === null ? null : Artifact::withTrashed()->where('workspace_id', $workspace->id)->where('group_id', $groupId)->orderByDesc('version')->first();
+            $group = $previous->group_id ?? (string) Str::uuid7();
+            $version = ($previous->version ?? 0) + 1;
+            $safeName = Str::limit((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $filename), 120, '');
+
+            try {
+                return DB::transaction(fn (): Artifact => Artifact::query()->create([
+                    'workspace_id' => $workspace->id,
+                    'group_id' => $group,
+                    'version' => $version,
+                    'title' => $title ?? $previous->title ?? pathinfo($filename, PATHINFO_FILENAME),
+                    'filename' => $filename,
+                    'mime_type' => $mimeType,
+                    'size' => $contents instanceof SplFileInfo ? (int) $contents->getSize() : strlen($contents),
+                    'kind' => $kind ?? ArtifactKind::fromMimeType($mimeType),
+                    'origin' => $origin,
+                    'access' => $previous->access ?? 'restricted',
+                    'disk' => $disk,
+                    'path' => "artifacts/{$workspace->id}/{$group}/v{$version}-{$safeName}",
+                    'subject_type' => $subject?->getMorphClass() ?? $previous?->subject_type,
+                    'subject_id' => $subject?->getKey() ?? $previous?->subject_id,
+                    'sources' => $sources === [] ? null : $sources,
+                    'metadata' => $metadata === [] ? null : $metadata,
+                    'created_by' => $createdBy?->id,
+                ]));
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($attempt >= self::VERSION_ATTEMPTS) {
+                    throw $exception;
+                }
+            }
+        }
+    }
+}

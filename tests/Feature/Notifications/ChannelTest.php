@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Notifications\DeliveryStatus;
+use App\Models\Auth\User;
+use App\Models\Notifications\NotificationChannel;
+use App\Models\Notifications\NotificationDelivery;
+use App\Models\Workspaces\Workspace;
+use App\Notifications\Notifications\ChannelDisabled;
+use App\Services\Http\SafeHttp;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    app()->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => $host === 'internal.test' ? ['10.0.0.5'] : ['93.184.216.34']));
+    Http::preventStrayRequests();
+    $this->workspace = Workspace::factory()->create();
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Add a webhook channel and a rule sending it every notification; get the channel and its secret. */
+function webhookChannel(Workspace $workspace, string $url = 'https://hooks.example.com/agent1o1'): array
+{
+    $response = test()->postJson("/api/v1/workspaces/{$workspace->id}/notification-channels", ['type' => 'webhook', 'name' => 'Ops', 'config' => ['url' => $url]])->assertCreated();
+    $channelId = (string) $response->json('data.channel.id');
+
+    test()->postJson("/api/v1/workspaces/{$workspace->id}/notification-routes", ['notification_channel_id' => $channelId])->assertCreated();
+
+    return [NotificationChannel::query()->findOrFail($channelId), (string) $response->json('data.signing_secret')];
+}
+
+it('refuses channel urls that point inside our network', function (string $url): void {
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels", ['type' => 'webhook', 'name' => 'Bad', 'config' => ['url' => $url]])
+        ->assertJsonValidationErrors('config.url');
+})->with(['http://127.0.0.1/hook', 'http://internal.test/hook', 'http://169.254.169.254/latest', 'ftp://example.com/file']);
+
+it('posts routed notifications to the webhook, signed', function (): void {
+    Http::fake(['hooks.example.com/*' => Http::response()]);
+    [$channel, $secret] = webhookChannel($this->workspace);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/invitations", ['email' => 'ada@example.com', 'role' => 'viewer'])->assertCreated();
+
+    Http::assertSent(function (Request $request) use ($secret): bool {
+        $timestamp = $request->header('X-Notification-Timestamp')[0] ?? '';
+
+        return $request['type'] === 'workspace.member_invited'
+            && $request->header('X-Notification-Signature')[0] === 'sha256='.hash_hmac('sha256', $timestamp.'.'.$request->body(), $secret);
+    });
+
+    expect($channel->deliveries()->sole()->status)->toBe(DeliveryStatus::Delivered);
+});
+
+it('only sends what the rule lets through', function (): void {
+    Http::fake();
+    [$channel] = webhookChannel($this->workspace);
+    $channel->routes()->update(['min_severity' => 'critical']);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/invitations", ['email' => 'ada@example.com', 'role' => 'viewer']);
+
+    Http::assertNothingSent();
+});
+
+it('switches a channel off after failing again and again, and tells the admins', function (): void {
+    config()->set('notifications.channels.disable_after_failures', 2);
+    Notification::fake();
+    Http::fake(['hooks.example.com/*' => Http::response('nope', 404)]);
+    [$channel] = webhookChannel($this->workspace);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/test")->assertJsonPath('data.ok', false);
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/test");
+
+    expect($channel->fresh()?->is_active)->toBeFalse();
+    Notification::assertSentTo($this->workspace->owner, ChannelDisabled::class);
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}", ['is_active' => true])
+        ->assertJsonPath('data.channel.consecutive_failures', 0);
+});
+
+it('shows only the url host and rotates the secret', function (): void {
+    [$channel, $secret] = webhookChannel($this->workspace);
+
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels")
+        ->assertJsonPath('data.channels.0.host', 'hooks.example.com')
+        ->assertJsonMissingPath('data.channels.0.config');
+
+    $rotated = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/rotate-secret")->json('data.signing_secret');
+
+    expect($rotated)->toStartWith('whsec_')->not->toBe($secret);
+});
+
+it("keeps another workspace's channels out of reach", function (): void {
+    [$channel] = webhookChannel(Workspace::factory()->create(['owner_id' => $this->workspace->owner_id]));
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}")->assertNotFound();
+    expect(NotificationDelivery::query()->count())->toBe(0);
+});
+
+it('lets only admins manage channels', function (): void {
+    $editor = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $editor->id, 'role' => 'editor']);
+    Passport::actingAs($editor);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels", ['type' => 'slack', 'name' => 'x', 'config' => ['url' => 'https://hooks.slack.com/x']])->assertForbidden();
+});

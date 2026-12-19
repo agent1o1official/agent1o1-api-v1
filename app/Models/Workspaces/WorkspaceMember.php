@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Workspaces;
+
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
+
+/**
+ * A user's place in a workspace, with their role.
+ *
+ * @property Role $role
+ * @property-read Workspace $workspace
+ */
+#[Fillable(['workspace_id', 'user_id', 'role', 'invited_by', 'joined_at'])]
+class WorkspaceMember extends Model
+{
+    use HasUuids;
+
+    /** Forget the member's cached role whenever it changes. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saved(self::forgetCachedRole(...));
+        static::deleted(self::forgetCachedRole(...));
+    }
+
+    /**
+     * Get the workspace.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Get the member.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** Forget the member's cached role, so their next request reads it again. */
+    private static function forgetCachedRole(self $member): void
+    {
+        Workspace::forgetRoleOf($member->workspace_id, $member->user_id);
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'role' => Role::class,
+            'joined_at' => 'datetime',
+        ];
+    }
+}

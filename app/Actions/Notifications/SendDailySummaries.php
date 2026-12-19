@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Notifications;
+
+use App\Models\Auth\User;
+use App\Models\Notifications\NotificationDigestItem;
+use App\Notifications\Notifications\DailySummary;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** Send each person the emails held back for them as one, and clear what was sent. */
+final readonly class SendDailySummaries
+{
+    /** Send the summaries and get how many went out. */
+    public function handle(): int
+    {
+        $sent = 0;
+
+        User::query()->whereIn('id', NotificationDigestItem::query()->select('user_id'))->chunkById(200, function (Collection $users) use (&$sent): void {
+            /** @var Collection<int, User> $users */
+            foreach ($users as $user) {
+                $sent += $this->sendTo($user) ? 1 : 0;
+            }
+        });
+
+        return $sent;
+    }
+
+    /** Claim and send one person's items together, so a crash neither repeats nor loses them. */
+    private function sendTo(User $user): bool
+    {
+        return DB::transaction(function () use ($user): bool {
+            $items = NotificationDigestItem::query()->where('user_id', $user->id)->oldest()->lockForUpdate()->get();
+
+            if ($items->isEmpty()) {
+                return false;
+            }
+
+            NotificationDigestItem::query()->whereKey($items->modelKeys())->delete();
+
+            $most = config()->integer('notifications.digest.max_items');
+            $shown = $items->take($most)->map(fn (NotificationDigestItem $item): array => ['title' => $item->title, 'body' => $item->body, 'action_url' => $item->action_url]);
+            $user->notify(new DailySummary(array_values($shown->all()), max(0, $items->count() - $most)));
+
+            return true;
+        });
+    }
+}

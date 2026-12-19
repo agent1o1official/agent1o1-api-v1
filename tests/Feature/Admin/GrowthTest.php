@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Admin\SuperAdminRole;
+use App\Events\Notifications\AnnouncementsChanged;
+use App\Models\Admin\BroadcastCampaign;
+use App\Models\Auth\User;
+use App\Models\Notifications\ChangelogEntry;
+use App\Models\Workspaces\Workspace;
+use App\Notifications\Admin\BroadcastMessage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->admin = superAdmin(SuperAdminRole::Operator);
+    $this->headers = superAdminHeaders($this->admin);
+    $this->workspace = Workspace::factory()->create();
+    $this->member = $this->workspace->owner;
+});
+
+it('shows a published announcement to its audience until they close it', function (): void {
+    $id = $this->postJson('/api/super-admin/v1/announcements', ['title' => 'Planned maintenance Sunday', 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/announcements')->assertOk()->assertJsonPath('data.0.title', 'Planned maintenance Sunday');
+    $this->deleteJson("/api/v1/announcements/{$id}")->assertNoContent();
+    $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(0, 'data');
+
+    Passport::actingAs(User::factory()->create());
+    $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('tells open apps to refetch announcements when a live one changes, but not while it is a draft', function (): void {
+    Event::fake([AnnouncementsChanged::class]);
+
+    $id = $this->postJson('/api/super-admin/v1/announcements', ['title' => 'Draft'], $this->headers)->assertCreated()->json('data.id');
+    $this->patchJson("/api/super-admin/v1/announcements/{$id}", ['title' => 'Still a draft'], $this->headers)->assertOk();
+
+    Event::assertNotDispatched(AnnouncementsChanged::class);
+
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/announcements/{$id}", ['title' => 'Live and edited'], $this->headers)->assertOk();
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/end", [], $this->headers)->assertOk();
+    $this->deleteJson("/api/super-admin/v1/announcements/{$id}", [], $this->headers)->assertNoContent();
+
+    Event::assertDispatchedTimes(AnnouncementsChanged::class, 4);
+});
+
+it('sends a campaign once to everyone previewed, refusing a stale count', function (): void {
+    Notification::fake();
+    User::factory()->count(2)->create();
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Launch', 'subject' => 'Orb is here', 'body' => 'Meet Orb.'], $this->headers)->assertCreated()->json('data.id');
+
+    $count = $this->getJson("/api/super-admin/v1/broadcasts/{$id}/preview", $this->headers)->assertOk()->json('data.count');
+    expect($count)->toBe(3);
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 99]), $this->headers)->assertStatus(409);
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 3]), $this->headers)->assertOk();
+
+    Notification::assertSentTimes(BroadcastMessage::class, 3);
+    expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sent');
+    $this->patchJson("/api/super-admin/v1/broadcasts/{$id}", ['name' => 'Changed'], $this->headers)->assertStatus(409);
+});
+
+it('stops a campaign for the day at the daily limit and carries on later', function (): void {
+    Notification::fake();
+    config()->set('super_admin_security.limits.broadcast_daily_limit', 2);
+    User::factory()->count(2)->create();
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Launch', 'subject' => 'Orb is here', 'body' => 'Meet Orb.'], $this->headers)->assertCreated()->json('data.id');
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 3]), $this->headers)->assertOk();
+
+    Notification::assertSentTimes(BroadcastMessage::class, 2);
+    expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sending');
+
+    $this->travelTo(now()->addDay()->startOfDay()->addMinute());
+    $this->artisan('super-admin:growth-due')->assertSuccessful();
+    Notification::assertSentTimes(BroadcastMessage::class, 3);
+    expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sent');
+});
+
+it('writes a campaign email from Markdown in the branded layout, dropping raw HTML', function (): void {
+    $campaign = BroadcastCampaign::query()->create(['name' => 'Launch', 'subject' => 'Orb is here', 'body' => "## Meet Orb\n\n- Reads your apps\n\n<script>alert(1)</script> [Try it](javascript:alert(1))", 'category' => 'marketing']);
+    $html = (string) new BroadcastMessage($campaign)->toMail(User::factory()->create())->render();
+
+    expect($html)->toMatch('/<h2[^>]*>Meet Orb<\/h2>/')->toMatch('/<li[^>]*>Reads your apps<\/li>/')->toContain('Unsubscribe')
+        ->not->toContain('<script>')->not->toContain('javascript:alert');
+});
+
+it('publishes a changelog entry for visitors and counts what a member has not read', function (): void {
+    $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'orb-launch', 'title' => 'Orb', 'summary' => 'Meet Orb', 'body' => 'Long text'], $this->headers)->assertCreated()->json('data.id');
+    $this->getJson('/api/v1/changelog')->assertOk()->assertJsonCount(0, 'data.data');
+
+    $this->postJson("/api/super-admin/v1/changelog/{$id}/publish", [], $this->headers)->assertOk();
+    $this->getJson('/api/v1/changelog')->assertOk()->assertJsonPath('data.data.0.slug', 'orb-launch');
+    $this->getJson('/api/v1/changelog/orb-launch')->assertOk()->assertJsonPath('data.body', 'Long text');
+
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 1);
+    $this->postJson('/api/v1/changelog-reads')->assertOk();
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+});
+
+it('publishes a scheduled entry once its time comes', function (): void {
+    $entry = ChangelogEntry::query()->create(['slug' => 'later', 'title' => 'Later', 'summary' => 'S', 'body' => 'B']);
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->addHour()->toIso8601String()], $this->headers)->assertOk()->assertJsonPath('data.status', 'scheduled');
+
+    $this->travel(2)->hours();
+    $this->artisan('super-admin:growth-due')->assertSuccessful();
+
+    expect($entry->refresh()->getAttribute('status'))->toBe('published');
+});
+
+it('lists who a campaign reached, recalls it from bells and refuses to stop a finished one', function (): void {
+    $this->postJson('/api/super-admin/v1/broadcasts/audience/preview', ['audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertOk()->assertJsonPath('data.count', 1);
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Launch', 'subject' => 'Orb is here', 'body' => 'Meet Orb.', 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 1]), $this->headers)->assertOk();
+
+    $this->getJson("/api/super-admin/v1/broadcasts/{$id}/recipients", $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.status', 'sent');
+    expect($this->member->notifications()->count())->toBe(1);
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/recall", ['reason' => 'Sent with the wrong link'], $this->headers)->assertOk()->assertJsonPath('data.removed', 1);
+    expect($this->member->notifications()->count())->toBe(0);
+
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/cancel", ['reason' => 'Trying to stop it late'], $this->headers)->assertStatus(409);
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/retry-failed", stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.retrying', 0);
+});
+
+it('makes the app read-only for members during a blocking maintenance window', function (): void {
+    $id = $this->postJson('/api/super-admin/v1/announcements', ['type' => 'maintenance', 'title' => 'Database upgrade', 'blocks_writes' => true, 'starts_at' => now()->subMinute()->toIso8601String(), 'ends_at' => now()->addHour()->toIso8601String()], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson('/api/super-admin/v1/announcements', ['type' => 'banner', 'title' => 'Hello', 'blocks_writes' => true], $this->headers)->assertUnprocessable();
+    $this->getJson("/api/super-admin/v1/announcements/{$id}", $this->headers)->assertOk()->assertJsonPath('data.blocks_writes', true);
+
+    Passport::actingAs($this->member);
+    $this->postJson('/api/v1/changelog-reads')->assertOk();
+
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+    Passport::actingAs($this->member);
+    $this->postJson('/api/v1/changelog-reads')->assertStatus(503)->assertHeader('Retry-After');
+    $this->getJson('/api/v1/changelog-reads')->assertOk();
+});
+
+it('shows an entry only to its audience, files it under areas and archives it', function (): void {
+    $other = Workspace::factory()->create()->owner;
+    $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'pro-only', 'title' => 'For you', 'summary' => 'S', 'body' => '**Bold** <script>x</script>', 'areas' => ['orb'], 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/changelog/{$id}/publish", [], $this->headers)->assertOk();
+
+    $this->postJson('/api/super-admin/v1/changelog/preview', ['body' => '**Bold** <script>x</script>'], $this->headers)->assertOk()->assertJsonPath('data.html', "<p><strong>Bold</strong> x</p>\n");
+    $this->getJson('/api/super-admin/v1/changelog/areas', $this->headers)->assertOk()->assertJsonFragment(['area' => 'orb', 'entries' => 1]);
+
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 1);
+    Passport::actingAs($other);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$id}/archive", [], $this->headers)->assertOk()->assertJsonPath('data.status', 'archived');
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+});
+
+it('points readers at the newest major release and publishes the changelog as RSS and JSON feeds', function (): void {
+    ChangelogEntry::query()->create(['slug' => 'small-fix', 'title' => 'Small fix', 'summary' => 'Fixed a typo', 'body' => 'Typo', 'status' => 'published', 'published_at' => now()->subDay()]);
+    $major = ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb 2 & more', 'summary' => 'A big one', 'body' => '**New** Orb', 'is_major' => true, 'status' => 'published', 'published_at' => now()->subDays(2)]);
+    ChangelogEntry::query()->create(['slug' => 'members-only', 'title' => 'Members', 'summary' => 'Inside', 'body' => 'x', 'visibility' => 'authenticated', 'status' => 'published', 'published_at' => now()->subHour()]);
+
+    $this->getJson('/api/v1/changelog/latest-major')->assertOk()->assertJsonPath('data.entry.slug', 'orb-2')->assertJsonPath('data.read', false);
+
+    $rss = $this->get('/api/v1/changelog/feed.rss')->assertOk()->assertHeader('Content-Type', 'application/rss+xml; charset=utf-8')->getContent();
+    expect($rss)->toContain('<title>Orb 2 &amp; more</title>')->not->toContain('Members');
+
+    $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('version', 'https://jsonfeed.org/version/1.1')->assertJsonCount(2, 'items')->assertJsonPath('items.1.id', $major->id);
+});

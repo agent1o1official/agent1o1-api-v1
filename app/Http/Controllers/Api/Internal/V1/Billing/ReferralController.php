@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Internal\V1\Billing;
+
+use App\Enums\Billing\ReferralRewardStatus;
+use App\Enums\Billing\ReferralRewardType;
+use App\Enums\Billing\ReferralStatus;
+use App\Exceptions\Billing\ReferralRefused;
+use App\Http\Responses\ApiResponse;
+use App\Models\Auth\User;
+use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralProgram;
+use App\Models\Billing\ReferralReward;
+use App\Models\Billing\ReferralRule;
+use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Referrals\ReferralCodes;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/** Show a member their link, what it earns and who joined with it, and let them change its words and where rewards go. */
+final readonly class ReferralController
+{
+    private const int PER_PAGE = 25;
+
+    private const int MAX_PER_PAGE = 100;
+
+    public function __construct(private ReferralCodes $codes) {}
+
+    /** Show it all, a page of people and rewards at a time; people who joined are shown by first name only. */
+    public function show(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE]]);
+        $page = $request->integer('page', 1);
+        $perPage = $request->integer('per_page', self::PER_PAGE);
+        $code = $this->codes->for($user);
+        $program = ReferralProgram::live();
+        $referrals = Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', '!=', ReferralStatus::Rejected);
+        $rewards = ReferralReward::query()->where('user_id', $user->id);
+
+        return ApiResponse::success([
+            'enabled' => $program instanceof ReferralProgram,
+            'can_customize_code' => $program->allow_custom_codes ?? false,
+            'code' => $code->code,
+            'link' => $this->codes->link($code),
+            'reward_workspace_id' => $this->codes->rewardWorkspace($user)?->id,
+            'program' => $program instanceof ReferralProgram ? [
+                'name' => $program->name,
+                'description' => $program->getAttribute('description'),
+                'hold_days' => $program->hold_days,
+                'ends_at' => $program->ends_at,
+                'rules' => $program->rules()->with('plan')->where('is_active', true)->orderBy('sort_order')->get()->map(fn (ReferralRule $rule): array => [...$rule->only(['name', 'trigger', 'recipient', 'reward', 'credits', 'days', 'amount_cents', 'milestone']), 'plan' => $rule->plan?->name])->all(),
+            ] : null,
+            'totals' => [
+                'visits' => $code->visits,
+                'joined' => (clone $referrals)->count(),
+                'paying' => (clone $referrals)->where('status', ReferralStatus::Converted)->count(),
+                'credits_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('credit_grant_id')->sum('credits'),
+                'credits_coming' => (int) (clone $rewards)->whereIn('status', [ReferralRewardStatus::Held, ReferralRewardStatus::AwaitingApproval])->where('reward', ReferralRewardType::Credits)->sum('credits'),
+            ],
+            'pages' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'referrals_total' => $joined = (clone $referrals)->count(),
+                'rewards_total' => $earned = (clone $rewards)->count(),
+                'has_more' => $page * $perPage < max($joined, $earned),
+            ],
+            'referrals' => $referrals->latest()->latest('id')->forPage($page, $perPage)->get()->map(fn (Referral $referral): array => ['id' => $referral->id, 'name' => Str::before(trim($referral->referred->name), ' '), 'status' => $referral->status->value, 'joined_at' => $referral->created_at])->all(),
+            'rewards' => $rewards->with('plan')->latest()->latest('id')->forPage($page, $perPage)->get()->map(fn (ReferralReward $reward): array => [...$reward->only(['id', 'trigger', 'reward', 'credits', 'days', 'amount_cents', 'status', 'grant_after', 'granted_at']), 'plan' => $reward->plan?->name])->all(),
+        ]);
+    }
+
+    /**
+     * Change the link's words, or the workspace rewards go to.
+     *
+     * @throws ReferralRefused
+     */
+    public function update(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $request->validate([
+            'code' => ['sometimes', 'string', 'regex:'.ReferralCodes::PATTERN],
+            'reward_workspace_id' => ['sometimes', 'nullable', 'uuid', Rule::exists((new Workspace)->getTable(), 'id')->where('owner_id', $user->id)],
+        ]);
+        $code = $this->codes->for($user);
+
+        if ($request->filled('code')) {
+            if (ReferralProgram::live()?->allow_custom_codes !== true) {
+                throw new ReferralRefused('Choosing your own link isn\'t open right now.');
+            }
+
+            $this->codes->rename($code, $request->string('code')->toString());
+        }
+
+        if ($request->has('reward_workspace_id')) {
+            $code->update(['reward_workspace_id' => $request->input('reward_workspace_id')]);
+        }
+
+        return $this->show($request, $user);
+    }
+}

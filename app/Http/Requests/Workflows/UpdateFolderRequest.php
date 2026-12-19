@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Workflows;
+
+use App\Enums\Workflows\FolderType;
+use App\Models\Workflows\Folder;
+use App\Rules\Workflows\WorkspaceFolder;
+use Illuminate\Foundation\Http\FormRequest;
+
+/** Validate changes to a folder. */
+final class UpdateFolderRequest extends FormRequest
+{
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $folder = $this->route('folder');
+
+        return [
+            'name' => ['sometimes', 'string', 'max:255'],
+            'color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'parent_id' => ['sometimes', 'nullable', 'uuid', 'different:folder', WorkspaceFolder::of($this->route('workspace'), $folder instanceof Folder ? $folder->type : FolderType::Workflow)],
+            'position' => ['sometimes', 'integer', 'min:0'],
+        ];
+    }
+}

@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Admin\SuperAdminRole;
+use App\Models\Admin\SuperAdminAuditLog;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\NodeCategory;
+use App\Models\Templates\Template;
+use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Registry\NodeCatalog;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+const CATALOG_API = '/api/super-admin/v1/catalog';
+
+beforeEach(function (): void {
+    $this->admin = superAdmin(SuperAdminRole::Operator);
+    $this->headers = superAdminHeaders($this->admin);
+});
+
+it('switches a connector off and marks an app category in an outage, audited', function (): void {
+    $connector = Connector::factory()->create(['is_active' => true]);
+    $category = NodeCategory::query()->create(['slug' => 'gmail-x', 'name' => 'Gmail']);
+
+    $this->patchJson(CATALOG_API."/connectors/{$connector->id}", ['is_active' => false, 'reason' => 'Google revoked our app'], $this->headers)->assertOk()->assertJsonPath('data.is_active', false);
+    $this->patchJson(CATALOG_API."/app-categories/{$category->id}", ['status' => 'outage', 'status_note' => 'Google is down'], $this->headers)->assertOk()->assertJsonPath('data.status', 'outage');
+
+    expect(SuperAdminAuditLog::query()->whereIn('action', ['catalog.connector.updated', 'catalog.category.updated'])->count())->toBe(2);
+    $this->getJson(CATALOG_API.'/health', $this->headers)->assertOk()->assertJsonPath('data.not_operational.0.slug', 'gmail-x');
+});
+
+it('publishes a workspace template for everyone and withdraws it', function (): void {
+    $workspace = Workspace::factory()->create();
+    $template = Template::query()->create(['workspace_id' => $workspace->id, 'type' => 'workflow', 'name' => 'Lead intake', 'slug' => 'lead-intake', 'content' => ['nodes' => []]]);
+
+    $id = $this->postJson(CATALOG_API."/templates/{$template->id}/publish", ['reason' => 'Great starter for sales'], $this->headers)->assertCreated()->json('data.id');
+    $this->getJson(CATALOG_API.'/templates?type=workflow', $this->headers)->assertOk()->assertJsonPath('data.0.id', $id);
+    $this->patchJson(CATALOG_API."/templates/{$id}", ['is_featured' => true], $this->headers)->assertOk()->assertJsonPath('data.is_featured', true);
+
+    $this->deleteJson(CATALOG_API."/templates/{$id}", ['reason' => 'Replaced by a better one'], $this->headers)->assertNoContent();
+    expect(Template::query()->whereNull('workspace_id')->count())->toBe(0);
+});
+
+it('keeps the catalogue from finance', function (): void {
+    $finance = superAdmin(SuperAdminRole::Finance);
+
+    $this->getJson(CATALOG_API.'/connectors', superAdminHeaders($finance))->assertForbidden();
+});
+
+it('files apps under functions and vendors, moves them, flags a node and undoes a change', function (): void {
+    $this->postJson(CATALOG_API.'/taxonomy/functions', ['slug' => 'email', 'label' => 'Email', 'reason' => 'Filing mail apps together'], $this->headers)->assertCreated();
+    $vendor = $this->postJson(CATALOG_API.'/taxonomy/vendors', ['slug' => 'google', 'label' => 'Google', 'reason' => 'Grouping Google apps'], $this->headers)->assertCreated()->json('data.id');
+    $gmail = NodeCategory::query()->create(['slug' => 'gmail', 'name' => 'Gmail', 'sort_order' => 0]);
+    $other = NodeCategory::query()->create(['slug' => 'notion-x', 'name' => 'Notion', 'sort_order' => 1]);
+
+    $this->postJson(CATALOG_API.'/app-categories/bulk', ['ids' => [$gmail->id], 'field' => 'vendor', 'value' => 'google', 'reason' => 'Gmail is made by Google'], $this->headers)->assertOk()->assertJsonPath('data.updated', 1);
+    $this->patchJson(CATALOG_API."/app-categories/{$gmail->id}", ['functions' => ['email'], 'reason' => 'Gmail is an email app'], $this->headers)->assertOk();
+    $this->getJson(CATALOG_API.'/taxonomy', $this->headers)->assertOk()->assertJsonPath('data.vendors.0.apps', 1)->assertJsonPath('data.functions.0.apps', 1);
+    $this->deleteJson(CATALOG_API."/taxonomy/vendors/{$vendor}", ['reason' => 'Trying to remove a used vendor'], $this->headers)->assertConflict();
+
+    $this->postJson(CATALOG_API."/app-categories/{$gmail->id}/move", ['direction' => 'down', 'reason' => 'Notion should come first'], $this->headers)->assertOk();
+    expect($gmail->refresh()->sort_order)->toBeGreaterThan($other->refresh()->sort_order);
+
+    $this->patchJson(CATALOG_API."/app-categories/{$gmail->id}/nodes/gmail_add_label", ['status' => 'hidden', 'note' => 'Broken upstream', 'reason' => 'Labels API is failing'], $this->headers)->assertOk();
+    expect(resolve(NodeCatalog::class)->entries('gmail')->pluck('type'))->not->toContain('gmail_add_label');
+
+    $show = $this->getJson(CATALOG_API."/app-categories/{$gmail->id}", $this->headers)->assertOk()->assertJsonPath('data.vendor', 'google');
+    $bulk = collect($show->json('data.history'))->firstWhere('action', 'catalog.app.bulk_updated');
+    $this->postJson(CATALOG_API."/app-categories/{$gmail->id}/history/{$bulk['id']}/revert", ['reason' => 'Undoing the vendor change'], $this->headers)->assertOk();
+    expect($gmail->refresh()->vendor)->toBeNull();
+});
+
+it('features platform templates in bulk', function (): void {
+    $templates = collect(['one', 'two'])->map(fn (string $slug): Template => Template::query()->create(['workspace_id' => null, 'type' => 'workflow', 'name' => $slug, 'slug' => $slug, 'content' => ['nodes' => []]]));
+
+    $this->postJson(CATALOG_API.'/templates/bulk', ['ids' => $templates->pluck('id')->all(), 'action' => 'feature', 'reason' => 'Highlight the launch set'], $this->headers)->assertOk()->assertJsonPath('data.updated', 2);
+
+    expect(Template::query()->where('is_featured', true)->count())->toBe(2);
+});

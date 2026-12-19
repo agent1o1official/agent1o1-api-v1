@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Artifacts\StoreArtifact;
+use App\Enums\Artifacts\ArtifactKind;
+use App\Enums\Artifacts\ArtifactOrigin;
+use App\Enums\Workspaces\Role;
+use App\Models\Artifacts\Artifact;
+use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Files\Document;
+use Laravel\Ai\Files\Image;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Storage::fake('local');
+    $this->workspace = Workspace::factory()->create();
+    $this->base = "/api/v1/workspaces/{$this->workspace->id}/artifacts";
+    $this->member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $this->member->id, 'role' => Role::Editor, 'joined_at' => now()]);
+    $this->viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $this->viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
+    Passport::actingAs($this->member);
+});
+
+it('uploads work, adds versions to it, lists only the newest, and downloads any version', function (): void {
+    $first = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('plan.md', '# v1'), 'title' => 'Launch plan'])->assertCreated()
+        ->assertJsonPath('data.artifact.kind', 'document')->assertJsonPath('data.artifact.origin', 'uploaded')->assertJsonPath('data.artifact.version', 1)->json('data.artifact');
+    $second = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('plan.md', '# v2'), 'group_id' => $first['group_id']])->assertCreated()
+        ->assertJsonPath('data.artifact.version', 2)->assertJsonPath('data.artifact.title', 'Launch plan')->json('data.artifact');
+    $this->post($this->base, ['file' => UploadedFile::fake()->create('sheet.csv', 1, 'text/csv')])->assertCreated()->assertJsonPath('data.artifact.kind', 'sheet');
+
+    $this->getJson($this->base)->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson("{$this->base}?kind=document")->assertJsonCount(1, 'data')->assertJsonPath('data.0.version', 2);
+    $this->getJson("{$this->base}/{$second['id']}")->assertOk()->assertJsonCount(2, 'data.artifact.versions');
+
+    expect($this->get("{$this->base}/{$first['id']}/download")->assertOk()->streamedContent())->toBe('# v1')
+        ->and($this->get("{$this->base}/{$second['id']}/download")->streamedContent())->toBe('# v2');
+});
+
+it('keeps work private to its creator until it is opened to the workspace or shared', function (): void {
+    $id = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('notes.txt', 'secret')])->json('data.artifact.id');
+
+    Passport::actingAs($this->viewer);
+    $this->getJson($this->base)->assertJsonCount(0, 'data');
+    $this->getJson("{$this->base}/{$id}")->assertNotFound();
+    $this->post($this->base, ['file' => UploadedFile::fake()->create('x.txt', 1)])->assertForbidden();
+
+    Passport::actingAs($this->member);
+    $this->postJson("{$this->base}/{$id}/shares", ['user_id' => User::factory()->create()->id])->assertUnprocessable();
+    $this->postJson("{$this->base}/{$id}/shares", ['user_id' => $this->viewer->id])->assertOk()->assertJsonPath('data.artifact.shares.0.user_id', $this->viewer->id);
+
+    Passport::actingAs($this->viewer);
+    $this->getJson("{$this->base}/{$id}")->assertOk();
+    $this->patchJson("{$this->base}/{$id}", ['title' => 'Mine now'])->assertForbidden();
+
+    Passport::actingAs($this->member);
+    $this->deleteJson("{$this->base}/{$id}/shares/{$this->viewer->id}")->assertOk();
+    $this->patchJson("{$this->base}/{$id}", ['access' => 'workspace', 'title' => 'Team notes'])->assertOk()->assertJsonPath('data.artifact.title', 'Team notes');
+
+    Passport::actingAs($this->viewer);
+    $this->getJson($this->base)->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Team notes');
+
+    Passport::actingAs($this->workspace->owner);
+    $this->deleteJson("{$this->base}/{$id}")->assertNoContent();
+    expect(Artifact::query()->count())->toBe(0)->and(Artifact::withTrashed()->count())->toBe(1);
+});
+
+it('previews safe kinds from a short-lived signed link, sandboxed', function (): void {
+    $artifact = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('page.html', '<script>alert(1)</script>')])->json('data.artifact');
+
+    $this->get($artifact['preview_url'])->assertOk()->assertHeader('Content-Security-Policy', 'sandbox')->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->get(route('internal.artifacts.preview', ['artifact' => $artifact['id']]))->assertForbidden();
+
+    $zip = $this->post($this->base, ['file' => UploadedFile::fake()->create('bundle.zip', 1, 'application/zip')])->json('data.artifact');
+    expect($zip['preview_url'])->toBeNull()->and($zip['kind'])->toBe('file');
+});
+
+it('stores made work for what it belongs to, with its sources, as a file a model can read', function (): void {
+    $store = resolve(StoreArtifact::class);
+    $made = $store->handle($this->workspace, 'chart.png', 'image/png', 'png-bytes', ArtifactOrigin::Made, subject: $this->workspace, sources: [['title' => 'Q3 report', 'url' => 'https://example.com/q3']]);
+    $next = $store->handle($this->workspace, 'chart.png', 'image/png', 'png-bytes-2', ArtifactOrigin::Made, groupId: $made->group_id);
+    $text = $store->handle($this->workspace, 'summary.md', 'text/markdown', '# Summary', ArtifactOrigin::Made, kind: ArtifactKind::Document);
+
+    expect($made->kind)->toBe(ArtifactKind::Image)
+        ->and($next->version)->toBe(2)
+        ->and($next->subject_id)->toBe($this->workspace->id)
+        ->and($made->sources)->toBe([['title' => 'Q3 report', 'url' => 'https://example.com/q3']])
+        ->and($made->toPromptAttachment())->toBeInstanceOf(Image::class)
+        ->and($text->toPromptAttachment())->toBeInstanceOf(Document::class);
+
+    Passport::actingAs($this->viewer);
+    $this->getJson("{$this->base}?subject_type=workspace&subject_id={$this->workspace->id}")->assertJsonCount(0, 'data');
+    Passport::actingAs($this->member);
+    $this->getJson("{$this->base}?subject_type=workspace&subject_id={$this->workspace->id}")->assertJsonCount(1, 'data')->assertJsonPath('data.0.version', 2);
+});

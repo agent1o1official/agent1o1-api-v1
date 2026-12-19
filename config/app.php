@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
 
     /*
@@ -53,6 +55,31 @@ return [
     */
 
     'url' => env('APP_URL', 'http://localhost'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Frontend URL
+    |--------------------------------------------------------------------------
+    |
+    | This URL is where the single-page frontend is served. It is used when
+    | the API builds links that people open in the browser, such as email
+    | verification, password reset and OAuth return pages.
+    |
+    */
+
+    'frontend_url' => env('APP_FRONTEND_URL', 'http://localhost:5173'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Public API
+    |--------------------------------------------------------------------------
+    |
+    | The public API (/api/public/v1) and the API key pages that open it.
+    | Set PUBLIC_API_ENABLED=false to hold them back: both then answer 404.
+    |
+    */
+
+    'public_api_enabled' => (bool) env('PUBLIC_API_ENABLED', true),
 
     /*
     |--------------------------------------------------------------------------

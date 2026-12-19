@@ -1,0 +1,66 @@
+# -----------------------------------------------------------------------------
+# Files kept out of every Docker image
+# -----------------------------------------------------------------------------
+# The Dockerfiles run `COPY . .`, so anything not listed here ends up in the image.
+# Coolify builds from a fresh git clone, but a local build would otherwise copy
+# secrets and machine-specific files into the image.
+
+# Secrets: real environment files and Passport keys. Production sets these in Coolify.
+.env
+.env.*
+!.env.example
+!.env.example.prod
+storage/*.key
+auth.json
+
+# Dependencies: the image installs its own with composer install.
+vendor
+node_modules
+
+# Local caches and runtime files. A cached config or route file from this machine
+# would override the production settings.
+bootstrap/cache/*.php
+storage/logs/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*
+storage/app/private/*
+storage/app/public/*
+!storage/**/.gitignore
+public/storage
+public/hot
+public/build
+
+# Git, editors, AI agents and development tools.
+.git
+.github
+.idea
+.vscode
+.zed
+.agents
+.ai
+.amp
+.claude
+.codex
+.cursor
+.factory
+.kiro
+.mcp.json
+opencode.json
+boost.json
+AGENTS.md
+CLAUDE.md
+.phpunit.result.cache
+.phpunit.cache
+
+# Tests and quality tools are not needed to run the app.
+tests
+phpunit.xml
+phpstan.neon
+rector.php
+pint.json
+
+# Docker files themselves.
+Dockerfile.*
+.dockerignore

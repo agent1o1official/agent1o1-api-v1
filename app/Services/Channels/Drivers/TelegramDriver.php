@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Channels\Drivers;
+
+use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\EditsMessages;
+use App\Contracts\Channels\PostsToPlaces;
+use App\Data\Channels\Button;
+use App\Data\Channels\ChannelCapabilities;
+use App\Data\Channels\ChannelFile;
+use App\Data\Channels\ConnectedAccount;
+use App\Data\Channels\InboundMessage;
+use App\Data\Channels\OutgoingMessage;
+use App\Enums\Channels\ChannelKind;
+use App\Exceptions\Channels\ChannelConnectFailed;
+use App\Exceptions\Channels\InvalidChannelSignature;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Throwable;
+
+/**
+ * Telegram bots: connected with a BotFather token, the webhook set to the account URL with its secret, messages and button presses read, replies sent with inline buttons.
+ *
+ * In a group the bot answers only a command or a message that names it, and
+ * the group is one conversation (a forum topic its own); with answers_groups
+ * off in the account's settings it stays quiet in groups altogether.
+ */
+final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces
+{
+    private const string API = 'https://api.telegram.org/bot';
+
+    private const int MAX_TEXT = 4096;
+
+    /** Get the service it talks to. */
+    public function kind(): ChannelKind
+    {
+        return ChannelKind::Telegram;
+    }
+
+    /**
+     * Get the validation rules for the credentials.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function credentialRules(): array
+    {
+        return ['token' => ['required', 'string', 'regex:/^\d+:[A-Za-z0-9_-]{30,}$/']];
+    }
+
+    /** Check the token and set the webhook. */
+    public function connect(ChannelAccount $account, string $webhookUrl): ConnectedAccount
+    {
+        $token = $account->credential('token') ?? '';
+
+        try {
+            $bot = $this->call($token, 'getMe');
+            $this->call($token, 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => true]);
+        } catch (Throwable) {
+            throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
+        }
+
+        $this->describe($token);
+        $account->settings = [...$account->settings ?? [], 'username' => Cast::string($bot->json('result.username'))];
+
+        return new ConnectedAccount(Cast::string($bot->json('result.id')), '@'.Cast::string($bot->json('result.username')));
+    }
+
+    /** Point the bot's webhook at the address given, keeping the updates waiting for it, as after the app moved to a new domain, and refresh its menu. */
+    public function repoint(ChannelAccount $account, string $webhookUrl): void
+    {
+        $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => false]);
+        $this->describe($account->credential('token') ?? '');
+    }
+
+    /** Give the bot its command menu and description; a bot that refuses keeps working without them. */
+    private function describe(string $token): void
+    {
+        try {
+            $this->call($token, 'setMyCommands', ['commands' => [
+                ['command' => 'help', 'description' => 'What you can send'],
+                ['command' => 'stop', 'description' => 'Stop the reply being written'],
+                ['command' => 'link', 'description' => 'Link your account'],
+            ]]);
+            $this->call($token, 'setMyDescription', ['description' => Cast::string(config('channels.telegram.description'))]);
+            $this->call($token, 'setMyShortDescription', ['short_description' => Str::limit(Cast::string(config('channels.telegram.short_description')), 120, '')]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /** Remove the webhook. */
+    public function disconnect(ChannelAccount $account): void
+    {
+        $this->call($account->credential('token') ?? '', 'deleteWebhook');
+    }
+
+    /** Telegram makes no verification call. */
+    public function handshake(Request $request, ChannelAccount $account): ?SymfonyResponse
+    {
+        return null;
+    }
+
+    /**
+     * Read a message or button press, checking the secret Telegram sends back.
+     *
+     * @return list<InboundMessage>
+     */
+    public function parse(Request $request, ChannelAccount $account): array
+    {
+        if (! hash_equals($account->webhook_secret, Cast::string($request->header('X-Telegram-Bot-Api-Secret-Token')))) {
+            throw new InvalidChannelSignature;
+        }
+
+        $update = $request->all();
+        $updateId = Cast::string($update['update_id'] ?? null);
+
+        if (is_array($update['callback_query'] ?? null)) {
+            return $this->buttonPress($account, $updateId, $update['callback_query']);
+        }
+
+        $message = is_array($update['message'] ?? null) ? $update['message'] : null;
+        $text = trim(Cast::string($message['text'] ?? $message['caption'] ?? null));
+        $from = is_array($message['from'] ?? null) ? $message['from'] : [];
+        $chat = is_array($message['chat'] ?? null) ? $message['chat'] : [];
+
+        $files = $message === null ? [] : $this->filesOf($message);
+
+        if ($message === null || ($text === '' && $files === []) || ($from['is_bot'] ?? false) === true) {
+            return [];
+        }
+
+        $private = ($chat['type'] ?? null) === 'private';
+        $username = Cast::string($account->settings['username'] ?? null);
+
+        if (! $private && ($account->settings['answers_groups'] ?? true) === false) {
+            return [];
+        }
+
+        if (! $private && ! str_starts_with($text, '/') && ($username === '' || ! str_contains(mb_strtolower($text), '@'.mb_strtolower($username)))) {
+            return [];
+        }
+
+        $chatId = Cast::string($chat['id'] ?? null);
+        $topic = isset($message['message_thread_id']) ? Cast::string($message['message_thread_id']) : null;
+
+        return [new InboundMessage(
+            eventId: $updateId,
+            externalUserId: Cast::string($from['id'] ?? null),
+            threadKey: $topic === null ? $chatId : "{$chatId}:{$topic}",
+            text: $username === '' ? $text : trim(str_ireplace('@'.$username, '', $text)),
+            displayName: trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: null,
+            externalMessageId: Cast::string($message['message_id'] ?? null),
+            context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic, 'private' => $private, 'title' => $private ? null : Cast::string($chat['title'] ?? null)], fn (mixed $value): bool => $value !== null && $value !== ''),
+            files: $files,
+        )];
+    }
+
+    /** Fetch a file someone sent the bot. */
+    public function download(ChannelAccount $account, ChannelFile $file): string
+    {
+        $token = $account->credential('token') ?? '';
+        $path = Cast::string($this->call($token, 'getFile', ['file_id' => $file->ref])->json('result.file_path'));
+        $response = Http::timeout(30)->get("https://api.telegram.org/file/bot{$token}/{$path}");
+
+        return $path !== '' && $response->successful() ? $response->body() : throw new RuntimeException("Telegram wouldn't give the file: HTTP {$response->status()}.");
+    }
+
+    /**
+     * Get the files on a message: the largest size of a photo, a document, or a voice or audio message.
+     *
+     * @param  array<mixed>  $message
+     *
+     * @return list<ChannelFile>
+     */
+    private function filesOf(array $message): array
+    {
+        $photos = Cast::rows($message['photo'] ?? []);
+        $found = array_filter([
+            'photo.jpg' => $photos === [] ? [] : array_last($photos),
+            'document' => Cast::array($message['document'] ?? []),
+            'voice.ogg' => Cast::array($message['voice'] ?? []),
+            'audio.mp3' => Cast::array($message['audio'] ?? []),
+            'video.mp4' => Cast::array($message['video'] ?? $message['video_note'] ?? []),
+        ], fn (array $file): bool => isset($file['file_id']));
+
+        return array_map(fn (string $name, array $file): ChannelFile => new ChannelFile(Cast::string($file['file_id']), Cast::string($file['file_name'] ?? $name), isset($file['mime_type']) ? Cast::string($file['mime_type']) : null, isset($file['file_size']) ? Cast::int($file['file_size']) : null), array_keys($found), $found);
+    }
+
+    /** Send a message, with buttons as an inline keyboard. */
+    public function send(ChannelConversation $conversation, OutgoingMessage $message): string
+    {
+        $context = $conversation->context ?? [];
+        $keyboard = array_map(fn (Button $button): array => [['text' => mb_substr($button->label, 0, 60), 'callback_data' => substr($button->id, 0, 64)]], array_slice($message->buttons, 0, $this->capabilities()->maxButtons));
+
+        $response = $this->call($conversation->account->credential('token') ?? '', 'sendMessage', array_filter([
+            'chat_id' => Cast::string($context['chat_id'] ?? null),
+            'message_thread_id' => isset($context['topic_id']) ? (int) Cast::string($context['topic_id']) : null,
+            'text' => mb_substr($message->text, 0, self::MAX_TEXT),
+            'link_preview_options' => ['is_disabled' => true],
+            'reply_markup' => $keyboard === [] ? null : ['inline_keyboard' => $keyboard],
+        ], fn (mixed $value): bool => $value !== null));
+
+        return Cast::string($response->json('result.message_id'));
+    }
+
+    /** Change a message's text. */
+    public function edit(ChannelConversation $conversation, string $messageId, string $text): void
+    {
+        $this->call($conversation->account->credential('token') ?? '', 'editMessageText', ['chat_id' => Cast::string($conversation->context['chat_id'] ?? null), 'message_id' => (int) $messageId, 'text' => mb_substr($text, 0, self::MAX_TEXT), 'link_preview_options' => ['is_disabled' => true]]);
+    }
+
+    /** Get what Telegram can show. */
+    public function capabilities(): ChannelCapabilities
+    {
+        return new ChannelCapabilities(buttons: true, maxTextLength: self::MAX_TEXT, maxButtons: 8);
+    }
+
+    /**
+     * Read a button press, answering it so Telegram stops its spinner.
+     *
+     * @param  array<mixed>  $callback
+     *
+     * @return list<InboundMessage>
+     */
+    private function buttonPress(ChannelAccount $account, string $updateId, array $callback): array
+    {
+        $from = is_array($callback['from'] ?? null) ? $callback['from'] : [];
+        $message = is_array($callback['message'] ?? null) ? $callback['message'] : [];
+        $chatId = Cast::string(is_array($message['chat'] ?? null) ? ($message['chat']['id'] ?? null) : null);
+        $topic = isset($message['message_thread_id']) ? Cast::string($message['message_thread_id']) : null;
+
+        try {
+            $this->call($account->credential('token') ?? '', 'answerCallbackQuery', ['callback_query_id' => Cast::string($callback['id'] ?? null)]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return [new InboundMessage(
+            eventId: $updateId,
+            externalUserId: Cast::string($from['id'] ?? null),
+            threadKey: $topic === null ? $chatId : "{$chatId}:{$topic}",
+            text: '',
+            displayName: trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: null,
+            buttonId: Cast::string($callback['data'] ?? null),
+            context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic], fn (mixed $value): bool => $value !== null),
+        )];
+    }
+
+    /**
+     * Call the Bot API, refusing what it didn't accept.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    private function call(string $token, string $method, array $parameters = []): Response
+    {
+        try {
+            $response = Http::timeout(15)->asJson()->post(self::API.$token.'/'.$method, $parameters);
+        } catch (ConnectionException) {
+            throw new RuntimeException("Telegram couldn't be reached ({$method}).");
+        }
+
+        if ($response->json('ok') !== true) {
+            throw new RuntimeException("Telegram refused {$method}: ".Cast::string($response->json('description') ?? "HTTP {$response->status()}"));
+        }
+
+        return $response;
+    }
+
+    /**
+     * List the groups and channels the bot has heard from; Telegram can't list the chats a bot is in.
+     *
+     * @return list<array{id: string, name: string, type: string, is_member: bool}>
+     */
+    public function places(ChannelAccount $account): array
+    {
+        return array_values(ChannelConversation::query()->where('account_id', $account->id)->get(['thread_key', 'context'])
+            ->filter(fn (ChannelConversation $conversation): bool => ($conversation->context['private'] ?? true) === false && ! isset($conversation->context['topic_id']))
+            ->map(fn (ChannelConversation $conversation): array => ['id' => Cast::string($conversation->context['chat_id'] ?? $conversation->thread_key), 'name' => Cast::string($conversation->context['title'] ?? $conversation->context['chat_id'] ?? $conversation->thread_key), 'type' => 'group', 'is_member' => true])
+            ->unique('id')->values()->all());
+    }
+
+    /**
+     * Start in a group, where replies already arrive.
+     *
+     * @return array{thread_key: string, context: array<string, mixed>}
+     */
+    public function startAt(ChannelAccount $account, string $place): array
+    {
+        return ['thread_key' => $place, 'context' => ['chat_id' => $place, 'private' => false]];
+    }
+
+    /**
+     * Keep the group as the thread.
+     *
+     * @return ?array{thread_key: string, context: array<string, mixed>}
+     */
+    public function afterFirstPost(ChannelConversation $conversation, string $postedId): ?array
+    {
+        return null;
+    }
+}

@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Runs;
+
+use App\Enums\Runs\RunStatus;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
+
+/** Validate the filters of the run list. */
+final class IndexRunsRequest extends FormRequest
+{
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, array<int, ValidationRule|Enum|string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'status' => ['nullable', Rule::enum(RunStatus::class)],
+            'workflow_id' => ['nullable', 'uuid'],
+            'runnable_type' => ['nullable', 'string', 'max:64'],
+            'trigger_type' => ['nullable', 'string', 'max:255'],
+            'exclude_trigger_type' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ];
+    }
+}

@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Internal\V1\Skills;
+
+use App\Enums\Workspaces\Permission;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Skills\SkillScriptRequest;
+use App\Http\Resources\Skills\SkillScriptResource;
+use App\Http\Responses\ApiResponse;
+use App\Models\Skills\Skill;
+use App\Models\Skills\SkillReference;
+use App\Models\Workspaces\Workspace;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
+
+/** List, add, change and remove a skill's helper scripts. */
+final class SkillScriptController extends Controller
+{
+    /** List the scripts. */
+    public function index(Workspace $workspace, Skill $skill): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::AgentView]);
+        abort_if($skill->workspace_id !== $workspace->id, 404);
+
+        return ApiResponse::success(['scripts' => SkillScriptResource::collection($skill->scripts)]);
+    }
+
+    /** Add a script. */
+    public function store(SkillScriptRequest $request, Workspace $workspace, Skill $skill): JsonResponse
+    {
+        $this->authorizeChange($workspace, $skill);
+
+        $script = $skill->scripts()->create($request->validated());
+
+        return ApiResponse::created(['script' => SkillScriptResource::make($script)], 'Script created successfully.');
+    }
+
+    /** Change a script. */
+    public function update(SkillScriptRequest $request, Workspace $workspace, Skill $skill, SkillReference $script): JsonResponse
+    {
+        $this->authorizeChange($workspace, $skill);
+        abort_if($script->skill_id !== $skill->id, 404);
+
+        $script->update($request->validated());
+
+        return ApiResponse::success(['script' => SkillScriptResource::make($script->refresh())], 'Script updated successfully.');
+    }
+
+    /** Remove a script. */
+    public function destroy(Workspace $workspace, Skill $skill, SkillReference $script): Response
+    {
+        $this->authorizeChange($workspace, $skill);
+        abort_if($script->skill_id !== $skill->id, 404);
+
+        $script->delete();
+
+        return ApiResponse::noContent();
+    }
+
+    /** Stop unless the member may change the skill and it isn't synced. */
+    private function authorizeChange(Workspace $workspace, Skill $skill): void
+    {
+        Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
+        abort_if($skill->workspace_id !== $workspace->id, 404);
+        $skill->ensureEditable();
+    }
+}

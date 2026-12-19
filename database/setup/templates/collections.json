@@ -1,0 +1,270 @@
+[
+    {
+        "slug": "sales-starter-kit",
+        "name": "Sales starter kit",
+        "description": "Capture and score every lead, prepare for each call, and follow up without dropping anything: the core of a small sales team’s week.",
+        "category": "Sales & Outreach",
+        "icon": "target",
+        "color": "#2563EB",
+        "items": [
+            "lead-intake-and-scoring",
+            "webhook-lead-capture-and-routing",
+            "sales-call-prep-brief",
+            "meeting-follow-up-and-crm-note",
+            "lead-qualifier",
+            "sales-call-prep",
+            "cold-email-writer"
+        ]
+    },
+    {
+        "slug": "outbound-and-pipeline",
+        "name": "Outbound and pipeline",
+        "description": "Reach the right people, turn inbound emails into CRM contacts, convert trials before they lapse, and see which deals are at risk.",
+        "category": "Sales & Outreach",
+        "icon": "rocket",
+        "color": "#7C3AED",
+        "items": [
+            "cold-email-sequence-drafts",
+            "inbound-email-to-crm-contact",
+            "trial-ending-outreach",
+            "linkedin-outreach",
+            "proposal-writer",
+            "deal-risk-reviewer"
+        ]
+    },
+    {
+        "slug": "marketing-content-engine",
+        "name": "Marketing content engine",
+        "description": "Plan, draft and repurpose content, test ad copy, and report on search performance every week.",
+        "category": "Marketing & Content",
+        "icon": "megaphone",
+        "color": "#DB2777",
+        "items": [
+            "seo-content-brief-to-doc",
+            "content-calendar-drafts",
+            "blog-to-social-posts",
+            "ad-copy-variants-to-sheet",
+            "weekly-search-performance-report",
+            "blog-post-writer",
+            "social-content-repurposer",
+            "campaign-brief-builder"
+        ]
+    },
+    {
+        "slug": "customer-support-desk",
+        "name": "Customer support desk",
+        "description": "Sort every request to the right team, draft replies a person approves, handle other languages, and turn bugs into engineering issues.",
+        "category": "Support & Success",
+        "icon": "headphones",
+        "color": "#0D9488",
+        "items": [
+            "ticket-classify-and-route",
+            "support-email-triage-and-reply",
+            "multilingual-support-reply",
+            "ticket-to-github-issue",
+            "support-ticket-triage",
+            "support-reply-drafter",
+            "knowledge-base-article-writer"
+        ]
+    },
+    {
+        "slug": "customer-success-and-retention",
+        "name": "Customer success and retention",
+        "description": "Catch unhappy customers early: negative reviews, overdue payments, tickets waiting too long and feedback themes, before they become cancellations.",
+        "category": "Support & Success",
+        "icon": "users",
+        "color": "#16A34A",
+        "items": [
+            "at-risk-subscriptions-alert",
+            "review-sentiment-response",
+            "support-sla-breach-watch",
+            "customer-feedback-theme-report",
+            "churn-risk-analyst",
+            "customer-onboarding-planner"
+        ]
+    },
+    {
+        "slug": "hiring-and-onboarding",
+        "name": "Hiring and onboarding",
+        "description": "From job post to first week: take in applications, screen them fairly, run structured interviews and welcome the new hire properly.",
+        "category": "HR & Recruiting",
+        "icon": "users",
+        "color": "#2563EB",
+        "items": [
+            "job-application-intake",
+            "resume-screening-with-shortlist",
+            "interview-notes-to-scorecard",
+            "new-hire-onboarding-kickoff",
+            "job-description-writer",
+            "interview-guide-builder",
+            "employee-onboarding-guide"
+        ]
+    },
+    {
+        "slug": "finance-back-office",
+        "name": "Finance back office",
+        "description": "Invoices in, expenses checked, reminders out, refunds approved and failed payments recovered, with a person approving anything that moves money.",
+        "category": "Finance & Accounting",
+        "icon": "database",
+        "color": "#059669",
+        "items": [
+            "invoice-capture-and-approval",
+            "expense-policy-review",
+            "overdue-invoice-reminder",
+            "failed-payment-recovery",
+            "refund-request-with-approval",
+            "invoice-data-extractor",
+            "expense-report-reviewer",
+            "collections-reminder-writer"
+        ]
+    },
+    {
+        "slug": "finance-reporting",
+        "name": "Finance reporting",
+        "description": "A daily cash snapshot, a weekly KPI digest and a plain-language monthly summary for leadership, with analysts to explain the numbers.",
+        "category": "Finance & Accounting",
+        "icon": "chart-line",
+        "color": "#0F766E",
+        "items": [
+            "daily-cash-snapshot",
+            "weekly-kpi-digest-from-sheet",
+            "monthly-financial-summary",
+            "financial-report-summarizer",
+            "budget-variance-analyst",
+            "metrics-analyst"
+        ]
+    },
+    {
+        "slug": "ecommerce-operations",
+        "name": "E-commerce operations",
+        "description": "Run a Shopify store day to day: flag risky orders, resolve problems under your policy, list products faster and answer reviews.",
+        "category": "E-commerce",
+        "icon": "layers",
+        "color": "#EA580C",
+        "items": [
+            "daily-shopify-orders-digest",
+            "shopify-order-risk-check",
+            "shopify-order-issue-resolution",
+            "new-product-listing-draft",
+            "order-issue-resolver",
+            "product-description-writer",
+            "review-response-writer"
+        ]
+    },
+    {
+        "slug": "engineering-and-it",
+        "name": "Engineering and IT",
+        "description": "Review pull requests, ship release notes, write blameless postmortems and turn IT requests into tickets, with security issues flagged first.",
+        "category": "Engineering & IT",
+        "icon": "code",
+        "color": "#4F46E5",
+        "items": [
+            "pull-request-review-summary",
+            "weekly-release-notes",
+            "incident-postmortem-to-doc",
+            "it-request-to-jira",
+            "code-review-assistant",
+            "runbook-writer",
+            "it-helpdesk-assistant"
+        ]
+    },
+    {
+        "slug": "legal-and-compliance",
+        "name": "Legal and compliance",
+        "description": "Review contracts and NDAs before they reach a lawyer, check policies against a framework and handle privacy requests consistently.",
+        "category": "Legal & Compliance",
+        "icon": "shield",
+        "color": "#4338CA",
+        "items": [
+            "contract-risk-review",
+            "compliance-gap-check",
+            "contract-reviewer",
+            "nda-drafter",
+            "privacy-policy-checker",
+            "privacy-request-handler"
+        ]
+    },
+    {
+        "slug": "real-estate-agent-kit",
+        "name": "Real estate agent kit",
+        "description": "Listings that follow fair-housing rules, follow-ups after every showing, and clear messages for tenants and applicants.",
+        "category": "Real Estate",
+        "icon": "layers",
+        "color": "#0F766E",
+        "items": [
+            "property-listing-package",
+            "showing-follow-up",
+            "property-listing-writer",
+            "lead-nurture-for-agents",
+            "tenant-communication-writer",
+            "rental-application-reviewer"
+        ]
+    },
+    {
+        "slug": "teachers-toolkit",
+        "name": "Teacher’s toolkit",
+        "description": "Plan lessons, write quizzes from your material, give specific feedback on student work and keep parents informed.",
+        "category": "Education",
+        "icon": "brain",
+        "color": "#7C3AED",
+        "items": [
+            "lesson-plan-to-doc",
+            "quiz-from-material",
+            "assignment-feedback-draft",
+            "lesson-plan-creator",
+            "student-feedback-writer",
+            "parent-communication-writer",
+            "study-guide-builder"
+        ]
+    },
+    {
+        "slug": "clinic-front-desk",
+        "name": "Clinic front desk",
+        "description": "Reminders and intake checklists for the front desk, and assistants for common administrative questions, all without handling health details.",
+        "category": "Healthcare Admin",
+        "icon": "sparkles",
+        "color": "#0D9488",
+        "items": [
+            "appointment-reminder-sms",
+            "intake-form-front-desk-checklist",
+            "patient-intake-summarizer",
+            "appointment-reminder-writer",
+            "medical-billing-explainer",
+            "clinic-faq-assistant"
+        ]
+    },
+    {
+        "slug": "productivity-and-operations",
+        "name": "Productivity and operations",
+        "description": "Run the team’s rhythm: meetings turned into actions, a weekly update, procedures written down and a clear start to each day.",
+        "category": "Productivity & Ops",
+        "icon": "calendar-days",
+        "color": "#2563EB",
+        "items": [
+            "meeting-notes-to-actions",
+            "weekly-team-update",
+            "sop-from-process-description",
+            "daily-inbox-priorities",
+            "meeting-prep-from-calendar",
+            "meeting-notes-summarizer",
+            "okr-coach",
+            "project-risk-register"
+        ]
+    },
+    {
+        "slug": "data-and-insights",
+        "name": "Data and insights",
+        "description": "Turn numbers and feedback into something a team can act on: a weekly KPI digest, survey analysis and feedback themes, with analysts to dig in.",
+        "category": "Data & Analytics",
+        "icon": "chart-line",
+        "color": "#0284C7",
+        "items": [
+            "weekly-kpi-digest-from-sheet",
+            "survey-responses-to-insights",
+            "customer-feedback-theme-report",
+            "sql-query-helper",
+            "dashboard-insights-writer",
+            "survey-analyzer"
+        ]
+    }
+]

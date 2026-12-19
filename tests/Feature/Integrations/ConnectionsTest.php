@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Exceptions\Integrations\ConnectorFailed;
+use App\Models\Auth\User;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Integrations\Secret;
+use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Credentials\CredentialResolver;
+use App\Services\Integrations\Credentials\CredentialTokens;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Laravel\Passport\Passport;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    config()->set('app.frontend_url', 'https://beta.example.test');
+    $this->workspace = Workspace::factory()->create();
+    Passport::actingAs($this->workspace->owner);
+});
+
+/** Save an account for a connector in the workspace. */
+function account(Workspace $workspace, Connector $connector, array $attributes = []): ConnectorCredential
+{
+    return ConnectorCredential::query()->create([
+        'workspace_id' => $workspace->id,
+        'connector_id' => $connector->id,
+        'created_by' => $workspace->owner_id,
+        'name' => 'Main',
+        'data' => ['api_key' => 'key_123'],
+        ...$attributes,
+    ]);
+}
+
+it('lists the app catalogue', function (): void {
+    syncSetup('connectors');
+
+    $this->getJson('/api/v1/connectors')
+        ->assertOk()
+        ->assertJsonCount(Connector::query()->where('is_active', true)->count(), 'data.connectors')
+        ->assertJsonPath('data.connectors.0.is_featured', true);
+});
+
+it('connects an account with a key, and never shows the key', function (): void {
+    $connector = Connector::factory()->create();
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials", ['connector_id' => $connector->id, 'name' => 'Main', 'data' => []])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', "{$connector->name} needs: API key.");
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials", ['connector_id' => $connector->id, 'name' => 'Main', 'data' => ['api_key' => 'key_123']])
+        ->assertCreated()
+        ->assertJsonMissingPath('data.connector_credential.data');
+
+    expect(ConnectorCredential::query()->sole()->data)->toBe(['api_key' => 'key_123']);
+});
+
+it("keeps someone's personal account out of everyone else's sight", function (): void {
+    $connector = Connector::factory()->create();
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'admin']);
+    $personal = account($this->workspace, $connector, ['scope' => ConnectorCredentialScope::Personal]);
+    Passport::actingAs($member);
+
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials")->assertJsonCount(0, 'data.connector_credentials');
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$personal->id}")->assertNotFound();
+
+    $elsewhere = account(Workspace::factory()->create(), $connector);
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$elsewhere->id}")->assertNotFound();
+});
+
+it('connects through oauth once, only for the person who started it', function (): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $connector = Connector::factory()->oauth()->create(['key' => 'acme']);
+    Http::fake(['provider.example.com/token' => Http::response(['access_token' => 'at_1', 'refresh_token' => 'rt_1', 'expires_in' => 3600])]);
+
+    $started = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/oauth/initiate", [
+        'connector_id' => $connector->id, 'name' => 'Acme', 'redirect_uri' => 'https://beta.example.test/oauth/apps',
+    ])->assertOk();
+
+    expect($started->json('data.authorize_url'))->toContain('client_id=client_1')->toContain('scope=read+write');
+    $state = (string) $started->json('data.state');
+
+    Passport::actingAs(User::factory()->create());
+    $this->postJson('/api/v1/connector-credentials/oauth/complete', ['state' => $state, 'code' => 'code_1'])->assertUnprocessable();
+
+    Passport::actingAs($this->workspace->owner);
+    $state = (string) $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/oauth/initiate", [
+        'connector_id' => $connector->id, 'name' => 'Acme', 'redirect_uri' => 'https://beta.example.test/oauth/apps',
+    ])->json('data.state');
+
+    $this->postJson('/api/v1/connector-credentials/oauth/complete', ['state' => $state, 'code' => 'code_1'])->assertOk();
+    $this->postJson('/api/v1/connector-credentials/oauth/complete', ['state' => $state, 'code' => 'code_1'])->assertUnprocessable();
+
+    expect(ConnectorCredential::query()->sole()->data)->toMatchArray(['access_token' => 'at_1', 'refresh_token' => 'rt_1']);
+});
+
+it('only sends oauth codes back to our own frontend', function (): void {
+    $connector = Connector::factory()->oauth()->create();
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/oauth/initiate", [
+        'connector_id' => $connector->id, 'name' => 'Acme', 'redirect_uri' => 'https://evil.example.com/steal',
+    ])->assertJsonValidationErrors('redirect_uri');
+});
+
+it('renews an access token about to run out, and asks for a reconnect when the app refuses', function (): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $credential = account($this->workspace, Connector::factory()->oauth()->create(['key' => 'acme']), [
+        'data' => ['access_token' => 'old', 'refresh_token' => 'rt_1'],
+        'expires_at' => now()->addSeconds(30),
+    ]);
+    Http::fakeSequence('provider.example.com/token')->push(['access_token' => 'new', 'expires_in' => 3600])->push(['error' => 'invalid_grant'], 400);
+
+    expect(resolve(CredentialTokens::class)->accessToken($credential))->toBe('new');
+
+    $credential->refresh()->update(['expires_at' => now()->subMinute()]);
+
+    expect(fn () => resolve(CredentialTokens::class)->accessToken($credential))->toThrow(ConnectorFailed::class, 'needs to be reconnected');
+    expect($credential->fresh()?->data)->toHaveKey('refresh_rejected_at');
+});
+
+it('renews tokens that run out in the next few minutes ahead of time, but not ones with time left', function (): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $connector = Connector::factory()->oauth()->create(['key' => 'acme']);
+    $soon = account($this->workspace, $connector, ['name' => 'Soon', 'data' => ['access_token' => 'old', 'refresh_token' => 'rt_1'], 'expires_at' => now()->addMinutes(5)]);
+    $later = account($this->workspace, $connector, ['name' => 'Later', 'data' => ['access_token' => 'old', 'refresh_token' => 'rt_2'], 'expires_at' => now()->addHour()]);
+    Http::fake(['provider.example.com/token' => Http::response(['access_token' => 'new', 'expires_in' => 3600])]);
+
+    $this->artisan('connectors:refresh-expiring')->expectsOutputToContain('Queued 1 token refreshes')->assertSuccessful();
+
+    expect($soon->fresh()?->data['access_token'])->toBe('new')
+        ->and($later->fresh()?->data['access_token'])->toBe('old');
+});
+
+it('uses the account a step names, else the default', function (): void {
+    $connector = Connector::factory()->create(['key' => 'acme']);
+    $first = account($this->workspace, $connector, ['name' => 'First']);
+    $second = account($this->workspace, $connector, ['name' => 'Second']);
+    $resolver = resolve(CredentialResolver::class);
+
+    expect(fn () => $resolver->resolve('acme', $this->workspace->id, null))->toThrow(ConnectorFailed::class);
+
+    $second->markAsDefault();
+
+    expect($resolver->resolve('acme', $this->workspace->id, null)->id)->toBe($second->id)
+        ->and($resolver->resolve('acme', $this->workspace->id, null, $first->id)->id)->toBe($first->id);
+});
+
+it('keeps secrets hidden and variables readable', function (): void {
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'STRIPE_KEY', 'value' => 'sk_live_1'])
+        ->assertCreated()
+        ->assertJsonPath('data.secret.value', null);
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'REGION', 'value' => 'eu', 'is_secret' => false])
+        ->assertJsonPath('data.secret.value', 'eu');
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'STRIPE_KEY', 'value' => 'again'])->assertJsonValidationErrors('key');
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'lower_case', 'value' => 'x'])->assertJsonValidationErrors('key');
+
+    $elsewhere = Secret::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'key' => 'OTHER', 'value' => 'x']);
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/secrets/{$elsewhere->id}")->assertNotFound();
+
+    expect($this->workspace->auditLogs()->pluck('metadata')->toJson())->not->toContain('sk_live_1');
+});
