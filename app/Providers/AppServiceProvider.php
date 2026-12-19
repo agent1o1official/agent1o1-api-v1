@@ -126,6 +126,7 @@ use App\Models\Notifications\AnnouncementDismissal;
 use App\Models\Notifications\ChangelogEntry;
 use App\Models\Notifications\ChangelogRead;
 use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\MailDelivery;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationDigestItem;
@@ -307,6 +308,7 @@ class AppServiceProvider extends ServiceProvider
             'notification_channel' => NotificationChannel::class,
             'notification_route' => NotificationRoute::class,
             'notification_delivery' => NotificationDelivery::class,
+            'mail_delivery' => MailDelivery::class,
             'connector' => Connector::class,
             'connector_credential' => ConnectorCredential::class,
             'oauth_connector_state' => OAuthConnectorState::class,

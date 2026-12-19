@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Admin\System;
 
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Notifications\DeliveryStatus;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Notifications\MailDelivery;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Services\Billing\Payments\PaymentManager;
@@ -72,21 +74,18 @@ final readonly class OperationsHealth
     }
 
     /**
-     * Report notification delivery to chat and webhook channels over the last hours, and the channels that keep failing.
+     * Report notification delivery to chat and webhook channels and by email over the last hours, and the channels that keep failing.
      *
      * @return array<string, mixed>
      */
     public function notifications(int $hours): array
     {
-        $byStatus = [];
-
-        foreach (NotificationDelivery::query()->where('created_at', '>=', now()->subHours($hours))->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->get() as $row) {
-            $byStatus[Cast::string($row->status ?? '')] = Cast::int($row->total ?? 0);
-        }
-
         return [
             'window_hours' => $hours,
-            'deliveries' => $byStatus,
+            'deliveries' => $this->countByStatus(NotificationDelivery::class, $hours),
+            'emails' => $this->countByStatus(MailDelivery::class, $hours),
+            'failed_emails' => array_values(MailDelivery::query()->where('status', DeliveryStatus::Failed)->where('created_at', '>=', now()->subHours($hours))->latest()->limit(20)->get()
+                ->map(fn (MailDelivery $delivery): array => $delivery->only(['id', 'workspace_id', 'event_key', 'recipient', 'attempts', 'error', 'created_at']))->all()),
             'failing_channels' => array_values(NotificationChannel::query()->where('consecutive_failures', '>', 0)->orderByDesc('consecutive_failures')->limit(50)->get()
                 ->map(fn (NotificationChannel $channel): array => $channel->only(['id', 'workspace_id', 'type', 'name', 'consecutive_failures', 'last_failed_at', 'last_error', 'disabled_at']))->all()),
         ];
@@ -119,5 +118,23 @@ final readonly class OperationsHealth
         }
 
         return $report;
+    }
+
+    /**
+     * Count one kind of delivery over the last hours by status.
+     *
+     * @param  class-string<NotificationDelivery|MailDelivery>  $model
+     *
+     * @return array<string, int>
+     */
+    private function countByStatus(string $model, int $hours): array
+    {
+        $byStatus = [];
+
+        foreach ($model::query()->where('created_at', '>=', now()->subHours($hours))->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->get() as $row) {
+            $byStatus[Cast::string($row->status ?? '')] = Cast::int($row->total ?? 0);
+        }
+
+        return $byStatus;
     }
 }

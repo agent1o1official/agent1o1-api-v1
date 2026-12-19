@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Listeners\Notifications;
+
+use App\Actions\Notifications\RecordMailDelivery;
+use App\Enums\Notifications\DeliveryStatus;
+use Illuminate\Notifications\Events\NotificationFailed;
+use Throwable;
+
+/** Record each notification email that failed, with why, so the admin health page shows it. */
+final readonly class RecordFailedMail
+{
+    /** Create a new listener instance. */
+    public function __construct(private RecordMailDelivery $record) {}
+
+    /** Handle the event; an error here is only reported, so the email's own failure is the one the queue sees. */
+    public function handle(NotificationFailed $event): void
+    {
+        $notifiable = $event->notifiable;
+
+        if ($event->channel !== 'mail' || ! is_object($notifiable)) {
+            return;
+        }
+
+        $exception = $event->data['exception'] ?? null;
+
+        try {
+            $this->record->handle($notifiable, $event->notification, DeliveryStatus::Failed, $exception instanceof Throwable ? $exception->getMessage() : 'Sending failed.');
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+}

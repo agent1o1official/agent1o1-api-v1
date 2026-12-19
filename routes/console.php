@@ -6,6 +6,7 @@ use App\Models\Ai\AiCallEvent;
 use App\Models\Billing\ReferralVisit;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Notifications\InboxNotification;
+use App\Models\Notifications\MailDelivery;
 use App\Models\Notifications\NotificationDelivery;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Foundation\Inspiring;
@@ -114,7 +115,7 @@ Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapp
 */
 
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
-Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, ChannelMessage::class, ReferralVisit::class]])->daily()->onOneServer()->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, MailDelivery::class, ChannelMessage::class, ReferralVisit::class]])->daily()->onOneServer()->withoutOverlapping();
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
 
 /*

@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Notifications\DeliveryStatus;
 use App\Enums\Runs\RunStatus;
 use App\Jobs\Admin\SendBroadcastJob;
 use App\Jobs\Channels\SendChannelMessageJob;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SystemHealthSnapshot;
+use App\Models\Notifications\MailDelivery;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Console\Scheduling\Event;
@@ -71,6 +73,22 @@ it('shows a failed job with secrets hidden and forgets it', function (): void {
 it('lists the schedule with how each command last ran', function (): void {
     $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertOk()->assertJsonFragment(['command' => 'super-admin:health-snapshot']);
     $this->getJson(SYSTEM_API.'/queues', $this->headers)->assertOk();
+});
+
+it('counts notification emails by outcome and lists the failed ones, masked', function (): void {
+    MailDelivery::query()->create(['notification_id' => (string) Str::uuid(), 'event_key' => 'verify_email', 'recipient' => 's***@example.com', 'status' => DeliveryStatus::Delivered]);
+    MailDelivery::query()->create(['notification_id' => (string) Str::uuid(), 'event_key' => 'reset_password', 'recipient' => 'a***@example.com', 'status' => DeliveryStatus::Failed, 'attempts' => 3, 'error' => 'Connection refused.']);
+    $this->travel(-3)->days(fn (): MailDelivery => MailDelivery::query()->create(['notification_id' => (string) Str::uuid(), 'event_key' => 'verify_email', 'recipient' => 'o***@example.com', 'status' => DeliveryStatus::Failed]));
+
+    $response = $this->getJson(SYSTEM_API.'/notifications?hours=24', $this->headers);
+
+    $response->assertOk()
+        ->assertJsonPath('data.emails.delivered', 1)
+        ->assertJsonPath('data.emails.failed', 1)
+        ->assertJsonCount(1, 'data.failed_emails')
+        ->assertJsonPath('data.failed_emails.0.event_key', 'reset_password')
+        ->assertJsonPath('data.failed_emails.0.recipient', 'a***@example.com')
+        ->assertJsonPath('data.failed_emails.0.attempts', 3);
 });
 
 it('pings the health check address every minute only when one is set', function (): void {
