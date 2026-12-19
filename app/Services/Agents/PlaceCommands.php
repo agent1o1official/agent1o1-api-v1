@@ -87,7 +87,7 @@ final readonly class PlaceCommands
         $text = trim(ltrim(mb_substr($rest, mb_strlen($name)), " \t:,-"));
         $member = $this->member($conversation, $inbound);
 
-        if ($text === '' || ! $member instanceof User || ! ($deployment->workspace->roleOf($member)?->has(Permission::AgentChat) ?? false)) {
+        if ($text === '' || ! $member instanceof User || ! $deployment->workspace->allows($member, Permission::AgentChat)) {
             return null;
         }
 

@@ -6,7 +6,6 @@ namespace App\Services\Channels;
 
 use App\Enums\Channels\ChannelAccountStatus;
 use App\Enums\Channels\ChannelKind;
-use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
@@ -69,7 +68,7 @@ final class PlatformEmail
 
         $user = User::query()->where('email', Str::lower($email))->whereNotNull('email_verified_at')->first();
 
-        return $user instanceof User && $account->workspace->roleOf($user) !== null ? $user : null;
+        return $user instanceof User && $account->workspace->isMember($user) ? $user : null;
     }
 
     /** Get the workspace the member last worked in, else the first one they belong to. */
@@ -77,7 +76,7 @@ final class PlatformEmail
     {
         $current = $user->currentWorkspace;
 
-        if ($current instanceof Workspace && $current->roleOf($user) instanceof Role) {
+        if ($current instanceof Workspace && $current->isMember($user)) {
             return $current;
         }
 
