@@ -9,11 +9,14 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Artifacts\Artifact;
+use App\Models\Billing\CreditGrant;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -115,4 +118,18 @@ it('keeps visitors from setting off actions unless the page allows them, and sto
     expect(FakeActionTool::$ran)->toBe(['send_note']);
 
     $this->postJson('/api/v1/a/shop-helper/conversation/messages', ['message' => 'Again'], $visitor)->assertTooManyRequests();
+});
+
+it('tells a visitor straight away when their last message is still being answered, or the assistant can\'t answer', function (): void {
+    $this->postJson($this->page, [])->assertCreated();
+    $visitor = ['X-Visitor-Token' => $this->postJson('/api/v1/a/shop-helper/conversation')->json('data.visitor_token')];
+    Queue::fake();
+
+    $this->postJson('/api/v1/a/shop-helper/conversation/messages', ['message' => 'Hello?'], $visitor)->assertAccepted();
+    $this->postJson('/api/v1/a/shop-helper/conversation/messages', ['message' => 'Hello??'], $visitor)->assertConflict()->assertJsonPath('message', 'Still answering your last message.');
+
+    resolve(UsagePeriods::class)->current($this->workspace)->forceFill(['credits_limit' => 0])->save();
+    CreditGrant::query()->where('workspace_id', $this->workspace->id)->delete();
+    $other = ['X-Visitor-Token' => $this->postJson('/api/v1/a/shop-helper/conversation')->json('data.visitor_token')];
+    $this->postJson('/api/v1/a/shop-helper/conversation/messages', ['message' => 'Hi'], $other)->assertServiceUnavailable();
 });

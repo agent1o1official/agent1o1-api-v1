@@ -11,6 +11,8 @@ use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Channels\MessageDirection;
 use App\Enums\Runtime\TurnStatus;
 use App\Exceptions\Agents\ChatPageLimitReached;
+use App\Exceptions\Agents\ChatPageUnavailable;
+use App\Exceptions\Billing\InsufficientCredits;
 use App\Jobs\Channels\RouteInboundMessageJob;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
@@ -18,6 +20,7 @@ use App\Models\Artifacts\Artifact;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
+use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -34,7 +37,7 @@ use Illuminate\Support\Str;
  */
 final readonly class VisitorChats
 {
-    public function __construct(private ChatPages $pages, private StoreArtifact $store) {}
+    public function __construct(private ChatPages $pages, private StoreArtifact $store, private CreditGate $credits) {}
 
     /**
      * Send a visitor's message, with its files.
@@ -45,10 +48,19 @@ final readonly class VisitorChats
      * @param  list<UploadedFile>  $files
      *
      * @throws ChatPageLimitReached
+     * @throws ChatPageUnavailable
      */
     public function send(AgentDeployment $page, string $threadKey, string $text, array $files = []): void
     {
         $conversation = $this->conversation($page, $threadKey);
+
+        if (! $this->canAnswer($page)) {
+            throw ChatPageUnavailable::unavailable();
+        }
+
+        if (in_array($this->status($conversation), ['answering', 'waiting'], true)) {
+            throw ChatPageUnavailable::busy();
+        }
 
         if ($conversation->messages()->where('direction', MessageDirection::Inbound)->count() >= config()->integer('channels.web.messages_per_conversation')) {
             throw ChatPageLimitReached::conversation();
@@ -126,6 +138,18 @@ final readonly class VisitorChats
     public function file(AgentDeployment $page, string $threadKey, string $id): ?Artifact
     {
         return $this->files($page, $threadKey)->firstWhere('id', $id);
+    }
+
+    /** Determine whether the workspace has credits to run the assistant. */
+    private function canAnswer(AgentDeployment $page): bool
+    {
+        try {
+            $this->credits->assertCanSpend($page->workspace);
+        } catch (InsufficientCredits) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Say where the answer is: idle, answering, waiting for the team to decide, or with a person. */

@@ -20,7 +20,7 @@ final class VisitorMessageRequest extends FormRequest
         return [
             'message' => ['required_without:attachments', 'nullable', 'string', 'max:'.config()->integer('channels.web.max_message_chars')],
             'attachments' => ['sometimes', 'array', 'min:1', 'max:'.config()->integer('channels.web.files_per_message')],
-            'attachments.*' => ['file', 'mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md', 'max:'.config()->integer('channels.web.max_file_kilobytes')],
+            'attachments.*' => ['file', 'mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md,docx,xlsx,pptx,odt,ods', 'max:'.config()->integer('channels.web.max_file_kilobytes')],
         ];
     }
 
