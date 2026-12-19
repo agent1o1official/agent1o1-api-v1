@@ -9,6 +9,7 @@ use App\Contracts\Runtime\ToolSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentScore;
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Artifacts\Artifact;
 use App\Models\Runtime\Message;
@@ -198,6 +199,28 @@ it('scores quiet conversations, and alerts on a failed criterion that should', f
 
     $this->postJson("{$this->api}/agents/{$agent->id}/conversations/{$conversation['id']}/score")->assertOk()->assertJsonPath('data.score.grade', 'pass');
     expect(AgentScore::query()->count())->toBe(1);
+});
+
+it('grades with the model the settings pick, reading data points as their type', function (): void {
+    $agent = ableAgent($this);
+    $grader = ModelCatalog::query()->create(['slug' => 'grader', 'display_name' => 'Grader', 'brand' => 'anthropic', 'is_active' => true]);
+    $grader->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-grader', 'priority' => 0, 'is_enabled' => true]);
+    $this->patchJson("{$this->api}/agents/{$agent->id}/scoring-settings", ['model_catalog_id' => (string) Str::uuid()])->assertJsonValidationErrors('model_catalog_id');
+    $this->patchJson("{$this->api}/agents/{$agent->id}/scoring-settings", ['data_points' => [['key' => 'x', 'name' => 'X', 'description' => 'X', 'data_type' => 'date']]])->assertJsonValidationErrors('data_points.0.data_type');
+    $this->patchJson("{$this->api}/agents/{$agent->id}/scoring-settings", ['enabled' => true, 'model_catalog_id' => $grader->id, 'data_points' => [
+        ['key' => 'items', 'name' => 'Items', 'description' => 'How many items', 'data_type' => 'integer'],
+        ['key' => 'refund', 'name' => 'Refund', 'description' => 'Asked for a refund', 'data_type' => 'boolean'],
+        ['key' => 'order', 'name' => 'Order', 'description' => 'Order number'],
+    ]])->assertOk()->assertJsonPath('data.settings.model_catalog_id', $grader->id)->assertJsonPath('data.settings.data_points.2.data_type', 'string');
+    ConversationScorerAgent::fake([
+        ['criteria' => [], 'tags' => [], 'data' => [['key' => 'items', 'value' => '3'], ['key' => 'refund', 'value' => 'yes'], ['key' => 'order', 'value' => 'A1']], 'sentiment' => 'neutral', 'outcome' => 'success', 'summary' => 'Fine.'],
+    ]);
+    RuntimeAgent::fake(['Sure.']);
+
+    talk($this, $agent, 'Refund 3 items on A1');
+
+    expect(AgentScore::query()->sole()->data)->toBe(['items' => 3, 'refund' => true, 'order' => 'A1']);
+    expect(AiCallEvent::query()->where('feature', 'agent_scoring')->sole()->model)->toBe('claude-grader');
 });
 
 it('scores sentiment with the agent\'s guidance, or not at all when it is switched off', function (): void {

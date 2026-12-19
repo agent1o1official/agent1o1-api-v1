@@ -16,12 +16,13 @@ use Override;
  * @property bool $enabled
  * @property ?list<array{key: string, name: string, description: string, alert: bool}> $criteria
  * @property ?list<array{name: string, description: string}> $tags
- * @property ?list<array{key: string, name: string, description: string}> $data_points
+ * @property ?list<array{key: string, name: string, description: string, data_type?: string}> $data_points
  * @property bool $sentiment_affects_grade
  * @property bool $sentiment_enabled
  * @property ?string $sentiment_guidance
+ * @property ?string $model_catalog_id the model that grades, instead of the agent's own
  */
-#[Fillable(['agent_id', 'enabled', 'criteria', 'tags', 'data_points', 'sentiment_affects_grade', 'sentiment_enabled', 'sentiment_guidance'])]
+#[Fillable(['agent_id', 'enabled', 'criteria', 'tags', 'data_points', 'sentiment_affects_grade', 'sentiment_enabled', 'sentiment_guidance', 'model_catalog_id'])]
 #[Table(name: 'agent_scoring_settings')]
 class AgentScoringSettings extends Model
 {
@@ -29,7 +30,7 @@ class AgentScoringSettings extends Model
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['enabled' => false, 'criteria' => null, 'tags' => null, 'data_points' => null, 'sentiment_affects_grade' => false, 'sentiment_enabled' => true, 'sentiment_guidance' => null];
+    protected $attributes = ['enabled' => false, 'criteria' => null, 'tags' => null, 'data_points' => null, 'sentiment_affects_grade' => false, 'sentiment_enabled' => true, 'sentiment_guidance' => null, 'model_catalog_id' => null];
 
     /**
      * Get the attributes that should be cast.

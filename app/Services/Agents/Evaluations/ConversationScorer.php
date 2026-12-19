@@ -47,15 +47,14 @@ final readonly class ConversationScorer
         $this->creditGate->assertCanSpend($conversation->workspace);
 
         $found = $this->calls->run(
-            new AiCallRequest($conversation->workspace, 'agent_scoring', model: $this->host->modelFor($agent->workspace_id, $agent->model_catalog_id), reason: 'Agent conversation scoring'),
+            new AiCallRequest($conversation->workspace, 'agent_scoring', model: $this->host->modelFor($agent->workspace_id, $settings->model_catalog_id ?? $agent->model_catalog_id), reason: 'Agent conversation scoring'),
             fn (array $providers): StructuredAgentResponse => new ConversationScorerAgent()->prompt($this->prompt($conversation, $settings), provider: $providers),
         )->result->toArray();
 
         $criteria = $this->criteria($found, $settings);
         $sentiment = $settings->sentiment_enabled ? Cast::string($found['sentiment'] ?? 'neutral') : null;
         $outcome = Cast::string($found['outcome'] ?? 'unknown');
-        $known = array_column($settings->data_points ?? [], 'key');
-        $values = array_intersect_key(array_column(Cast::rows($found['data'] ?? []), 'value', 'key'), array_flip($known));
+        $values = $this->values($found, $settings);
 
         $score = AgentScore::query()->updateOrCreate(['conversation_id' => $conversation->id], [
             'workspace_id' => $conversation->workspace_id,
@@ -96,6 +95,46 @@ final readonly class ConversationScorer
         }
 
         return $kept;
+    }
+
+    /**
+     * Keep the values picked out for data points that are set, each read as its data point's type.
+     *
+     * @param  array<array-key, mixed>  $found
+     *
+     * @return array<string, string|int|float|bool|null>
+     */
+    private function values(array $found, AgentScoringSettings $settings): array
+    {
+        $types = array_column(array_map(fn (array $point): array => ['key' => $point['key'], 'type' => $point['data_type'] ?? 'string'], $settings->data_points ?? []), 'type', 'key');
+        $values = [];
+
+        foreach (Cast::rows($found['data'] ?? []) as $row) {
+            $key = $row['key'] ?? null;
+
+            if (is_string($key) && isset($types[$key])) {
+                $values[$key] = $this->typed($row['value'] ?? null, $types[$key]);
+            }
+        }
+
+        return $values;
+    }
+
+    /** Read a picked-out value as a data point's type, or null when it isn't one. */
+    private function typed(mixed $value, string $type): string|int|float|bool|null
+    {
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return match ($type) {
+            'boolean' => filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE),
+            'integer' => filter_var($value, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE),
+            'number' => filter_var($value, FILTER_VALIDATE_FLOAT, FILTER_NULL_ON_FAILURE),
+            default => $value,
+        };
     }
 
     /**
