@@ -100,6 +100,25 @@ it('connects through oauth once, only for the person who started it', function (
     expect(ConnectorCredential::query()->sole()->data)->toMatchArray(['access_token' => 'at_1', 'refresh_token' => 'rt_1']);
 });
 
+it('keeps a refresh token on reconnect unless the app already refused it', function (bool $refused, ?string $expected): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $connector = Connector::factory()->oauth()->create(['key' => 'acme']);
+    $credential = account($this->workspace, $connector, ['data' => ['access_token' => 'old', 'refresh_token' => 'rt_old', ...($refused ? ['refresh_rejected_at' => now()->toIso8601String()] : [])]]);
+    Http::fake(['provider.example.com/token' => Http::response(['access_token' => 'at_new', 'expires_in' => 3600])]);
+
+    $state = (string) $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/oauth/initiate", [
+        'connector_id' => $connector->id, 'name' => 'Acme', 'redirect_uri' => 'https://beta.example.test/oauth/apps', 'connector_credential_id' => $credential->id,
+    ])->json('data.state');
+
+    $this->postJson('/api/v1/connector-credentials/oauth/complete', ['state' => $state, 'code' => 'code_1'])->assertOk();
+
+    expect($credential->fresh()?->data['refresh_token'] ?? null)->toBe($expected)
+        ->and($credential->fresh()?->data)->not->toHaveKey('refresh_rejected_at');
+})->with([
+    'still good' => [false, 'rt_old'],
+    'refused' => [true, null],
+]);
+
 it('only sends oauth codes back to our own frontend', function (): void {
     $connector = Connector::factory()->oauth()->create();
 

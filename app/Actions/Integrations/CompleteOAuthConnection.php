@@ -58,8 +58,10 @@ final readonly class CompleteOAuthConnection
 
         if ($reconnecting !== null) {
             $previousRefresh = $reconnecting->data['refresh_token'] ?? null;
+            $keepsPreviousRefresh = ! isset($data['refresh_token']) && is_string($previousRefresh) && ! isset($reconnecting->data['refresh_rejected_at']);
+
             $reconnecting->update([
-                'data' => [...$data, ...(! isset($data['refresh_token']) && is_string($previousRefresh) ? ['refresh_token' => $previousRefresh] : [])],
+                'data' => [...$data, ...($keepsPreviousRefresh ? ['refresh_token' => $previousRefresh] : [])],
                 'expires_at' => $this->oauth->expiresAt($body),
             ]);
 
