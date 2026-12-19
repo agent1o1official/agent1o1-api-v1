@@ -34,6 +34,7 @@ final class TemplateCollectionResource extends JsonResource
             'icon' => $this->icon,
             'color' => $this->color,
             'is_platform' => $this->workspace_id === null,
+            'items_count' => $this->whenLoaded('items', fn (): int => $this->items->count()),
             'items' => $this->whenLoaded('items', fn (): array => $this->items->map(fn (TemplateCollectionItem $item): array => ['id' => $item->id, 'position' => $item->position, 'template' => TemplateResource::make($item->template)])->all()),
             'created_at' => $this->created_at,
         ];

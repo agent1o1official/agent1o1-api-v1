@@ -31,7 +31,7 @@ it('switches a connector off and marks an app category in an outage, audited', f
     $this->getJson(CATALOG_API.'/health', $this->headers)->assertOk()->assertJsonPath('data.not_operational.0.slug', 'gmail-x');
 });
 
-it('publishes a workspace template for everyone and withdraws it', function (): void {
+it('publishes a workspace template for everyone and hides it', function (): void {
     $workspace = Workspace::factory()->create();
     $template = Template::query()->create(['workspace_id' => $workspace->id, 'type' => 'workflow', 'name' => 'Lead intake', 'slug' => 'lead-intake', 'content' => ['nodes' => []]]);
 
@@ -40,7 +40,7 @@ it('publishes a workspace template for everyone and withdraws it', function (): 
     $this->patchJson(CATALOG_API."/templates/{$id}", ['is_featured' => true], $this->headers)->assertOk()->assertJsonPath('data.is_featured', true);
 
     $this->deleteJson(CATALOG_API."/templates/{$id}", ['reason' => 'Replaced by a better one'], $this->headers)->assertNoContent();
-    expect(Template::query()->whereNull('workspace_id')->count())->toBe(0);
+    expect(Template::query()->whereNull('workspace_id')->whereNull('hidden_at')->count())->toBe(0);
 });
 
 it('keeps the catalogue from finance', function (): void {
@@ -78,4 +78,21 @@ it('features platform templates in bulk', function (): void {
     $this->postJson(CATALOG_API.'/templates/bulk', ['ids' => $templates->pluck('id')->all(), 'action' => 'feature', 'reason' => 'Highlight the launch set'], $this->headers)->assertOk()->assertJsonPath('data.updated', 2);
 
     expect(Template::query()->where('is_featured', true)->count())->toBe(2);
+});
+
+it('hides a platform template from workspaces and shows it again, and lists workspaces\' templates to publish', function (): void {
+    $workspace = Workspace::factory()->create();
+    $platform = Template::query()->create(['type' => 'workflow', 'name' => 'Starter', 'slug' => 'starter', 'content' => []]);
+    $theirs = Template::query()->create(['workspace_id' => $workspace->id, 'type' => 'workflow', 'name' => 'Theirs', 'slug' => 'theirs', 'content' => []]);
+
+    $this->getJson(CATALOG_API.'/templates?scope=workspace', $this->headers)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $theirs->id);
+    $this->deleteJson(CATALOG_API."/templates/{$platform->id}", ['reason' => 'Out of date for now'], $this->headers)->assertNoContent();
+
+    expect($platform->refresh()->hidden_at)->not->toBeNull()
+        ->and(Template::query()->visibleTo($workspace)->pluck('id')->all())->toBe([$theirs->id]);
+    $this->getJson(CATALOG_API.'/templates?hidden=1', $this->headers)->assertOk()->assertJsonPath('data.0.id', $platform->id);
+
+    $this->postJson(CATALOG_API."/templates/{$platform->id}/publish", ['reason' => 'Fixed it up'], $this->headers)->assertOk();
+    expect($platform->refresh()->hidden_at)->toBeNull()
+        ->and(Template::query()->whereNull('workspace_id')->count())->toBe(1);
 });

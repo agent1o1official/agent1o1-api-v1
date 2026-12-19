@@ -6,6 +6,7 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Workspaces\Role;
 use App\Models\Agents\Agent;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Pages\Page;
 use App\Models\Skills\Skill;
 use App\Models\Templates\Template;
@@ -129,4 +130,32 @@ it('collects templates, keeps their order, and makes them all at once with pages
 
     $this->deleteJson("{$this->api}/template-collections/{$lonely}")->assertNoContent();
     expect(Template::query()->whereKey($form)->exists())->toBeTrue();
+});
+
+it('puts templates for the member\'s role first, takes several types, a page size and a category search', function (): void {
+    foreach ([['Cold email', 'Sales & Outreach', 'workflow'], ['Weekly report', 'Data & Analytics', 'workflow'], ['Closer', 'Sales & Outreach', 'agent'], ['Signup form', 'Forms', 'page']] as [$name, $category, $type]) {
+        Template::query()->create(['type' => $type, 'name' => $name, 'slug' => Str::slug($name), 'category' => $category, 'content' => []]);
+    }
+
+    $this->getJson("{$this->api}/templates?role=sales&type[]=workflow&type[]=agent")->assertOk()
+        ->assertJsonCount(3, 'data')
+        ->assertJsonPath('data.0.is_recommended', true)
+        ->assertJsonPath('data.1.is_recommended', true)
+        ->assertJsonPath('data.2.name', 'Weekly report')
+        ->assertJsonPath('data.2.is_recommended', false);
+    $this->getJson("{$this->api}/templates?search=analytics")->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson("{$this->api}/templates?per_page=2")->assertOk()->assertJsonCount(2, 'data');
+});
+
+it('makes nothing from a collection that would go past the plan\'s caps', function (): void {
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['workflows' => 2]]);
+    $flow = $this->postJson("{$this->api}/workflows/{$this->workflow->id}/template")->json('data.template.id');
+    $second = Template::query()->create(['workspace_id' => $this->workspace->id, 'type' => 'workflow', 'name' => 'Second', 'slug' => 'second', 'content' => ['graph' => ['nodes' => [], 'edges' => []]]]);
+    $collection = $this->postJson("{$this->api}/template-collections", ['name' => 'Two flows'])->json('data.collection.id');
+    $this->postJson("{$this->api}/template-collections/{$collection}/items", ['template_id' => $flow])->assertCreated();
+    $this->postJson("{$this->api}/template-collections/{$collection}/items", ['template_id' => $second->id])->assertCreated();
+
+    $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertStatus(402);
+
+    expect(Workflow::query()->where('workspace_id', $this->workspace->id)->count())->toBe(1);
 });

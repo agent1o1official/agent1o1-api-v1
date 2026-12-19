@@ -35,6 +35,7 @@ final class TemplateResource extends JsonResource
             'color' => $this->color,
             'is_platform' => $this->workspace_id === null,
             'is_featured' => $this->is_featured,
+            'is_recommended' => (bool) ($this->getAttributes()['is_recommended'] ?? false),
             'usage_count' => $this->usage_count,
             'content' => $this->when($request->route('template') !== null, fn (): array => $this->content),
             'created_at' => $this->created_at,

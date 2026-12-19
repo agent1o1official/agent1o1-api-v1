@@ -7,6 +7,7 @@ namespace App\Models\Templates;
 use App\Concerns\TracksAdminEdits;
 use App\Enums\Templates\TemplateType;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,21 +28,22 @@ use Override;
  * @property bool $is_featured
  * @property int $sort_order
  * @property int $usage_count
+ * @property ?CarbonImmutable $hidden_at when super admins hid a platform template from everyone
  * @property-read ?Workspace $workspace
  */
-#[Fillable(['workspace_id', 'type', 'name', 'slug', 'description', 'category', 'icon', 'color', 'content', 'source_type', 'source_id', 'is_featured', 'sort_order', 'created_by'])]
+#[Fillable(['workspace_id', 'type', 'name', 'slug', 'description', 'category', 'icon', 'color', 'content', 'source_type', 'source_id', 'is_featured', 'sort_order', 'created_by', 'hidden_at'])]
 class Template extends Model
 {
     use HasUuids, SoftDeletes, TracksAdminEdits;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['is_featured' => false, 'sort_order' => 0, 'usage_count' => 0];
+    protected $attributes = ['is_featured' => false, 'sort_order' => 0, 'usage_count' => 0, 'hidden_at' => null];
 
     /** Determine whether a workspace can see and use it. */
     public function isVisibleTo(Workspace $workspace): bool
     {
-        return $this->workspace_id === null || $this->workspace_id === $workspace->id;
+        return $this->workspace_id === null ? $this->hidden_at === null : $this->workspace_id === $workspace->id;
     }
 
     /**
@@ -62,7 +64,7 @@ class Template extends Model
     #[Scope]
     protected function visibleTo(Builder $query, Workspace $workspace): void
     {
-        $query->where(fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id)->orWhereNull('workspace_id'));
+        $query->where(fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id)->orWhere(fn (Builder $platform): Builder => $platform->whereNull('workspace_id')->whereNull('hidden_at')));
     }
 
     /**
@@ -78,6 +80,7 @@ class Template extends Model
             'is_featured' => 'boolean',
             'sort_order' => 'integer',
             'usage_count' => 'integer',
+            'hidden_at' => 'datetime',
         ];
     }
 }

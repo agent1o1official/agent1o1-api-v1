@@ -76,31 +76,11 @@ final readonly class GettingStarted
         }
 
         $role = $user->getAttribute('job_role');
-        $categories = $this->categoriesFor(is_string($role) ? JobRole::tryFrom($role) : null);
+        $categories = (is_string($role) ? JobRole::tryFrom($role) : null)?->templateCategories() ?? [];
 
         return array_values(Template::query()->visibleTo($workspace)->where('type', TemplateType::Workflow)->orderByDesc('is_featured')->orderBy('sort_order')->get(['id', 'name', 'description', 'category', 'icon', 'color'])
             ->sortBy(fn (Template $template): int => in_array($template->category, $categories, true) ? 0 : 1)
             ->take(self::SUGGESTED)
             ->map(fn (Template $template): array => $template->only(['id', 'name', 'description', 'category', 'icon', 'color']))->all());
-    }
-
-    /**
-     * Get the template categories for a kind of work.
-     *
-     * @return list<string>
-     */
-    private function categoriesFor(?JobRole $role): array
-    {
-        return match ($role) {
-            JobRole::Sales => ['Sales & Outreach'],
-            JobRole::Marketing => ['Marketing & Content'],
-            JobRole::Operations, JobRole::Product => ['Productivity & Ops', 'Data & Analytics'],
-            JobRole::Support => ['Support & Success'],
-            JobRole::Engineering, JobRole::Security => ['Engineering & IT'],
-            JobRole::Hr => ['HR & Recruiting'],
-            JobRole::Legal => ['Legal & Compliance'],
-            JobRole::Finance => ['Finance & Accounting'],
-            JobRole::Founder, JobRole::Other, null => [],
-        };
     }
 }

@@ -50,10 +50,25 @@ final readonly class CatalogAdmin
         return $copy;
     }
 
-    /** Take a platform template away from everyone; it is soft-deleted, so it can come back. */
+    /** Hide a platform template from everyone; it can be shown again. */
     public function unpublish(SuperAdmin $actor, Template $template, string $reason): void
     {
-        $template->delete();
+        if ($template->workspace_id !== null || $template->hidden_at !== null) {
+            return;
+        }
+
+        $template->forceFill(['hidden_at' => now()])->save();
         $this->audit->record($actor, 'catalog.template.unpublished', $template, null, null, $reason);
+    }
+
+    /** Show a hidden platform template to everyone again. */
+    public function republish(SuperAdmin $actor, Template $template, string $reason): Template
+    {
+        if ($template->workspace_id === null && $template->hidden_at !== null) {
+            $template->forceFill(['hidden_at' => null])->save();
+            $this->audit->record($actor, 'catalog.template.republished', $template, null, null, $reason);
+        }
+
+        return $template;
     }
 }

@@ -19,4 +19,24 @@ enum JobRole: string
     case Legal = 'legal';
     case Finance = 'finance';
     case Other = 'other';
+
+    /**
+     * Get the template categories that suit this kind of work.
+     *
+     * @return list<string>
+     */
+    public function templateCategories(): array
+    {
+        return match ($this) {
+            self::Sales => ['Sales & Outreach'],
+            self::Marketing => ['Marketing & Content'],
+            self::Operations, self::Product => ['Productivity & Ops', 'Data & Analytics'],
+            self::Support => ['Support & Success'],
+            self::Engineering, self::Security => ['Engineering & IT'],
+            self::Hr => ['HR & Recruiting'],
+            self::Legal => ['Legal & Compliance'],
+            self::Finance => ['Finance & Accounting'],
+            self::Founder, self::Other => [],
+        };
+    }
 }
