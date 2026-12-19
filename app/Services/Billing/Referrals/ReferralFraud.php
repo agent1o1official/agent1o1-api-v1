@@ -28,7 +28,7 @@ final readonly class ReferralFraud
             return 'You can\'t refer yourself.';
         }
 
-        if ($this->signals->isDisposableEmail($joined)) {
+        if ($program->block_disposable_email && $this->signals->isDisposableEmail($joined)) {
             return 'Sign-ups with throwaway email addresses don\'t count.';
         }
 
@@ -42,13 +42,13 @@ final readonly class ReferralFraud
             return 'They are from the same company.';
         }
 
-        if (WorkspaceMember::query()->where('user_id', $joined->id)->whereIn('workspace_id', WorkspaceMember::query()->where('user_id', $referrer->id)->select('workspace_id'))->exists()) {
+        if ($program->block_shared_workspace && WorkspaceMember::query()->where('user_id', $joined->id)->whereIn('workspace_id', WorkspaceMember::query()->where('user_id', $referrer->id)->select('workspace_id'))->exists()) {
             return 'They already share a workspace.';
         }
 
         $network = $this->signals->networkHash($joined);
 
-        if ($network !== null && Referral::query()->where('referrer_id', $referrer->id)->where('network_hash', $network)->where('created_at', '>=', now()->subDay())->count() >= $program->network_daily_limit) {
+        if ($network !== null && Referral::query()->where('referrer_id', $referrer->id)->where('network_hash', $network)->where('created_at', '>=', now()->subHours($program->network_window_hours))->count() >= $program->network_daily_limit) {
             return 'Too many sign-ups came from the same network.';
         }
 

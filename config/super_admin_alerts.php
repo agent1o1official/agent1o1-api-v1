@@ -73,6 +73,7 @@ return [
         'margin_floor' => true,
         'recommendations_new' => true,
         'cancellation_help_requested' => true,
+        'referral_velocity' => true,
     ],
 
     /*

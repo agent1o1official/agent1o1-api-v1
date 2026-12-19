@@ -8,9 +8,11 @@ use App\Actions\Notifications\SendNotification;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralStatus;
 use App\Enums\Billing\ReferralTrigger;
+use App\Events\Billing\ReferralSignupsSurged;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Notifications\Billing\ReferralJoined;
@@ -69,12 +71,28 @@ final readonly class Referrals
             throw new ReferralRefused('A referral link was already used for this account.');
         }
 
+        $this->watchForBursts($program, $link);
+
         if ($reason === null) {
             $this->send->handle([$link->user], new ReferralJoined($joined));
             $this->advance($referral);
         }
 
         return $referral->refresh();
+    }
+
+    /** Tell the operators when the link has signed up more people in the last hour than the programme allows before a look. */
+    private function watchForBursts(ReferralProgram $program, ReferralCode $link): void
+    {
+        if ($program->velocity_alert_per_hour === null) {
+            return;
+        }
+
+        $lastHour = Referral::query()->where('referrer_id', $link->user_id)->where('created_at', '>=', now()->subHour())->count();
+
+        if ($lastHour >= $program->velocity_alert_per_hour) {
+            event(new ReferralSignupsSurged($link, $lastHour));
+        }
     }
 
     /** Move every open referral on and settle rewards, getting how many were given. */
@@ -101,7 +119,7 @@ final readonly class Referrals
         }
 
         if ($referral->status === ReferralStatus::Activated && $this->milestones->hasPaid($referral->referred)) {
-            if ($this->milestones->shareACard($referral->referrer, $referral->referred)) {
+            if ($referral->program->block_shared_card && $this->milestones->shareACard($referral->referrer, $referral->referred)) {
                 $this->reject($referral, 'Both accounts use the same card.');
 
                 return;

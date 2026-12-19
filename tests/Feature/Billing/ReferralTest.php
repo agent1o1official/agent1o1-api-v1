@@ -31,6 +31,8 @@ use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\ReferralRewards;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -228,6 +230,21 @@ it('records a link that does not count as rejected, without telling the person w
     'the same inbox with a tag' => [['email' => 'ravi.shah@gmail.com'], ['email' => 'ravishah+two@gmail.com']],
     'the same company' => [['email' => 'a@acme-corp.test'], ['email' => 'b@acme-corp.test']],
 ]);
+
+it('lets a programme switch off the throwaway-email check, and alerts once when one link signs people up too fast', function (): void {
+    config()->set('billing.abuse.disposable_domains', ['mailinator.com']);
+    config(['super_admin_alerts.recipients.discord' => 'https://discord.test/hook']);
+    Http::fake(['discord.test/*' => Http::response()]);
+
+    expect(joinWith($this->code->code, ['email' => 'one@mailinator.com'])->status)->toBe(ReferralStatus::Rejected);
+
+    $this->program->update(['block_disposable_email' => false, 'velocity_alert_per_hour' => 2]);
+    expect(joinWith($this->code->code, ['email' => 'two@mailinator.com'])->status)->not->toBe(ReferralStatus::Rejected);
+    joinWith($this->code->code);
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'sign-ups in the last hour'));
+});
 
 it('refuses old accounts, and everyone while no programme runs', function (): void {
     $old = User::factory()->create()->refresh();
