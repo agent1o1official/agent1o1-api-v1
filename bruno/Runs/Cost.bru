@@ -1,0 +1,31 @@
+meta {
+  name: Cost
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/cost
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+docs {
+  Break its credits down.
+
+  Show what a run cost.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runs/{run}/cost` (route
+  `internal.runs.cost`)
+}

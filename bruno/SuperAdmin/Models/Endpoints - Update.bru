@@ -1,0 +1,54 @@
+meta {
+  name: Endpoints - Update
+  type: http
+  seq: 34
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/models/endpoints/:endpoint
+  body: json
+  auth: bearer
+}
+
+params:path {
+  endpoint: {{saEndpointId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `UpdateEndpointRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `name` — sometimes, string, max:120
+  - `base_url` — sometimes, string, max:500
+  - `api_key` — sometimes, nullable, string, max:500
+  - `clear_api_key` — sometimes, boolean
+  - `notes` — sometimes, nullable, string, max:500
+  - `is_enabled` — sometimes, boolean
+  - `workspace_requests_per_minute` — sometimes, nullable, integer,
+    between:1,1000000
+  - `total_requests_per_minute` — sometimes, nullable, integer,
+    between:1,1000000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/models/endpoints/{endpoint}` (route
+  `super-admin.models.endpoints.update`)
+}

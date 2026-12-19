@@ -1,0 +1,57 @@
+meta {
+  name: Publish
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/publish
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+body:json {
+  {
+    "branch": "example",
+    "credential_id": "{{credentialId}}",
+    "keep_synced": true,
+    "path": "example",
+    "repo": "example"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.skill?.id;
+    if (id) {
+      bru.setVar("skillId", id);
+    }
+  }
+}
+
+docs {
+  Link the skill to a new folder and publish it with a sync.
+
+  Publish a workspace skill to a GitHub repository.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `PublishSkillRequest`):
+  - `repo` — required, string, max:200
+  - `branch` — required, string, max:255
+  - `credential_id` — required, string
+  - `path` — required, string, max:200
+  - `keep_synced` — required, boolean
+
+  Stores the new record's ID as `skillId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills/{skill}/publish` (route
+  `internal.skills.publish`)
+}

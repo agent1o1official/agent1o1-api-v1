@@ -1,0 +1,72 @@
+meta {
+  name: Tasks - Create
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "event": {
+      "node_type": "example",
+      "type": "webhook"
+    },
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Add a task, from scratch or from a preset, and start on it unless it has its
+  own time or event, or start is false.
+
+  The member's task list and each task's page: add, change and delete tasks.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `StoreTaskRequest`):
+  - `title` — required_without:preset, nullable, string, max:255
+  - `instructions` — nullable, string, max:10000
+  - `steps` — nullable, array, max:50
+  - `steps.*` — string, max:255
+  - `preset` — nullable, in:brief,check_in,follow_up,routine,meeting_prep
+  - `quiet` — nullable, boolean
+  - `start` — sometimes, boolean
+  - `options` — sometimes, nullable,
+    array:minutes_before,external_only,sources
+  - `options.sources` — sometimes, nullable, array, max:20
+  - `options.sources.*` — string, distinct, max:64, exists:connectors,key
+  - `options.minutes_before` — sometimes, integer, min:5, max:240
+  - `options.external_only` — sometimes, boolean
+  - `schedule` — nullable, array
+  - `schedule.cron` — nullable, string, valid_cron
+  - `schedule.run_once_at` — nullable, date, after:now
+  - `schedule.timezone` — nullable, timezone:all
+  - `event` — nullable,
+    array:type,node_type,node_config,credential_id,poll_interval_minutes,
+    prohibits:schedule
+  - `event.type` — required_with:event, in:webhook,app
+  - `event.node_type` — required_if:event.type,app, nullable, string,
+    max:128
+  - `event.node_config` — nullable, array
+  - `event.credential_id` — nullable, uuid, exists
+  - `event.poll_interval_minutes` — nullable, integer, between:1,1440
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/tasks` (route
+  `internal.orb.tasks.store`)
+}

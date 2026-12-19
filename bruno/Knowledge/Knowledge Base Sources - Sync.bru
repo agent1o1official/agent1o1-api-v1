@@ -1,0 +1,34 @@
+meta {
+  name: Knowledge Base Sources - Sync
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources/:knowledgeSource/sync
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  knowledgeSource: {{knowledgeSourceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Queue the sync.
+
+  Sync a knowledge source now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/knowledge-base/sources/{knowledgeSource}/sync`
+  (route `internal.knowledge-base.sources.sync`)
+}

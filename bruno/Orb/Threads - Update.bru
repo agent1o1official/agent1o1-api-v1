@@ -1,0 +1,46 @@
+meta {
+  name: Threads - Update
+  type: http
+  seq: 57
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/threads/:thread
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  thread: {{threadId}}
+}
+
+body:json {
+  {
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Rename a topic, change a thread's notes, or archive or bring back a topic.
+
+  List a member's main thread and topics, start a topic, change one, and
+  delete a topic.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `UpdateThreadRequest`):
+  - `title` — sometimes, required, string, max:255
+  - `notes` — sometimes, nullable, string, max:5000
+  - `archived` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/threads/{thread}` (route
+  `internal.orb.threads.update`)
+}

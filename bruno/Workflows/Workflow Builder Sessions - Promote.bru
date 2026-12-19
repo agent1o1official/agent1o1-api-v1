@@ -1,0 +1,43 @@
+meta {
+  name: Workflow Builder Sessions - Promote
+  type: http
+  seq: 63
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/promote
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "name": "Example Name",
+    "overwrite": true
+  }
+}
+
+docs {
+  Promote it.
+
+  Save a builder draft into its workflow.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` or `workflow.manage` permission.
+
+  Body fields (from `PromoteBuilderSessionRequest`):
+  - `name` — nullable, string, max:255
+  - `overwrite` — nullable, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/promote`
+  (route `internal.workflow-builder-sessions.promote`)
+}

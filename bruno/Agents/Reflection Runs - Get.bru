@@ -1,0 +1,31 @@
+meta {
+  name: Reflection Runs - Get
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-reflection-runs/:run
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{agentReflectionRunId}}
+}
+
+docs {
+  Show one review with the suggestions it made.
+
+  An agent's reviews: list them, and start one now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agent-reflection-runs/{run}` (route
+  `internal.agents.reflection-runs.show`)
+}

@@ -1,0 +1,47 @@
+meta {
+  name: Nodes - Options
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes/options
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "field": "example",
+    "type": "example"
+  }
+}
+
+docs {
+  Load one page of choices.
+
+  Load the choices of a node setting, such as Slack channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `node.view` or `connector.view` permission.
+
+  Body fields (from `LoadNodeOptionsRequest`):
+  - `type` — required, string, max:255
+  - `field` — required, string, max:255
+  - `config` — nullable, array, max:100
+  - `search` — nullable, string, max:200
+  - `cursor` — nullable, string, max:500
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/nodes/options` (route
+  `internal.nodes.options`)
+}

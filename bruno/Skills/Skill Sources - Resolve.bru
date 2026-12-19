@@ -1,0 +1,46 @@
+meta {
+  name: Skill Sources - Resolve
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/resolve
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {
+    "commit_sha": "example",
+    "resolution": "local"
+  }
+}
+
+docs {
+  Record the choice; the next sync applies it.
+
+  Settle a two-way sync conflict.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ResolveSkillSourceRequest`):
+  - `path` — present, nullable, string, max:500
+  - `resolution` — required, in:local,remote,merged
+  - `files` — required_if:resolution,merged, array, max:61
+  - `files.*` — string, max:262144
+  - `commit_sha` — required, string, max:64
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/resolve`
+  (route `internal.skill-sources.resolve`)
+}

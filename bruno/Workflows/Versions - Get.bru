@@ -1,0 +1,32 @@
+meta {
+  name: Versions - Get
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/versions/:version
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  version: {{workflowVersionId}}
+}
+
+docs {
+  Show one with its graphs.
+
+  List, show and publish a workflow's versions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.version` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflows/{workflow}/versions/{version}`
+  (route `internal.workflows.versions.show`)
+}

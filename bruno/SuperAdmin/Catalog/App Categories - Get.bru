@@ -1,0 +1,32 @@
+meta {
+  name: App Categories - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/catalog/app-categories/:category
+  body: none
+  auth: bearer
+}
+
+params:path {
+  category: {{saAppCategoryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show one app with its connector, nodes, impact and history.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/catalog/app-categories/{category}` (route
+  `super-admin.catalog.app-categories.show`)
+}

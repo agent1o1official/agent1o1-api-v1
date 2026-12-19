@@ -1,0 +1,29 @@
+meta {
+  name: Turns - Get
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/turns/:turn
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  turn: {{turnId}}
+}
+
+docs {
+  Show it.
+
+  Show a turn with its tool calls, as a client polls it while it runs.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runtime/turns/{turn}` (route
+  `internal.runtime.turns.show`)
+}

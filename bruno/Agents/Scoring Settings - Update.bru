@@ -1,0 +1,81 @@
+meta {
+  name: Scoring Settings - Update
+  type: http
+  seq: 64
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/scoring-settings
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "criteria": [
+      {
+        "description": "Example text",
+        "key": "example",
+        "name": "Example Name"
+      }
+    ],
+    "data_points": [
+      {
+        "description": "Example text",
+        "key": "example",
+        "name": "Example Name"
+      }
+    ],
+    "tags": [
+      {
+        "description": "Example text",
+        "name": "Example Name"
+      }
+    ]
+  }
+}
+
+docs {
+  Change them.
+
+  What an agent's conversations are scored on.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `ScoringSettingsRequest`):
+  - `enabled` — sometimes, boolean:strict
+  - `sentiment_affects_grade` — sometimes, boolean:strict
+  - `sentiment_enabled` — sometimes, boolean:strict
+  - `sentiment_guidance` — sometimes, nullable, string, max:2000
+  - `criteria` — sometimes, array, max:30
+  - `criteria.*.key` — required, string, distinct,
+    regex:/^[a-z][a-z0-9_]{0,63}$/
+  - `criteria.*.name` — required, string, max:255
+  - `criteria.*.description` — required, string, max:2000
+  - `criteria.*.alert` — sometimes, boolean:strict
+  - `tags` — sometimes, array, max:50
+  - `tags.*.name` — required, string, distinct, max:64
+  - `tags.*.description` — required, string, max:500
+  - `data_points` — sometimes, array, max:40
+  - `data_points.*.key` — required, string, distinct,
+    regex:/^[a-z][a-z0-9_]{0,63}$/
+  - `data_points.*.name` — required, string, max:255
+  - `data_points.*.description` — required, string, max:500
+  - `data_points.*.data_type` — sometimes, in:string,boolean,integer,number
+  - `model_catalog_id` — sometimes, nullable, uuid, exists:model_catalog,id
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/agents/{agent}/scoring-settings`
+  (route `internal.agents.scoring-settings.update`)
+}

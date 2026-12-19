@@ -1,0 +1,31 @@
+meta {
+  name: Workspace API Keys - Delete
+  type: http
+  seq: 55
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/api-keys/:apiKey
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  apiKey: {{apiKeyId}}
+}
+
+docs {
+  Revoke a key.
+
+  Manage a workspace's public API keys.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `api-key.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/api-keys/{apiKey}` (route
+  `internal.workspaces.api-keys.destroy`)
+}

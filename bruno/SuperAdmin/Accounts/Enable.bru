@@ -1,0 +1,43 @@
+meta {
+  name: Enable
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/accounts/:account/enable
+  body: json
+  auth: bearer
+}
+
+params:path {
+  account: {{saAccountId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Do it.
+
+  Switch a super admin back on.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/accounts/{account}/enable` (route
+  `super-admin.accounts.enable`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Knowledge Base Sources - Delete
+  type: http
+  seq: 13
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources/:knowledgeSource
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  knowledgeSource: {{knowledgeSourceId}}
+}
+
+docs {
+  Remove a source and its documents.
+
+  List, add, change and remove the web pages and apps the knowledge base keeps
+  in sync.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/knowledge-base/sources/{knowledgeSource}`
+  (route `internal.knowledge-base.sources.destroy`)
+}

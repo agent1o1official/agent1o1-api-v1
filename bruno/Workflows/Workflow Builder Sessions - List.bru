@@ -1,0 +1,45 @@
+meta {
+  name: Workflow Builder Sessions - List
+  type: http
+  seq: 56
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: active
+  ~mine: true
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the workspace's sessions, archived ones only when asked for, newest
+  activity first.
+
+  List, start, show, rename, archive and delete builder sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Query fields:
+  - `status` — nullable, in:active,promoted,archived
+  - `mine` — nullable, boolean
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflow-builder-sessions` (route
+  `internal.workflow-builder-sessions.index`)
+}

@@ -1,0 +1,34 @@
+meta {
+  name: Knowledge Base - Delete
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/:documentEmbedding
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  documentEmbedding: {{documentEmbeddingId}}
+}
+
+docs {
+  Remove one chunk.
+
+  List, add and remove knowledge base chunks.
+
+  Shared knowledge needs agent.manage to change; a member's own needs only
+  agent.view.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/knowledge-base/{documentEmbedding}`
+  (route `internal.knowledge-base.destroy`)
+}

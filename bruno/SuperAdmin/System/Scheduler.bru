@@ -1,0 +1,28 @@
+meta {
+  name: Scheduler
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/scheduler
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show the schedule and how each command last ran.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/scheduler` (route
+  `super-admin.system.scheduler`)
+}

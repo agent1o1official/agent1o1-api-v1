@@ -1,0 +1,45 @@
+meta {
+  name: Skill Sources - Preview
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/preview
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "repo": "example"
+  }
+}
+
+docs {
+  Read the repository and list its skills.
+
+  List the skills a repository folder holds before connecting it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillSourceRequest`):
+  - `repo` — required, string, max:500
+  - `branch` — nullable, string, max:255
+  - `path` — nullable, string, max:500
+  - `credential_id` — nullable, string
+  - `is_shared` — sometimes, boolean
+  - `two_way` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/preview` (route
+  `internal.skill-sources.preview`)
+}

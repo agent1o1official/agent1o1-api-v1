@@ -1,0 +1,26 @@
+meta {
+  name: Health
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/health
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/health` (route `super-admin.models.health`)
+}

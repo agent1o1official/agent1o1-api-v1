@@ -1,0 +1,58 @@
+meta {
+  name: Nodes - Update
+  type: http
+  seq: 19
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes/:node
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  node: {{nodeId}}
+}
+
+body:json {
+  {
+    "category_id": "{{categoryId}}",
+    "color": "#336699",
+    "config_schema": [],
+    "credential_type": "example",
+    "description": "Example text",
+    "icon": "example",
+    "input_schema": [],
+    "is_active": true,
+    "name": "Example Name",
+    "output_schema": []
+  }
+}
+
+docs {
+  Change one.
+
+  Manage a workspace's custom nodes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `node.manage` permission.
+
+  Body fields (from `SaveCustomNodeRequest`):
+  - `category_id` — sometimes, uuid, exists:node_categories,id
+  - `name` — sometimes, string, max:255
+  - `description` — sometimes, nullable, string, max:2000
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+  - `config_schema` — sometimes, array
+  - `input_schema` — sometimes, nullable, array
+  - `output_schema` — sometimes, nullable, array
+  - `credential_type` — sometimes, nullable, string, max:100
+  - `is_active` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/nodes/{node}` (route
+  `internal.nodes.update`)
+}

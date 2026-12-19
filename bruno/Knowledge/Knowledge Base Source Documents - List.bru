@@ -1,0 +1,30 @@
+meta {
+  name: Knowledge Base Source Documents - List
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources/:knowledgeSource/documents
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  knowledgeSource: {{knowledgeSourceId}}
+}
+
+docs {
+  List the latest 500 documents, newest sync first.
+
+  List the documents a knowledge source has synced.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/knowledge-base/sources/{knowledgeSource}/documents`
+  (route `internal.knowledge-base.sources.documents`)
+}

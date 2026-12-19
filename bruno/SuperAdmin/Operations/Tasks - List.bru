@@ -1,0 +1,28 @@
+meta {
+  name: Tasks - List
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List every task, switched off ones included.
+
+  Add, change and remove operations tasks.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/operations/tasks` (route
+  `super-admin.operations.tasks.index`)
+}

@@ -1,0 +1,26 @@
+meta {
+  name: User Data Exports - Download
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{baseUrl}}/v1/user/data-exports/:export/download
+  body: none
+  auth: inherit
+}
+
+params:path {
+  export: {{dataExportId}}
+}
+
+docs {
+  Download one that is ready.
+
+  Let someone download a copy of their data.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  `GET /api/v1/user/data-exports/{export}/download` (route
+  `internal.user.data-exports.download`)
+}

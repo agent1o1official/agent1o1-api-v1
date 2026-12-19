@@ -1,0 +1,29 @@
+meta {
+  name: Backups - Summary
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/backups/summary
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Sum them up.
+
+  Sum up backups: the last good one and the last failure, how many ran lately
+  and the space they take.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/backups/summary` (route
+  `super-admin.backups.summary`)
+}

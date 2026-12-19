@@ -1,0 +1,37 @@
+meta {
+  name: Discovery Rules - Delete
+  type: http
+  seq: 26
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/rules/:rule
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/models/discovery/rules/{rule}` (route
+  `super-admin.models.discovery.rules.destroy`)
+}

@@ -1,0 +1,39 @@
+meta {
+  name: Stats Timeseries - List
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/stats/timeseries
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~metric: example
+  ~from: 2027-01-04T09:00:00Z
+  ~to: 2027-01-04T09:00:00Z
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it between two dates, the last thirty days by default.
+
+  Show one metric per day.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `metric` — required, in
+  - `from` — nullable, date
+  - `to` — nullable, date, after_or_equal:from
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/stats/timeseries` (route
+  `super-admin.stats.timeseries`)
+}

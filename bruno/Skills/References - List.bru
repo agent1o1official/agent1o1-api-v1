@@ -1,0 +1,32 @@
+meta {
+  name: References - List
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/references
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+docs {
+  List the references in order.
+
+  List, add, change and remove a skill's reference material; each change bumps
+  the skill's version.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/skills/{skill}/references` (route
+  `internal.skills.references.index`)
+}

@@ -1,0 +1,39 @@
+meta {
+  name: Meetings - Prepare
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/meetings/prepare
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "key": "example"
+  }
+}
+
+docs {
+  Prepare one now.
+
+  List the member's meetings in the next days, and prepare one now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `key` — required, string, size:64
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/meetings/prepare` (route
+  `internal.orb.meetings.prepare`)
+}

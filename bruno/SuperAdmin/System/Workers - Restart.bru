@@ -1,0 +1,37 @@
+meta {
+  name: Workers - Restart
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/maintenance/workers/restart
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Restart them gracefully, after their current job.
+
+  Restart the queue workers, so they pick up new code.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/system/maintenance/workers/restart` (route
+  `super-admin.system.workers.restart`)
+}

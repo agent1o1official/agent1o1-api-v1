@@ -1,0 +1,35 @@
+meta {
+  name: Coupons - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/coupons
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first.
+
+  List, show and create discount codes.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/coupons` (route
+  `super-admin.pricing.coupons.index`)
+}

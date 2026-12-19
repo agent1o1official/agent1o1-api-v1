@@ -1,0 +1,31 @@
+meta {
+  name: Settings Privacy - Get
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/privacy
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show them.
+
+  A member's privacy choices for Orb: whether it may search their past chats,
+  and whether it may learn their writing style.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/settings/privacy` (route
+  `internal.orb.settings.privacy.show`)
+}

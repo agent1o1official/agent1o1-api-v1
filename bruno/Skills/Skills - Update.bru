@@ -1,0 +1,59 @@
+meta {
+  name: Skills - Update
+  type: http
+  seq: 29
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+body:json {
+  {
+    "category": "example",
+    "color": "#336699",
+    "description": "Example text",
+    "icon": "example",
+    "instructions": "Hello",
+    "is_shared": true,
+    "name": "Example Name",
+    "slug": "example-slug",
+    "tags": [
+      "example"
+    ]
+  }
+}
+
+docs {
+  Change a skill.
+
+  List, create, show, change and remove a workspace's skills.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.skill.manage` permission.
+
+  Body fields (from `UpdateSkillRequest`):
+  - `name` — sometimes, string, max:255, unique_skill_name
+  - `slug` — sometimes, string, max:255, alpha_dash, unique
+  - `description` — sometimes, nullable, string, max:500
+  - `category` — sometimes, nullable, string, max:255
+  - `icon` — sometimes, nullable, string, max:255
+  - `color` — sometimes, nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+  - `tags` — sometimes, nullable, array, max:50
+  - `tags.*` — sometimes, string, max:64
+  - `instructions` — sometimes, string, max:50000
+  - `is_shared` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/skills/{skill}` (route
+  `internal.skills.update`)
+}

@@ -1,0 +1,33 @@
+meta {
+  name: Referrals Programs - Get
+  type: http
+  seq: 45
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals/programs/:program
+  body: none
+  auth: bearer
+}
+
+params:path {
+  program: {{saProgramId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one with its rules in order and its results.
+
+  List referral programmes with how they are doing, show one, and make, change
+  and delete them.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals/programs/{program}` (route
+  `super-admin.referrals.programs.show`)
+}

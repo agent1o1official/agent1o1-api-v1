@@ -1,0 +1,26 @@
+meta {
+  name: Export
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/export
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Download it; the export is audited.
+
+  Download the subscription ledger as CSV.
+
+  Super Admin API: uses `superAdminToken`.
+
+  `GET /api/super-admin/v1/revenue/export` (route
+  `super-admin.revenue.export`)
+}

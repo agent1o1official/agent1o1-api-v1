@@ -1,0 +1,32 @@
+meta {
+  name: Leave
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/leave
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Leave the workspace.
+
+  Let members leave workspaces.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `POST /api/v1/workspaces/{workspace}/leave` (route
+  `internal.workspaces.leave`)
+}

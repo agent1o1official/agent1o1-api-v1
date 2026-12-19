@@ -1,0 +1,27 @@
+meta {
+  name: Me
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/public/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiKey}}
+}
+
+docs {
+  Show the key and its workspace.
+
+  Tell an API key's caller which key and workspace they are using.
+
+  Public API: send a workspace API key as the bearer token (`apiKey`).
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/public/v1/me` (route `public.me`)
+}

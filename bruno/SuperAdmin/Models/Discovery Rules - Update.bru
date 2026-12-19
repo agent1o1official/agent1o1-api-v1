@@ -1,0 +1,75 @@
+meta {
+  name: Discovery Rules - Update
+  type: http
+  seq: 25
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/rules/:rule
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ImportRuleRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `name` — sometimes, string, min:3, max:120
+  - `filter` — sometimes, array
+  - `filter.provider` — sometimes, array, max:50
+  - `filter.provider.*` — string, max:60
+  - `filter.brand` — sometimes, array, max:50
+  - `filter.brand.*` — string, max:60
+  - `filter.kind` — sometimes, array
+  - `filter.kind.*` — in:chat,embedding,image,audio,moderation,other,all
+  - `filter.status` — sometimes, in:available,new,linked,ignored,missing,all
+  - `filter.q` — sometimes, nullable, string, max:120
+  - `filter.tool_use` — sometimes, nullable, boolean
+  - `filter.vision` — sometimes, nullable, boolean
+  - `filter.reasoning` — sometimes, nullable, boolean
+  - `filter.free` — sometimes, nullable, boolean
+  - `filter.min_context` — sometimes, nullable, integer, min:0
+  - `filter.max_input_price` — sometimes, nullable, numeric, min:0
+  - `filter.max_output_price` — sometimes, nullable, numeric, min:0
+  - `filter.canonical_key` — sometimes, nullable, string, max:255
+  - `options` — sometimes, array
+  - `options.mode` — sometimes, in:auto,create,attach
+  - `options.attach_to` — required_if:options.mode,attach, nullable, uuid,
+    exists
+  - `options.enable_routes` — sometimes, boolean
+  - `options.route_priority` — sometimes, nullable, integer, between:0,1000
+  - `options.import_prices` — sometimes, boolean
+  - `options.min_plan_id` — sometimes, nullable, uuid, exists
+  - `options.include_non_chat` — sometimes, boolean
+  - `options.slug_prefix` — sometimes, nullable, string, max:20,
+    regex:/^[a-z0-9]+(?:[.-][a-z0-9]+)*-?$/
+  - `options.slugs` — sometimes, array, max:1000
+  - `options.slugs.*` — string, max:72,
+    regex:/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/
+  - `is_enabled` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/models/discovery/rules/{rule}` (route
+  `super-admin.models.discovery.rules.update`)
+}

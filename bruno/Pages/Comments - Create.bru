@@ -1,0 +1,45 @@
+meta {
+  name: Comments - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/comments
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "body": "Hello"
+  }
+}
+
+docs {
+  Start a thread, about the page or one block, or reply in one.
+
+  Comments in a page's builder: anyone who can open the page reads and adds
+  them; a comment is edited by its author, and deleted, or its thread
+  resolved, by its author or someone who manages pages.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `body` — required, string, max:5000
+  - `parent_id` — nullable, uuid
+  - `block_id` — nullable, string, max:64
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/comments` (route
+  `internal.pages.comments.store`)
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Catalog Trigger Presets - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/catalog/trigger-presets
+  body: none
+  auth: inherit
+}
+
+docs {
+  List them by category.
+
+  List the trigger picker's presets.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/catalog/trigger-presets` (route
+  `internal.catalog.trigger-presets`)
+}

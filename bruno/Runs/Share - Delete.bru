@@ -1,0 +1,31 @@
+meta {
+  name: Share - Delete
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/share
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+docs {
+  Take the link down.
+
+  See, turn on, change and take down a run's public link.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.share` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/runs/{run}/share` (route
+  `internal.runs.share.destroy`)
+}

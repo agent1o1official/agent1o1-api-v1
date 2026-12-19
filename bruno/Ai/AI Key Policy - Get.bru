@@ -1,0 +1,30 @@
+meta {
+  name: AI Key Policy - Get
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/ai-key-policy
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the policy, or the defaults.
+
+  Show and change how a workspace's AI calls use keys.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `ai-credential.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/ai-key-policy` (route
+  `internal.ai-key-policy.show`)
+}

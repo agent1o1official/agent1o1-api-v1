@@ -1,0 +1,40 @@
+meta {
+  name: Referrals Rewards - Create
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/rewards
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Give someone credits by hand.
+
+  List referral rewards, give one by hand, approve one that waits, or take one
+  back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/rewards` (route
+  `super-admin.referrals.rewards.store`)
+}

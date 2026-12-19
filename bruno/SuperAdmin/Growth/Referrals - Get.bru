@@ -1,0 +1,33 @@
+meta {
+  name: Referrals - Get
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals/:referral
+  body: none
+  auth: bearer
+}
+
+params:path {
+  referral: {{saReferralId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one, with both people, its programme and what it earned.
+
+  List who joined through links, show one, rule one out, or overrule a
+  rejection.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals/{referral}` (route
+  `super-admin.referrals.show`)
+}

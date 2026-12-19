@@ -1,0 +1,30 @@
+meta {
+  name: Reply Watches - List
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/reply-watches
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the ones still waiting, soonest reminder first.
+
+  The email threads a member has Orb watch for a reply.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/reply-watches` (route
+  `internal.orb.reply-watches.index`)
+}

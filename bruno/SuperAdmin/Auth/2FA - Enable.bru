@@ -1,0 +1,32 @@
+meta {
+  name: 2FA - Enable
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/2fa/enable
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start setup.
+
+  Set up two-factor sign-in: start it, then confirm it with a code.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/auth/2fa/enable` (route
+  `super-admin.auth.2fa.enable`)
+}

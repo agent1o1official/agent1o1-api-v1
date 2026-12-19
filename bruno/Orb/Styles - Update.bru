@@ -1,0 +1,41 @@
+meta {
+  name: Styles - Update
+  type: http
+  seq: 41
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/styles/:kind
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  kind: tone
+}
+
+body:json {
+  {
+    "notes": "Example text"
+  }
+}
+
+docs {
+  Save one kind's notes; empty notes clear it.
+
+  Show and change how the member likes Orb's words and finished work, with the
+  earlier versions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `notes` — present, nullable, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/orb/styles/{kind}` (route
+  `internal.orb.styles.update`)
+}

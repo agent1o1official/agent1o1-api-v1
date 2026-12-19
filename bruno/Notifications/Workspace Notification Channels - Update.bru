@@ -1,0 +1,52 @@
+meta {
+  name: Workspace Notification Channels - Update
+  type: http
+  seq: 28
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels/:notificationChannel
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationChannel: {{notificationChannelId}}
+}
+
+body:json {
+  {
+    "config": {
+      "url": "https://example.com"
+    }
+  }
+}
+
+docs {
+  Change a channel; switching it back on clears its failures.
+
+  Manage a workspace's notification channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Body fields (from `StoreNotificationChannelRequest`):
+  - `type` — prohibited, in:webhook,slack,discord
+  - `name` — sometimes, string, max:100
+  - `config` — sometimes, array
+  - `config.url` — required_with:config, url, max:2000, safe_outbound_url
+  - `config.headers` — sometimes, array, max:10
+  - `config.headers.*` — string, max:500
+  - `is_active` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH
+  /api/v1/workspaces/{workspace}/notification-channels/{notificationChannel}`
+  (route `internal.workspaces.notification-channels.update`)
+}

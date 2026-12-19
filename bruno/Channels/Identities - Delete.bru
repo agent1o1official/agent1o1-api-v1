@@ -1,0 +1,32 @@
+meta {
+  name: Identities - Delete
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/identities/:identity
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  identity: {{identityId}}
+}
+
+docs {
+  Unlink one: the member's own, or any for someone who manages channels.
+
+  List and unlink the signed-in member's linked accounts on the workspace's
+  messaging services.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` or `channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/channels/identities/{identity}`
+  (route `internal.channels.identities.destroy`)
+}

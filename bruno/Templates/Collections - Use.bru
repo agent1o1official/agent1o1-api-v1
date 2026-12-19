@@ -1,0 +1,35 @@
+meta {
+  name: Collections - Use
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections/:collection/use
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{templateCollectionId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Use it.
+
+  Make everything in a collection at once.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/template-collections/{collection}/use`
+  (route `internal.templates.collections.use`)
+}

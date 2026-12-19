@@ -1,0 +1,41 @@
+meta {
+  name: Discovery Price Changes - Acknowledge
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/price-changes/acknowledge
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "ids": [],
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AcknowledgePriceChangesRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `ids` — required, array, min:1, max:500
+  - `ids.*` — uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/price-changes/acknowledge` (route
+  `super-admin.models.discovery.price-changes.acknowledge`)
+}

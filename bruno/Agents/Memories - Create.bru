@@ -1,0 +1,58 @@
+meta {
+  name: Memories - Create
+  type: http
+  seq: 38
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/memories
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "key": "example",
+    "value": "example"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.memory?.id;
+    if (id) {
+      bru.setVar("memoryId", id);
+    }
+  }
+}
+
+docs {
+  Teach it something about the member, as if it had remembered it.
+
+  List, add, correct and forget what an agent has remembered across its
+  conversations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields:
+  - `key` — required, string
+  - `value` — required, string
+  - `type` — sometimes, string, max:32
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `memoryId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/memories` (route
+  `internal.agents.memories.store`)
+}

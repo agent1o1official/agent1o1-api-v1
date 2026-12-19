@@ -1,0 +1,46 @@
+meta {
+  name: Generations - Create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/generations
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "prompt": "Hello"
+  }
+}
+
+docs {
+  Ask for a design.
+
+  Ask AI to design or rework a page; the builder hears page.generation on the
+  page's channel, or reads the generation, when it's done.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields:
+  - `prompt` — required, string, max:4000
+  - `variant` — sometimes, in:a,b
+  - `keep_theme` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/generations` (route
+  `internal.pages.generations.store`)
+}

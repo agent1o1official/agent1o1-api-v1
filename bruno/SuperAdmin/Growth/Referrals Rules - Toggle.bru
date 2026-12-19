@@ -1,0 +1,36 @@
+meta {
+  name: Referrals Rules - Toggle
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/rules/:rule/toggle
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Flip it.
+
+  Switch a referral rule on or off.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/rules/{rule}/toggle` (route
+  `super-admin.referrals.rules.toggle`)
+}

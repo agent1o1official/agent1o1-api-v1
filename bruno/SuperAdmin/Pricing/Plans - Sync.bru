@@ -1,0 +1,44 @@
+meta {
+  name: Plans - Sync
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/sync/:gateway
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+  gateway: stripe
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Make them at one gateway.
+
+  Make the gateway prices a plan lacks.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/plans/{plan}/sync/{gateway}` (route
+  `super-admin.pricing.plans.sync`)
+}

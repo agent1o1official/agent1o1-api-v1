@@ -1,0 +1,35 @@
+meta {
+  name: Billing - Get
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the current plan, subscription and limits.
+
+  Show a workspace's billing at a glance.
+
+  current_plan is the plan that applies; limits gives each cap beside its
+  usage (a null max is unlimited). credits.available is what gates new work
+  (null is unlimited), net of debt; credits.grants lists where it comes from,
+  in the order it will be spent. free_credits says, on the free plan, whether
+  this workspace gets the free allowance and why not.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing` (route `internal.billing.show`)
+}

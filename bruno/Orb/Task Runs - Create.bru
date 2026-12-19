@@ -1,0 +1,35 @@
+meta {
+  name: Task Runs - Create
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/runs
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start the run.
+
+  Run an active task now, without waiting for its schedule.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/tasks/{task}/runs` (route
+  `internal.orb.tasks.runs.store`)
+}

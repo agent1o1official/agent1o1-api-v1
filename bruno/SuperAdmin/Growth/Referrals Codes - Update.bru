@@ -1,0 +1,42 @@
+meta {
+  name: Referrals Codes - Update
+  type: http
+  seq: 43
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/referrals/codes/:code
+  body: json
+  auth: bearer
+}
+
+params:path {
+  code: {{saCodeId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Change one; links with the old words, or of a code switched off, stop
+  working.
+
+  Members' referral codes: find one, change its words, or switch it off.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/referrals/codes/{code}` (route
+  `super-admin.referrals.codes.update`)
+}

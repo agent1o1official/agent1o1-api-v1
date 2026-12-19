@@ -1,0 +1,40 @@
+meta {
+  name: Members - Update
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/members/:member
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  member: {{memberId}}
+}
+
+body:json {
+  {
+    "role": "owner"
+  }
+}
+
+docs {
+  Change a member's role.
+
+  List members and manage their roles. Members are addressed by their user id.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `member.update-role` permission.
+
+  Body fields (from `UpdateMemberRoleRequest`):
+  - `role` — required, in:owner,admin,editor,member,viewer
+
+  Answers `204 No Content`, with no body.
+
+  `PATCH /api/v1/workspaces/{workspace}/members/{member}` (route
+  `internal.workspaces.members.update`)
+}

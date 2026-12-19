@@ -1,0 +1,47 @@
+meta {
+  name: Scripts - Create
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/scripts
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+body:json {
+  {
+    "code": "123456",
+    "language": "python",
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Add a script.
+
+  List, add, change and remove a skill's helper scripts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillScriptRequest`):
+  - `name` — required, string, max:255
+  - `description` — sometimes, nullable, string
+  - `language` — required, string, in:python,javascript,typescript,bash
+  - `code` — required, string
+  - `is_enabled` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills/{skill}/scripts` (route
+  `internal.skills.scripts.store`)
+}

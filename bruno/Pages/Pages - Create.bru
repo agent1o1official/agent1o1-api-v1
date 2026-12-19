@@ -1,0 +1,55 @@
+meta {
+  name: Pages - Create
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "workflow_id": "{{workflowId}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.page?.id;
+    if (id) {
+      bru.setVar("pageId", id);
+    }
+  }
+}
+
+docs {
+  Make one for a Playbook, starting from a layout of its inputs and outputs.
+
+  A workspace's pages: list them, make one for a Playbook, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields (from `StorePageRequest`):
+  - `workflow_id` — required, uuid, exists
+  - `name` — nullable, string, max:120
+  - `description` — nullable, string, max:1000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `pageId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages` (route `internal.pages.store`)
+}

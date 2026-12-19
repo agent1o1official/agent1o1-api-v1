@@ -1,0 +1,34 @@
+meta {
+  name: Discovery Providers - Sync
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/providers/:provider/sync
+  body: json
+  auth: bearer
+}
+
+params:path {
+  provider: {{saProvider}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/providers/{provider}/sync` (route
+  `super-admin.models.discovery.providers.sync`)
+}

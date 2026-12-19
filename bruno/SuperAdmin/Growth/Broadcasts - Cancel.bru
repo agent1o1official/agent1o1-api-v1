@@ -1,0 +1,41 @@
+meta {
+  name: Broadcasts - Cancel
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/cancel
+  body: json
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Stop it.
+
+  Stop a scheduled or sending campaign; whoever already got it keeps it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/broadcasts/{campaign}/cancel` (route
+  `super-admin.broadcasts.cancel`)
+}

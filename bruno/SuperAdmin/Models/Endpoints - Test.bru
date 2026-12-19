@@ -1,0 +1,34 @@
+meta {
+  name: Endpoints - Test
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/endpoints/:endpoint/test
+  body: json
+  auth: bearer
+}
+
+params:path {
+  endpoint: {{saEndpointId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Asks the endpoint for its model list and keeps whether it answered.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/endpoints/{endpoint}/test` (route
+  `super-admin.models.endpoints.test`)
+}

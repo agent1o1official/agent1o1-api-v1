@@ -1,0 +1,31 @@
+meta {
+  name: Workflows - Delete
+  type: http
+  seq: 68
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+docs {
+  Move it to the trash.
+
+  List, create, show, change and trash a workspace's workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/workflows/{workflow}` (route
+  `internal.workflows.destroy`)
+}

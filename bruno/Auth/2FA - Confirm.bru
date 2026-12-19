@@ -1,0 +1,36 @@
+meta {
+  name: 2FA - Confirm
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/2fa/confirm
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+docs {
+  Finish turning it on with a code from the app.
+
+  Turn two-factor authentication on and off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `TwoFactorCodeRequest`):
+  - `challenge_token` — prohibited, string
+  - `code` — required, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/auth/2fa/confirm` (route `internal.auth.2fa.confirm`)
+}

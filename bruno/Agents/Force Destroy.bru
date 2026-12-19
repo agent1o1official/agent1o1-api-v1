@@ -1,0 +1,32 @@
+meta {
+  name: Force Destroy
+  type: http
+  seq: 35
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/force
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Delete it.
+
+  Delete a trashed agent for good, with its conversations, memory, triggers
+  and places on channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}/force` (route
+  `internal.agents.force-destroy`)
+}

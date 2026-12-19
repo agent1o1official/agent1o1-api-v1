@@ -1,0 +1,32 @@
+meta {
+  name: Referrals Blocked Domains - Delete
+  type: http
+  seq: 41
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/referrals/blocked-domains/:domain
+  body: none
+  auth: bearer
+}
+
+params:path {
+  domain: {{saBlockedDomainId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Let one count again.
+
+  The email domains whose sign-ups never count as referrals.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/referrals/blocked-domains/{domain}` (route
+  `super-admin.referrals.blocked-domains.destroy`)
+}

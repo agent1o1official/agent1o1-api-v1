@@ -1,0 +1,30 @@
+meta {
+  name: Workspace Notification Routes - List
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-routes
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the rules.
+
+  Manage the rules that send a workspace's notifications to its channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/notification-routes` (route
+  `internal.workspaces.notification-routes.index`)
+}

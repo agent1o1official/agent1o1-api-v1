@@ -1,0 +1,37 @@
+meta {
+  name: Versions - Restore
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/versions/:version/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  version: {{workflowVersionId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Restore it.
+
+  Copy a published version back into the draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflows/{workflow}/versions/{version}/restore`
+  (route `internal.workflows.versions.restore`)
+}

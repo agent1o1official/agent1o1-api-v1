@@ -1,0 +1,30 @@
+meta {
+  name: Invitations - List
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/invitations
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the invitations nobody has accepted yet.
+
+  Send and withdraw invitations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `invitation.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/invitations` (route
+  `internal.workspaces.invitations.index`)
+}

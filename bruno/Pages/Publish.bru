@@ -1,0 +1,35 @@
+meta {
+  name: Publish
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/publication
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Publish the drafts.
+
+  Put a page live, or take it offline.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/publication` (route
+  `internal.pages.publish`)
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Knowledge Base Sources Options - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources/options
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~type: example
+  ~credential_id: {{credentialId}}
+  ~search: example
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the folders, labels, repositories or channels on the chosen account.
+
+  List what an app source can read, for the picker.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields:
+  - `type` — required
+  - `credential_id` — nullable, string
+  - `search` — nullable, string, max:100
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/knowledge-base/sources/options` (route
+  `internal.knowledge-base.sources.options`)
+}

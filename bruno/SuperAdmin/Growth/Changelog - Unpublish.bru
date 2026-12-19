@@ -1,0 +1,36 @@
+meta {
+  name: Changelog - Unpublish
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry/unpublish
+  body: json
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Take it back to a draft.
+
+  Publish a changelog entry now or later, or take it back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/changelog/{entry}/unpublish` (route
+  `super-admin.changelog.unpublish`)
+}

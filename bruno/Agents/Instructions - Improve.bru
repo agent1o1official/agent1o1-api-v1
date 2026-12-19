@@ -1,0 +1,45 @@
+meta {
+  name: Instructions - Improve
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/instructions/improve
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "change": "example",
+    "current": "example",
+    "model_catalog_id": "{{modelCatalogId}}"
+  }
+}
+
+docs {
+  Suggest them.
+
+  Suggest better instructions for an agent; nothing is saved until the member
+  saves the draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `AgentInstructionsRequest`):
+  - `change` — nullable, string, max:2000
+  - `current` — nullable, string, max:50000
+  - `model_catalog_id` — nullable, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/instructions/improve`
+  (route `internal.agents.instructions.improve`)
+}

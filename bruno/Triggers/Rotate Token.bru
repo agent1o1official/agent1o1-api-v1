@@ -1,0 +1,35 @@
+meta {
+  name: Rotate Token
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger/rotate-token
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Rotate its token; the old URL stops working at once.
+
+  Give a webhook trigger a new URL.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `trigger.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/triggers/{trigger}/rotate-token` (route
+  `internal.triggers.rotate-token`)
+}

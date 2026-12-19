@@ -1,0 +1,40 @@
+meta {
+  name: Knowledge Base Collections - Delete
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/collections/:collection
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~private: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{collectionId}}
+}
+
+docs {
+  Remove a collection: the member's own chunks in it when private, else the
+  shared ones.
+
+  List and remove knowledge base collections.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` or `agent.manage` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `private` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/knowledge-base/collections/{collection}`
+  (route `internal.knowledge-base.collections.destroy`)
+}

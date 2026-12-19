@@ -1,0 +1,45 @@
+meta {
+  name: Runs - Create
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/runs
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "breakpoints": [
+      "example"
+    ],
+    "input": {}
+  }
+}
+
+docs {
+  Start a run of its published version.
+
+  Run a workflow by hand.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Body fields (from `StartRunRequest`):
+  - `input` — nullable, array
+  - `breakpoints` — nullable, array, max:200
+  - `breakpoints.*` — string, max:255, distinct
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/runs` (route
+  `internal.workflows.runs.store`)
+}

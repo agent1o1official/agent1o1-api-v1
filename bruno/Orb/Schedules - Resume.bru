@@ -1,0 +1,28 @@
+meta {
+  name: Schedules - Resume
+  type: http
+  seq: 29
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/schedules/pause
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Resume them.
+
+  The off switch: pause all of a member's scheduled tasks, or resume them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/schedules/pause` (route
+  `internal.orb.schedules.resume`)
+}

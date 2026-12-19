@@ -1,0 +1,39 @@
+meta {
+  name: Settings Instructions - Update
+  type: http
+  seq: 33
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/instructions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "custom_instructions": "example"
+  }
+}
+
+docs {
+  Replace them; empty clears them.
+
+  The instructions a member wants Orb to follow in every chat.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `custom_instructions` — present, nullable, string, max:4000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/orb/settings/instructions` (route
+  `internal.orb.settings.instructions.update`)
+}

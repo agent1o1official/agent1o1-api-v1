@@ -1,0 +1,38 @@
+meta {
+  name: Workspaces - Update
+  type: http
+  seq: 15
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "name": "Example Name",
+    "timezone": "UTC"
+  }
+}
+
+docs {
+  Change a workspace's settings.
+
+  List, create and manage workspaces.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateWorkspaceRequest`):
+  - `name` — sometimes, required, string, max:255
+  - `timezone` — sometimes, required, string, timezone:all
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}` (route `internal.workspaces.update`)
+}

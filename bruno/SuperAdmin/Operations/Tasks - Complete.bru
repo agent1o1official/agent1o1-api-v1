@@ -1,0 +1,41 @@
+meta {
+  name: Tasks - Complete
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks/:task/complete
+  body: json
+  auth: bearer
+}
+
+params:path {
+  task: {{saTaskId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "note": "Example text"
+  }
+}
+
+docs {
+  Mark it done.
+
+  Mark a task done for this period, or undo it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `note` — nullable, string, max:2000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/operations/tasks/{task}/complete` (route
+  `super-admin.operations.tasks.complete`)
+}

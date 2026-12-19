@@ -1,0 +1,33 @@
+meta {
+  name: Onboarding - Discovery
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/discovery
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "source": "google_search"
+  }
+}
+
+docs {
+  Save it.
+
+  Save how the member found us.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `source` — required,
+    in:google_search,ai_search,youtube,x_twitter,linkedin,tiktok_instagram,community,referral,newsletter,podcast,other
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/discovery` (route `internal.onboarding.discovery`)
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Coupons - Activate
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/coupons/:coupon/activate
+  body: json
+  auth: bearer
+}
+
+params:path {
+  coupon: {{saCouponId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Switch it on.
+
+  Switch a discount code on or off.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/coupons/{coupon}/activate` (route
+  `super-admin.pricing.coupons.activate`)
+}

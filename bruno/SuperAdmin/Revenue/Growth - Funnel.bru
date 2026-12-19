@@ -1,0 +1,34 @@
+meta {
+  name: Growth - Funnel
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/growth/funnel
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show the signup funnel.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/growth/funnel` (route `super-admin.growth.funnel`)
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Link Code
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/link-code
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Issue one.
+
+  Issue the signed-in member a code to link their account on a messaging
+  service, with one-tap links where the service has them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/link-code` (route
+  `internal.channels.link-code`)
+}

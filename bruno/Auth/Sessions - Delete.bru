@@ -1,0 +1,28 @@
+meta {
+  name: Sessions - Delete
+  type: http
+  seq: 36
+}
+
+delete {
+  url: {{baseUrl}}/v1/auth/sessions/:tokenId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  tokenId: {{tokenId}}
+}
+
+docs {
+  Sign one session out.
+
+  Show and end the signed-in user's sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/auth/sessions/{tokenId}` (route
+  `internal.auth.sessions.destroy`)
+}

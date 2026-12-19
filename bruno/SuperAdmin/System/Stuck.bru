@@ -1,0 +1,27 @@
+meta {
+  name: Stuck
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/stuck
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show work that looks stuck.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/stuck` (route `super-admin.system.stuck`)
+}

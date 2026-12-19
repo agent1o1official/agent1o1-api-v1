@@ -1,0 +1,49 @@
+meta {
+  name: Workflow Builder Session Assist - Suggest Nodes
+  type: http
+  seq: 49
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/assist/suggest-nodes
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "instruction": "example",
+    "key": "example",
+    "model_catalog_id": "{{modelCatalogId}}",
+    "note": "Example text",
+    "type": "example"
+  }
+}
+
+docs {
+  Suggest them.
+
+  Suggest the steps a builder draft needs next.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `BuilderAssistRequest`):
+  - `model_catalog_id` — nullable, uuid, exists
+  - `note` — nullable, string, max:2000
+  - `instruction` — nullable, string, max:4000
+  - `type` — nullable, string, max:255
+  - `key` — nullable, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/assist/suggest-nodes`
+  (route `internal.workflow-builder-sessions.assist.suggest-nodes`)
+}

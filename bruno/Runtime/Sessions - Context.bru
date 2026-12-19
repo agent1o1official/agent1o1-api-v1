@@ -1,0 +1,29 @@
+meta {
+  name: Sessions - Context
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/sessions/:session/context
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{sessionId}}
+}
+
+docs {
+  Show it.
+
+  Show how full a chat's memory is.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runtime/sessions/{session}/context`
+  (route `internal.runtime.sessions.context`)
+}

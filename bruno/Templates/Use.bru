@@ -1,0 +1,44 @@
+meta {
+  name: Use
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/templates/:template/use
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  template: {{templateId}}
+}
+
+body:json {
+  {
+    "folder_id": "{{folderId}}",
+    "name": "Example Name",
+    "workflow_id": "{{workflowId}}"
+  }
+}
+
+docs {
+  Use it.
+
+  Make a Playbook, agent or page from a template.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.view` permission.
+
+  Body fields:
+  - `name` — nullable, string, max:120
+  - `folder_id` — nullable, uuid
+  - `workflow_id` — nullable, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/templates/{template}/use` (route
+  `internal.templates.use`)
+}

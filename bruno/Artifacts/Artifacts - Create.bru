@@ -1,0 +1,56 @@
+meta {
+  name: Artifacts - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts
+  body: multipartForm
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:multipart-form {
+  file: @file()
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.artifact?.id;
+    if (id) {
+      bru.setVar("artifactId", id);
+    }
+  }
+}
+
+docs {
+  Upload a file, as new work or the next version of work the member can open.
+
+  List the work a member can open, upload files, show one with its versions,
+  rename it, change its access, and delete it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `artifact.manage` permission.
+
+  Body fields (from `UploadArtifactRequest`):
+  - `file` — required, file, max:25600
+  - `title` — nullable, string, max:255
+  - `kind` — nullable,
+    in:brief,document,deck,sheet,image,dashboard,site,data,file
+  - `group_id` — nullable, uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `artifactId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/artifacts` (route
+  `internal.artifacts.store`)
+}

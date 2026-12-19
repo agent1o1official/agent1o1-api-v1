@@ -1,0 +1,35 @@
+meta {
+  name: Failed Jobs - Summary
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/failed-jobs/summary
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~hours: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it, for the last day by default.
+
+  Summarise failed jobs by queue and job over the last hours.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `hours` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/failed-jobs/summary` (route
+  `super-admin.system.failed-jobs.summary`)
+}

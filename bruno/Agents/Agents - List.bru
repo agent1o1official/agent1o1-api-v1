@@ -1,0 +1,48 @@
+meta {
+  name: Agents - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~search: example
+  ~trashed: true
+  ~folder_id: {{folderId}}
+  ~tag_id: {{tagId}}
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, newest change first, by folder, tag or a search.
+
+  A workspace's agents: list them (or the trash), make one, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `search`
+  - `trashed` — boolean
+  - `folder_id`
+  - `tag_id`
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents` (route `internal.agents.index`)
+}

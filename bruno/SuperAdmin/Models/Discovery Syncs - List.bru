@@ -1,0 +1,37 @@
+meta {
+  name: Discovery Syncs - List
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/syncs
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~provider: example
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The history of sync runs, newest first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `provider` — sometimes, string, max:60
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/syncs` (route
+  `super-admin.models.discovery.syncs`)
+}

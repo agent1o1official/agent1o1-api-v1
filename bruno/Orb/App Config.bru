@@ -1,0 +1,24 @@
+meta {
+  name: App Config
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/app-config
+  body: none
+  auth: none
+}
+
+docs {
+  Show it, cached for a few minutes.
+
+  Give the apps the assistant's name and look before anyone signs in, so a
+  rename needs no new frontend.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/app-config` (route `internal.app-config`)
+}

@@ -1,0 +1,52 @@
+meta {
+  name: Tasks - Update
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks/:task
+  body: json
+  auth: bearer
+}
+
+params:path {
+  task: {{saTaskId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "cadence": "once",
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Change one.
+
+  Add, change and remove operations tasks.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `OperationsTaskRequest`):
+  - `title` — required, string, max:160
+  - `description` — sometimes, nullable, string, max:2000
+  - `cadence` — required, in:once,daily,weekly,monthly
+  - `sort_order` — sometimes, integer, min:0
+  - `enabled` — sometimes, boolean
+  - `check` — sometimes, nullable,
+    in:scheduler,health,backups,failed_jobs,stuck_work,alerts,payment_webhooks,maintenance,audit_chain
+  - `target` — sometimes, nullable, string, max:60, regex:/^[a-z0-9-]+$/
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/operations/tasks/{task}` (route
+  `super-admin.operations.tasks.update`)
+}

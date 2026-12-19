@@ -1,0 +1,32 @@
+meta {
+  name: Nodes - Global Catalog
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/v1/nodes
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~category: example
+  ~search: example
+}
+
+docs {
+  List them, optionally of one category or matching a search.
+
+  List the built-in nodes, outside any workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `category`
+  - `search`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/nodes` (route `internal.nodes.global-catalog`)
+}

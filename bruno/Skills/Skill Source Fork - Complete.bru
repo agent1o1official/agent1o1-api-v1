@@ -1,0 +1,34 @@
+meta {
+  name: Skill Source Fork - Complete
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/fork/complete
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Try the switch; a failure is kept on the source.
+
+  Switch a repository to its fork once GitHub has the fork ready.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/fork/complete`
+  (route `internal.skill-sources.fork.complete`)
+}

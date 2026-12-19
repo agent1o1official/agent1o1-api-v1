@@ -1,0 +1,48 @@
+meta {
+  name: Workflows - Update
+  type: http
+  seq: 67
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "allow_slack_runs": true,
+    "description": "Example text",
+    "folder_id": "{{folderId}}",
+    "name": "Example Name",
+    "slug": "example-slug"
+  }
+}
+
+docs {
+  Change its details.
+
+  List, create, show, change and trash a workspace's workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `UpdateWorkflowRequest`):
+  - `name` — sometimes, string, max:255
+  - `slug` — sometimes, string, max:255, alpha_dash, unique
+  - `description` — sometimes, nullable, string
+  - `allow_slack_runs` — sometimes, boolean
+  - `folder_id` — sometimes, nullable, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/workflows/{workflow}` (route
+  `internal.workflows.update`)
+}

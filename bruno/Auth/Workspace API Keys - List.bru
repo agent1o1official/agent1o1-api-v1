@@ -1,0 +1,30 @@
+meta {
+  name: Workspace API Keys - List
+  type: http
+  seq: 53
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/api-keys
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the workspace's keys, newest first.
+
+  Manage a workspace's public API keys.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `api-key.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/api-keys` (route
+  `internal.workspaces.api-keys.index`)
+}

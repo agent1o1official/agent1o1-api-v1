@@ -1,0 +1,43 @@
+meta {
+  name: Workflow Builder Session Versions - Restore
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/versions/:version/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+  version: {{sessionVersionId}}
+}
+
+body:json {
+  {
+    "draft_lock_version": 1
+  }
+}
+
+docs {
+  Restore a snapshot as the draft, refused when the draft moved on since the
+  member loaded it.
+
+  List a builder draft's undo history and restore a snapshot.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `RestoreBuilderVersionRequest`):
+  - `draft_lock_version` — nullable, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/versions/{version}/restore`
+  (route `internal.workflow-builder-sessions.versions.restore`)
+}

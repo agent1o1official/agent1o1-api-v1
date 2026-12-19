@@ -1,0 +1,28 @@
+meta {
+  name: Briefing
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/briefing
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show this week's briefing without waiting for Monday's email.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/briefing` (route
+  `super-admin.intelligence.briefing`)
+}

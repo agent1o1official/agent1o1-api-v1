@@ -1,0 +1,33 @@
+meta {
+  name: Public Pages Submissions - Get
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/v1/p/:token/submissions/:submission
+  body: none
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+  submission: {{pageSubmissionId}}
+}
+
+docs {
+  Read a result, with its secret.
+
+  Use a page at its public link, and read the result back with the secret the
+  submission returned.
+
+  What is the owner's to fix (credits, an unpublished Playbook) reaches the
+  visitor only as "can't run right now".
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/p/{token}/submissions/{submission}` (route
+  `internal.public-pages.submissions.show`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Live
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/live
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show what the AI platform is doing right now.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/live` (route
+  `super-admin.intelligence.live`)
+}

@@ -1,0 +1,49 @@
+meta {
+  name: Devices - Create
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/v1/devices
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "platform": "ios"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.device?.id;
+    if (id) {
+      bru.setVar("deviceId", id);
+    }
+  }
+}
+
+docs {
+  Register one, or refresh the one with this push token.
+
+  List, register, change and remove the signed-in member's own devices.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `StoreDeviceRequest`):
+  - `platform` — required, in:ios,android,web,desktop
+  - `push_token` — nullable, string, max:512
+  - `name` — nullable, string, max:255
+  - `app_version` — nullable, string, max:32
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `deviceId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/devices` (route `internal.devices.store`)
+}

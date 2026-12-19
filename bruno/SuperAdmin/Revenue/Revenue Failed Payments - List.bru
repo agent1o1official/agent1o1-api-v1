@@ -1,0 +1,28 @@
+meta {
+  name: Revenue Failed Payments - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/failed-payments
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them.
+
+  Show subscriptions whose payment is failing.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/revenue/failed-payments` (route
+  `super-admin.revenue.failed-payments`)
+}

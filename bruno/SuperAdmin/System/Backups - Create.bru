@@ -1,0 +1,31 @@
+meta {
+  name: Backups - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/backups
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start one now, on the queue.
+
+  List backups, show one, and run one now.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/backups` (route `super-admin.backups.store`)
+}

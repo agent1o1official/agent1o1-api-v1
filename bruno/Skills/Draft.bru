@@ -1,0 +1,41 @@
+meta {
+  name: Draft
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/draft
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "model_catalog_id": "{{modelCatalogId}}",
+    "prompt": "Hello"
+  }
+}
+
+docs {
+  Draft it on the chosen model.
+
+  Draft a skill from a description, for the member to review before saving.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.skill.manage` permission.
+
+  Body fields (from `DraftSkillRequest`):
+  - `prompt` — required, string, max:4000
+  - `model_catalog_id` — required, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills/draft` (route
+  `internal.skills.draft`)
+}

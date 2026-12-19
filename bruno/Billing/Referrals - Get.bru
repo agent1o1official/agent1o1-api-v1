@@ -1,0 +1,36 @@
+meta {
+  name: Referrals - Get
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/referrals
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~page: 1
+  ~per_page: 1
+}
+
+docs {
+  Show it all, a page of people and rewards at a time; people who joined are
+  shown by first name only.
+
+  Show a member their link, what it earns and who joined with it, and let them
+  change its words and where rewards go.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields:
+  - `page` — sometimes, integer, min:1
+  - `per_page` — sometimes, integer, min:1
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/referrals` (route `internal.referrals.show`)
+}

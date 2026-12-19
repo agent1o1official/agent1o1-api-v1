@@ -1,0 +1,32 @@
+meta {
+  name: Plans - Get
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan
+  body: none
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List, show, make, change and delete plans.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/plans/{plan}` (route
+  `super-admin.pricing.plans.show`)
+}

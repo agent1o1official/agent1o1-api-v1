@@ -1,0 +1,26 @@
+meta {
+  name: Avatars - Get
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/public/avatars/:file
+  body: none
+  auth: none
+}
+
+params:path {
+  file: {{avatarFile}}
+}
+
+docs {
+  Serve it.
+
+  Serve a member's picture to anyone with its link; names are random, so they
+  can't be guessed.
+
+  No sign-in needed.
+
+  `GET /api/v1/public/avatars/{file}` (route `internal.avatars.show`)
+}

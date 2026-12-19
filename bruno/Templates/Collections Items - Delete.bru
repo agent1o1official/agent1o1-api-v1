@@ -1,0 +1,34 @@
+meta {
+  name: Collections Items - Delete
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections/:collection/items/:item
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{templateCollectionId}}
+  item: {{collectionItemId}}
+}
+
+docs {
+  Take one out.
+
+  The templates in one of the workspace's collections: add one, put them in
+  order, and take one out.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/template-collections/{collection}/items/{item}`
+  (route `internal.templates.collections.items.destroy`)
+}

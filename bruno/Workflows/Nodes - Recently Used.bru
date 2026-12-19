@@ -1,0 +1,31 @@
+meta {
+  name: Nodes - Recently Used
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes/recently-used
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, newest first.
+
+  List the step types the member used most recently, for the top of the step
+  picker.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/nodes/recently-used` (route
+  `internal.nodes.recently-used`)
+}

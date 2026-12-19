@@ -1,0 +1,40 @@
+meta {
+  name: Skill Source Upstream - Apply
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/upstream
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {
+    "fork_sha": "example",
+    "upstream_sha": "example"
+  }
+}
+
+docs {
+  Merge the reviewed updates into the fork.
+
+  Review a fork's original repository updates, and merge the reviewed ones.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ApplySkillUpstreamRequest`):
+  - `fork_sha` — required, string, max:64
+  - `upstream_sha` — required, string, max:64
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/upstream`
+  (route `internal.skill-sources.upstream.apply`)
+}

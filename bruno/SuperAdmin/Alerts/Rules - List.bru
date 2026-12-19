@@ -1,0 +1,28 @@
+meta {
+  name: Rules - List
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/alerts/rules
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, making the built-in ones on first look.
+
+  List alert rules and change one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/alerts/rules` (route
+  `super-admin.alerts.rules.index`)
+}

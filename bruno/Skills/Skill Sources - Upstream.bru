@@ -1,0 +1,29 @@
+meta {
+  name: Skill Sources - Upstream
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/upstream
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+docs {
+  Show what the original changed.
+
+  Review a fork's original repository updates, and merge the reviewed ones.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/upstream`
+  (route `internal.skill-sources.upstream`)
+}

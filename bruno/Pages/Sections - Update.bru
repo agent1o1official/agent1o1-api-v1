@@ -1,0 +1,49 @@
+meta {
+  name: Sections - Update
+  type: http
+  seq: 21
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/page-sections/:section
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  section: {{pageSectionId}}
+}
+
+body:json {
+  {
+    "block": {
+      "type": "heading"
+    }
+  }
+}
+
+docs {
+  Rename one, or replace its block.
+
+  Blocks saved to reuse across a workspace's pages, kept in the same shape a
+  page keeps them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields:
+  - `name` — sometimes, string, max:120
+  - `block` — sometimes, array
+  - `block.type` — required_with:block,
+    in:heading,text,image,divider,spacer,callout,button,video,faq,testimonial,stats,logos,tabs,countdown,steps,features,c...
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/page-sections/{section}` (route
+  `internal.pages.sections.update`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Horizon
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/horizon
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show Horizon's state, and pause or continue it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/horizon` (route
+  `super-admin.system.horizon`)
+}

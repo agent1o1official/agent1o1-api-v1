@@ -1,0 +1,37 @@
+meta {
+  name: Discovery Compare - Make First
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/compare/make-first
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "route_id": "{{routeId}}"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `MakeRouteFirstRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `route_id` — required, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/compare/make-first` (route
+  `super-admin.models.discovery.compare.make-first`)
+}

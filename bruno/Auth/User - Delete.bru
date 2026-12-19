@@ -1,0 +1,30 @@
+meta {
+  name: User - Delete
+  type: http
+  seq: 42
+}
+
+delete {
+  url: {{baseUrl}}/v1/user
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~confirm_email: 
+  ~current_password: change-me-please
+}
+
+docs {
+  Delete the signed-in user's account.
+
+  Show and change the signed-in user's own account.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields (from `DeleteAccountRequest`):
+  - `confirm_email` — required, string, in:
+  - `current_password` — required_if, nullable, string, current_password:api
+
+  `DELETE /api/v1/user` (route `internal.user.destroy`)
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Download
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts/:artifact/download
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  artifact: {{artifactId}}
+}
+
+docs {
+  Download it.
+
+  Download a version of a piece of work.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `artifact.view` or `artifact.manage` permission.
+
+  `GET /api/v1/workspaces/{workspace}/artifacts/{artifact}/download` (route
+  `internal.artifacts.download`)
+}

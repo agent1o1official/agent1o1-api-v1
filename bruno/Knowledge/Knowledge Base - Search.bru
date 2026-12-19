@@ -1,0 +1,44 @@
+meta {
+  name: Knowledge Base - Search
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/search
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "query": "example"
+  }
+}
+
+docs {
+  Find the best chunks for a query.
+
+  Search the knowledge base the member can see.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Body fields (from `SearchKnowledgeRequest`):
+  - `query` — required, string, max:2000
+  - `collection` — nullable, string, max:255
+  - `limit` — nullable, integer, min:1, max:50
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/knowledge-base/search` (route
+  `internal.knowledge-base.search`)
+}

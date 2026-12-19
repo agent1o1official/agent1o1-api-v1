@@ -1,0 +1,42 @@
+meta {
+  name: Subscription - Cancel
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/subscription/cancel
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "comment": "Example text",
+    "reason": "too_expensive"
+  }
+}
+
+docs {
+  Cancel at the end of the paid period, with an optional reason.
+
+  Cancel subscriptions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `CancelSubscriptionRequest`):
+  - `reason` — sometimes, nullable,
+    in:too_expensive,not_using_enough,missing_feature,too_hard,switching_tool,project_ended,other
+  - `comment` — sometimes, nullable, string, max:2000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/billing/subscription/cancel` (route
+  `internal.billing.subscription.cancel`)
+}

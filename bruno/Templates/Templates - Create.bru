@@ -1,0 +1,102 @@
+meta {
+  name: Templates - Create
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/templates
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "content": {
+      "tools": [
+        {
+          "kind": "example",
+          "ref": "example"
+        }
+      ],
+      "graph": {
+        "edges": [
+          {
+            "from": "example",
+            "to": "example"
+          }
+        ],
+        "nodes": [
+          {
+            "key": "example",
+            "type": "example"
+          }
+        ]
+      }
+    },
+    "name": "Example Name",
+    "type": "workflow"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.template?.id;
+    if (id) {
+      bru.setVar("templateId", id);
+    }
+  }
+}
+
+docs {
+  Write a Playbook or agent template from scratch.
+
+  The template catalogue: the workspace's own templates and the platform's
+  together, and writing, changing or deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Body fields (from `CreateTemplateRequest`):
+  - `type` — required, in:workflow,agent
+  - `name` — required, string, max:120
+  - `description` — sometimes, nullable, string, max:2000
+  - `category` — sometimes, nullable, string, max:60
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, max:20
+  - `content` — required, array
+  - `content.graph` — prohibited, array:nodes,edges
+  - `content.graph.nodes` — prohibited, array, max:500
+  - `content.graph.nodes.*.key` — required, string, max:100
+  - `content.graph.nodes.*.type` — required, string, max:150
+  - `content.graph.nodes.*.config` — sometimes, array
+  - `content.graph.nodes.*.position` — sometimes, nullable, array
+  - `content.graph.edges` — prohibited, array, max:1000
+  - `content.graph.edges.*.from` — required, string, max:100
+  - `content.graph.edges.*.to` — required, string, max:100
+  - `content.graph.edges.*.condition` — sometimes, nullable, string, max:100
+  - `content.input_schema` — sometimes, nullable, array
+  - `content.instructions` — prohibited, nullable, string, max:50000
+  - `content.description` — sometimes, nullable, string, max:1000
+  - `content.autonomy` — prohibited, nullable, string, max:20
+  - `content.settings` — prohibited, nullable, array
+  - `content.tools` — prohibited, array, max:100
+  - `content.tools.*.kind` — required, string, max:20
+  - `content.tools.*.ref` — required, string, max:150
+  - `content.tools.*.config` — sometimes, nullable, array
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `templateId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/templates` (route
+  `internal.templates.store`)
+}

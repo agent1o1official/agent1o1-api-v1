@@ -1,0 +1,43 @@
+meta {
+  name: AI Key Policy - Preview
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/ai-key-policy/preview
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "allow_personal_keys": true,
+    "platform_usage": "fallback",
+    "team_keys_cover_personal_assistants": true
+  }
+}
+
+docs {
+  Preview the change.
+
+  Show what a key policy change would do before it is saved.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `ai-credential.manage` permission.
+
+  Body fields (from `UpdateAiKeyPolicyRequest`):
+  - `platform_usage` — sometimes, in:fallback,when_no_key,never
+  - `allow_personal_keys` — sometimes, boolean
+  - `team_keys_cover_personal_assistants` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/ai-key-policy/preview` (route
+  `internal.ai-key-policy.preview`)
+}

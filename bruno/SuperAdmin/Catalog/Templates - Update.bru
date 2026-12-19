@@ -1,0 +1,42 @@
+meta {
+  name: Templates - Update
+  type: http
+  seq: 18
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/catalog/templates/:template
+  body: json
+  auth: bearer
+}
+
+params:path {
+  template: {{saTemplateId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Curate one: feature it, rename it or move it.
+
+  List templates (the platform's, or workspaces' to pick one to publish), and
+  curate and hide the platform's.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `CatalogChangeRequest`):
+  - `reason` — sometimes, nullable, string, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/catalog/templates/{template}` (route
+  `super-admin.catalog.templates.update`)
+}

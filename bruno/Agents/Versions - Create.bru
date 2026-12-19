@@ -1,0 +1,41 @@
+meta {
+  name: Versions - Create
+  type: http
+  seq: 75
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/versions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "note": "Example text"
+  }
+}
+
+docs {
+  Publish the draft.
+
+  An agent's published versions: list them, read one by its number, and
+  publish the draft as the next.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields:
+  - `note` — nullable, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/versions` (route
+  `internal.agents.versions.store`)
+}

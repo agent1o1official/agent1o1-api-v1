@@ -1,0 +1,42 @@
+meta {
+  name: Referrals - Reject
+  type: http
+  seq: 37
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/:referral/reject
+  body: json
+  auth: bearer
+}
+
+params:path {
+  referral: {{saReferralId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Rule one out, taking back what it earned.
+
+  List who joined through links, show one, rule one out, or overrule a
+  rejection.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/{referral}/reject` (route
+  `super-admin.referrals.reject`)
+}

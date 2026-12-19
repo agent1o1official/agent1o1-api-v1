@@ -1,0 +1,65 @@
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Agent1o1 API v1
+
+  The internal API (`/api/v1`: our web, mobile and desktop apps), the public
+  developer API (`/api/public/v1`), the Super Admin API
+  (`/api/super-admin/v1`) and the webhooks (`/api/hooks`), one request per
+  route, generated from the app's route table.
+
+  ## Response envelope
+
+  Every JSON answer goes through `ApiResponse`: `{ success, statusCode,
+  message, data }`. Errors use the same envelope, with `errors` on a `422`
+  validation failure. Paginated lists add `meta`. Deletes and sign-outs answer
+  `204 No Content` with no body.
+
+  ## Auth flow
+
+  1. Run `Auth/Register` or `Auth/Login`; they store `accessToken`. When
+  two-factor is on, login stores `twoFactorChallenge` instead: run `Auth/2FA -
+  Verify` next. The refresh token travels as an httpOnly `refresh_token`
+  cookie, so keep Bruno's cookie jar on for `Auth/Refresh`.
+  2. Every internal request inherits the collection's bearer
+  `{{accessToken}}`.
+  3. Requests under `workspaces/{workspace}/...` need `workspaceId`:
+  `Workspaces/Workspaces - Create` stores it, or copy one from
+  `Workspaces/Workspaces - List`.
+  4. `Public` requests use a workspace API key instead: set `apiKey` from
+  `Auth/Workspace API Keys - Create`.
+  5. `SuperAdmin` is a separate API with its own sign-in and
+  `superAdminToken`; see that folder's docs. It needs
+  `SUPER_ADMIN_ENABLED=true`.
+  6. `Webhooks` take no bearer token at all.
+
+  ## Variables
+
+  Create requests store the new record's ID (`threadId`, `taskId`,
+  `workflowId`, `agentId`, ...) so the rest of a folder works without editing
+  paths. Every variable used anywhere in the collection is listed, empty, in
+  the environments; the ones no request fills in (an approval's ID, a node
+  run's ID, a Wait node's token) are copied by hand from a response.
+
+  ## Bodies and docs
+
+  Example bodies come from each route's validation rules: the required fields,
+  or every field when nothing is strictly required. The docs list every field
+  with its rules, the permission the route checks, its rate limit and its
+  route name. Values are placeholders; change them before sending.
+
+  ## Suggested order
+
+  `Auth` → `Workspaces` (create one) → `Orb` (send a message, start a
+  topic or a private chat) → `Workflows` and `Agents` → `Runs`.
+
+  The `local`, `staging` and `prod` environments all start on the Herd URL
+  `https://agent1o1-api-v1.test/api`: set `baseUrl` in `staging` and `prod` to
+  those hosts before using them.
+}

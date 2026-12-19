@@ -1,0 +1,23 @@
+meta {
+  name: Devices - List
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/devices
+  body: none
+  auth: inherit
+}
+
+docs {
+  List them, latest seen first.
+
+  List, register, change and remove the signed-in member's own devices.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/devices` (route `internal.devices.index`)
+}

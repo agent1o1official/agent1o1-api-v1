@@ -1,0 +1,40 @@
+meta {
+  name: Phone Link - Confirm
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/phone-link/confirm
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+docs {
+  Confirm the code.
+
+  Link the member's own mobile number, so they can text the workspace's
+  number: ask for a code, then confirm it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Body fields:
+  - `code` — required, string, max:12
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/phone-link/confirm` (route
+  `internal.channels.phone-link.confirm`)
+}

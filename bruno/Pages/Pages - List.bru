@@ -1,0 +1,44 @@
+meta {
+  name: Pages - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~search: example
+  ~workflow_id: {{workflowId}}
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, newest change first, by Playbook or a search.
+
+  A workspace's pages: list them, make one for a Playbook, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `search`
+  - `workflow_id`
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages` (route `internal.pages.index`)
+}

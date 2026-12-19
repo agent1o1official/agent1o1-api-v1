@@ -1,0 +1,58 @@
+meta {
+  name: Workflow Builder Sessions - Create
+  type: http
+  seq: 58
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "mode": "build",
+    "model_catalog_id": "{{modelCatalogId}}",
+    "prompt": "Hello",
+    "title": "Example Title",
+    "workflow_id": "{{workflowId}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.session?.id;
+    if (id) {
+      bru.setVar("sessionId", id);
+    }
+  }
+}
+
+docs {
+  Start a session, sending its first message when one is given.
+
+  List, start, show, rename, archive and delete builder sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `StoreBuilderSessionRequest`):
+  - `title` — nullable, string, max:255
+  - `workflow_id` — nullable, uuid, exists
+  - `prompt` — nullable, string, max:10000
+  - `mode` — nullable, in:build,ask
+  - `model_catalog_id` — nullable, uuid, exists
+
+  Stores the new record's ID as `sessionId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflow-builder-sessions` (route
+  `internal.workflow-builder-sessions.store`)
+}

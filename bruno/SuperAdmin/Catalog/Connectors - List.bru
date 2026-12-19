@@ -1,0 +1,37 @@
+meta {
+  name: Connectors - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/catalog/connectors
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~q: example
+  ~active: example
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  List connectors with how many accounts use them, and switch or curate one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `q`
+  - `active`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/catalog/connectors` (route
+  `super-admin.catalog.connectors.index`)
+}

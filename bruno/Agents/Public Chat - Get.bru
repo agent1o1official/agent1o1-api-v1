@@ -1,0 +1,28 @@
+meta {
+  name: Public Chat - Get
+  type: http
+  seq: 45
+}
+
+get {
+  url: {{baseUrl}}/v1/a/:slug
+  body: none
+  auth: none
+}
+
+params:path {
+  slug: {{agentSlug}}
+}
+
+docs {
+  Show it.
+
+  Show an agent's public chat page to a visitor; a locked page gives away only
+  its title.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/a/{slug}` (route `internal.public-chat.show`)
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Horizon - Continue
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/maintenance/horizon/continue
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Continue processing.
+
+  Show Horizon's state, and pause or continue it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/system/maintenance/horizon/continue` (route
+  `super-admin.system.horizon.continue`)
+}

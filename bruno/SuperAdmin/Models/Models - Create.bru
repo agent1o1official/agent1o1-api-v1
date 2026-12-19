@@ -1,0 +1,57 @@
+meta {
+  name: Models - Create
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "brand": "example",
+    "display_name": "Example Display Name",
+    "reason": "Checking an issue",
+    "slug": "example-slug"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StoreModelRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `slug` — required, string, max:80,
+    regex:/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, unique
+  - `display_name` — required, string, max:120
+  - `brand` — required, string, max:60
+  - `description` — sometimes, nullable, string, max:500
+  - `strengths` — sometimes, nullable, array, max:6
+  - `strengths.*` — string, max:40
+  - `speed` — sometimes, nullable, in:fast,balanced,thorough
+  - `cost_tier` — sometimes, nullable, integer, between:1,3
+  - `capabilities` — sometimes, nullable,
+    array:context_window,tool_use,vision,reasoning
+  - `capabilities.context_window` — integer, min:1000, max:100000000
+  - `capabilities.tool_use` — boolean
+  - `capabilities.vision` — boolean
+  - `capabilities.reasoning` — boolean
+  - `sort_order` — sometimes, integer, between:0,100000
+  - `min_plan_id` — sometimes, nullable, uuid, exists
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models` (route `super-admin.models.store`)
+}

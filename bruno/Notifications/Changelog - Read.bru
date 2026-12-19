@@ -1,0 +1,28 @@
+meta {
+  name: Changelog - Read
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/v1/changelog-reads
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Mark every visible entry read.
+
+  Count a member's unread changelog entries, and mark them, or one of them,
+  read.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/changelog-reads` (route `internal.changelog.read`)
+}

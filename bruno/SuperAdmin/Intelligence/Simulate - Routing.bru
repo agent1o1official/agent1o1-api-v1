@@ -1,0 +1,48 @@
+meta {
+  name: Simulate - Routing
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/intelligence/simulate/routing
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "from_model": "example",
+    "from_provider": "example",
+    "to_model": "example",
+    "to_provider": "example"
+  }
+}
+
+docs {
+  Simulate it; nothing is changed.
+
+  Simulate moving one model's traffic to another.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `from_provider` — required, string, max:60
+  - `from_model` — required, string, max:120
+  - `to_provider` — required, string, max:60
+  - `to_model` — required, string, max:120
+  - `feature` — nullable, string, max:64
+  - `days` — sometimes, integer, min:1, max:90
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/intelligence/simulate/routing` (route
+  `super-admin.intelligence.simulate.routing`)
+}

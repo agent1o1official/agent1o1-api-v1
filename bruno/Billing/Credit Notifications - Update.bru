@@ -1,0 +1,44 @@
+meta {
+  name: Credit Notifications - Update
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/credit-notifications
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "out_of_credits_enabled": true,
+    "thresholds": [
+      1
+    ]
+  }
+}
+
+docs {
+  Change the settings.
+
+  Show and change when owners and admins hear about credit usage.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `UpdateCreditNotificationsRequest`):
+  - `out_of_credits_enabled` — sometimes, boolean
+  - `thresholds` — sometimes, nullable, array, max:10
+  - `thresholds.*` — integer, min:1, max:100, distinct
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/billing/credit-notifications` (route
+  `internal.billing.credit-notifications.update`)
+}

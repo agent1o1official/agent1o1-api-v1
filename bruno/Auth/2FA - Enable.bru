@@ -1,0 +1,32 @@
+meta {
+  name: 2FA - Enable
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/2fa/enable
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "current_password": "change-me-please"
+  }
+}
+
+docs {
+  Start turning it on: give the authenticator app its secret.
+
+  Turn two-factor authentication on and off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `CurrentPasswordRequest`):
+  - `current_password` — required, string, current_password:api
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/auth/2fa/enable` (route `internal.auth.2fa.enable`)
+}

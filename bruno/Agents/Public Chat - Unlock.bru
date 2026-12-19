@@ -1,0 +1,36 @@
+meta {
+  name: Public Chat - Unlock
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{baseUrl}}/v1/a/:slug/unlock
+  body: json
+  auth: none
+}
+
+params:path {
+  slug: {{agentSlug}}
+}
+
+body:json {
+  {
+    "password": "change-me-please"
+  }
+}
+
+docs {
+  Trade the password for a token the visitor sends back.
+
+  Open a password-protected chat page.
+
+  No sign-in needed.
+
+  Body fields:
+  - `password` — required, string, max:200
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/a/{slug}/unlock` (route `internal.public-chat.unlock`)
+}

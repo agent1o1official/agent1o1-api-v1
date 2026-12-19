@@ -1,0 +1,37 @@
+meta {
+  name: Node Categories - Pin
+  type: http
+  seq: 15
+}
+
+patch {
+  url: {{baseUrl}}/v1/node-categories/:nodeCategory/pin
+  body: json
+  auth: inherit
+}
+
+params:path {
+  nodeCategory: {{nodeCategoryId}}
+}
+
+body:json {
+  {
+    "is_pinned": true
+  }
+}
+
+docs {
+  Pin or unpin it; only apps can be pinned.
+
+  Pin or unpin an app, so "Your apps" follows the user across browsers.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `is_pinned` — required, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/node-categories/{nodeCategory}/pin` (route
+  `internal.node-categories.pin`)
+}

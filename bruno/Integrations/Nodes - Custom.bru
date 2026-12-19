@@ -1,0 +1,30 @@
+meta {
+  name: Nodes - Custom
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes/custom
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the active ones.
+
+  Manage a workspace's custom nodes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `node.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/nodes/custom` (route
+  `internal.nodes.custom`)
+}

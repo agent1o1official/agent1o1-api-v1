@@ -1,0 +1,33 @@
+meta {
+  name: Turns - Cancel
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/turns/:turn/cancel
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  turn: {{turnId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Stop it.
+
+  Stop a turn.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/runtime/turns/{turn}/cancel` (route
+  `internal.runtime.turns.cancel`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Changelog - Get
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry
+  body: none
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List, show, write and delete changelog entries.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/changelog/{entry}` (route
+  `super-admin.changelog.show`)
+}

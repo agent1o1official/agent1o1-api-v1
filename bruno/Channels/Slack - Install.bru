@@ -1,0 +1,42 @@
+meta {
+  name: Slack - Install
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/slack/install
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "return_to": "example"
+  }
+}
+
+docs {
+  Get the link; the member comes back to `return_to`, a path in the app, or to
+  the channel settings.
+
+  Start installing the platform Slack app: get the link to Slack's consent
+  screen, good for ten minutes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Body fields:
+  - `return_to` — sometimes, nullable, string, max:500,
+    regex:#^/(?![/\\])[^\\]*$#
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/slack/install` (route
+  `internal.channels.slack.install`)
+}

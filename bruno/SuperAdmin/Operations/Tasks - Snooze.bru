@@ -1,0 +1,41 @@
+meta {
+  name: Tasks - Snooze
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks/:task/snooze
+  body: json
+  auth: bearer
+}
+
+params:path {
+  task: {{saTaskId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "until": "2027-01-04T09:00:00Z"
+  }
+}
+
+docs {
+  Snooze it.
+
+  Put a task off for a while.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `until` — required, date, after:now, before:+90 days
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/operations/tasks/{task}/snooze` (route
+  `super-admin.operations.tasks.snooze`)
+}

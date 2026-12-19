@@ -1,0 +1,33 @@
+meta {
+  name: Referrals - Update
+  type: http
+  seq: 17
+}
+
+patch {
+  url: {{baseUrl}}/v1/referrals
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "code": "123456",
+    "reward_workspace_id": "{{rewardWorkspaceId}}"
+  }
+}
+
+docs {
+  Change the link's words, or the workspace rewards go to.
+
+  Show a member their link, what it earns and who joined with it, and let them
+  change its words and where rewards go.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `code` — sometimes, string
+  - `reward_workspace_id` — sometimes, nullable, uuid
+
+  `PATCH /api/v1/referrals` (route `internal.referrals.update`)
+}

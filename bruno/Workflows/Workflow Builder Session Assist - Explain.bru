@@ -1,0 +1,49 @@
+meta {
+  name: Workflow Builder Session Assist - Explain
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/assist/explain
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "instruction": "example",
+    "key": "example",
+    "model_catalog_id": "{{modelCatalogId}}",
+    "note": "Example text",
+    "type": "example"
+  }
+}
+
+docs {
+  Explain it.
+
+  Explain a builder draft in plain language.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `BuilderAssistRequest`):
+  - `model_catalog_id` — nullable, uuid, exists
+  - `note` — nullable, string, max:2000
+  - `instruction` — nullable, string, max:4000
+  - `type` — nullable, string, max:255
+  - `key` — nullable, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/assist/explain`
+  (route `internal.workflow-builder-sessions.assist.explain`)
+}

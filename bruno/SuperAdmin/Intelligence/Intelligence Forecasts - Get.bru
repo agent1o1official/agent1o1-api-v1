@@ -1,0 +1,40 @@
+meta {
+  name: Intelligence Forecasts - Get
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/forecasts/:kind
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+params:path {
+  kind: revenue
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  Show a forecast: revenue, AI spend, or workspaces about to run out of
+  credits.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/forecasts/{kind}` (route
+  `super-admin.intelligence.forecasts`)
+}

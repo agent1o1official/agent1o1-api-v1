@@ -1,0 +1,39 @@
+meta {
+  name: Spend Controls - Update
+  type: http
+  seq: 27
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/intelligence/spend-controls
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Change them.
+
+  Show and change the platform spend guard rails.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/intelligence/spend-controls` (route
+  `super-admin.intelligence.spend-controls.update`)
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Teams - Connect Code
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/teams/connect-code
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Issue one.
+
+  Issue a code that connects a Teams organisation to the workspace when sent
+  to the bot, good for thirty minutes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/teams/connect-code` (route
+  `internal.channels.teams.connect-code`)
+}

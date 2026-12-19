@@ -1,0 +1,40 @@
+meta {
+  name: Dashboard Run Stats - List
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/dashboard/run-stats
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~days: 1
+  ~workflow_id: {{workflowId}}
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show them, for the last two weeks by default.
+
+  Show how runs went: totals, a daily series and the busiest workflows, for
+  one workflow when asked.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Query fields:
+  - `days` — sometimes, integer, min:1, max:90
+  - `workflow_id` — sometimes, nullable, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/dashboard/run-stats` (route
+  `internal.dashboard.run-stats`)
+}

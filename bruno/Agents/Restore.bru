@@ -1,0 +1,35 @@
+meta {
+  name: Restore
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Restore it.
+
+  Bring an agent back from the trash.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/restore` (route
+  `internal.agents.restore`)
+}

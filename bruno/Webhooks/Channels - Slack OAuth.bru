@@ -1,0 +1,32 @@
+meta {
+  name: Channels - Slack OAuth
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/hooks/channels/slack/oauth
+  body: none
+  auth: none
+}
+
+params:query {
+  ~state: example
+  ~code: 123456
+}
+
+docs {
+  Handle Slack's redirect.
+
+  Finish installing the platform Slack app, then send the member back to the
+  app with the outcome.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `state`
+  - `code`
+
+  `GET /api/hooks/channels/slack/oauth` (route `hooks.channels.slack-oauth`)
+}

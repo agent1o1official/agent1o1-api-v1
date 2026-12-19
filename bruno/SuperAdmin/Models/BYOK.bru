@@ -1,0 +1,26 @@
+meta {
+  name: BYOK
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/byok
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/byok` (route `super-admin.models.byok`)
+}

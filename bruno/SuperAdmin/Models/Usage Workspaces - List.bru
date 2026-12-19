@@ -1,0 +1,36 @@
+meta {
+  name: Usage Workspaces - List
+  type: http
+  seq: 66
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/usage/workspaces
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The workspaces that cost you the most.
+
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `days` — nullable, integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/usage/workspaces` (route
+  `super-admin.models.usage.workspaces`)
+}

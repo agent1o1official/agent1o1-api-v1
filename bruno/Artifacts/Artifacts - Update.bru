@@ -1,0 +1,42 @@
+meta {
+  name: Artifacts - Update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts/:artifact
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  artifact: {{artifactId}}
+}
+
+body:json {
+  {
+    "access": "restricted",
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Rename it or change its access, for its creator or a manager; applies to
+  every version.
+
+  List the work a member can open, upload files, show one with its versions,
+  rename it, change its access, and delete it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateArtifactRequest`):
+  - `title` — sometimes, required, string, max:255
+  - `access` — sometimes, required, in:restricted,workspace
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/artifacts/{artifact}` (route
+  `internal.artifacts.update`)
+}

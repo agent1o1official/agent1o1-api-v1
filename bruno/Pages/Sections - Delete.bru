@@ -1,0 +1,32 @@
+meta {
+  name: Sections - Delete
+  type: http
+  seq: 22
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/page-sections/:section
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  section: {{pageSectionId}}
+}
+
+docs {
+  Delete one.
+
+  Blocks saved to reuse across a workspace's pages, kept in the same shape a
+  page keeps them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/page-sections/{section}` (route
+  `internal.pages.sections.destroy`)
+}

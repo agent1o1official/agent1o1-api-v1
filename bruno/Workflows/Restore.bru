@@ -1,0 +1,35 @@
+meta {
+  name: Restore
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Bring one back, within the plan, since a trashed workflow stops counting.
+
+  List, bring back and permanently delete trashed workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/restore` (route
+  `internal.workflows.restore`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Packs - List
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/packs
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  List, make, change and retire credit packs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/packs` (route
+  `super-admin.pricing.packs.index`)
+}

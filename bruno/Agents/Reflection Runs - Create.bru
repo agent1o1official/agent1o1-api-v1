@@ -1,0 +1,35 @@
+meta {
+  name: Reflection Runs - Create
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/reflection-runs
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start a review now.
+
+  An agent's reviews: list them, and start one now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/reflection-runs` (route
+  `internal.agents.reflection-runs.store`)
+}

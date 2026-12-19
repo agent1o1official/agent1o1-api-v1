@@ -1,0 +1,33 @@
+meta {
+  name: Events - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/auth/events
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~per_page: 1
+  ~page: 1
+}
+
+docs {
+  List the account's security events, newest first.
+
+  Show an account its own security log.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `per_page` — integer
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/auth/events` (route `internal.auth.events.index`)
+}

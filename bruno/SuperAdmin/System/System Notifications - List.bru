@@ -1,0 +1,35 @@
+meta {
+  name: System Notifications - List
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/notifications
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~hours: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it for the last hours, a day by default.
+
+  Show how member notifications are being delivered.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `hours` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/notifications` (route
+  `super-admin.system.notifications`)
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Runs - Get
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+docs {
+  Show a run with its steps.
+
+  List and show a workspace's runs.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runs/{run}` (route `internal.runs.show`)
+}

@@ -1,0 +1,64 @@
+meta {
+  name: Interface - Update
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/interface
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "fields": [
+      {
+        "key": "example",
+        "options": [
+          {
+            "value": "example"
+          }
+        ],
+        "type": "string"
+      }
+    ]
+  }
+}
+
+docs {
+  Declare the fields; an empty list removes the declaration so the form is
+  read from the graph again.
+
+  Show and declare a workflow's run form.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `UpdateWorkflowInterfaceRequest`):
+  - `fields` — present, array, max:100
+  - `fields.*.key` — required, string, max:255,
+    regex:/^[A-Za-z_][A-Za-z0-9_-]*$/
+  - `fields.*.label` — nullable, string, max:255
+  - `fields.*.type` — required, in:string,text,number,boolean,select,json
+  - `fields.*.required` — nullable, boolean
+  - `fields.*.help` — nullable, string, max:1000
+  - `fields.*.default` — nullable
+  - `fields.*.options` — nullable, array
+  - `fields.*.options.*.value` — required, string, max:255
+  - `fields.*.options.*.label` — nullable, string, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/workflows/{workflow}/interface` (route
+  `internal.workflows.interface.update`)
+}

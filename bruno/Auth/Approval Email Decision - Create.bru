@@ -1,0 +1,41 @@
+meta {
+  name: Approval Email Decision - Create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/v1/approvals/:approval/email-decision
+  body: json
+  auth: none
+}
+
+params:path {
+  approval: {{approvalId}}
+}
+
+body:json {
+  {
+    "decision": "example",
+    "note": "Example text"
+  }
+}
+
+docs {
+  Record the decision.
+
+  Approve or reject from the link in an approval email; the URL's signature
+  stands in for signing in.
+
+  Opening the link only shows the action, because mail scanners open links on
+  their own; the decision is the form's POST to the same signed URL.
+
+  No sign-in needed.
+
+  Body fields (read in the controller, not validated by a form request):
+  - `decision`
+  - `note`
+
+  `POST /api/v1/approvals/{approval}/email-decision` (route
+  `internal.approvals.email-decision.store`)
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Announcements - Dismiss
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{baseUrl}}/v1/announcements/:announcement
+  body: none
+  auth: inherit
+}
+
+params:path {
+  announcement: {{announcementId}}
+}
+
+docs {
+  Close one for good.
+
+  Show the signed-in member the announcements meant for them, and let them
+  close one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/announcements/{announcement}` (route
+  `internal.announcements.dismiss`)
+}

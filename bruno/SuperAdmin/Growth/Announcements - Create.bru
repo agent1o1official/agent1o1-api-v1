@@ -1,0 +1,60 @@
+meta {
+  name: Announcements - Create
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/announcements
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Write one, unpublished.
+
+  List, write and delete in-app announcements.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AnnouncementRequest`):
+  - `type` — sometimes, in:banner,maintenance
+  - `severity` — sometimes, in:info,warning,critical
+  - `title` — required, string, max:160
+  - `body` — sometimes, nullable, string, max:2000
+  - `cta_label` — sometimes, nullable, string, max:40
+  - `cta_url` — sometimes, nullable, url:https, max:2048
+  - `dismissible` — sometimes, boolean
+  - `blocks_writes` — sometimes, boolean, prohibited_unless:type,maintenance
+  - `read_only_message` — sometimes, nullable, string, max:300
+  - `starts_at` — sometimes, nullable, date
+  - `ends_at` — sometimes, nullable, date, after:starts_at
+  - `audience` — sometimes, nullable,
+    array:plans,roles,workspace_ids,user_ids,inactive_days
+  - `audience.plans` — sometimes, array
+  - `audience.plans.*` — string, exists
+  - `audience.roles` — sometimes, in:owners,all
+  - `audience.workspace_ids` — sometimes, array, max:1000
+  - `audience.workspace_ids.*` — uuid
+  - `audience.user_ids` — sometimes, array, max:1000
+  - `audience.user_ids.*` — uuid
+  - `audience.inactive_days` — sometimes, nullable, integer, min:1, max:3650
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/announcements` (route
+  `super-admin.announcements.store`)
+}

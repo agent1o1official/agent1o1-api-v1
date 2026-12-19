@@ -1,0 +1,39 @@
+meta {
+  name: Failed Jobs - Delete
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/system/failed-jobs/:uuid
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  uuid: {{saFailedJobUuid}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Forget one.
+
+  List, show, retry and forget failed jobs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/system/failed-jobs/{uuid}` (route
+  `super-admin.system.failed-jobs.destroy`)
+}

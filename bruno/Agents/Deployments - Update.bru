@@ -1,0 +1,39 @@
+meta {
+  name: Deployments - Update
+  type: http
+  seq: 19
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-deployments/:deployment
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  deployment: {{agentDeploymentId}}
+}
+
+body:json {
+  {
+    "status": "active"
+  }
+}
+
+docs {
+  Change a deployment's limits, or pause and resume it.
+
+  Where an agent answers customers: put it on a channel account, change its
+  limits or pause it, and take it off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `status` — sometimes, in:active,paused
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/agent-deployments/{deployment}` (route
+  `internal.agents.deployments.update`)
+}

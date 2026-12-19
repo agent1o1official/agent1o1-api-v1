@@ -1,0 +1,30 @@
+meta {
+  name: Members - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/members
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the workspace's members.
+
+  List members and manage their roles. Members are addressed by their user id.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `member.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/members` (route
+  `internal.workspaces.members.index`)
+}

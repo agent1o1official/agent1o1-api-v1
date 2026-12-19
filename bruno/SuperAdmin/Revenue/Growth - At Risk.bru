@@ -1,0 +1,37 @@
+meta {
+  name: Growth - At Risk
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/growth/at-risk
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~quiet_days: 1
+  ~limit: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show paying workspaces that went quiet.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `quiet_days` — integer
+  - `limit` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/growth/at-risk` (route
+  `super-admin.growth.at-risk`)
+}

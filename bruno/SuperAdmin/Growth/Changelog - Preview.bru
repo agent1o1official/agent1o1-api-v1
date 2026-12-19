@@ -1,0 +1,37 @@
+meta {
+  name: Changelog - Preview
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/changelog/preview
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "body": "Hello"
+  }
+}
+
+docs {
+  Render it.
+
+  Render a changelog body the way readers will see it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `body` — required, string, max:50000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/changelog/preview` (route
+  `super-admin.changelog.preview`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Accounts - Get
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/accounts/:account
+  body: none
+  auth: bearer
+}
+
+params:path {
+  account: {{saAccountId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List, show, make and change super admin accounts; owners only.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/accounts/{account}` (route
+  `super-admin.accounts.show`)
+}

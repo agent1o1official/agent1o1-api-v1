@@ -1,0 +1,32 @@
+meta {
+  name: Coupons - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/coupons/:coupon
+  body: none
+  auth: bearer
+}
+
+params:path {
+  coupon: {{saCouponId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one, with its use pulled fresh from Stripe.
+
+  List, show and create discount codes.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/coupons/{coupon}` (route
+  `super-admin.pricing.coupons.show`)
+}

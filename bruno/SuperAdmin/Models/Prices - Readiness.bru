@@ -1,0 +1,27 @@
+meta {
+  name: Prices - Readiness
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/prices/readiness
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Whether every route the platform pays for can be billed on a verified price,
+  and what `enforce` would block today.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/prices/readiness` (route
+  `super-admin.models.prices.readiness`)
+}

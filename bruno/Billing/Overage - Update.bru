@@ -1,0 +1,46 @@
+meta {
+  name: Overage - Update
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/overage
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "enabled": true
+  }
+}
+
+docs {
+  Turn overage on or off, and set its limit.
+
+  Show and change a workspace's overage.
+
+  credits_remaining is what a run is gated on once credits hit zero; null
+  means unlimited.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `UpdateCreditOverageRequest`):
+  - `enabled` — required, boolean
+  - `limit` — sometimes, nullable, integer, min:0
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/billing/overage` (route
+  `internal.billing.overage.update`)
+}

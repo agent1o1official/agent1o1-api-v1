@@ -1,0 +1,31 @@
+meta {
+  name: Settings Model - Get
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/model
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the choice, and the models to choose from with the efforts each has.
+
+  Choose the model Orb runs on for a member, where it runs, and how much
+  thought it puts in.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/settings/model` (route
+  `internal.orb.settings.model.show`)
+}

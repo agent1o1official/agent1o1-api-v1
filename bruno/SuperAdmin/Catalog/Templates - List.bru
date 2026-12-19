@@ -1,0 +1,43 @@
+meta {
+  name: Templates - List
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/catalog/templates
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~type: workflow
+  ~scope: platform
+  ~hidden: true
+  ~search: example
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them by type: the platform's (default), workspaces' or all, hidden or
+  shown, a search and at most 200.
+
+  List templates (the platform's, or workspaces' to pick one to publish), and
+  curate and hide the platform's.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `type` — sometimes, in:workflow,agent,page
+  - `scope` — sometimes, in:platform,workspace,all
+  - `hidden` — sometimes, boolean
+  - `search` — sometimes, string, max:120
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/catalog/templates` (route
+  `super-admin.catalog.templates.index`)
+}

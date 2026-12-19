@@ -1,0 +1,47 @@
+meta {
+  name: Workspaces - Create
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.workspace?.id;
+    if (id) {
+      bru.setVar("workspaceId", id);
+    }
+  }
+}
+
+docs {
+  Create a workspace owned by the user.
+
+  List, create and manage workspaces.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `StoreWorkspaceRequest`):
+  - `name` — required, string, max:255
+  - `timezone` — sometimes, string, timezone:all
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `workspaceId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces` (route `internal.workspaces.store`)
+}

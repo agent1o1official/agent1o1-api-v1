@@ -1,0 +1,35 @@
+meta {
+  name: Link - Rotate
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/link
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Rotate it.
+
+  Give a page a new link, breaking the old one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/link` (route
+  `internal.pages.link.rotate`)
+}

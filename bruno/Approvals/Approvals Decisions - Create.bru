@@ -1,0 +1,50 @@
+meta {
+  name: Approvals Decisions - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/approvals/decisions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "decisions": [
+      {
+        "decision": "approve",
+        "id": "{{idId}}"
+      }
+    ]
+  }
+}
+
+docs {
+  Decide each one; ones that can't be decided here are listed with the reason.
+
+  Decide many approvals at once.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `DecideApprovalsRequest`):
+  - `decisions` — required, array, min:1, max:100
+  - `decisions.*.id` — required, uuid, distinct
+  - `decisions.*.decision` — required, in:approve,reject
+  - `decisions.*.message` — nullable, string, max:1000
+  - `decisions.*.remember` — sometimes, boolean
+  - `decisions.*.stop` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/approvals/decisions` (route
+  `internal.approvals.decisions`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Unpublish
+  type: http
+  seq: 27
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/publication
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  Take it offline.
+
+  Put a page live, or take it offline.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/pages/{page}/publication` (route
+  `internal.pages.unpublish`)
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Impact
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/:model/retirement-impact
+  body: none
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  What retiring the model would move, so the screen can say so first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/{model}/retirement-impact` (route
+  `super-admin.models.impact`)
+}

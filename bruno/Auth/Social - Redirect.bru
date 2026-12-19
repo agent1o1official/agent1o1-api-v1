@@ -1,0 +1,31 @@
+meta {
+  name: Social - Redirect
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{baseUrl}}/v1/auth/social/:provider/redirect
+  body: none
+  auth: none
+}
+
+params:path {
+  provider: google
+}
+
+docs {
+  Get the provider's sign-in page address.
+
+  Sign in with Google or GitHub.
+
+  The callback lands on the frontend with a one-time code, never with tokens
+  in the URL.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/auth/social/{provider}/redirect` (route
+  `internal.auth.social.redirect`)
+}

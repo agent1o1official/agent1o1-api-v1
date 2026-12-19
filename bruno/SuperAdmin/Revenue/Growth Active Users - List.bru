@@ -1,0 +1,28 @@
+meta {
+  name: Growth Active Users - List
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/growth/active-users
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show daily, weekly and monthly active people.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/growth/active-users` (route
+  `super-admin.growth.active-users`)
+}

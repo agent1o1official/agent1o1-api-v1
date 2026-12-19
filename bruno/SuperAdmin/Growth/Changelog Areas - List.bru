@@ -1,0 +1,29 @@
+meta {
+  name: Changelog Areas - List
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/changelog/areas
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  List the areas changelog entries can be filed under, with how many are in
+  each.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/changelog/areas` (route
+  `super-admin.changelog.areas`)
+}

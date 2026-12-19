@@ -1,0 +1,34 @@
+meta {
+  name: Nodes - Unpin
+  type: http
+  seq: 20
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/nodes/:node/pin
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  node: {{workflowNodeId}}
+}
+
+docs {
+  Take the pin off.
+
+  Pin data to a step, to stand in for its output while building, or take the
+  pin off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/workflows/{workflow}/nodes/{node}/pin` (route
+  `internal.workflows.nodes.unpin`)
+}

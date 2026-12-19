@@ -1,0 +1,65 @@
+meta {
+  name: Workflow Builder Sessions - Draft
+  type: http
+  seq: 61
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/draft
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "draft_lock_version": 1,
+    "edges": [
+      {
+        "from": "example",
+        "to": "example"
+      }
+    ],
+    "nodes": [
+      {
+        "key": "example",
+        "type": "example"
+      }
+    ]
+  }
+}
+
+docs {
+  Replace the draft, refused when the canvas is behind.
+
+  Save the canvas's copy of a builder draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `SyncBuilderDraftRequest`):
+  - `draft_lock_version` — required, integer, min:0
+  - `nodes` — present, array, max:500
+  - `nodes.*.key` — required, string, max:255
+  - `nodes.*.type` — required, string, max:255
+  - `nodes.*.config` — nullable, array
+  - `nodes.*.position` — nullable, array
+  - `edges` — present, array, max:2000
+  - `edges.*.from` — required, string, max:255
+  - `edges.*.to` — required, string, max:255
+  - `edges.*.condition` — nullable, string, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/draft`
+  (route `internal.workflow-builder-sessions.draft`)
+}

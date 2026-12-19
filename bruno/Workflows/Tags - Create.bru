@@ -1,0 +1,53 @@
+meta {
+  name: Tags - Create
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/tags
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.tag?.id;
+    if (id) {
+      bru.setVar("tagId", id);
+    }
+  }
+}
+
+docs {
+  Create one.
+
+  List, create, change and delete a workspace's tags.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `TagRequest`):
+  - `name` — required, string, max:100, unique
+  - `color` — sometimes, nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `tagId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/tags` (route `internal.tags.store`)
+}

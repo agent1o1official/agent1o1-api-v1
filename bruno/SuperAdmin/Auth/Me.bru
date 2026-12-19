@@ -1,0 +1,27 @@
+meta {
+  name: Me
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them.
+
+  Show the signed-in super admin.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/auth/me` (route `super-admin.auth.me`)
+}

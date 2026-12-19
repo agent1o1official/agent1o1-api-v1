@@ -1,0 +1,32 @@
+meta {
+  name: Tasks - Get
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+}
+
+docs {
+  Show a task's page: the task, its steps and schedule, its recent runs, and
+  the work made for it.
+
+  The member's task list and each task's page: add, change and delete tasks.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/tasks/{task}` (route
+  `internal.orb.tasks.show`)
+}

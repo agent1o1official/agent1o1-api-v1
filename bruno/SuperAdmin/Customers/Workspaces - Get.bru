@@ -1,0 +1,32 @@
+meta {
+  name: Workspaces - Get
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/workspaces/:workspace
+  body: none
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one; the look is audited.
+
+  List and show workspaces.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/workspaces/{workspace}` (route
+  `super-admin.workspaces.show`)
+}

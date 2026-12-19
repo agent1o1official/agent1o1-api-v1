@@ -1,0 +1,36 @@
+meta {
+  name: Referrals Stats - List
+  type: http
+  seq: 62
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals/stats
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them, over the last given days.
+
+  Show how referrals do across every programme: who joined, how many went on
+  to use and pay, what was given, and who brought the most.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `days` — nullable, integer, min:1, max:3650
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals/stats` (route
+  `super-admin.referrals.stats`)
+}

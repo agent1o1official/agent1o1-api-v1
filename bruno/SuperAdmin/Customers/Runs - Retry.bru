@@ -1,0 +1,40 @@
+meta {
+  name: Runs - Retry
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/runs/:run/retry
+  body: json
+  auth: bearer
+}
+
+params:path {
+  run: {{saRunId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Retry it.
+
+  Start a finished run again as a new run.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/runs/{run}/retry` (route `super-admin.runs.retry`)
+}

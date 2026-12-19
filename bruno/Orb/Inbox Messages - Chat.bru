@@ -1,0 +1,51 @@
+meta {
+  name: Inbox Messages - Chat
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/inbox/messages/:message/chat
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  message: {{messageId}}
+}
+
+body:json {
+  {
+    "note": "Example text"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.thread?.id;
+    if (id) {
+      bru.setVar("threadId", id);
+    }
+  }
+}
+
+docs {
+  Open the chat and start on the reply.
+
+  Take up a reply Orb suggested for an email in a chat of its own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `note` — nullable, string, max:2000
+
+  Stores the new record's ID as `threadId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/inbox/messages/{message}/chat`
+  (route `internal.orb.inbox.messages.chat`)
+}

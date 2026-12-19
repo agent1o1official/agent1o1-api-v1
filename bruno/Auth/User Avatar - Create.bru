@@ -1,0 +1,31 @@
+meta {
+  name: User Avatar - Create
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{baseUrl}}/v1/user/avatar
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  avatar: @file()
+}
+
+docs {
+  Upload it, replacing the one before.
+
+  Upload or remove the member's picture.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `avatar` — required, file, mimes:jpg,jpeg,png,webp,gif, max:2048,
+    dimensions:max_width=4096,max_height=4096
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/user/avatar` (route `internal.user.avatar.store`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Intervals - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/intervals
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them.
+
+  Show and switch which billing intervals are on sale across every plan.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/intervals` (route
+  `super-admin.pricing.intervals.index`)
+}

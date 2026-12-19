@@ -1,0 +1,44 @@
+meta {
+  name: Folders Move Agents - Create
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/folders/move-agents
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "agent_ids": []
+  }
+}
+
+docs {
+  Move them.
+
+  Move agents into a folder, or out of every folder.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields:
+  - `agent_ids` — required, array, min:1, max:500
+  - `agent_ids.*` — uuid
+  - `folder_id` — nullable, uuid, of
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/folders/move-agents` (route
+  `internal.folders.move-agents`)
+}

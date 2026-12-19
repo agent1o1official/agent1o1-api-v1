@@ -1,0 +1,31 @@
+meta {
+  name: Users - Get
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/users/:user
+  body: none
+  auth: bearer
+}
+
+params:path {
+  user: {{saUserId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one, with their workspaces; the look is audited.
+
+  List and show users.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/users/{user}` (route `super-admin.users.show`)
+}

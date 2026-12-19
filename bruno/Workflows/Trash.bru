@@ -1,0 +1,41 @@
+meta {
+  name: Trash
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/trash
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~per_page: 1
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the trash, most recently trashed first.
+
+  List, bring back and permanently delete trashed workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `per_page` — integer
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflows/trash` (route
+  `internal.workflows.trash`)
+}

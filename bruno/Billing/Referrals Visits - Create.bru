@@ -1,0 +1,42 @@
+meta {
+  name: Referrals Visits - Create
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/v1/referrals/visits
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+docs {
+  Count the visit and keep where it came from, and say who invited them and
+  what they get.
+
+  Greet someone who followed a referral link, before they have an account.
+
+  No sign-in needed.
+
+  Body fields:
+  - `code` — required, string, max:32
+  - `visitor_id` — sometimes, nullable, string, max:64
+  - `landing_url` — sometimes, nullable, string, max:500
+  - `referrer_url` — sometimes, nullable, string, max:500
+  - `utm_source` — sometimes, nullable, string, max:120
+  - `utm_medium` — sometimes, nullable, string, max:120
+  - `utm_campaign` — sometimes, nullable, string, max:120
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/referrals/visits` (route `internal.referrals.visits.store`)
+}

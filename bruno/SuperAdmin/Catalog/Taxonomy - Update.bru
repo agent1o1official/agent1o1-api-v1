@@ -1,0 +1,42 @@
+meta {
+  name: Taxonomy - Update
+  type: http
+  seq: 15
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/catalog/taxonomy/:kind/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  kind: functions
+  id: {{saTaxonomyId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Rename or reorder one.
+
+  List, add, change and remove the functions and vendors apps are filed under.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/catalog/taxonomy/{kind}/{id}` (route
+  `super-admin.catalog.taxonomy.update`)
+}

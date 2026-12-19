@@ -1,0 +1,41 @@
+meta {
+  name: Changelog - Publish
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry/publish
+  body: json
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "at": "2027-01-04T09:00:00Z"
+  }
+}
+
+docs {
+  Publish it, at a time when given.
+
+  Publish a changelog entry now or later, or take it back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `at` — nullable, date
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/changelog/{entry}/publish` (route
+  `super-admin.changelog.publish`)
+}

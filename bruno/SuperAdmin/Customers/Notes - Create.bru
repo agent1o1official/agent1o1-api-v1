@@ -1,0 +1,42 @@
+meta {
+  name: Notes - Create
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/customers/:type/:id/notes
+  body: json
+  auth: bearer
+}
+
+params:path {
+  type: {{saCustomerType}}
+  id: {{saCustomerId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "body": "Hello"
+  }
+}
+
+docs {
+  Add one.
+
+  List, add and delete notes on a customer.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `CustomerNoteRequest`):
+  - `body` — required, string, max:5000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/customers/{type}/{id}/notes` (route
+  `super-admin.customers.notes.store`)
+}

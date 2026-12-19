@@ -1,0 +1,61 @@
+meta {
+  name: Plans - Update
+  type: http
+  seq: 20
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "name": "Example Name",
+    "slug": "example-slug"
+  }
+}
+
+docs {
+  Change one's details.
+
+  List, show, make, change and delete plans.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `PlanRequest`):
+  - `name` — required, string, max:80
+  - `slug` — required, string, max:60, alpha_dash, unique
+  - `description` — sometimes, nullable, string, max:500
+  - `tier` — sometimes, nullable, integer, min:0, max:100
+  - `credits_monthly` — sometimes, integer, min:0, max:100000000
+  - `limits` — sometimes, array
+  - `features` — sometimes, array
+  - `enabled_intervals` — sometimes, nullable, array
+  - `enabled_intervals.*` — in:monthly,quarterly,yearly,lifetime
+  - `trial_days` — sometimes, integer, min:0, max:90
+  - `badge` — sometimes, nullable, string, max:40
+  - `is_public` — sometimes, boolean
+  - `price_monthly` — sometimes, integer, min:0
+  - `price_quarterly` — sometimes, integer, min:0
+  - `price_yearly` — sometimes, integer, min:0
+  - `price_lifetime` — sometimes, integer, min:0
+  - `reason` — sometimes, nullable, string, max:500
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/pricing/plans/{plan}` (route
+  `super-admin.pricing.plans.update`)
+}

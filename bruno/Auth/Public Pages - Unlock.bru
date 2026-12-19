@@ -1,0 +1,36 @@
+meta {
+  name: Public Pages - Unlock
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/v1/p/:token/unlock
+  body: json
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+}
+
+body:json {
+  {
+    "password": "change-me-please"
+  }
+}
+
+docs {
+  Check the password.
+
+  Open a password page, handing back the token that keeps it open for a while.
+
+  No sign-in needed.
+
+  Body fields:
+  - `password` — required, string, max:200
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/p/{token}/unlock` (route `internal.public-pages.unlock`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Task Steps - Delete
+  type: http
+  seq: 47
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/steps/:step
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+  step: {{taskStepId}}
+}
+
+docs {
+  Remove a step.
+
+  Add, change, tick off and remove a task's steps.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/tasks/{task}/steps/{step}` (route
+  `internal.orb.tasks.steps.destroy`)
+}

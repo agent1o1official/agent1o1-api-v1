@@ -1,0 +1,43 @@
+meta {
+  name: Backups - Download Link
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/backups/:backup/download-link
+  body: json
+  auth: bearer
+}
+
+params:path {
+  backup: {{saBackupId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Make the link.
+
+  Give a short-lived link to download a backup.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/backups/{backup}/download-link` (route
+  `super-admin.backups.download-link`)
+}

@@ -1,0 +1,36 @@
+meta {
+  name: Broadcasts - Test
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/test
+  body: json
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Send it.
+
+  Send a campaign to yourself first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/broadcasts/{campaign}/test` (route
+  `super-admin.broadcasts.test`)
+}

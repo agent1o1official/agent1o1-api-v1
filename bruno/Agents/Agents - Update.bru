@@ -1,0 +1,72 @@
+meta {
+  name: Agents - Update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "model_source": {
+      "source": "example"
+    }
+  }
+}
+
+docs {
+  Change its draft.
+
+  A workspace's agents: list them (or the trash), make one, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `AgentRequest`):
+  - `name` — sometimes, string, max:120
+  - `slug` — prohibited
+  - `description` — sometimes, nullable, string, max:1000
+  - `instructions` — sometimes, nullable, string, max:50000
+  - `model_catalog_id` — sometimes, nullable, uuid
+  - `autonomy` — sometimes, in:read_only,ask,plan,smart,autopilot
+  - `test_mode` — sometimes, boolean:strict
+  - `settings` — sometimes,
+    array:temperature,top_p,max_tokens,max_steps,web_search,web_fetch,create_files,follow_ups,past_chats,self_clone,edit_...
+  - `settings.temperature` — nullable, numeric, between:0,2
+  - `settings.top_p` — nullable, numeric, between:0,1
+  - `settings.max_tokens` — nullable, integer, between:1,32768
+  - `settings.max_steps` — nullable, integer, min:1, max:60
+  - `model_source` — sometimes, nullable, array:source,strict
+  - `model_source.source` — required_with:model_source, string, max:80
+  - `model_source.strict` — sometimes, boolean:strict
+  - `settings.web_search` — boolean:strict
+  - `settings.web_fetch` — boolean:strict
+  - `settings.create_files` — boolean:strict
+  - `settings.follow_ups` — boolean:strict
+  - `settings.past_chats` — boolean:strict
+  - `settings.self_clone` — boolean:strict
+  - `settings.edit_instructions` — boolean:strict
+  - `settings.edit_skills` — boolean:strict
+  - `folder_id` — sometimes, nullable, uuid, exists
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, max:20
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/agents/{agent}` (route
+  `internal.agents.update`)
+}

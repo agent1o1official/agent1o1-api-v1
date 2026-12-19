@@ -1,0 +1,49 @@
+meta {
+  name: Routes - Update
+  type: http
+  seq: 60
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/models/:model/routes/:route
+  body: json
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+  route: {{saModelRouteId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `UpdateRouteRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — nullable, string
+  - `priority` — sometimes, integer, between:0,1000
+  - `is_enabled` — sometimes, boolean
+  - `options` — sometimes, nullable, array
+  - `member_label` — sometimes, nullable, string, max:60
+  - `member_selectable` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/models/{model}/routes/{route}` (route
+  `super-admin.models.routes.update`)
+}
