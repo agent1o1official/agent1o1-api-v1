@@ -93,7 +93,7 @@ it('says when ai spend will reach the platform daily budget', function (): void 
 });
 
 it('records forecasts nightly and judges them on what really happened', function (): void {
-    $this->travelTo(now()->startOfDay()->addHour());
+    $this->travelTo(today()->addHour());
     $madeOn = now()->toDateString();
 
     $this->artisan('super-admin:record-forecasts')->assertSuccessful();
@@ -111,6 +111,7 @@ it('records forecasts nightly and judges them on what really happened', function
         ->and(Forecast::query()->whereDate('made_on', $madeOn)->whereNotNull('actual')->count())->toBe(14)
         ->and(Forecast::query()->whereDate('made_on', now()->toDateString())->whereNotNull('actual')->count())->toBe(0);
 
+    $this->headers = superAdminHeaders($this->admin);
     $this->getJson('/api/super-admin/v1/intelligence/forecasts/accuracy', $this->headers)->assertOk()
         ->assertJsonPath('data.recorded.2.kind', 'spend')
         ->assertJsonPath('data.recorded.2.days_ahead', 1)
