@@ -10,7 +10,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Super admins run backups from the panel, and the scheduler runs one
-    | nightly at `nightly_at` while this is on.
+    | nightly at `nightly_at` while this is on, and hourly too with `hourly`.
     |
     */
 
@@ -65,6 +65,18 @@ return [
     */
 
     'nightly_at' => env('BACKUP_NIGHTLY_AT', '02:30'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Hourly Backups
+    |--------------------------------------------------------------------------
+    |
+    | An optional extra backup every hour, on top of the nightly one, so at
+    | most an hour of data can be lost. Off by default.
+    |
+    */
+
+    'hourly' => (bool) env('BACKUP_HOURLY', false),
 
     /*
     |--------------------------------------------------------------------------

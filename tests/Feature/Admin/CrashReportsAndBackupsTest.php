@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Services\Admin\System\Backups;
 use App\Services\Admin\System\CrashReports;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,4 +64,20 @@ it('keeps every setting in a form production can cache', function (): void {
     }
 
     expect(is_callable(config('sentry.before_send')))->toBeTrue();
+});
+
+it('backs up every hour only when backups and hourly backups are both on', function (): void {
+    $hourly = collect(resolve(Schedule::class)->events())->first(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'super-admin:backup') && $event->expression === '15 * * * *');
+    config()->set('backups.enabled', true);
+    config()->set('backups.hourly', false);
+
+    expect($hourly?->filtersPass(app()))->toBeFalse();
+
+    config()->set('backups.hourly', true);
+
+    expect($hourly?->filtersPass(app()))->toBeTrue();
+
+    config()->set('backups.enabled', false);
+
+    expect($hourly?->filtersPass(app()))->toBeFalse();
 });
