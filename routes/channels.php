@@ -9,6 +9,7 @@ use App\Models\Channels\Device;
 use App\Models\Pages\Page;
 use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
+use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
 use App\Services\Agents\AgentHost;
@@ -73,6 +74,20 @@ Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $
 */
 
 Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowBuilderUse) ?? false) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
+
+/*
+|--------------------------------------------------------------------------
+| Workflow Presence Channel
+|--------------------------------------------------------------------------
+|
+| Who has a workflow open, for members who can view workflows in its
+| workspace; each member joins as their id, name and avatar.
+|
+*/
+
+Broadcast::channel('workspaces.{workspace}.workflows.{workflow}', fn (User $user, string $workspace, string $workflow): array|false => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowView) ?? false) && Workflow::query()->whereKey($workflow)->where('workspace_id', $workspace)->exists()
+    ? ['id' => $user->id, 'name' => $user->name, 'avatar' => $user->avatarUrl()]
+    : false);
 
 /*
 |--------------------------------------------------------------------------

@@ -5,7 +5,10 @@ declare(strict_types=1);
 use App\Enums\Runs\RunStatus;
 use App\Events\Orb\BrandChanged;
 use App\Events\Runs\RunStateChanged;
+use App\Models\Auth\User;
 use App\Models\Runs\Run;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
 use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\Broadcasters\Broadcaster;
 use Illuminate\Broadcasting\BroadcastEvent;
@@ -57,4 +60,14 @@ it('cuts the longest text in a payload until it fits Reverb', function (): void 
         ->and($payload['id'])->toBe('r1')
         ->and($payload['nested'])->toBe(['note' => 'short'])
         ->and($payload['error'])->toEndWith('…');
+});
+
+it('lets members who can view workflows join a workflow\'s presence channel as who they are', function (): void {
+    $workspace = Workspace::factory()->create();
+    $workflow = Workflow::query()->create(['workspace_id' => $workspace->id, 'name' => 'Digest', 'slug' => 'digest-'.Str::random(4)]);
+    $join = Broadcast::driver()->getChannels()->get('workspaces.{workspace}.workflows.{workflow}');
+
+    expect($join($workspace->owner, $workspace->id, $workflow->id))->toMatchArray(['id' => $workspace->owner->id, 'name' => $workspace->owner->name])
+        ->and($join(User::factory()->create(), $workspace->id, $workflow->id))->toBeFalse()
+        ->and($join($workspace->owner, $workspace->id, (string) Str::uuid7()))->toBeFalse();
 });
