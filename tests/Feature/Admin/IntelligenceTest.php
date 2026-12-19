@@ -20,7 +20,9 @@ use App\Notifications\Admin\WeeklyBriefingMessage;
 use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Ai\Tools\Request;
@@ -222,4 +224,37 @@ it('lets the analyst read the open recommendations and run both simulations, cha
         ->and(json_decode((string) $tools['simulate']->handle(new Request(['kind' => 'routing', 'from_provider' => 'anthropic', 'from_model' => 'claude', 'to_provider' => 'groq', 'to_model' => 'llama'])), true)['saving_usd'])->toEqual(16)
         ->and((string) $tools['simulate']->handle(new Request(['kind' => 'pricing', 'plan' => 'nope', 'price_monthly' => 1])))->toBe('There is no plan with that slug.')
         ->and(Plan::query()->where('slug', 'team')->value('price_monthly'))->toBe(3000);
+});
+
+it('suggests a cheaper model for a costly internal feature and prompt caching for a model that barely caches', function (): void {
+    $cheap = ModelCatalog::query()->create(['slug' => 'everyday', 'display_name' => 'Everyday', 'brand' => 'groq', 'is_active' => true, 'cost_tier' => 1]);
+    $cheap->routes()->create(['execution_provider' => 'groq', 'execution_model_id' => 'llama', 'priority' => 0, 'is_enabled' => true]);
+    ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 0.1, 'output_per_mtok' => 0.2, 'source' => 'provider_list', 'status' => 'verified']);
+    ModelCatalog::query()->create(['slug' => 'premium', 'display_name' => 'Premium', 'brand' => 'anthropic', 'is_active' => true, 'cost_tier' => 3])
+        ->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-big', 'priority' => 0, 'is_enabled' => true]);
+    AiCallEvent::query()->create(['occurred_at' => now()->subDay(), 'feature' => 'agent_scoring', 'kind' => 'text', 'provider' => 'anthropic', 'model' => 'claude-big', 'status' => 'ok', 'input_tokens' => 6_000_000, 'cache_read_tokens' => 0, 'output_tokens' => 100_000, 'provider_cost_usd' => 30, 'price_status' => 'verified']);
+
+    $this->artisan('super-admin:recommend')->assertSuccessful();
+
+    expect(AdminRecommendation::query()->where('kind', 'internal_feature')->sole()->data)->toMatchArray(['feature' => 'agent_scoring', 'route' => 'anthropic:claude-big', 'target' => 'Everyday'])
+        ->and(AdminRecommendation::query()->where('kind', 'prompt_cache')->sole()->data['cache_hit_rate'])->toBe(0);
+});
+
+it('limits a money-losing model to the cheapest plan it pays on, and pauses a free workspace that costs money for three days', function (): void {
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+    $model = ModelCatalog::query()->create(['slug' => 'pricey', 'display_name' => 'Pricey', 'brand' => 'anthropic', 'is_active' => true]);
+    Plan::factory()->create(['slug' => 'pro', 'price_monthly' => 9000]);
+    $loss = AdminRecommendation::query()->create(['fingerprint' => 'model_margin:pricey', 'kind' => 'model_margin', 'title' => 'Model pricey loses money', 'detail' => '-', 'status' => 'open', 'last_seen_at' => now(), 'data' => ['slug' => 'pricey', 'plans' => [
+        ['plan' => 'team', 'revenue_usd' => 0.01, 'margin_usd' => -0.02],
+        ['plan' => 'pro', 'revenue_usd' => 0.05, 'margin_usd' => 0.02],
+    ]]]);
+
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$loss->id}/apply", stepUp($owner), $headers)->assertOk();
+    expect($model->refresh()->min_plan_id)->toBe(Plan::query()->where('slug', 'pro')->value('id'));
+
+    $this->artisan('super-admin:recommend')->assertSuccessful();
+    $margin = AdminRecommendation::query()->where('kind', 'margin')->sole();
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$margin->id}/apply", stepUp($owner), $headers)->assertOk();
+    expect(CarbonImmutable::parse(Cache::get("spend-controls:throttle:{$this->free->id}"))->isAfter(now()->addDays(2)))->toBeTrue();
 });

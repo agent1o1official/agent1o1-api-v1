@@ -209,7 +209,7 @@ Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.night
 Schedule::command('super-admin:backup')->hourlyAt(15)->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled') && config()->boolean('backups.hourly'));
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
 Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
+Schedule::command('super-admin:recommend')->hourlyAt(35)->onOneServer();
 Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
 Schedule::command('super-admin:alerts-digest')->dailyAt('07:30')->onOneServer();
 Schedule::command('super-admin:operations-digest')->dailyAt('08:00')->onOneServer();

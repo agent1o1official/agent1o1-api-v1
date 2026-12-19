@@ -9,29 +9,36 @@ use App\Enums\Ai\PriceEnforcement;
 use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\AdminRecommendation;
 use App\Models\Admin\SuperAdmin;
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Ai\ModelRoute;
+use App\Models\Billing\Plan;
 use App\Models\Workspaces\Workspace;
 use App\Services\Admin\Alerts\SecurityAlerter;
 use App\Services\Admin\Audit\AdminAudit;
 use App\Services\Admin\Models\Operations\ModelMargins;
 use App\Services\Admin\Models\SuperAdminModelService;
 use App\Services\Admin\Pricing\MarginFloor;
+use App\Services\Ai\Catalog\ModelPrices;
 use App\Services\Integrations\Nodes\Cast;
 
 /**
- * Suggestions worked out from the data: customers who cost more than they pay, prices nobody verified, routes that keep failing, workspaces about to run dry, abuse, prices under the margin floor, models that lose money, free tier and budget overruns.
+ * Suggestions worked out from the data: customers who cost more than they pay, prices nobody verified, routes that keep failing, workspaces about to run dry, abuse, prices under the margin floor, models that lose money, free tier and budget overruns, internal features on premium models and models that barely use the prompt cache.
  *
  * Each has a fingerprint, so refreshing updates rather than repeats it, and
  * a dismissed one stays dismissed. New ones alert super admins. Some can be
  * applied in one click: turning on price enforcement, turning a failing route
- * off, or pausing an abusive workspace's AI use for a day.
+ * off, limiting a money-losing model to the plans it pays on, or pausing the AI
+ * use of an abusive workspace, or of one that pays nothing and costs money.
  */
 final readonly class Recommendations
 {
     /** The kinds that can be applied in one click. */
-    public const array APPLICABLE = ['price_enforcement', 'route', 'abuse'];
+    public const array APPLICABLE = ['price_enforcement', 'route', 'abuse', 'model_margin', 'margin'];
+
+    /** The calls whose model members choose; every other feature runs on a model the platform picks. */
+    private const array MEMBER_FEATURES = ['runtime_turn', 'workflow_step', 'model_trial'];
 
     public function __construct(
         private Risks $risks,
@@ -41,6 +48,7 @@ final readonly class Recommendations
         private ModelMargins $modelMargins,
         private SpendControls $spendControls,
         private SuperAdminModelService $models,
+        private ModelPrices $prices,
         private SecurityAlerter $alerter,
         private AdminAudit $audit,
     ) {}
@@ -58,6 +66,8 @@ final readonly class Recommendations
             ...$this->modelMargin(),
             ...$this->freeTierCost(),
             ...$this->budgetForecast(),
+            ...$this->internalFeatures(),
+            ...$this->promptCache(),
         ]));
 
         if ($created !== []) {
@@ -89,7 +99,7 @@ final readonly class Recommendations
             throw new AdminRefused('Only an open recommendation can be applied.', 409);
         }
 
-        if (! in_array($kind, self::APPLICABLE, true)) {
+        if (! in_array($kind, self::APPLICABLE, true) || ($kind === 'margin' && Cast::int(($recommendation->data ?? [])['revenue_cents'] ?? 0) > 0)) {
             throw new AdminRefused('This recommendation has nothing to apply in one click; act on it, then mark it done.', 409);
         }
 
@@ -99,7 +109,8 @@ final readonly class Recommendations
         match ($kind) {
             'price_enforcement' => $this->spendControls->update($actor, ['price_enforcement' => PriceEnforcement::Enforce->value], $reason),
             'route' => $this->disableRoute($actor, Cast::string($data['route_id'] ?? ''), $reason),
-            default => $this->spendControls->throttle($actor, Workspace::query()->findOrFail(Cast::string($data['workspace_id'] ?? '')), now()->addDay(), $reason),
+            'model_margin' => $this->limitModel($actor, $data, $reason),
+            default => $this->spendControls->throttle($actor, Workspace::query()->findOrFail(Cast::string($data['workspace_id'] ?? '')), now()->addDays(max(1, config()->integer('intelligence.recommendations.abuse_pause_days', 3))), $reason),
         };
 
         return $this->decide($actor, $recommendation, 'done');
@@ -185,7 +196,7 @@ final readonly class Recommendations
         foreach ($this->modelMargins->report(config()->integer('billing.margin_floor.lifetime_months', 36))['models'] as $model) {
             if (($model['status'] ?? null) === 'loss') {
                 $slug = Cast::string($model['slug'] ?? '');
-                $created[] = $this->put("model_margin:{$slug}", 'model_margin', "Model {$slug} loses money on some plans", 'A typical message on it costs more than the plan earns for it. Reprice it, move it to a dearer cost tier, or limit it to higher plans.', ['slug' => $slug, 'worst' => $model['worst'] ?? null]);
+                $created[] = $this->put("model_margin:{$slug}", 'model_margin', "Model {$slug} loses money on some plans", 'A typical message on it costs more than the plan earns for it. Reprice it, move it to a dearer cost tier, or limit it to the plans it pays on.', ['slug' => $slug, 'worst' => $model['worst'] ?? null, 'plans' => $model['plans'] ?? []]);
             }
         }
 
@@ -225,6 +236,120 @@ final readonly class Recommendations
         }
 
         return [$this->put('budget_forecast:'.now()->toDateString(), 'budget_forecast', 'AI spend is heading past the daily budget', sprintf('The next 7 days peak at $%.2f a day against a $%.2f budget, which would pause usage. Raise the budget or cut costs.', $peak / 100, (float) $budget), ['peak_cents' => $peak, 'budget_usd' => (float) $budget])];
+    }
+
+    /**
+     * Suggest moving an internal feature off a premium model when it spends a lot there.
+     *
+     * @return list<?string>
+     */
+    private function internalFeatures(): array
+    {
+        $threshold = config()->float('intelligence.recommendations.internal_feature_usd', 20);
+        $cheapest = $this->cheapestEverydayModel();
+
+        if ($cheapest === null) {
+            return [];
+        }
+
+        $tiers = [];
+
+        foreach (ModelRoute::query()->with('modelCatalog')->get() as $route) {
+            $tiers["{$route->execution_provider}:{$route->execution_model_id}"] = $route->modelCatalog->cost_tier ?? 1;
+        }
+
+        $rows = AiCallEvent::query()->toBase()->where('occurred_at', '>=', now()->subDays(7))->whereNotIn('feature', self::MEMBER_FEATURES)->where('own_key', false)
+            ->selectRaw('feature, provider, model, sum(provider_cost_usd) as cost, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens')
+            ->groupBy('feature', 'provider', 'model')->get();
+        $created = [];
+
+        foreach ($rows as $row) {
+            $route = Cast::string($row->provider).':'.Cast::string($row->model);
+            $cost = Cast::float($row->cost);
+
+            if (($tiers[$route] ?? 1) < 2 || $cost < $threshold) {
+                continue;
+            }
+
+            $saving = max(0, $cost - (Cast::int($row->input_tokens) / 1_000_000 * $cheapest['input'] + Cast::int($row->output_tokens) / 1_000_000 * $cheapest['output']));
+            $feature = Cast::string($row->feature);
+            $created[] = $this->put("internal_feature:{$feature}:{$route}", 'internal_feature', sprintf('The %s feature spent $%.2f this week on a premium model', str_replace('_', ' ', $feature), $cost), sprintf('Moving it to %s would have cost about $%.2f less. Try it on the routing simulator and the agent tests before switching.', $cheapest['label'], $saving), ['feature' => $feature, 'route' => $route, 'cost_usd' => round($cost, 2), 'saving_usd' => round($saving, 2), 'target' => $cheapest['label']]);
+        }
+
+        return $created;
+    }
+
+    /**
+     * Suggest prompt caching for models that read a lot of input but little of it from the cache.
+     *
+     * @return list<?string>
+     */
+    private function promptCache(): array
+    {
+        $minimum = config()->float('intelligence.recommendations.cache_hit_rate', 0.1);
+        $rows = AiCallEvent::query()->toBase()->where('occurred_at', '>=', now()->subDays(7))->where('own_key', false)
+            ->selectRaw('provider, model, sum(input_tokens) as input_tokens, sum(cache_read_tokens) as cache_read_tokens, sum(provider_cost_usd) as cost')
+            ->groupBy('provider', 'model')->get();
+        $created = [];
+
+        foreach ($rows as $row) {
+            $input = Cast::int($row->input_tokens);
+            $rate = $input > 0 ? Cast::int($row->cache_read_tokens) / $input : 0.0;
+            $cost = Cast::float($row->cost);
+
+            if ($input < 5_000_000 || $rate >= $minimum || $cost < 5) {
+                continue;
+            }
+
+            $route = Cast::string($row->provider).':'.Cast::string($row->model);
+            $created[] = $this->put("prompt_cache:{$route}", 'prompt_cache', sprintf('%s serves only %d%% of input from the prompt cache', $route, round($rate * 100)), sprintf('It read %s input tokens this week for $%.2f. Caching instructions and tool definitions usually cuts input cost by half or more on agent loops.', number_format($input), $cost), ['route' => $route, 'input_tokens' => $input, 'cache_hit_rate' => round($rate, 4), 'cost_usd' => round($cost, 2)]);
+        }
+
+        return $created;
+    }
+
+    /**
+     * Get the cheapest active everyday model (cost tier 1) the platform has a price for.
+     *
+     * @return ?array{label: string, input: float, output: float}
+     */
+    private function cheapestEverydayModel(): ?array
+    {
+        $best = null;
+
+        foreach (ModelRoute::query()->where('is_enabled', true)->whereHas('modelCatalog', fn ($query) => $query->where('is_active', true)->where('cost_tier', 1))->with('modelCatalog')->get() as $route) {
+            $rates = $this->prices->for($route->execution_provider, $route->execution_model_id);
+
+            if ($rates === null) {
+                continue;
+            }
+
+            if ($best === null || $rates->input * 3 + $rates->output < $best['input'] * 3 + $best['output']) {
+                $best = ['label' => $route->modelCatalog->display_name, 'input' => $rates->input, 'output' => $rates->output];
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Limit a money-losing model to the cheapest plan it still pays on.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws AdminRefused
+     */
+    private function limitModel(SuperAdmin $actor, array $data, string $reason): void
+    {
+        $profitable = array_values(array_filter(Cast::rows($data['plans'] ?? []), fn (array $plan): bool => Cast::float($plan['margin_usd'] ?? -1) >= 0));
+        usort($profitable, fn (array $a, array $b): int => Cast::float($a['revenue_usd'] ?? 0) <=> Cast::float($b['revenue_usd'] ?? 0));
+        $plan = Plan::query()->where('slug', Cast::string($profitable[0]['plan'] ?? ''))->first();
+
+        if (! $plan instanceof Plan) {
+            throw new AdminRefused('No plan pays for this model; reprice it instead.', 409);
+        }
+
+        $this->models->update($actor, ModelCatalog::query()->where('slug', Cast::string($data['slug'] ?? ''))->firstOrFail(), ['min_plan_id' => $plan->id], $reason);
     }
 
     /** Turn a failing route off. */
