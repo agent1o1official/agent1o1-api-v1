@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Events\Pages;
 
 use App\Models\Pages\Page;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -52,6 +53,6 @@ final class PageActivity implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return $this->data;
+        return PayloadSize::fit($this->data);
     }
 }

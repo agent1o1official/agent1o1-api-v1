@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Events\Notifications;
 
+use App\Concerns\BroadcastsReliably;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -16,6 +17,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 final class AnnouncementsChanged implements ShouldBroadcast
 {
+    use BroadcastsReliably;
     use Dispatchable, InteractsWithSockets;
 
     /** The channel every signed-in member listens on. */

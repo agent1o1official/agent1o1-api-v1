@@ -198,13 +198,16 @@ use App\Services\Billing\PlanLimits;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Knowledge\KnowledgePersonalData;
 use App\Services\Notifications\NotificationPersonalData;
+use App\Services\Realtime\ResilientBroadcastManager;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Auth\Notifications\VerifyEmail as VerifyEmailNotification;
+use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\CanResetPassword;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -232,7 +235,7 @@ class AppServiceProvider extends ServiceProvider
             $data->register($this->app->make(KnowledgePersonalData::class));
         });
 
-        //
+        $this->app->extend(BroadcastManager::class, fn (BroadcastManager $manager, Application $app): BroadcastManager => new ResilientBroadcastManager($app));
     }
 
     /**

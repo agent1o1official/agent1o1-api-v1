@@ -6,6 +6,7 @@ namespace App\Events\Runtime;
 
 use App\Contracts\Runtime\SessionHost;
 use App\Models\Runtime\Turn;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -71,6 +72,6 @@ final class TurnActivity implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return ['turn_id' => $this->turnId, 'session_id' => $this->sessionId, 'seq' => $this->seq, ...$this->payload];
+        return PayloadSize::fit(['turn_id' => $this->turnId, 'session_id' => $this->sessionId, 'seq' => $this->seq, ...$this->payload]);
     }
 }

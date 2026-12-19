@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Events\Runs;
 
+use App\Concerns\BroadcastsReliably;
 use App\Models\Runs\NodeRun;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -14,6 +16,7 @@ use Illuminate\Support\Str;
 /** A step started, moved on or finished; the run screen updates from it. */
 final class NodeRunStateChanged implements ShouldBroadcast
 {
+    use BroadcastsReliably;
     use Dispatchable;
     use InteractsWithSockets;
 
@@ -24,8 +27,12 @@ final class NodeRunStateChanged implements ShouldBroadcast
 
     public string $channel;
 
+    /** When the change happened, in milliseconds, so a late retry can be told from a newer event. */
+    public int $emittedAt;
+
     public function __construct(NodeRun $nodeRun)
     {
+        $this->emittedAt = (int) (microtime(true) * 1000);
         $this->channel = "workspaces.{$nodeRun->run->workspace_id}.runs.{$nodeRun->run_id}";
         $this->nodeRun = [
             'id' => $nodeRun->id,
@@ -63,6 +70,6 @@ final class NodeRunStateChanged implements ShouldBroadcast
      */
     public function broadcastWith(): array
     {
-        return $this->nodeRun;
+        return PayloadSize::fit([...$this->nodeRun, 'emitted_at' => $this->emittedAt]);
     }
 }

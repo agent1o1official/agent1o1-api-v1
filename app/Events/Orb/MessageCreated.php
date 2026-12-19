@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Events\Orb;
 
 use App\Models\Orb\Message;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -63,6 +64,6 @@ final class MessageCreated implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return $this->message;
+        return PayloadSize::fit($this->message);
     }
 }

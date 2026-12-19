@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Events\Runs;
 
+use App\Concerns\BroadcastsReliably;
 use App\Models\Runs\Run;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -14,6 +16,7 @@ use Illuminate\Support\Str;
 /** A run started, moved on or finished; live run lists and the run screen update from it. */
 final class RunStateChanged implements ShouldBroadcast
 {
+    use BroadcastsReliably;
     use Dispatchable;
     use InteractsWithSockets;
 
@@ -26,10 +29,14 @@ final class RunStateChanged implements ShouldBroadcast
 
     public string $runId;
 
+    /** When the change happened, in milliseconds, so a late retry can be told from a newer event. */
+    public int $emittedAt;
+
     public function __construct(Run $run)
     {
         $this->workspaceId = $run->workspace_id;
         $this->runId = $run->id;
+        $this->emittedAt = (int) (microtime(true) * 1000);
         $this->run = [
             'id' => $run->id,
             'workflow_id' => $run->workflow_id,
@@ -65,6 +72,6 @@ final class RunStateChanged implements ShouldBroadcast
      */
     public function broadcastWith(): array
     {
-        return $this->run;
+        return PayloadSize::fit([...$this->run, 'emitted_at' => $this->emittedAt]);
     }
 }

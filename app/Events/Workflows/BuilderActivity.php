@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Events\Workflows;
 
 use App\Models\Workflows\WorkflowBuilderSession;
+use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -76,6 +77,6 @@ final class BuilderActivity implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return ['session_id' => $this->sessionId, 'message_id' => $this->messageId, 'seq' => $this->seq, ...$this->payload];
+        return PayloadSize::fit(['session_id' => $this->sessionId, 'message_id' => $this->messageId, 'seq' => $this->seq, ...$this->payload]);
     }
 }
