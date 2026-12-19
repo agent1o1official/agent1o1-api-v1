@@ -143,7 +143,7 @@ it('reads a whole earlier chat of the person\'s by its id, and nobody else\'s', 
     RuntimeAgent::fake([new ToolCall('r1', 'read_past_chat', ['chat_id' => $earlier['id']]), new ToolCall('r2', 'read_past_chat', ['chat_id' => $stranger->id]), 'Pune.']);
     talk($this, $agent, 'Where was the launch?');
 
-    $results = ToolCallRecord::query()->orderBy('created_at')->get()->map(fn (ToolCallRecord $record): string => (string) $record->getAttribute('result'));
+    $results = ToolCallRecord::query()->oldest()->get()->map(fn (ToolCallRecord $record): string => (string) $record->getAttribute('result'));
     expect($results[0])->toContain('venue is Pune')->toContain('Noted: the launch is in May.')
         ->and($results[1])->toBe('No earlier chat of yours with this person has that id.');
 });
