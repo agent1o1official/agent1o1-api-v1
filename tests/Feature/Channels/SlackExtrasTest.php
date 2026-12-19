@@ -227,6 +227,23 @@ it('lets a member decide an agent\'s held action from the Slack thread, once the
         ->and(FakeActionTool::$ran)->toHaveCount(1);
 });
 
+it('points to the app for an agent\'s held action when the account doesn\'t allow chat approvals', function (): void {
+    resolve(ToolRegistry::class)->register(new class implements ToolSource
+    {
+        public function tools(Turn $turn): array
+        {
+            return [new FakeActionTool('send_note')];
+        }
+    });
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['text' => 'hi']), 'Waiting for approval.']);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> send the note']);
+
+    $card = collect(slackCalls('chat.postMessage'))->first(fn (array $call): bool => str_starts_with($call['text'], 'Approval needed'));
+    expect($card['text'])->toContain('Approve or decline in the app: ')->toContain("/{$this->workspace->id}/approvals")
+        ->and(json_encode($card['blocks'] ?? []))->not->toContain('agent:approve:');
+});
+
 it('lets a second agent answer only in the channels it is given, with the default one everywhere else', function (): void {
     RuntimeAgent::fake(['From support.', 'From sales.']);
     $deploy = fn (array $body) => $this->postJson("{$this->api}/agents/{$this->agents[1]->id}/deployments", ['channel_account_id' => $this->account->id, ...$body]);

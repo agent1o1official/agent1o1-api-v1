@@ -29,7 +29,7 @@ final class UpdateChannelAccountRequest extends FormRequest
             'template_name' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
             'template_language' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:15', 'regex:/^[a-z]{2,3}(_[A-Z]{2})?$/'],
             'answers_groups' => [$this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
-            'allow_chat_approvals' => [$this->isKind(ChannelKind::Slack) || $this->isKind(ChannelKind::Teams) || $this->isKind(ChannelKind::Discord) ? 'sometimes' : 'prohibited', 'boolean:strict'],
+            'allow_chat_approvals' => [$this->isKind(ChannelKind::Slack) || $this->isKind(ChannelKind::Teams) || $this->isKind(ChannelKind::Discord) || $this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
         ];
     }
 

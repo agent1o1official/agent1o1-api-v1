@@ -11,6 +11,7 @@ use App\Data\Channels\OutgoingMessage;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Channels\ChannelKind;
+use App\Enums\Notifications\NotificationType;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Models\Agents\AgentConversation;
 use App\Models\Approvals\Approval;
@@ -20,20 +21,23 @@ use App\Models\Channels\ChannelMessage;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
 use App\Services\Channels\ChannelOutbox;
+use App\Services\Notifications\NotificationLinks;
 use Illuminate\Support\Str;
 
 /**
- * Approve or reject an agent's held action from the Slack, Teams or Discord conversation it came from.
+ * Approve or reject an agent's held action from the Slack, Teams, Discord or Telegram conversation it came from.
  *
  * Only accounts that allow chat approvals get the card, and only a member
  * who may decide the approval can press its buttons; for anyone else a press
- * changes nothing and they are told so.
+ * changes nothing and they are told so. Every other conversation is told an
+ * approval is waiting, with a link to decide it in the app.
  */
 final readonly class ChatApprovals
 {
     public const string SETTING = 'allow_chat_approvals';
 
-    private const array KINDS = [ChannelKind::Slack, ChannelKind::Teams, ChannelKind::Discord];
+    /** The services whose button presses say for sure who pressed them. */
+    public const array KINDS = [ChannelKind::Slack, ChannelKind::Teams, ChannelKind::Discord, ChannelKind::Telegram];
 
     private const int CONTENT_CHARS = 600;
 
@@ -57,7 +61,7 @@ final readonly class ChatApprovals
     {
         $channel = $approval->source === ApprovalSource::AgentAction ? $this->channelFor($approval) : null;
 
-        if (! $channel instanceof ChannelConversation || ! in_array($channel->account->kind, self::KINDS, true) || ($channel->account->settings[self::SETTING] ?? false) !== true) {
+        if (! $channel instanceof ChannelConversation) {
             return;
         }
 
@@ -66,6 +70,13 @@ final readonly class ChatApprovals
             $approval->summary,
             blank($approval->content_preview) ? null : "\n".Str::limit((string) $approval->content_preview, self::CONTENT_CHARS),
         ]);
+
+        if (! in_array($channel->account->kind, self::KINDS, true) || ($channel->account->settings[self::SETTING] ?? false) !== true) {
+            $link = NotificationLinks::absolute(NotificationType::AgentActionApprovalRequested->actionPath($approval->workspace_id, []));
+            $this->outbox->send($channel, new OutgoingMessage(implode("\n", [...$lines, '', "Approve or decline in the app: {$link}"])), "agent-approval:{$approval->id}");
+
+            return;
+        }
 
         $this->outbox->send($channel, new OutgoingMessage(implode("\n", $lines), [
             new Button(self::buttonId(true, $approval->id), 'Approve'),
