@@ -8,8 +8,9 @@ use App\Actions\Workspaces\RecordAuditEvent;
 use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\ConnectorCredential;
+use Carbon\CarbonImmutable;
 
-/** Rename a connected account, or replace its typed-in key or login. */
+/** Rename a connected account, replace its typed-in key or login, or set when it runs out. */
 final readonly class UpdateConnectedAccount
 {
     public function __construct(
@@ -23,7 +24,7 @@ final readonly class UpdateConnectedAccount
      *
      * @throws ConnectorFailed
      */
-    public function handle(ConnectorCredential $credential, ?string $name, ?array $data): ConnectorCredential
+    public function handle(ConnectorCredential $credential, ?string $name, ?array $data, bool $changesExpiry = false, ?CarbonImmutable $expiresAt = null): ConnectorCredential
     {
         if ($data !== null) {
             $missing = $credential->connector->missingFields($data);
@@ -33,9 +34,12 @@ final readonly class UpdateConnectedAccount
             }
         }
 
-        $credential->update(array_filter(['name' => $name, 'data' => $data], fn (mixed $value): bool => $value !== null));
+        $credential->update([
+            ...array_filter(['name' => $name, 'data' => $data], fn (mixed $value): bool => $value !== null),
+            ...($changesExpiry ? ['expires_at' => $expiresAt] : []),
+        ]);
 
-        $this->recordAuditEvent->handle($credential->workspace, AuditAction::ConnectorCredentialUpdated, $credential, ['fields' => array_keys(array_filter(['name' => $name, 'data' => $data]))]);
+        $this->recordAuditEvent->handle($credential->workspace, AuditAction::ConnectorCredentialUpdated, $credential, ['fields' => [...array_keys(array_filter(['name' => $name, 'data' => $data])), ...($changesExpiry ? ['expires_at'] : [])]]);
 
         return $credential;
     }

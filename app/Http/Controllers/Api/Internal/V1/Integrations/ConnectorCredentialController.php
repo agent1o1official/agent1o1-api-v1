@@ -59,6 +59,7 @@ final class ConnectorCredentialController extends Controller
             $request->accountData(),
             $request->enum('scope', ConnectorCredentialScope::class) ?? ConnectorCredentialScope::Team,
             $request->boolean('is_default'),
+            $request->filled('expires_at') ? $request->date('expires_at')?->toImmutable() : null,
         );
 
         return ApiResponse::created(['connector_credential' => ConnectorCredentialResource::make($credential->load('connector'))], 'Connector credential created.');
@@ -80,7 +81,13 @@ final class ConnectorCredentialController extends Controller
             }
         }
 
-        $credential = $updateConnectedAccount->handle($connectorCredential, $request->has('name') ? $request->string('name')->toString() : null, $data);
+        $credential = $updateConnectedAccount->handle(
+            $connectorCredential,
+            $request->has('name') ? $request->string('name')->toString() : null,
+            $data,
+            $request->has('expires_at'),
+            $request->filled('expires_at') ? $request->date('expires_at')?->toImmutable() : null,
+        );
 
         return ApiResponse::success(['connector_credential' => ConnectorCredentialResource::make($credential->load('connector'))], 'Connector credential updated.');
     }

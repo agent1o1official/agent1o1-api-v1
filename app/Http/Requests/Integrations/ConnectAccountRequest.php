@@ -26,6 +26,7 @@ final class ConnectAccountRequest extends FormRequest
             'data' => ['present', 'array'],
             'scope' => ['sometimes', Rule::enum(ConnectorCredentialScope::class)],
             'is_default' => ['sometimes', 'boolean'],
+            'expires_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 

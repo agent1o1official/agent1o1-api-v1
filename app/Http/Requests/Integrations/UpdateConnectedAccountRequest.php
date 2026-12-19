@@ -7,7 +7,7 @@ namespace App\Http\Requests\Integrations;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Validate a renamed account, or its replaced keys. */
+/** Validate a renamed account, its replaced keys, or when it runs out. */
 final class UpdateConnectedAccountRequest extends FormRequest
 {
     /**
@@ -20,6 +20,7 @@ final class UpdateConnectedAccountRequest extends FormRequest
         return [
             'name' => ['sometimes', 'string', 'max:255'],
             'data' => ['sometimes', 'array'],
+            'expires_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

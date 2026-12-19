@@ -13,6 +13,7 @@ use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 
 /** Connect an app account with a key, token or login typed in; OAuth apps connect through StartOAuthConnection. */
 final readonly class ConnectAccount
@@ -28,7 +29,7 @@ final readonly class ConnectAccount
      *
      * @throws ConnectorFailed
      */
-    public function handle(Workspace $workspace, ?User $user, Connector $connector, string $name, array $data, ConnectorCredentialScope $scope, bool $makeDefault = false): ConnectorCredential
+    public function handle(Workspace $workspace, ?User $user, Connector $connector, string $name, array $data, ConnectorCredentialScope $scope, bool $makeDefault = false, ?CarbonImmutable $expiresAt = null): ConnectorCredential
     {
         if ($connector->isOAuth()) {
             throw new ConnectorFailed("{$connector->name} connects through OAuth: use the connect button instead.");
@@ -47,6 +48,7 @@ final readonly class ConnectAccount
             'name' => $name,
             'scope' => $scope,
             'data' => $data,
+            'expires_at' => $expiresAt,
         ]);
 
         if ($makeDefault) {

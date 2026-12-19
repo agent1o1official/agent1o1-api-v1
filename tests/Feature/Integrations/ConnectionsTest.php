@@ -61,6 +61,22 @@ it('connects an account with a key, and never shows the key', function (): void 
     expect(ConnectorCredential::query()->sole()->data)->toBe(['api_key' => 'key_123']);
 });
 
+it('lets a typed-in account say when it runs out, and change or clear that later', function (): void {
+    $connector = Connector::factory()->create();
+
+    $id = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials", ['connector_id' => $connector->id, 'name' => 'Main', 'data' => ['api_key' => 'key_123'], 'expires_at' => '2027-03-01T00:00:00Z'])
+        ->assertCreated()
+        ->json('data.connector_credential.id');
+
+    expect(ConnectorCredential::query()->findOrFail($id)->expires_at?->toDateString())->toBe('2027-03-01');
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$id}", ['name' => 'Renamed'])->assertOk();
+    expect(ConnectorCredential::query()->findOrFail($id)->expires_at?->toDateString())->toBe('2027-03-01');
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$id}", ['expires_at' => null])->assertOk();
+    expect(ConnectorCredential::query()->findOrFail($id)->expires_at)->toBeNull();
+});
+
 it("keeps someone's personal account out of everyone else's sight", function (): void {
     $connector = Connector::factory()->create();
     $member = User::factory()->create();
