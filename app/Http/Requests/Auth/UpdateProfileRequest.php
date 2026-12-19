@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests\Auth;
 
 use App\Models\Auth\User;
+use App\Services\Auth\Timezones;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,7 +20,7 @@ final class UpdateProfileRequest extends FormRequest
      *
      * An email waiting on another account's confirmation counts as taken, so two accounts never race for one address.
      *
-     * @return array<string, array<int, ValidationRule|Unique|string>>
+     * @return array<string, array<int, ValidationRule|Unique|Closure|string>>
      */
     public function rules(): array
     {
@@ -31,6 +33,11 @@ final class UpdateProfileRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($userId),
                 Rule::unique('users', 'pending_email')->ignore($userId),
             ],
+            'timezone' => ['sometimes', 'nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+                if ($value !== null && Timezones::canonical($value) === null) {
+                    $fail('The timezone is not valid.');
+                }
+            }],
         ];
     }
 

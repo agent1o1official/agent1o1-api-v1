@@ -22,6 +22,7 @@ final class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'timezone' => $this->timezone,
             'email_verified_at' => $this->email_verified_at,
             'pending_email' => $this->pending_email,
             'two_factor_enabled' => $this->hasTwoFactorEnabled(),

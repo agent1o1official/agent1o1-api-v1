@@ -79,7 +79,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         $acting = "\n\n{$this->actions->mode($agent, AgentPolicy::for($session->workspace_id))->note()}".($this->isTesting($agent, $session) ? ' This is a test run: actions are only simulated and nothing is really sent or changed. Say so when you report what you did.' : '');
         $customer = $this->customerNote($session);
 
-        return "You are {$agent->name}".($agent->description === null ? '' : ", {$agent->description}").'. Today is '.now($session->workspace->timezone ?? 'UTC')->format('l j F Y').'.'
+        return "You are {$agent->name}".($agent->description === null ? '' : ", {$agent->description}").'. Today is '.now($session->user?->timezoneIn($session->workspace) ?? $session->workspace->timezone ?? 'UTC')->format('l j F Y').'.'
             .($agent->instructions === null ? '' : "\n\n{$agent->instructions}")
             .$acting
             .$customer

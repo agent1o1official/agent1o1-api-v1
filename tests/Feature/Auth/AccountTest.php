@@ -72,6 +72,20 @@ it('shows and renames the signed-in user', function (): void {
         ->assertJsonPath('data.user.name', 'Ada Lovelace');
 });
 
+it('keeps a timezone of the user\'s own, falling back to the workspace\'s', function (): void {
+    $workspace = Workspace::factory()->create(['timezone' => 'Europe/London']);
+    Passport::actingAs($user = $workspace->owner);
+
+    expect($user->timezoneIn($workspace))->toBe('Europe/London');
+
+    $this->patchJson('/api/v1/user', ['timezone' => 'Mars/Olympus'])->assertJsonValidationErrors('timezone');
+    $this->patchJson('/api/v1/user', ['timezone' => 'Asia/Kolkata'])->assertOk()->assertJsonPath('data.user.timezone', 'Asia/Kolkata');
+    expect($user->fresh()?->timezoneIn($workspace))->toBe('Asia/Kolkata');
+
+    $this->patchJson('/api/v1/user', ['name' => 'Ada'])->assertOk()->assertJsonPath('data.user.timezone', 'Asia/Kolkata');
+    $this->patchJson('/api/v1/user', ['timezone' => null])->assertOk()->assertJsonPath('data.user.timezone', null);
+});
+
 it('keeps a new email pending until the new mailbox confirms it', function (): void {
     Passport::actingAs($user = User::factory()->create(['email' => 'ada@example.com']));
 

@@ -65,7 +65,7 @@ final readonly class MeetingPreparer
             return null;
         }
 
-        $timezone = $task->workspace->timezone ?? 'UTC';
+        $timezone = $task->user->timezoneIn($task->workspace);
         $run = $this->run->handle($task, 'schedule', ['meeting' => $meeting->title, 'starts_at' => $meeting->startsAt->toIso8601String()], "Prepare me for this meeting.\n\n{$meeting->describe($timezone)}");
         $prep->update(['run_id' => $run->id]);
 

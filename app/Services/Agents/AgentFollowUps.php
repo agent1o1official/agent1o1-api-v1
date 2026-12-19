@@ -27,7 +27,7 @@ final readonly class AgentFollowUps
     /** Schedule one, getting what to tell the model. */
     public function schedule(AgentConversation $conversation, string $title, string $task, string $runAt, string $cron): string
     {
-        $timezone = $conversation->workspace->timezone ?? 'UTC';
+        $timezone = $conversation->user?->timezoneIn($conversation->workspace) ?? $conversation->workspace->timezone ?? 'UTC';
 
         if (trim($task) === '' || ($runAt === '') === ($cron === '')) {
             return 'Say what to do, and give either run_at or cron.';

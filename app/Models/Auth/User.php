@@ -6,6 +6,7 @@ namespace App\Models\Auth;
 
 use App\Models\Notifications\InboxNotification;
 use App\Models\Workspaces\Workspace;
+use App\Services\Auth\Timezones;
 use Database\Factories\Auth\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,8 +28,9 @@ use Override;
  * A person who signs in to Agent1o1.
  *
  * @property ?list<string> $two_factor_recovery_codes
+ * @property ?string $timezone their own timezone, instead of the workspace's
  */
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'timezone'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
 {
@@ -52,7 +54,14 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'suspended_reason' => null,
         'current_workspace_id' => null,
         'free_workspace_id' => null,
+        'timezone' => null,
     ];
+
+    /** Get the timezone to show them times in: their own, else the workspace's. */
+    public function timezoneIn(?Workspace $workspace): string
+    {
+        return $this->timezone ?? $workspace->timezone ?? Timezones::DEFAULT;
+    }
 
     /** Store and match emails in one spelling. */
     public static function normalizeEmail(string $email): string

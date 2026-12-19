@@ -279,9 +279,9 @@ final readonly class OrbHost implements ContinuesLongWork, DecidesInBackground, 
         return "\nThis chat is the task below; work on it and update it as you go. Your last reply each time it runs is what {$member} gets in their main chat, so make it complete on its own. When a one-off task is finished, mark it done.\n".resolve(TaskSummary::class)->full($task).$quiet;
     }
 
-    /** Get today's date in the workspace's time zone. */
+    /** Get today's date in the member's time zone, else the workspace's. */
     private function today(Session $session): string
     {
-        return now($session->workspace->timezone ?? 'UTC')->format('l j F Y');
+        return now($session->user?->timezoneIn($session->workspace) ?? $session->workspace->timezone ?? 'UTC')->format('l j F Y');
     }
 }

@@ -36,6 +36,8 @@ final class ProfileController extends Controller
             $user,
             name: $request->has('name') ? $request->string('name')->toString() : null,
             email: is_string($email) ? $email : null,
+            changesTimezone: $request->has('timezone'),
+            timezone: $request->filled('timezone') ? $request->string('timezone')->toString() : null,
         );
 
         return ApiResponse::success(
