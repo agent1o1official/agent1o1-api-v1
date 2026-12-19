@@ -127,3 +127,12 @@ it('refuses to start past a spend limit, counting what calls on platform keys co
 
     expect(fn () => resolve(CostGuard::class)->assertCanStart($this->workspace))->toThrow(CostLimitReached::class, 'very high demand');
 });
+
+it('keeps the platform\'s own key out of a failed call\'s stored error, even when it isn\'t key-shaped', function (): void {
+    config()->set('ai.providers.anthropic.key', 'plainplatformsecret42');
+    Http::fake(['api.anthropic.com/*' => Http::response(['type' => 'error', 'error' => ['type' => 'authentication_error', 'message' => 'Bad credential plainplatformsecret42']], 401)]);
+
+    rescue(fn (): AiCallOutcome => askClaude($this->workspace), report: false);
+
+    expect(AiCallEvent::query()->sole()->error_message)->not->toBeNull()->not->toContain('plainplatformsecret42');
+});

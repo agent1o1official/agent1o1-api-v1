@@ -11,6 +11,7 @@ use App\Models\Ai\AiCallEvent;
 use App\Services\Ai\Calls\AiCallContext;
 use App\Services\Ai\Routing\KeyRegistry;
 use App\Services\Ai\Usage\CreditMeter;
+use App\Services\Integrations\Secrets\PlatformSecrets;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Providers\Provider;
@@ -41,6 +42,7 @@ final readonly class RecordAiCalls
     public function __construct(
         private AiCallContext $context,
         private CreditMeter $meter,
+        private PlatformSecrets $secrets,
     ) {}
 
     /** Log the call an event reports. */
@@ -200,7 +202,7 @@ final readonly class RecordAiCalls
      */
     private function error(Throwable $exception): array
     {
-        $message = (string) preg_replace('/\b(sk|pk|rk|key|token|Bearer)([-_ :=]+)[A-Za-z0-9._\-]{8,}/i', '$1$2[redacted]', $exception->getMessage());
+        $message = (string) preg_replace('/\b(sk|pk|rk|key|token|Bearer)([-_ :=]+)[A-Za-z0-9._\-]{8,}/i', '$1$2[redacted]', $this->secrets->redact($exception->getMessage()));
 
         return ['error_class' => $exception::class, 'error_message' => Str::limit($message, 490)];
     }
