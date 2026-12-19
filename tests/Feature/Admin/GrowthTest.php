@@ -3,15 +3,20 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Auth\AuthEvent;
+use App\Enums\Notifications\NotificationType;
 use App\Events\Notifications\AnnouncementsChanged;
 use App\Models\Admin\BroadcastCampaign;
+use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Notifications\ChangelogEntry;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\BroadcastMessage;
+use App\Services\Notifications\InboxChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
@@ -84,6 +89,59 @@ it('stops a campaign for the day at the daily limit and carries on later', funct
     $this->artisan('super-admin:growth-due')->assertSuccessful();
     Notification::assertSentTimes(BroadcastMessage::class, 3);
     expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sent');
+});
+
+it('sends a campaign only by its channel, skipping people who opted out of marketing and, by email, unverified addresses', function (): void {
+    Notification::fake();
+    $optedOut = User::factory()->create(['marketing_opted_out_at' => now()]);
+    $unverified = User::factory()->unverified()->create();
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Tips', 'subject' => 'Five tips', 'body' => 'A long article.', 'channel' => 'in_app', 'notification_summary' => 'Five quick tips'], $this->headers)->assertCreated()->json('data.id');
+
+    expect($this->getJson("/api/super-admin/v1/broadcasts/{$id}/preview", $this->headers)->json('data.count'))->toBe(2);
+    $this->postJson("/api/super-admin/v1/broadcasts/{$id}/start", stepUp($this->admin, ['expected_count' => 2]), $this->headers)->assertOk();
+
+    Notification::assertSentTo($this->member, BroadcastMessage::class, fn (BroadcastMessage $message, array $channels): bool => $channels === [InboxChannel::class] && $message->toInbox($this->member)['body'] === 'Five quick tips');
+    Notification::assertSentTo($unverified, BroadcastMessage::class);
+    Notification::assertNotSentTo($optedOut, BroadcastMessage::class);
+
+    $email = BroadcastCampaign::query()->create(['name' => 'Mail', 'subject' => 'News', 'body' => 'News.', 'category' => 'marketing', 'channel' => 'email']);
+    expect(new BroadcastMessage($email)->via($unverified))->toBe([])
+        ->and(new BroadcastMessage($email)->via($this->member))->toBe(['mail']);
+});
+
+it('reaches only people with no sign-in and no run for the inactive days asked', function (): void {
+    $quiet = User::factory()->create(['created_at' => now()->subDays(60)]);
+    $this->member->forceFill(['created_at' => now()->subDays(60)])->save();
+    AuthEventLog::query()->create(['user_id' => $this->member->id, 'email' => $this->member->email, 'event' => AuthEvent::LoggedIn]);
+    $id = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Miss you', 'subject' => 'Come back', 'body' => 'Hi.', 'audience' => ['inactive_days' => 30]], $this->headers)->assertCreated()->json('data.id');
+
+    $this->getJson("/api/super-admin/v1/broadcasts/{$id}/preview", $this->headers)->assertOk()
+        ->assertJsonPath('data.count', 1)
+        ->assertJsonPath('data.sample.0.id', $quiet->id);
+});
+
+it('picks a campaign up again when its worker died mid-send', function (): void {
+    Notification::fake();
+    $campaign = BroadcastCampaign::query()->create(['name' => 'Launch', 'subject' => 'Orb', 'body' => 'Hi.', 'category' => 'marketing', 'status' => 'sending']);
+    $campaign->getConnection()->table('broadcast_recipients')->insert([
+        ['id' => (string) Str::uuid7(), 'campaign_id' => $campaign->id, 'user_id' => $this->member->id, 'status' => 'sending', 'created_at' => now(), 'updated_at' => now()],
+    ]);
+
+    $this->travel(20)->minutes();
+    $this->artisan('super-admin:growth-due')->assertSuccessful();
+
+    Notification::assertSentTo($this->member, BroadcastMessage::class);
+    expect($campaign->refresh()->status)->toBe('sent');
+});
+
+it('lets a member switch marketing off everywhere, and leaving product news by email does too', function (): void {
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/communication-preferences')->assertOk()->assertJsonPath('data.marketing', true);
+    $this->patchJson('/api/v1/communication-preferences', ['marketing' => false])->assertOk()->assertJsonPath('data.marketing', false);
+    $this->patchJson('/api/v1/communication-preferences', ['marketing' => true])->assertOk()->assertJsonPath('data.marketing', true);
+
+    $this->post(URL::signedRoute('internal.notifications.unsubscribe', ['user' => $this->member->id, 'event' => NotificationType::ProductNews->value]))->assertOk();
+    expect($this->member->refresh()->marketing_opted_out_at)->not->toBeNull();
 });
 
 it('writes a campaign email from Markdown in the branded layout, dropping raw HTML', function (): void {

@@ -85,7 +85,7 @@ class AdminRequest extends FormRequest
     protected function audienceRules(): array
     {
         return [
-            'audience' => ['sometimes', 'nullable', 'array:plans,roles,workspace_ids,user_ids'],
+            'audience' => ['sometimes', 'nullable', 'array:plans,roles,workspace_ids,user_ids,inactive_days'],
             'audience.plans' => ['sometimes', 'array'],
             'audience.plans.*' => ['string', Rule::exists('plans', 'slug')],
             'audience.roles' => ['sometimes', Rule::in(['owners', 'all'])],
@@ -93,6 +93,7 @@ class AdminRequest extends FormRequest
             'audience.workspace_ids.*' => ['uuid'],
             'audience.user_ids' => ['sometimes', 'array', 'max:1000'],
             'audience.user_ids.*' => ['uuid'],
+            'audience.inactive_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
         ];
     }
 }

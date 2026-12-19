@@ -65,9 +65,18 @@ final class SendBroadcastJob implements ShouldQueue
 
             $user = User::query()->whereKey(Cast::string($recipient->getAttribute('user_id')))->first();
 
+            $message = new BroadcastMessage($campaign);
+
+            if (! $user instanceof User || $message->via($user) === []) {
+                $recipient->update(['status' => 'skipped']);
+                $campaign->increment('skipped_count');
+
+                continue;
+            }
+
             try {
-                $user?->notify(new BroadcastMessage($campaign));
-                $recipient->update(['status' => $user instanceof User ? 'sent' : 'skipped', 'sent_at' => now()]);
+                $user->notify($message);
+                $recipient->update(['status' => 'sent', 'sent_at' => now()]);
                 $campaign->increment('sent_count');
             } catch (Throwable $e) {
                 $recipient->update(['status' => 'failed', 'error' => Str::limit($e->getMessage(), 500, '')]);

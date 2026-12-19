@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogFeedController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogLatestMajorController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogReadController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\CommunicationPreferenceController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelSecretController;
@@ -56,6 +57,8 @@ Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->gr
 Route::middleware('auth:api')->group(function (): void {
     Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
     Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->whereUuid('announcement')->name('announcements.dismiss');
+    Route::get('communication-preferences', [CommunicationPreferenceController::class, 'show'])->name('communication-preferences.show');
+    Route::patch('communication-preferences', [CommunicationPreferenceController::class, 'update'])->name('communication-preferences.update');
     Route::get('changelog-reads', [ChangelogReadController::class, 'index'])->name('changelog.unread');
     Route::post('changelog-reads', [ChangelogReadController::class, 'store'])->name('changelog.read');
     Route::put('changelog-reads/{entry}', [ChangelogReadController::class, 'update'])->whereUuid('entry')->name('changelog.read-one');

@@ -108,7 +108,9 @@ return [
     |
     | `credit_grant_max` caps what one request may add to (or take from) a
     | workspace's top-up credits. The broadcast limits cap a campaign's
-    | recipients, emails per day and emails per second; 0 means no limit.
+    | recipients, emails per day and emails per second; 0 means no limit. A
+    | campaign that sent nothing for `broadcast_stalled_after_minutes` lost
+    | its worker and is picked up again.
     |
     */
 
@@ -117,6 +119,7 @@ return [
         'broadcast_max_recipients' => (int) env('SUPER_ADMIN_BROADCAST_MAX_RECIPIENTS', 50000),
         'broadcast_daily_limit' => (int) env('SUPER_ADMIN_BROADCAST_DAILY_LIMIT', 0),
         'broadcast_per_second' => (int) env('SUPER_ADMIN_BROADCAST_PER_SECOND', 0),
+        'broadcast_stalled_after_minutes' => (int) env('SUPER_ADMIN_BROADCAST_STALLED_AFTER_MINUTES', 15),
     ],
 
     /*

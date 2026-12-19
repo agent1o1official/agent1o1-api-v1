@@ -7,6 +7,7 @@ namespace App\Models\Auth;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Workspaces\Workspace;
 use App\Services\Auth\Timezones;
+use Carbon\CarbonImmutable;
 use Database\Factories\Auth\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -29,6 +30,7 @@ use Override;
  *
  * @property ?list<string> $two_factor_recovery_codes
  * @property ?string $timezone their own timezone, instead of the workspace's
+ * @property ?CarbonImmutable $marketing_opted_out_at when they asked for no marketing messages
  */
 #[Fillable(['name', 'email', 'password', 'timezone'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
@@ -55,6 +57,7 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'current_workspace_id' => null,
         'free_workspace_id' => null,
         'timezone' => null,
+        'marketing_opted_out_at' => null,
     ];
 
     /** Get the timezone to show them times in: their own, else the workspace's. */
@@ -184,6 +187,7 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
             'two_factor_confirmed_at' => 'datetime',
             'pending_email_requested_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'marketing_opted_out_at' => 'datetime',
             'onboarding_skipped_steps' => 'array',
             'onboarding_completed_at' => 'datetime',
             'onboarding_dismissed_at' => 'datetime',

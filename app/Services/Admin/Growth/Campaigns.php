@@ -15,6 +15,7 @@ use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Admin\Audit\AdminAudit;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Notifications\Audiences;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -37,7 +38,7 @@ final readonly class Campaigns
      */
     public function preview(BroadcastCampaign $campaign): array
     {
-        $query = $this->audiences->query($campaign->audience);
+        $query = $this->reach($campaign);
 
         return ['count' => (clone $query)->count(), 'sample' => array_values($query->limit(5)->get()->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email])->all())];
     }
@@ -66,7 +67,7 @@ final readonly class Campaigns
             throw new AdminRefused('Only a draft can be started.', 409);
         }
 
-        $count = $this->audiences->query($campaign->audience)->count();
+        $count = $this->reach($campaign)->count();
 
         if ($count !== $expectedCount) {
             throw new AdminRefused("The audience is now {$count} people, not {$expectedCount}. Preview it again.", 409, ['count' => $count]);
@@ -100,17 +101,32 @@ final readonly class Campaigns
         return $due->count();
     }
 
-    /** Carry on every campaign held at yesterday's daily limit, getting how many. */
+    /** Carry on every campaign held at yesterday's daily limit, or stalled because its worker died, getting how many. */
     public function resumeHeld(): int
     {
         $resumed = 0;
+        $stalledBefore = now()->subMinutes(max(1, config()->integer('super_admin_security.limits.broadcast_stalled_after_minutes', 15)));
 
-        foreach (BroadcastCampaign::query()->where('status', 'sending')->get(['id']) as $campaign) {
+        foreach (BroadcastCampaign::query()->where('status', 'sending')->get(['id', 'updated_at']) as $campaign) {
             $id = $campaign->id;
             $until = Cache::get(SendBroadcastJob::heldKey($id));
 
             if (is_int($until) && $until <= now()->getTimestamp()) {
                 Cache::forget(SendBroadcastJob::heldKey($id));
+                dispatch(new SendBroadcastJob($id));
+                $resumed++;
+
+                continue;
+            }
+
+            if ($until !== null || $campaign->updated_at === null || $campaign->updated_at->isAfter($stalledBefore)) {
+                continue;
+            }
+
+            BroadcastRecipient::query()->where('campaign_id', $id)->where('status', 'sending')->where('updated_at', '<', $stalledBefore)->update(['status' => 'pending']);
+
+            if (BroadcastRecipient::query()->where('campaign_id', $id)->where('status', 'pending')->exists()) {
+                $campaign->touch();
                 dispatch(new SendBroadcastJob($id));
                 $resumed++;
             }
@@ -178,10 +194,22 @@ final readonly class Campaigns
         return $count;
     }
 
+    /**
+     * Get who a campaign can reach: marketing leaves out people who opted out, and email alone needs a verified address.
+     *
+     * @return Builder<User>
+     */
+    private function reach(BroadcastCampaign $campaign): Builder
+    {
+        return $this->audiences->query($campaign->audience)
+            ->when($campaign->getAttribute('category') !== 'service', fn (Builder $query): Builder => $query->whereNull('marketing_opted_out_at'))
+            ->when($campaign->channel === 'email', fn (Builder $query): Builder => $query->whereNotNull('email_verified_at'));
+    }
+
     /** Claim the recipients and queue the sending. */
     private function dispatch(BroadcastCampaign $campaign): void
     {
-        $this->audiences->query($campaign->audience)->select('id')->chunkById(500, function (Collection $users) use ($campaign): void {
+        $this->reach($campaign)->select('id')->chunkById(500, function (Collection $users) use ($campaign): void {
             $now = now();
             BroadcastRecipient::query()->insertOrIgnore($users->map(fn (User $user): array => ['id' => (string) Str::uuid7(), 'campaign_id' => $campaign->id, 'user_id' => $user->id, 'status' => 'pending', 'created_at' => $now, 'updated_at' => $now])->all());
         });

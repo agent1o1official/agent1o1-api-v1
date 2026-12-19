@@ -28,6 +28,8 @@ final class CampaignRequest extends AdminRequest
             'body' => [$required, 'string', 'max:10000'],
             'action_label' => ['sometimes', 'nullable', 'string', 'max:40'],
             'action_url' => ['sometimes', 'nullable', 'url:https', 'max:2048'],
+            'channel' => ['sometimes', Rule::in(['email', 'in_app', 'both'])],
+            'notification_summary' => ['sometimes', 'nullable', 'string', 'max:500'],
             'scheduled_at' => ['sometimes', 'nullable', 'date', 'after:now'],
             ...$this->audienceRules(),
         ];
