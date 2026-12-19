@@ -33,7 +33,15 @@ it('sends a verification email on sign-up', function (): void {
         'password_confirmation' => 'Str0ng-pass!',
     ])->assertCreated();
 
-    Notification::assertSentTo(User::query()->sole(), VerifyEmail::class);
+    $user = User::query()->sole();
+
+    Notification::assertSentTo($user, VerifyEmail::class, function (VerifyEmail $notification) use ($user): bool {
+        $mail = $notification->toMail($user);
+
+        return $mail->subject === 'Verify your email for '.config('mail.brand.name')
+            && $mail->actionText === 'Verify email address'
+            && str_contains($mail->actionUrl, 'signature=');
+    });
 });
 
 it('verifies the email from a signed link and lands on the frontend', function (): void {

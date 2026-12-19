@@ -206,6 +206,7 @@ use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -488,22 +489,54 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Ask for strong passwords, send reset links to the frontend, and sign verification links.
+     * Ask for strong passwords, send reset links to the frontend, sign verification links, and word both emails in the product's voice.
      */
     private function configurePasswords(): void
     {
         Password::defaults(fn (): Password => Password::min(8)->mixedCase()->numbers()->symbols());
 
-        ResetPasswordNotification::createUrlUsing(fn (mixed $user, string $token): string => config()->string('app.frontend_url')
-            .'/reset-password?'.http_build_query([
-                'token' => $token,
-                'email' => $user instanceof CanResetPassword ? $user->getEmailForPasswordReset() : null,
-            ]));
+        ResetPasswordNotification::createUrlUsing(fn (mixed $user, string $token): string => $this->passwordResetUrl($user, $token));
 
         VerifyEmailNotification::createUrlUsing(fn (mixed $user): string => URL::temporarySignedRoute('internal.auth.verify-email', now()->addMinutes(60), [
             'id' => $user instanceof User ? $user->getKey() : null,
             'hash' => $user instanceof User ? hash('sha256', $user->getEmailForVerification()) : null,
         ]));
+
+        VerifyEmailNotification::toMailUsing(function (mixed $user, string $url): MailMessage {
+            $brand = config()->string('mail.brand.name');
+
+            return (new MailMessage)
+                ->subject("Verify your email for {$brand}")
+                ->greeting("Welcome to {$brand}!")
+                ->line('Please confirm this is your email address so we can finish setting up your account.')
+                ->action('Verify email address', $url)
+                ->line('This link expires in 60 minutes.')
+                ->line("If you didn't create an account with {$brand}, you can safely ignore this email.");
+        });
+
+        ResetPasswordNotification::toMailUsing(function (mixed $user, string $token): MailMessage {
+            $brand = config()->string('mail.brand.name');
+            $expiresInMinutes = config()->integer('auth.passwords.'.config()->string('auth.defaults.passwords').'.expire', 60);
+
+            return (new MailMessage)
+                ->subject("Reset your {$brand} password")
+                ->greeting('Reset your password')
+                ->line("We received a request to reset the password for your {$brand} account.")
+                ->action('Choose a new password', $this->passwordResetUrl($user, $token))
+                ->line("This link expires in {$expiresInMinutes} minutes.")
+                ->line("If you didn't ask to reset your password, you can ignore this email. Your password won't change.");
+        });
+    }
+
+    /**
+     * The frontend page where a user picks a new password.
+     */
+    private function passwordResetUrl(mixed $user, string $token): string
+    {
+        return config()->string('app.frontend_url').'/reset-password?'.http_build_query([
+            'token' => $token,
+            'email' => $user instanceof CanResetPassword ? $user->getEmailForPasswordReset() : null,
+        ]);
     }
 
     /**

@@ -32,10 +32,13 @@ it('emails a reset link that opens the frontend', function (): void {
         ->assertOk()
         ->assertJsonPath('message', 'If that email exists, a reset link has been sent.');
 
-    Notification::assertSentTo($user, ResetPassword::class, fn (ResetPassword $notification): bool => str_starts_with(
-        $notification->toMail($user)->actionUrl,
-        'https://beta.example.test/reset-password?token=',
-    ));
+    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
+        $mail = $notification->toMail($user);
+
+        return $mail->subject === 'Reset your '.config('mail.brand.name').' password'
+            && $mail->actionText === 'Choose a new password'
+            && str_starts_with($mail->actionUrl, 'https://beta.example.test/reset-password?token=');
+    });
 });
 
 it('answers the same for an unknown email', function (): void {
