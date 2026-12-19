@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels;
 
 use App\Contracts\Channels\ChannelDestination;
+use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
@@ -14,6 +15,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -31,20 +33,22 @@ final readonly class ChannelInbox
         private ChannelLinkCodes $linkCodes,
         private PlatformEmail $platformEmail,
         private ChannelOutbox $outbox,
+        private ChannelManager $channels,
     ) {}
 
     /** Route the message. */
     public function handle(ChannelMessage $message, InboundMessage $inbound): void
     {
         $account = $message->account;
+        $vouched = $this->vouchedMember($account, $inbound);
 
-        [$conversation, $destination] = DB::transaction(function () use ($account, $inbound, $message): array {
+        [$conversation, $destination] = DB::transaction(function () use ($account, $inbound, $message, $vouched): array {
             $identity = ChannelIdentity::query()->firstOrCreate(
                 ['account_id' => $account->id, 'external_user_id' => $inbound->externalUserId],
                 ['display_name' => $inbound->displayName, 'email' => $inbound->email, 'phone' => $inbound->phone],
             );
 
-            if ($identity->user_id === null && ($member = $this->platformEmail->memberFor($account, $inbound->email)) instanceof User) {
+            if ($identity->user_id === null && ($member = $vouched ?? $this->platformEmail->memberFor($account, $inbound->email)) instanceof User) {
                 $identity->forceFill(['user_id' => $member->id])->save();
             }
 
@@ -112,5 +116,21 @@ final readonly class ChannelInbox
         $this->outbox->send($conversation, new OutgoingMessage($reply), "command:{$message->id}");
 
         return true;
+    }
+
+    /**
+     * Find the member a service vouches sent the message, asking it at most once a day per sender, and only while the sender isn't linked.
+     */
+    private function vouchedMember(ChannelAccount $account, InboundMessage $inbound): ?User
+    {
+        $driver = $this->channels->for($account->kind);
+
+        if (! $driver instanceof IdentifiesMembers || $inbound->externalUserId === '' || ChannelIdentity::query()->where('account_id', $account->id)->where('external_user_id', $inbound->externalUserId)->whereNotNull('user_id')->exists()) {
+            return null;
+        }
+
+        $userId = Cache::remember("channels:vouched:{$account->id}:".hash('sha256', $inbound->externalUserId), now()->addDay(), fn (): string => $driver->memberOf($account, $inbound)->id ?? '');
+
+        return $userId !== '' ? User::query()->find($userId) : null;
     }
 }

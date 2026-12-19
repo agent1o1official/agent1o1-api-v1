@@ -11,6 +11,7 @@ use App\Models\Agents\AgentPlaceChoice;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\Turn;
@@ -19,6 +20,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
@@ -258,6 +260,19 @@ it('asks the agent\'s question in the thread and takes a typed reply as the answ
 
     expect($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
         ->and(last(slackCalls('chat.postMessage'))['text'])->toBe('Going with Pro.');
+});
+
+it('knows a Slack sender is a member by their Slack email, without a link code', function (): void {
+    RuntimeAgent::fake(['Hi.', 'Hi again.']);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> hello']);
+    expect(ChannelIdentity::query()->sole()->user_id)->toBeNull();
+
+    $this->email = $this->workspace->owner->email;
+    Cache::flush();
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '2.0', 'text' => '<@UBOT> hello again']);
+
+    expect(ChannelIdentity::query()->sole()->user_id)->toBe($this->workspace->owner_id);
 });
 
 it('lets a second agent answer only in the channels it is given, with the default one everywhere else', function (): void {

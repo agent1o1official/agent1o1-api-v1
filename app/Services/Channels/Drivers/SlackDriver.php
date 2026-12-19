@@ -8,6 +8,7 @@ use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
+use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
@@ -46,7 +47,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, RoutesByPayload
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload
 {
     private const string API = 'https://slack.com/api/';
 
@@ -343,9 +344,15 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             return null;
         }
 
-        $user = $email === '' ? null : User::query()->where('email', $email)->first();
+        $user = $email === '' ? null : User::query()->where('email', Str::lower($email))->whereNotNull('email_verified_at')->first();
 
         return $user instanceof User && $account->workspace->isMember($user) ? $user : null;
+    }
+
+    /** Find the workspace member who sent a message, by their Slack profile email. */
+    public function memberOf(ChannelAccount $account, InboundMessage $inbound): ?User
+    {
+        return $inbound->externalUserId === '' ? null : $this->memberFor($account, $inbound->externalUserId);
     }
 
     /**

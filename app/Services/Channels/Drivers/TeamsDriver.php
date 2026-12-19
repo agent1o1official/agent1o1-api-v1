@@ -7,6 +7,7 @@ namespace App\Services\Channels\Drivers;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
+use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -17,10 +18,12 @@ use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
+use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -36,7 +39,7 @@ use Throwable;
  * `connect CODE` with a code from the app; replies go through the Bot
  * Connector API, with buttons on a card.
  */
-final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, RoutesByPayload
+final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, RoutesByPayload
 {
     public const int CODE_MINUTES = 30;
 
@@ -158,6 +161,28 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
         }
 
         return $this->activity(Cast::string($context['service_url'] ?? null), Cast::string($context['conversation_id'] ?? null), $activity);
+    }
+
+    /** Find the workspace member who sent a message, by the email Teams holds for them in the conversation. */
+    public function memberOf(ChannelAccount $account, InboundMessage $inbound): ?User
+    {
+        $serviceUrl = Cast::string($inbound->context['service_url'] ?? null);
+        $conversationId = Cast::string($inbound->context['conversation_id'] ?? null);
+
+        if ($serviceUrl === '' || $conversationId === '' || $inbound->externalUserId === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::withToken($this->botToken())->timeout(10)->get(rtrim($serviceUrl, '/').'/v3/conversations/'.rawurlencode($conversationId).'/members/'.rawurlencode($inbound->externalUserId));
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        $email = Str::lower(Cast::string($response->json('email') ?? $response->json('userPrincipalName')));
+        $user = ! $response->successful() || $email === '' ? null : User::query()->where('email', $email)->whereNotNull('email_verified_at')->first();
+
+        return $user instanceof User && $account->workspace->isMember($user) ? $user : null;
     }
 
     /** Change a message's text. */
