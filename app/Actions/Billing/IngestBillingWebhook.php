@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Billing;
 
+use App\Data\Billing\CustomerDeleted;
 use App\Data\Billing\OneTimePayment;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
@@ -30,6 +31,7 @@ final readonly class IngestBillingWebhook
         private ApplySubscriptionUpdate $applySubscriptionUpdate,
         private FulfilOneTimePayment $fulfilOneTimePayment,
         private ReversePayment $reversePayment,
+        private ForgetGatewayCustomer $forgetGatewayCustomer,
     ) {}
 
     /**
@@ -56,6 +58,7 @@ final readonly class IngestBillingWebhook
                     $event instanceof SubscriptionUpdate => $this->applySubscriptionUpdate->handle($event),
                     $event instanceof OneTimePayment => $this->fulfilOneTimePayment->handle($event),
                     $event instanceof PaymentReversed => $this->reversePayment->handle($event),
+                    $event instanceof CustomerDeleted => $this->forgetGatewayCustomer->handle($event),
                 };
             }
         } catch (Throwable $exception) {

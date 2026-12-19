@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing\Payments\Stripe;
 
 use App\Contracts\Billing\WebhookHandler;
+use App\Data\Billing\CustomerDeleted;
 use App\Data\Billing\OneTimePayment;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
@@ -14,7 +15,7 @@ use App\Enums\Billing\PaymentGateway;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\WebhookSignature;
 
-/** Read Stripe's subscription, checkout, refund and dispute webhooks. */
+/** Read Stripe's subscription, checkout, refund, dispute and customer webhooks. */
 final readonly class StripeWebhookHandler implements WebhookHandler
 {
     public function __construct(
@@ -71,9 +72,9 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Get what a subscription, checkout, refund or dispute event reports.
+     * Get what a subscription, checkout, refund, dispute or deleted customer event reports.
      *
-     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed>
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|CustomerDeleted>
      */
     public function events(WebhookDelivery $delivery): array
     {
@@ -102,6 +103,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             'checkout.session.async_payment_succeeded' => $this->checkoutPaid($object),
             'charge.refunded' => $this->reversal($object, 'Payment refunded'),
             'charge.dispute.created' => $this->reversal([...$object, 'customer' => $this->disputedCustomer($object)], 'Payment disputed'),
+            'customer.deleted' => $this->customerDeleted($object),
             default => [],
         };
     }
@@ -144,6 +146,20 @@ final readonly class StripeWebhookHandler implements WebhookHandler
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
         return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null))];
+    }
+
+    /**
+     * Read a customer Stripe deleted.
+     *
+     * @param  array<array-key, mixed>  $customer
+     *
+     * @return list<CustomerDeleted>
+     */
+    private function customerDeleted(array $customer): array
+    {
+        $customerId = $this->id($customer['id'] ?? null);
+
+        return $customerId === null ? [] : [new CustomerDeleted(PaymentGateway::Stripe, $customerId)];
     }
 
     /**
