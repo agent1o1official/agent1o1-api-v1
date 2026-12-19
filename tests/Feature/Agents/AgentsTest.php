@@ -84,11 +84,13 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
 
     $copy = $this->postJson("{$this->base}/{$agent->id}/duplicate")->assertCreated()->assertJsonPath('data.agent.name', 'Support Bot (copy)')->assertJsonPath('data.agent.tools.0.ref', 'faq');
     expect($copy->json('data.agent.slug'))->toBe('support-bot-copy');
+    $this->patchJson("{$this->base}/{$agent->id}", ['test_mode' => true])->assertOk();
+    $this->postJson("{$this->base}/{$agent->id}/duplicate", ['name' => 'Night Shift'])->assertCreated()->assertJsonPath('data.agent.name', 'Night Shift')->assertJsonPath('data.agent.test_mode', true);
 
     $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
     $this->getJson("{$this->base}?trashed=1")->assertOk()->assertJsonCount(1, 'data');
     $this->postJson("{$this->base}/{$agent->id}/restore")->assertOk();
-    $this->getJson($this->base)->assertJsonCount(4, 'data');
+    $this->getJson($this->base)->assertJsonCount(5, 'data');
 
     $viewer = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);

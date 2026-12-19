@@ -14,11 +14,11 @@ final readonly class DuplicateAgent
 {
     public function __construct(private CreateAgent $create) {}
 
-    /** Copy it. */
-    public function handle(Agent $agent, ?User $user): Agent
+    /** Copy it, named as given or after the original. */
+    public function handle(Agent $agent, ?User $user, ?string $name = null): Agent
     {
-        return DB::transaction(function () use ($agent, $user): Agent {
-            $copy = $this->create->handle($agent->workspace, $user, "{$agent->name} (copy)", $agent->only(['folder_id', 'description', 'instructions', 'model_catalog_id', 'model_source', 'autonomy', 'settings', 'icon', 'color']));
+        return DB::transaction(function () use ($agent, $user, $name): Agent {
+            $copy = $this->create->handle($agent->workspace, $user, $name ?? "{$agent->name} (copy)", $agent->only(['folder_id', 'description', 'instructions', 'model_catalog_id', 'model_source', 'autonomy', 'settings', 'test_mode', 'icon', 'color']));
 
             $agent->tools()->get()->each(fn (AgentTool $tool): AgentTool => $copy->tools()->create($tool->only(['kind', 'ref', 'config', 'exposed_fields', 'rule'])));
 
