@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Orb;
 
+use App\Enums\Orb\TaskPreset;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Runs\RunStatus;
 use App\Exceptions\Billing\InsufficientCredits;
@@ -72,13 +73,17 @@ final readonly class RunTask
 
     /**
      * Tell the run which apps to read and, for each, since when; an app read for the first time is read in full.
+     *
+     * A brief or check-in that names no apps reads them all, from its last run on.
      */
     private function sourceScope(Task $task): string
     {
         $sources = Cast::strings($task->options['sources'] ?? []);
 
         if ($sources === []) {
-            return '';
+            return in_array($task->preset, [TaskPreset::Brief, TaskPreset::CheckIn], true) && $task->last_run_at !== null
+                ? "\n\nThis last ran at {$task->last_run_at->utc()->toDateTimeString()} UTC: report only what changed in my apps and messages since then, and leave out what you reported then."
+                : '';
         }
 
         $cursors = Cast::array($task->options['cursors'] ?? []);

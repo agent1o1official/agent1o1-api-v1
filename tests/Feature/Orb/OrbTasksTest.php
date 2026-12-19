@@ -113,6 +113,18 @@ it('reads only the apps a brief is given, and on later runs only what changed si
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, '- gmail (only what changed since') && ! str_contains($prompt->prompt, 'slack'));
 });
 
+it('tells a brief that names no apps to report only what changed since its last run', function (): void {
+    RuntimeAgent::fake(['First brief.', 'Second brief.']);
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief'])->assertCreated()->json('data.task.id'));
+
+    runDueTask($task);
+    $this->travel(1)->days();
+    runDueTask($task->refresh());
+
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'report only what changed in my apps and messages since then'));
+    expect(Run::query()->count())->toBe(2);
+});
+
 it('keeps a quiet check-in silent when nothing needs the member, and waits for a pause in the chat before speaking up', function (): void {
     RuntimeAgent::fake(['NOTHING_TO_REPORT', 'Sam is waiting on your reply about the contract.']);
     $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'check_in'])->json('data.task.id'));
