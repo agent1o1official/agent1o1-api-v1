@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Notifications\NotificationType;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelInterest;
 use App\Models\Channels\ChannelMessage;
@@ -36,7 +37,7 @@ it('keeps a coming-soon channel from being connected and tells waiting people wh
 
     $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => 'enabled', 'reason' => 'Launch day is here'], $this->headers)->assertOk();
 
-    Notification::assertSentTo($this->member, ChannelOpened::class);
+    Notification::assertSentTo($this->member, ChannelOpened::class, fn (ChannelOpened $notification): bool => $notification->type === NotificationType::ChannelAvailable);
     expect(ChannelInterest::query()->whereNull('notified_at')->count())->toBe(0);
 });
 

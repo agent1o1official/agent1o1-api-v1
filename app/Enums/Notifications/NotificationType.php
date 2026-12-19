@@ -47,6 +47,8 @@ enum NotificationType: string
     case AgentChatNeedsAttention = 'agent.chat_needs_attention';
     case AgentReportReady = 'agent.report_ready';
     case AiProviderCredentialInvalid = 'ai.provider_credential_invalid';
+    case AiProviderAvailabilityChanged = 'ai.provider_availability_changed';
+    case ChannelAvailable = 'channel.available';
     case DataExportReady = 'auth.data_export_ready';
     case SecurityAlert = 'auth.security_alert';
     case ReferralJoined = 'referral.joined';
@@ -93,6 +95,8 @@ enum NotificationType: string
             self::AgentChatNeedsAttention => 'A chat with an agent needs attention',
             self::AgentReportReady => 'A scheduled agent report',
             self::AiProviderCredentialInvalid => 'An AI provider key stopped working',
+            self::AiProviderAvailabilityChanged => 'AI provider keys are paused or back',
+            self::ChannelAvailable => 'A channel you asked about opened',
             self::DataExportReady => 'Your data export is ready',
             self::SecurityAlert => 'Security alerts',
             self::ReferralJoined => 'Someone joins with your link',
@@ -271,6 +275,19 @@ enum NotificationType: string
                 grouping: new NotificationGrouping(by: 'ai_provider_credential_id', windowMinutes: 24 * 60),
                 actionLabel: 'Open AI providers',
             ),
+            self::AiProviderAvailabilityChanged => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                grouping: new NotificationGrouping(by: 'provider', windowMinutes: 60),
+                actionLabel: 'Open AI providers',
+            ),
+            self::ChannelAvailable => new NotificationDefinition(
+                category: NotificationCategory::Connections,
+                severity: NotificationSeverity::Success,
+                defaultEmail: true,
+                actionLabel: 'Open channels',
+            ),
             self::SecurityAlert => new NotificationDefinition(
                 category: NotificationCategory::Security,
                 severity: NotificationSeverity::Warning,
@@ -373,7 +390,8 @@ enum NotificationType: string
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::TriggerDisabled => "{$workspace}/settings/triggers",
             self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
-            self::AiProviderCredentialInvalid => "{$workspace}/settings/ai-providers",
+            self::AiProviderCredentialInvalid, self::AiProviderAvailabilityChanged => "{$workspace}/settings/ai-providers",
+            self::ChannelAvailable => "{$workspace}/settings/channels",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
             self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
             self::AgentReflectionsReady, self::AgentReviewSkipped => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",

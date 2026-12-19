@@ -14,7 +14,7 @@ final class ChannelOpened extends AppNotification
     public function __construct(ChannelKind $kind, string $workspaceId)
     {
         parent::__construct(
-            type: NotificationType::PlatformMessage,
+            type: NotificationType::ChannelAvailable,
             title: "{$kind->label()} is now available",
             body: "You asked to hear when {$kind->label()} opened. You can connect it now.",
             data: ['kind' => $kind->value],
