@@ -6,12 +6,15 @@ use App\Ai\Agents\Agents\AgentDraftAgent;
 use App\Ai\Agents\Agents\ConversationScorerAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
+use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Agents\Agent;
+use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentScore;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Artifacts\Artifact;
+use App\Models\Auth\User;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
@@ -129,6 +132,20 @@ it('finds what was said in the person\'s earlier chats with it, and nobody else\
     talk($this, $agent, 'When was the launch again?');
 
     expect(ToolCallRecord::query()->sole()->getAttribute('result'))->toContain('The launch is in May')->not->toContain('again?');
+});
+
+it('reads a whole earlier chat of the person\'s by its id, and nobody else\'s', function (): void {
+    $agent = ableAgent($this);
+    RuntimeAgent::fake(['Noted: the launch is in May.']);
+    $earlier = talk($this, $agent, 'The launch is in May, venue is Pune');
+    $stranger = AgentConversation::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $agent->id, 'user_id' => User::factory()->create()->id, 'source' => ConversationSource::Test, 'title' => 'Theirs']);
+
+    RuntimeAgent::fake([new ToolCall('r1', 'read_past_chat', ['chat_id' => $earlier['id']]), new ToolCall('r2', 'read_past_chat', ['chat_id' => $stranger->id]), 'Pune.']);
+    talk($this, $agent, 'Where was the launch?');
+
+    $results = ToolCallRecord::query()->orderBy('created_at')->get()->map(fn (ToolCallRecord $record): string => (string) $record->getAttribute('result'));
+    expect($results[0])->toContain('venue is Pune')->toContain('Noted: the launch is in May.')
+        ->and($results[1])->toBe('No earlier chat of yours with this person has that id.');
 });
 
 it('changes its own draft and skills only when allowed', function (): void {

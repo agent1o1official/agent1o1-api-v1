@@ -9,6 +9,7 @@ use App\Enums\Runtime\MessageRole;
 use App\Models\Agents\AgentConversation;
 use App\Models\Runtime\Message;
 use App\Services\Ai\UntrustedContent;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -35,7 +36,7 @@ final readonly class SearchPastChatsTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Searches your earlier chats with this person for messages with these words. Use it when they refer to something from before that isn\'t in this chat.';
+        return 'Searches your earlier chats with this person for messages with these words. Use it when they refer to something from before that isn\'t in this chat; read the whole exchange around a match with '.ReadPastChatTool::NAME.'.';
     }
 
     /** Execute the tool. */
@@ -58,7 +59,13 @@ final readonly class SearchPastChatsTool implements Tool
             })
             ->latest()->limit(self::RESULTS)->get();
 
-        return $hits->isEmpty() ? 'Nothing in your earlier chats matches.' : UntrustedContent::wrap('past_chats', $hits->map(fn (Message $message): string => '['.($message->created_at?->toDateString() ?? '')."] {$message->role->value}: ".Str::limit($message->content, self::SNIPPET))->implode("\n"));
+        if ($hits->isEmpty()) {
+            return 'Nothing in your earlier chats matches.';
+        }
+
+        $chats = self::earlier($this->conversation)->whereIn('runtime_session_id', $hits->pluck('session_id')->unique())->pluck('id', 'runtime_session_id');
+
+        return UntrustedContent::wrap('past_chats', $hits->map(fn (Message $message): string => '['.($message->created_at?->toDateString() ?? '').' chat_id='.Cast::string($chats->get($message->session_id))." message_id={$message->id}] {$message->role->value}: ".Str::limit($message->content, self::SNIPPET))->implode("\n"));
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Ai\Tools\Agents\CreateSkillTool;
 use App\Ai\Tools\Agents\HandOffTool;
 use App\Ai\Tools\Agents\ListFollowUpsTool;
 use App\Ai\Tools\Agents\PlaybookTool;
+use App\Ai\Tools\Agents\ReadPastChatTool;
 use App\Ai\Tools\Agents\ScheduleFollowUpTool;
 use App\Ai\Tools\Agents\SearchPastChatsTool;
 use App\Ai\Tools\Agents\SubmitPlanTool;
@@ -95,7 +96,7 @@ final readonly class AgentToolbox
         return array_values(array_filter([
             $settings->createFiles && $session instanceof Session ? new CreateFileTool($session) : null,
             ...($settings->followUps && $withMember ? [new ScheduleFollowUpTool($conversation), new ListFollowUpsTool($conversation), new CancelFollowUpTool($conversation)] : []),
-            $settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? new SearchPastChatsTool($conversation) : null,
+            ...($settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? [new SearchPastChatsTool($conversation), new ReadPastChatTool($conversation)] : []),
             $settings->editInstructions && $withMember ? new UpdateInstructionsTool($conversation->agent) : null,
             ...($settings->editSkills && $withMember ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
         ]));
