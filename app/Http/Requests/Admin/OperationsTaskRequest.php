@@ -30,6 +30,7 @@ final class OperationsTaskRequest extends AdminRequest
             'sort_order' => ['sometimes', 'integer', 'min:0'],
             'enabled' => ['sometimes', 'boolean'],
             'check' => ['sometimes', 'nullable', Rule::in(OperationsBoard::CHECKS)],
+            'target' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^[a-z0-9-]+$/'],
         ];
     }
 

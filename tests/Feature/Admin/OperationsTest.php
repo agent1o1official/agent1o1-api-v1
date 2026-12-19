@@ -70,3 +70,15 @@ it('reminds the operators each morning of the checklist items that need attentio
 
     Notification::assertSentOnDemand(SecurityAlert::class, fn (SecurityAlert $alert): bool => $alert->event === 'operations_digest' && str_contains($alert->summary, 'checklist items need attention'));
 });
+
+it('seeds the full checklist with links to panel pages, and the sync command adds only what is missing', function (): void {
+    $this->artisan('super-admin:operations-sync')->expectsOutputToContain('Added 32 operations tasks.')->assertSuccessful();
+    OperationsTask::query()->where('key', 'weekly.margins')->update(['title' => 'Margins, our way']);
+    OperationsTask::query()->where('key', 'monthly.updates')->delete();
+
+    $this->artisan('super-admin:operations-sync')->expectsOutputToContain('Added 1 operations tasks.')->assertSuccessful();
+
+    expect(OperationsTask::query()->where('key', 'weekly.margins')->value('title'))->toBe('Margins, our way');
+    $this->getJson('/api/super-admin/v1/operations', $this->headers)->assertOk()
+        ->assertJsonPath('data.tasks.0.target', 'admin-team');
+});

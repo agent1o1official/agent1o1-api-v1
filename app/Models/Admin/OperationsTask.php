@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property TaskCadence $cadence
  * @property bool $enabled
  */
-#[Fillable(['key', 'title', 'description', 'cadence', 'sort_order', 'enabled', 'created_by', 'check'])]
+#[Fillable(['key', 'title', 'description', 'cadence', 'sort_order', 'enabled', 'created_by', 'check', 'target'])]
 class OperationsTask extends Model
 {
     use HasUuids;
