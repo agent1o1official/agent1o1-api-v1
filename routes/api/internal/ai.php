@@ -16,10 +16,31 @@ use App\Http\Controllers\Api\Internal\V1\Ai\WorkspaceModelPreferenceController;
 use App\Http\Controllers\Api\Internal\V1\Ai\WorkspaceModelSettingsController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Model Catalog and Provider Connections
+|--------------------------------------------------------------------------
+|
+| The model catalog, and finishing a one-click provider connection. These
+| are not workspace-scoped: the connection's `state` says which workspace
+| it belongs to.
+|
+*/
+
 Route::middleware('auth:api')->group(function (): void {
     Route::get('model-catalog', [ModelCatalogController::class, 'index'])->name('model-catalog.index');
     Route::post('ai-providers/connect/complete', [AiProviderConnectController::class, 'update'])->middleware('throttle:ai-credential-checks')->name('ai-providers.connect.complete');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Workspace AI Settings
+|--------------------------------------------------------------------------
+|
+| A workspace's model settings and preferences, model trials, its own
+| provider keys and the policy on using them.
+|
+*/
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
     Route::get('model-settings', [WorkspaceModelSettingsController::class, 'show'])->name('model-settings.show');

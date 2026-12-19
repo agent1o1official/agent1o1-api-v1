@@ -13,6 +13,17 @@ use App\Http\Controllers\Api\Internal\V1\Knowledge\KnowledgeSourceOptionControll
 use App\Http\Controllers\Api\Internal\V1\Knowledge\KnowledgeSourceSyncController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Knowledge Base
+|--------------------------------------------------------------------------
+|
+| A workspace's knowledge: documents and their chunks, search,
+| collections, and the sources kept in sync from connected apps and web
+| pages.
+|
+*/
+
 Route::prefix('workspaces/{workspace}/knowledge-base')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('knowledge-base.')->group(function (): void {
     Route::get('/', [KnowledgeChunkController::class, 'index'])->name('index');
     Route::post('/', [KnowledgeChunkController::class, 'store'])->name('store');

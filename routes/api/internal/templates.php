@@ -14,6 +14,16 @@ use App\Http\Controllers\Api\Internal\V1\Templates\TemplateUseController;
 use App\Http\Controllers\Api\Internal\V1\Templates\WorkflowTemplateController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Dashboard and Templates
+|--------------------------------------------------------------------------
+|
+| The workspace dashboard and getting-started list, templates made from
+| workflows, agents and pages, and template collections.
+|
+*/
+
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('templates.')->group(function (): void {
     Route::get('dashboard', [HomeOverviewController::class, 'show'])->name('dashboard.overview');
     Route::get('dashboard/getting-started', [GettingStartedController::class, 'show'])->name('getting-started.show');

@@ -27,6 +27,16 @@ use App\Http\Controllers\Pages\PublicPageSubmissionController;
 use App\Http\Controllers\Pages\PublicPageUnlockController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Pages
+|--------------------------------------------------------------------------
+|
+| A workspace's pages: publishing, versions, variants, insights,
+| submissions, comments, AI generations and reusable sections.
+|
+*/
+
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('pages.')->group(function (): void {
     Route::apiResource('pages', PageController::class)->whereUuid('page')->names(['index' => 'index', 'store' => 'store', 'show' => 'show', 'update' => 'update', 'destroy' => 'destroy']);
     Route::post('pages/{page}/publication', [PagePublicationController::class, 'store'])->whereUuid('page')->name('publish');
@@ -60,6 +70,16 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::patch('page-sections/{section}', [PageSectionController::class, 'update'])->whereUuid('section')->name('sections.update');
     Route::delete('page-sections/{section}', [PageSectionController::class, 'destroy'])->whereUuid('section')->name('sections.destroy');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Public Pages
+|--------------------------------------------------------------------------
+|
+| A published page, opened by its `{token}` without a sign-in: viewing,
+| unlocking, events and form submissions.
+|
+*/
 
 Route::prefix('p/{token}')->where(['token' => '[A-Za-z0-9]{16,48}'])->as('public-pages.')->group(function (): void {
     Route::get('/', [PublicPageController::class, 'show'])->middleware('throttle:page-reads')->name('show');

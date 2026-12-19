@@ -13,6 +13,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\System\BackupDownloadController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\BackupSummaryController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Backups and Operations
+|--------------------------------------------------------------------------
+|
+| Database backups, and the operations checklist with its recurring tasks
+| and automatic checks.
+|
+*/
+
 /** @var list<string> $full */
 Route::middleware($full)->group(function (): void {
     Route::prefix('backups')->as('backups.')->group(function (): void {

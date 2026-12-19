@@ -55,6 +55,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Models\SuperAdminProviderResumeContro
 use App\Http\Controllers\Api\SuperAdmin\V1\Models\SuperAdminProviderSetConnectCredentialsController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| AI Models
+|--------------------------------------------------------------------------
+|
+| The model catalog behind every AI call: models, routes and providers,
+| discovery from provider lists, testing a route, and model prices.
+|
+*/
+
 /** @var list<string> $full */
 Route::prefix('models')->as('models.')->group(function () use ($full): void {
     Route::middleware([...$full, 'super-admin.can:models.view'])->group(function (): void {

@@ -22,6 +22,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\System\StuckWorkController;
 use App\Http\Controllers\Api\SuperAdmin\V1\System\WorkerRestartController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| System
+|--------------------------------------------------------------------------
+|
+| System health, queues and failed jobs, scheduled tasks, maintenance
+| windows and settings. Changes are throttled.
+|
+*/
+
 /** @var list<string> $full */
 Route::prefix('system')->as('system.')->middleware($full)->group(function (): void {
     Route::middleware('super-admin.can:system.view')->group(function (): void {

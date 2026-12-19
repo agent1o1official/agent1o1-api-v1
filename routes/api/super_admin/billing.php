@@ -13,6 +13,18 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Billing\WebhookReplayController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Billing\WorkspaceBillingController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Billing Support
+|--------------------------------------------------------------------------
+|
+| Gateways, failed webhooks and a workspace's billing history. Granting or
+| revoking credits, extending a plan and refunds move money or
+| entitlement, so they are throttled and idempotent (`$moving`); webhook
+| replays are throttled.
+|
+*/
+
 /** @var list<string> $full */
 $moving = ['throttle:super-admin-sensitive', 'super-admin.idempotent'];
 

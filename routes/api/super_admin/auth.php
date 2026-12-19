@@ -15,6 +15,17 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Auth\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Super Admin Authentication
+|--------------------------------------------------------------------------
+|
+| Signing in with a password and a two-factor code, refreshing tokens,
+| setting up two-factor, and managing sessions. Until two-factor is set up
+| an account only reaches the `$authenticated` routes.
+|
+*/
+
 /** @var list<string> $authenticated */
 /** @var list<string> $full */
 Route::prefix('auth')->as('auth.')->group(function () use ($authenticated, $full): void {

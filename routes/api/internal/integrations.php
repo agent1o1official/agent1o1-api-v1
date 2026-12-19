@@ -11,11 +11,31 @@ use App\Http\Controllers\Api\Internal\V1\Integrations\OAuthConnectionController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\SecretController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Connectors
+|--------------------------------------------------------------------------
+|
+| The connector catalog, and finishing an OAuth connection. Not
+| workspace-scoped: the OAuth `state` says which workspace it belongs to.
+|
+*/
+
 Route::middleware('auth:api')->group(function (): void {
     Route::get('connectors', [ConnectorController::class, 'index'])->name('connectors.index');
     Route::get('connectors/{connector}', [ConnectorController::class, 'show'])->whereUuid('connector')->name('connectors.show');
     Route::post('connector-credentials/oauth/complete', [OAuthConnectionController::class, 'update'])->middleware('throttle:60,1')->name('connector-credentials.oauth.complete');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Credentials and Secrets
+|--------------------------------------------------------------------------
+|
+| A workspace's connector credentials (connecting, testing, choosing the
+| default and seeing where each is used) and its secrets.
+|
+*/
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
     Route::prefix('connector-credentials')->as('connector-credentials.')->group(function (): void {

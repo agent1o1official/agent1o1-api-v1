@@ -37,7 +37,27 @@ use App\Http\Controllers\Api\Internal\V1\Orb\ThreadMessageController;
 use App\Http\Controllers\Api\Internal\V1\Orb\TranscriptionController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| App Config
+|--------------------------------------------------------------------------
+|
+| The brand the frontend shows, read before anyone signs in.
+|
+*/
+
 Route::get('app-config', [BrandController::class, 'show'])->middleware('throttle:page-reads')->name('app-config');
+
+/*
+|--------------------------------------------------------------------------
+| Orb
+|--------------------------------------------------------------------------
+|
+| A member's own Orb: messages and threads, tasks and handoffs, decisions,
+| rules, settings, styles, meetings, inbox sorting, reply watches,
+| memories and schedules.
+|
+*/
 
 Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('orb.')->group(function (): void {
     Route::post('messages', [MessageController::class, 'store'])->middleware('throttle:60,1')->name('messages.store');

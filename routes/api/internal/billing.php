@@ -26,6 +26,17 @@ use App\Http\Controllers\Api\Internal\V1\Billing\SubscriptionController;
 use App\Http\Controllers\Api\Internal\V1\Billing\UpcomingInvoiceController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Billing
+|--------------------------------------------------------------------------
+|
+| A workspace's plan, subscription, credits, overage, credit packs,
+| invoices and cancellation flow. `invoices/upcoming` is declared before
+| `invoices/{invoiceId}` so the literal isn't read as an id.
+|
+*/
+
 Route::prefix('workspaces/{workspace}/billing')
     ->whereUuid('workspace')
     ->middleware(['auth:api', 'workspace.member'])
@@ -55,6 +66,16 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::post('portal', [BillingPortalController::class, 'store'])->name('portal.store');
         Route::post('razorpay/confirm', [RazorpayConfirmationController::class, 'store'])->name('razorpay.confirm');
     });
+
+/*
+|--------------------------------------------------------------------------
+| Referrals
+|--------------------------------------------------------------------------
+|
+| Recording a referral link visit (no sign-in), and a member's own
+| referral link and rewards.
+|
+*/
 
 Route::prefix('referrals')->as('referrals.')->group(function (): void {
     Route::post('visits', [ReferralVisitController::class, 'store'])->middleware('throttle:referral-visits')->name('visits.store');

@@ -17,6 +17,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Catalog\TemplateBulkController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Catalog\TemplatePublishController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Catalog
+|--------------------------------------------------------------------------
+|
+| The catalog members browse: connectors, app categories and the nodes in
+| them, the taxonomy, custom nodes and published templates.
+|
+*/
+
 /** @var list<string> $full */
 Route::prefix('catalog')->as('catalog.')->middleware([...$full, 'super-admin.can:catalog.manage'])->group(function (): void {
     Route::get('health', [CatalogHealthController::class, 'index'])->name('health');

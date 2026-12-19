@@ -24,6 +24,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Revenue\TopCustomerController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Revenue\TrialController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Revenue and Growth Metrics
+|--------------------------------------------------------------------------
+|
+| Revenue, subscriptions and growth metrics, for admins allowed to see
+| revenue.
+|
+*/
+
 /** @var list<string> $full */
 Route::middleware([...$full, 'super-admin.can:revenue.view'])->group(function (): void {
     Route::prefix('revenue')->as('revenue.')->group(function (): void {

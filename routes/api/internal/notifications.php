@@ -21,6 +21,15 @@ use App\Http\Controllers\Api\Internal\V1\Notifications\ReadNotificationControlle
 use App\Http\Controllers\Api\Internal\V1\Notifications\UnsubscribeController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Notifications
+|--------------------------------------------------------------------------
+|
+| The signed-in member's notification inbox, summary and preferences.
+|
+*/
+
 Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->group(function (): void {
     Route::get('/', [NotificationController::class, 'index'])->name('index');
     Route::get('summary', [NotificationSummaryController::class, 'show'])->name('summary');
@@ -35,6 +44,15 @@ Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->gr
     Route::delete('{notification}', [NotificationController::class, 'destroy'])->whereUuid('notification')->name('destroy');
 });
 
+/*
+|--------------------------------------------------------------------------
+| Announcements and Changelog Reads
+|--------------------------------------------------------------------------
+|
+| In-app announcements, and which changelog entries the member has read.
+|
+*/
+
 Route::middleware('auth:api')->group(function (): void {
     Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
     Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->whereUuid('announcement')->name('announcements.dismiss');
@@ -42,13 +60,43 @@ Route::middleware('auth:api')->group(function (): void {
     Route::post('changelog-reads', [ChangelogReadController::class, 'store'])->name('changelog.read');
 });
 
+/*
+|--------------------------------------------------------------------------
+| Changelog
+|--------------------------------------------------------------------------
+|
+| The public changelog and its feeds, readable without a sign-in.
+|
+*/
+
 Route::get('changelog', [ChangelogController::class, 'index'])->middleware('throttle:changelog-reads')->name('changelog.index');
 Route::get('changelog/latest-major', [ChangelogLatestMajorController::class, 'show'])->middleware('throttle:changelog-reads')->name('changelog.latest-major');
 Route::get('changelog/feed.{format}', [ChangelogFeedController::class, 'show'])->whereIn('format', ['rss', 'json'])->middleware('throttle:60,1')->name('changelog.feed');
 Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->middleware('throttle:changelog-reads')->name('changelog.show');
 
+/*
+|--------------------------------------------------------------------------
+| Unsubscribe
+|--------------------------------------------------------------------------
+|
+| Unsubscribing from an email link, including RFC 8058 one-click
+| unsubscribe. There is no session, so the URL signature is the
+| authentication.
+|
+*/
+
 Route::get('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'show'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe.show');
 Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe');
+
+/*
+|--------------------------------------------------------------------------
+| Workspace Notifications
+|--------------------------------------------------------------------------
+|
+| Where a workspace's notifications go: its preferences, chat and webhook
+| channels, and routing rules.
+|
+*/
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->scopeBindings()->as('workspaces.')->group(function (): void {
     Route::get('notification-preferences', [NotificationPreferenceController::class, 'show'])->name('notification-preferences.show');

@@ -20,6 +20,17 @@ use App\Http\Controllers\Api\Internal\V1\Skills\SkillSourceUpstreamController;
 use App\Http\Middleware\LockSkillSource;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Skills
+|--------------------------------------------------------------------------
+|
+| A workspace's skills, with their references and scripts.
+| `LockSkillSource` refuses a change while the skill's repository is
+| syncing.
+|
+*/
+
 Route::prefix('workspaces/{workspace}/skills')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member', LockSkillSource::class])->as('skills.')->group(function (): void {
     Route::get('/', [SkillController::class, 'index'])->name('index');
     Route::post('/', [SkillController::class, 'store'])->name('store');
@@ -44,6 +55,17 @@ Route::prefix('workspaces/{workspace}/skills')->whereUuid('workspace')->middlewa
         Route::delete('{script}', [SkillScriptController::class, 'destroy'])->whereUuid('script')->name('destroy');
     });
 });
+
+/*
+|--------------------------------------------------------------------------
+| Skill Sources
+|--------------------------------------------------------------------------
+|
+| The repositories skills are synced from: connecting, previewing,
+| forking, pulling upstream changes, exporting and syncing. Changes take
+| the same sync lock as skills.
+|
+*/
 
 Route::prefix('workspaces/{workspace}/skill-sources')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member', LockSkillSource::class])->as('skill-sources.')->group(function (): void {
     Route::get('/', [SkillSourceController::class, 'index'])->name('index');

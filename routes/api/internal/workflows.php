@@ -45,6 +45,17 @@ use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowVersionController;
 use App\Http\Controllers\Api\Internal\V1\Workflows\WorkflowVersionRestoreController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Workflows
+|--------------------------------------------------------------------------
+|
+| Workflows and everything around them: the dashboard's run and credit
+| stats, editing, versions, runs and tests, publish requests and the
+| approval policy, and the AI workflow builder's sessions.
+|
+*/
+
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
     Route::get('dashboard/run-stats', [RunStatsController::class, 'index'])->name('dashboard.run-stats');
     Route::get('dashboard/credit-usage', [CreditUsageController::class, 'index'])->name('dashboard.credit-usage');

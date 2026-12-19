@@ -13,6 +13,17 @@ use App\Http\Controllers\Api\Internal\V1\Workspaces\TimezoneController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Workspaces
+|--------------------------------------------------------------------------
+|
+| The signed-in member's workspaces: creating and switching, members,
+| invitations, audit logs and API keys. API keys only exist while the
+| public API is switched on.
+|
+*/
+
 Route::middleware('auth:api')->group(function (): void {
     Route::post('user/switch-workspace', [CurrentWorkspaceController::class, 'store'])->name('user.switch-workspace');
     Route::get('timezones', [TimezoneController::class, 'index'])->name('timezones');

@@ -21,6 +21,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PricingChangeController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Pricing\PricingOverviewController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Pricing
+|--------------------------------------------------------------------------
+|
+| Plans, prices, credit packs and their history. Changes that move money
+| are throttled and idempotent (`$moving`).
+|
+*/
+
 /** @var list<string> $full */
 $moving = ['throttle:super-admin-sensitive', 'super-admin.idempotent'];
 

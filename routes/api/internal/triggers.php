@@ -11,7 +11,26 @@ use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerSampleController;
 use App\Http\Controllers\Api\Internal\V1\Triggers\TriggerTokenController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Trigger Presets
+|--------------------------------------------------------------------------
+|
+| The ready-made triggers the editor offers.
+|
+*/
+
 Route::get('catalog/trigger-presets', [TriggerPresetController::class, 'index'])->middleware('auth:api')->name('catalog.trigger-presets');
+
+/*
+|--------------------------------------------------------------------------
+| Triggers
+|--------------------------------------------------------------------------
+|
+| A workspace's triggers: running one now, rotating its webhook token,
+| sample data, and its event history with replays.
+|
+*/
 
 Route::prefix('workspaces/{workspace}/triggers')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('triggers.')->group(function (): void {
     Route::get('/', [TriggerController::class, 'index'])->name('index');

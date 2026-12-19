@@ -26,6 +26,17 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\WeeklyBriefingController
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\WorkspaceThrottleController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Intelligence
+|--------------------------------------------------------------------------
+|
+| Unit economics, forecasts, risks, pricing and routing simulations, the
+| weekly briefing and analyst, experiments and recommendations, plus live
+| AI calls, traces and spend controls.
+|
+*/
+
 /** @var list<string> $full */
 Route::prefix('intelligence')->as('intelligence.')->middleware($full)->group(function (): void {
     Route::middleware('super-admin.can:revenue.view')->group(function (): void {

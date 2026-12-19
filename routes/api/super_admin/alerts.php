@@ -9,6 +9,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertSummaryController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Alerts\AlertTestController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Alerts
+|--------------------------------------------------------------------------
+|
+| Alert rules and the events they raised: reading them, tuning and testing
+| a rule, and acknowledging an event.
+|
+*/
+
 /** @var list<string> $full */
 Route::prefix('alerts')->as('alerts.')->middleware($full)->group(function (): void {
     Route::middleware('super-admin.can:alerts.view')->group(function (): void {

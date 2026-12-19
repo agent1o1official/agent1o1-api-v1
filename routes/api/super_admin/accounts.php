@@ -13,6 +13,17 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Audit\AuditIntegrityController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Audit\AuditLogController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Super Admin Accounts
+|--------------------------------------------------------------------------
+|
+| The Super Admin team's own accounts: roles, disabling, resetting
+| two-factor and revoking sessions. Every change is throttled and
+| idempotent.
+|
+*/
+
 /** @var list<string> $full */
 Route::middleware([...$full, 'super-admin.can:accounts.manage'])->prefix('accounts')->as('accounts.')->group(function (): void {
     Route::get('/', [SuperAdminController::class, 'index'])->name('index');
@@ -29,6 +40,16 @@ Route::middleware([...$full, 'super-admin.can:accounts.manage'])->prefix('accoun
         Route::post('{account}/revoke-sessions', [SuperAdminSessionRevokeController::class, 'store'])->whereUuid('account')->name('revoke-sessions');
     });
 });
+
+/*
+|--------------------------------------------------------------------------
+| Audit Log
+|--------------------------------------------------------------------------
+|
+| The audit log of every Super Admin action, and the check that its hash
+| chain hasn't been tampered with.
+|
+*/
 
 Route::middleware([...$full, 'super-admin.can:audit.view'])->prefix('audit-log')->as('audit-log.')->group(function (): void {
     Route::get('/', [AuditLogController::class, 'index'])->name('index');

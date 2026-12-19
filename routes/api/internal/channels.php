@@ -18,6 +18,17 @@ use App\Http\Controllers\Api\Internal\V1\Channels\TeamsConnectCodeController;
 use App\Http\Controllers\Api\Internal\V1\Channels\TeamsPackageController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Channels
+|--------------------------------------------------------------------------
+|
+| The places a workspace's agents and Orb answer outside the app:
+| connected accounts, linking people's identities, installing the Slack,
+| Discord and Teams apps, and the conversations held there.
+|
+*/
+
 Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('channels.')->group(function (): void {
     Route::get('availability', [ChannelAvailabilityController::class, 'index'])->name('availability');
     Route::post('availability/{kind}/interest', [ChannelInterestController::class, 'store'])->where('kind', '[a-z]+')->name('availability.interest');
@@ -40,6 +51,16 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('accounts/{account}/conversations', [ChannelConversationController::class, 'index'])->whereUuid('account')->name('conversations.index');
     Route::get('accounts/{account}/conversations/{conversation}', [ChannelConversationController::class, 'show'])->whereUuid(['account', 'conversation'])->name('conversations.show');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Devices
+|--------------------------------------------------------------------------
+|
+| The signed-in member's own devices and their push tokens, removed when
+| they sign out on one.
+|
+*/
 
 Route::prefix('devices')->middleware('auth:api')->as('devices.')->group(function (): void {
     Route::get('/', [DeviceController::class, 'index'])->name('index');

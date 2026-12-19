@@ -8,7 +8,28 @@ use App\Http\Controllers\Api\Internal\V1\Artifacts\ArtifactPreviewController;
 use App\Http\Controllers\Api\Internal\V1\Artifacts\ArtifactShareController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Artifact Preview
+|--------------------------------------------------------------------------
+|
+| Shows a version in the browser from a short-lived signed link,
+| sandboxed so an uploaded or generated HTML page can't run scripts as
+| this site.
+|
+*/
+
 Route::get('artifacts/{artifact}/preview', [ArtifactPreviewController::class, 'show'])->whereUuid('artifact')->middleware('throttle:page-reads')->name('artifacts.preview');
+
+/*
+|--------------------------------------------------------------------------
+| Artifacts
+|--------------------------------------------------------------------------
+|
+| Files agents exported and members uploaded to a workspace: listing,
+| uploading, editing, downloading and sharing them.
+|
+*/
 
 Route::prefix('workspaces/{workspace}/artifacts')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('artifacts.')->group(function (): void {
     Route::get('/', [ArtifactController::class, 'index'])->name('index');

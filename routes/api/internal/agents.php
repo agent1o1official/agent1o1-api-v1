@@ -38,6 +38,17 @@ use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatPageController;
 use App\Http\Controllers\Api\Internal\V1\Agents\PublicChatUnlockController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Agents
+|--------------------------------------------------------------------------
+|
+| A workspace's agents and everything that belongs to one: versions,
+| tools, conversations and plans, evals, reflections, memories, trust,
+| scoring, its chat page and its channel deployments.
+|
+*/
+
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('agents.')->group(function (): void {
     Route::apiResource('agents', AgentController::class)->whereUuid('agent')->names(['index' => 'index', 'store' => 'store', 'show' => 'show', 'update' => 'update', 'destroy' => 'destroy']);
     Route::post('agents/{agent}/restore', [AgentRestoreController::class, 'store'])->whereUuid('agent')->withTrashed()->name('restore');
@@ -105,6 +116,17 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::patch('agent-deployments/{deployment}', [AgentDeploymentController::class, 'update'])->whereUuid('deployment')->name('deployments.update');
     Route::delete('agent-deployments/{deployment}', [AgentDeploymentController::class, 'destroy'])->whereUuid('deployment')->name('deployments.destroy');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Public Chat Pages
+|--------------------------------------------------------------------------
+|
+| An agent's public chat page, opened by its `{slug}`. No sign-in: each
+| route has its own rate limit, and a password-protected page is unlocked
+| first.
+|
+*/
 
 Route::prefix('a/{slug}')->where(['slug' => '[A-Za-z0-9-]{3,64}'])->as('public-chat.')->group(function (): void {
     Route::get('/', [PublicChatPageController::class, 'show'])->middleware('throttle:chat-page-reads')->name('show');

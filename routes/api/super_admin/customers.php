@@ -28,6 +28,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Customers\WorkspaceRestoreController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Customers\WorkspaceSuspensionController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Customers
+|--------------------------------------------------------------------------
+|
+| Search, users, workspaces, a customer's overview, timeline and notes,
+| runs and shared runs, and the platform stats. Suspending is throttled.
+|
+*/
+
 /** @var list<string> $full */
 Route::middleware($full)->group(function (): void {
     Route::get('search', [CustomerSearchController::class, 'index'])->name('search');

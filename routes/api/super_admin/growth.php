@@ -32,6 +32,16 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralSimulationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralStatsController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Growth
+|--------------------------------------------------------------------------
+|
+| In-app announcements, email campaigns, the changelog, and the referral
+| program with its codes, rules, rewards and blocked domains.
+|
+*/
+
 /** @var list<string> $full */
 Route::middleware($full)->group(function (): void {
     Route::prefix('announcements')->as('announcements.')->group(function (): void {

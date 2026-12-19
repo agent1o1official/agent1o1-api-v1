@@ -12,6 +12,16 @@ use App\Http\Controllers\Api\Internal\V1\Runs\RunCostController;
 use App\Http\Controllers\Api\Internal\V1\Runs\RunShareController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Runs
+|--------------------------------------------------------------------------
+|
+| A workspace's workflow runs: their steps, cost, cancelling, approval
+| decisions and share links.
+|
+*/
+
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('runs.')->group(function (): void {
     Route::get('runs', [RunController::class, 'index'])->name('index');
     Route::get('runs/{run}', [RunController::class, 'show'])->whereUuid('run')->name('show');
@@ -24,6 +34,15 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
     Route::get('runs/{run}/node-runs', [NodeRunController::class, 'index'])->whereUuid('run')->name('node-runs.index');
     Route::get('runs/{run}/node-runs/{nodeRun}', [NodeRunController::class, 'show'])->whereUuid(['run', 'nodeRun'])->name('node-runs.show');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Shared Runs
+|--------------------------------------------------------------------------
+|
+| A run shared by link, opened by its `{token}` without a sign-in.
+|
+*/
 
 Route::prefix('s/{token}')->middleware('throttle:page-reads')->as('run-shares.')->group(function (): void {
     Route::get('/', [PublicRunShareController::class, 'show'])->name('show');

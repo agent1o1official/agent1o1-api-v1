@@ -35,6 +35,18 @@ use App\Http\Controllers\Api\Internal\V1\Auth\VerificationEmailController;
 use App\Http\Controllers\Api\Internal\V1\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Authentication
+|--------------------------------------------------------------------------
+|
+| Registering, signing in, refreshing tokens, password resets, social
+| sign-in and the email links. Signed-in members also manage their
+| password, sessions and two-factor authentication here. The `social`
+| callback also accepts POST, for popup-based OAuth flows.
+|
+*/
+
 Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function (): void {
     Route::post('register', [RegisterController::class, 'store'])->name('register');
     Route::post('login', [LoginController::class, 'store'])->name('login');
@@ -68,6 +80,16 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
     });
 });
 
+/*
+|--------------------------------------------------------------------------
+| Profile
+|--------------------------------------------------------------------------
+|
+| The signed-in member's profile, avatar, pending email change, data
+| exports, account deletion and onboarding state.
+|
+*/
+
 Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): void {
     Route::get('/', [ProfileController::class, 'show'])->name('show');
     Route::patch('/', [ProfileController::class, 'update'])->name('update');
@@ -83,6 +105,16 @@ Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): v
     Route::post('dismiss-onboarding', [OnboardingController::class, 'destroy'])->name('onboarding.dismiss');
 });
 
+/*
+|--------------------------------------------------------------------------
+| Onboarding
+|--------------------------------------------------------------------------
+|
+| The steps of the onboarding flow, from choosing a role and plan to
+| inviting the team.
+|
+*/
+
 Route::prefix('onboarding')->as('onboarding.')->middleware('auth:api')->group(function (): void {
     Route::post('continue', [OnboardingStepController::class, 'store'])->name('continue');
     Route::post('skip', [OnboardingStepController::class, 'destroy'])->name('skip');
@@ -92,5 +124,15 @@ Route::prefix('onboarding')->as('onboarding.')->middleware('auth:api')->group(fu
     Route::post('discovery', [OnboardingDiscoveryController::class, 'store'])->name('discovery');
     Route::post('complete', [OnboardingCompletionController::class, 'store'])->name('complete');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Public Avatars
+|--------------------------------------------------------------------------
+|
+| Profile pictures, served without a sign-in because an <img> tag cannot
+| send a bearer token. File names are random, so they can't be guessed.
+|
+*/
 
 Route::get('public/avatars/{file}', [PublicAvatarController::class, 'show'])->where('file', '[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)')->middleware('throttle:120,1')->name('avatars.show');
