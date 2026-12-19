@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Data\Channels\Button;
 use App\Data\Channels\OutgoingMessage;
+use App\Models\Ai\ModelCatalog;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Workspaces\Workspace;
@@ -92,7 +93,7 @@ it('installs Discord in a server, answers its ping, reads /ask and buttons, and 
     parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
     $this->get(route('hooks.channels.discord-oauth', ['code' => 'c', 'state' => $query['state']]))->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/settings/channels?discord=connected");
     ChannelAccount::query()->sole()->update(['destination' => 'fake_destination']);
-    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'guilds/G1/commands') && $request['name'] === 'ask');
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'PUT' && str_ends_with($request->url(), 'guilds/G1/commands') && array_column($request->data(), 'name') === ['ask', 'agents']);
 
     $url = route('hooks.channels.platform', ['kind' => 'discord']);
     $signed = function (array $body) use ($pair, $url): TestResponse {
@@ -112,6 +113,72 @@ it('installs Discord in a server, answers its ping, reads /ask and buttons, and 
 
     resolve(ChannelOutbox::class)->send(ChannelConversation::query()->sole(), new OutgoingMessage('Saturday 8pm.', [new Button('rsvp', 'Count me in')]));
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'channels/C1/messages') && $request['components'][0]['components'][0]['custom_id'] === 'rsvp' && $request->hasHeader('Authorization', 'Bot bot-tok'));
+});
+
+/** Set up the platform Discord app with a fresh signing key, and get the key pair. */
+function discordApp(): string
+{
+    $pair = sodium_crypto_sign_keypair();
+    config()->set('channels.discord', ['application_id' => 'app-1', 'public_key' => bin2hex(sodium_crypto_sign_publickey($pair)), 'bot_token' => 'bot-tok', 'client_secret' => 'cs', 'permissions' => '0']);
+
+    return $pair;
+}
+
+/** Send a signed Discord interaction from server G1, channel C1. */
+function discordInteraction(object $test, string $pair, array $body): TestResponse
+{
+    static $number = 0;
+    $json = (string) json_encode(['id' => 'i'.$number++, 'guild_id' => 'G1', 'channel_id' => 'C1', 'member' => ['user' => ['id' => 'U1', 'username' => 'sam']], ...$body]);
+    $timestamp = (string) time();
+
+    return $test->call('POST', route('hooks.channels.platform', ['kind' => 'discord']), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SIGNATURE_ED25519' => bin2hex(sodium_crypto_sign_detached($timestamp.$json, sodium_crypto_sign_secretkey($pair))), 'HTTP_X_SIGNATURE_TIMESTAMP' => $timestamp], $json);
+}
+
+it('turns /agents and the agent option of /ask into the words agents understand in a channel', function (): void {
+    $pair = discordApp();
+    ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'discord', 'name' => 'Gamers', 'external_id' => 'G1', 'webhook_secret' => str_repeat('a', 64), 'destination' => 'fake_destination']);
+    $agents = fn (string $subcommand, array $options = []): array => ['type' => 2, 'data' => ['name' => 'agents', 'options' => [['type' => 1, 'name' => $subcommand, 'options' => $options]]]];
+
+    discordInteraction($this, $pair, $agents('list'))->assertOk()->assertJsonPath('data.content', '> /agents list');
+    discordInteraction($this, $pair, $agents('use', [['name' => 'agent', 'value' => 'Sales bot']]))->assertOk()->assertJsonPath('data.content', '> /agents use Sales bot');
+    discordInteraction($this, $pair, $agents('clear'))->assertOk();
+    discordInteraction($this, $pair, ['type' => 2, 'data' => ['name' => 'ask', 'options' => [['name' => 'question', 'value' => 'When is the raid?'], ['name' => 'agent', 'value' => 'Sales bot']]]])
+        ->assertOk()->assertJsonPath('data.content', '> When is the raid?');
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['agents', 'use Sales bot', 'clear', 'ask Sales bot: When is the raid?']);
+});
+
+it('suggests the workspace\'s published agents while a name is typed, and nothing for a server whose messages go elsewhere', function (): void {
+    config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
+    $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    foreach (['Support', 'Sales bot', 'Salesforce helper'] as $name) {
+        $id = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/agents", ['name' => $name, 'instructions' => "You are {$name}."])->json('data.agent.id');
+        $this->postJson("/api/v1/workspaces/{$this->workspace->id}/agents/{$id}/versions")->assertCreated();
+    }
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/agents", ['name' => 'Sales draft', 'instructions' => 'Not published.']);
+    $pair = discordApp();
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'discord', 'name' => 'Gamers', 'external_id' => 'G1', 'webhook_secret' => str_repeat('a', 64), 'destination' => 'agent']);
+    $typing = ['type' => 4, 'data' => ['name' => 'agents', 'options' => [['type' => 1, 'name' => 'use', 'options' => [['name' => 'agent', 'value' => 'sales', 'focused' => true]]]]]];
+
+    discordInteraction($this, $pair, $typing)->assertOk()->assertExactJson(['type' => 8, 'data' => ['choices' => [['name' => 'Sales bot', 'value' => 'Sales bot'], ['name' => 'Salesforce helper', 'value' => 'Salesforce helper']]]]);
+
+    $account->update(['destination' => 'fake_destination']);
+
+    discordInteraction($this, $pair, $typing)->assertOk()->assertExactJson(['type' => 8, 'data' => ['choices' => []]]);
+    expect($this->destination->received)->toBe([]);
+});
+
+it('registers /ask and /agents in every installed server', function (): void {
+    discordApp();
+    Http::fake(['discord.com/api/v10/applications/app-1/guilds/*/commands' => Http::response([])]);
+    ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'discord', 'name' => 'Gamers', 'external_id' => 'G1', 'webhook_secret' => str_repeat('a', 64)]);
+    ChannelAccount::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'kind' => 'discord', 'name' => 'Raiders', 'external_id' => 'G2', 'webhook_secret' => str_repeat('b', 64)]);
+
+    $this->artisan('channels:discord-commands')->assertSuccessful();
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'PUT' && str_ends_with($request->url(), 'guilds/G2/commands') && array_column($request->data(), 'name') === ['ask', 'agents']);
 });
 
 it('builds the Teams app package with the bot\'s manifest and icons, only once Teams is set up', function (): void {

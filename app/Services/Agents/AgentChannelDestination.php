@@ -8,15 +8,18 @@ use App\Actions\Agents\ReceiveCustomerMessage;
 use App\Actions\Runtime\StopSessions;
 use App\Contracts\Channels\ChannelDestination;
 use App\Contracts\Channels\StopsReplies;
+use App\Contracts\Channels\SuggestsNames;
 use App\Data\Channels\InboundMessage;
+use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
+use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
 use App\Services\Integrations\Nodes\Cast;
 
 /** Deployed agents as where a channel account's messages go: the account names its deployment. */
-final readonly class AgentChannelDestination implements ChannelDestination, StopsReplies
+final readonly class AgentChannelDestination implements ChannelDestination, StopsReplies, SuggestsNames
 {
     public const string KEY = 'agent';
 
@@ -34,6 +37,19 @@ final readonly class AgentChannelDestination implements ChannelDestination, Stop
         $sessions = AgentConversation::query()->where('channel_conversation_id', $conversation->id)->whereNotNull('runtime_session_id')->pluck('runtime_session_id')->all();
 
         return $this->stopSessions->handle(Cast::strings($sessions)) > 0;
+    }
+
+    /**
+     * Get the workspace's published agents whose names contain what was typed, for picking one in a channel.
+     *
+     * @return list<string>
+     */
+    public function suggestNames(ChannelAccount $account, string $typed): array
+    {
+        $typed = trim($typed);
+        $names = Cast::strings(Agent::query()->where('workspace_id', $account->workspace_id)->whereNotNull('current_version_id')->orderBy('name')->pluck('name')->all());
+
+        return array_slice(array_values(array_filter($names, fn (string $name): bool => $typed === '' || mb_stripos($name, $typed) !== false)), 0, 25);
     }
 
     /** Hand a customer's message to the account's deployed agent. */
