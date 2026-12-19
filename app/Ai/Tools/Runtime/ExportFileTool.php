@@ -6,6 +6,7 @@ namespace App\Ai\Tools\Runtime;
 
 use App\Actions\Artifacts\StoreArtifact;
 use App\Enums\Artifacts\ArtifactOrigin;
+use App\Events\Runtime\FileMade;
 use App\Models\Artifacts\Artifact;
 use App\Models\Runtime\Turn;
 use App\Services\Runtime\Sandbox\Sandboxes;
@@ -63,9 +64,10 @@ final readonly class ExportFileTool implements Tool
         $session = $this->turn->session->loadMissing(['workspace', 'user']);
         $filename = $request->filled('filename') ? basename(str_replace('\\', '/', $request->string('filename')->toString())) : basename($path);
         $type = MimeTypes::getDefault()->getMimeTypes(mb_strtolower(pathinfo($filename, PATHINFO_EXTENSION)))[0] ?? 'application/octet-stream';
-        $previous = Artifact::query()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
+        $previous = Artifact::withTrashed()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
         $title = $request->filled('title') ? Str::limit($request->string('title')->toString(), 200, '') : null;
         $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'made_by' => $session->host, 'from' => $path]);
+        FileMade::dispatch($session, $artifact);
 
         return json_encode(['artifact_id' => $artifact->id, 'filename' => $filename, 'version' => $artifact->version, 'bytes' => strlen($bytes)], JSON_THROW_ON_ERROR);
     }

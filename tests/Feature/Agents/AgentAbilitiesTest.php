@@ -6,6 +6,7 @@ use App\Ai\Agents\Agents\AgentDraftAgent;
 use App\Ai\Agents\Agents\ConversationScorerAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
+use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Agents\Agent;
@@ -15,6 +16,7 @@ use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
+use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
@@ -23,6 +25,8 @@ use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Agents\AgentChatNeedsAttention;
 use App\Notifications\Agents\AgentReport;
+use App\Services\Agents\AgentToolbox;
+use App\Services\Agents\Versions\AgentSnapshots;
 use App\Services\Knowledge\KnowledgeBase;
 use App\Services\Runtime\Context\KnowledgeCitations;
 use App\Services\Runtime\Tools\ToolRegistry;
@@ -84,6 +88,31 @@ it('makes files, as new versions of the same name in one conversation', function
         ->and(Artifact::query()->distinct()->count('group_id'))->toBe(2)
         ->and(Storage::disk(config()->string('artifacts.disk'))->get(Artifact::query()->where('version', 2)->sole()->path))->toStartWith('%PDF')
         ->and(ToolCallRecord::query()->where('tool_call_id', 'f4')->value('result'))->toContain('End the filename in one of');
+});
+
+it('searches the text files it made, only their newest version, and keeps numbering a deleted file it makes again', function (): void {
+    config()->set('ai.providers.openai.key', 'platform-key');
+    Storage::fake(config()->string('artifacts.disk'));
+    Embeddings::fake();
+    RuntimeAgent::fake([
+        new ToolCall('f1', 'create_file', ['filename' => 'plan.md', 'content' => 'Launch on Monday.']),
+        new ToolCall('f2', 'create_file', ['filename' => 'plan.md', 'content' => 'Launch on Friday.']),
+        'Done.',
+    ]);
+    $agent = ableAgent($this);
+    $conversation = talk($this, $agent);
+
+    $chunks = DocumentEmbedding::query()->where('collection', DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.$agent->id)->pluck('chunk_text')->all();
+    expect($chunks)->toBe(['Launch on Friday.']);
+
+    $tools = collect(resolve(AgentToolbox::class)->tools(Turn::query()->where('session_id', $conversation['runtime_session_id'])->firstOrFail(), resolve(AgentSnapshots::class)->fromDraft($agent), AgentAutonomy::Autopilot))->map->name()->all();
+    expect($tools)->toContain('search_knowledge');
+
+    Artifact::query()->get()->each->delete();
+    RuntimeAgent::fake([new ToolCall('f3', 'create_file', ['filename' => 'plan.md', 'content' => 'Launch next week.']), 'Done.']);
+    $this->postJson("{$this->api}/agents/{$agent->id}/conversations/{$conversation['id']}/messages", ['text' => 'Again'])->assertSuccessful();
+
+    expect(Artifact::query()->orderBy('version')->pluck('version')->all())->toBe([1, 2, 3]);
 });
 
 it('comes back to the conversation when a follow-up is due, and can cancel one', function (): void {

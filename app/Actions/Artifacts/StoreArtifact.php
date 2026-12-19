@@ -91,6 +91,10 @@ final readonly class StoreArtifact
     {
         for ($attempt = 1; ; $attempt++) {
             $previous = $groupId === null ? null : Artifact::withTrashed()->where('workspace_id', $workspace->id)->where('group_id', $groupId)->orderByDesc('version')->first();
+            if ($previous?->trashed() === true) {
+                Artifact::withTrashed()->where('workspace_id', $workspace->id)->where('group_id', $previous->group_id)->restore();
+            }
+
             $group = $previous->group_id ?? (string) Str::uuid7();
             $version = ($previous->version ?? 0) + 1;
             $safeName = Str::limit((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $filename), 120, '');

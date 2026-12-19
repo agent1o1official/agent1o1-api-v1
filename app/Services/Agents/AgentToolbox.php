@@ -28,6 +28,7 @@ use App\Enums\Agents\AgentToolKind;
 use App\Enums\Agents\ConversationSource;
 use App\Models\Agents\AgentConversation;
 use App\Models\Auth\User;
+use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workflows\Workflow;
@@ -61,6 +62,12 @@ final readonly class AgentToolbox
     {
         $session = $turn->session;
         $collections = $agent->refsOf(AgentToolKind::Knowledge);
+        $ownFiles = DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.$agent->agentId;
+
+        if (DocumentEmbedding::query()->shared()->where('workspace_id', $session->workspace_id)->where('collection', $ownFiles)->exists()) {
+            $collections[] = $ownFiles;
+        }
+
         $skills = $agent->refsOf(AgentToolKind::Skill);
         $tools = [
             ...($collections === [] ? [] : [new SearchKnowledgeTool($session, $collections, cites: true), new ReadKnowledgeTool($session, $collections, cites: true)]),
