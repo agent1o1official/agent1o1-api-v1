@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Notifications;
 
+use App\Events\Notifications\AnnouncementsChanged;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -26,11 +27,23 @@ class Announcement extends Model
 {
     use HasUuids;
 
-    /** Forget the cached maintenance window whenever an announcement changes. */
+    /** Forget the cached maintenance window whenever an announcement changes, and tell open apps when a live one does. */
     protected static function booted(): void
     {
-        static::saved(fn (): bool => Cache::forget('maintenance.blocking_window'));
-        static::deleted(fn (): bool => Cache::forget('maintenance.blocking_window'));
+        static::saved(function (Announcement $announcement): void {
+            Cache::forget('maintenance.blocking_window');
+
+            if ($announcement->published_at !== null || $announcement->getOriginal('published_at') !== null) {
+                event(new AnnouncementsChanged);
+            }
+        });
+        static::deleted(function (Announcement $announcement): void {
+            Cache::forget('maintenance.blocking_window');
+
+            if ($announcement->published_at !== null) {
+                event(new AnnouncementsChanged);
+            }
+        });
     }
 
     /**

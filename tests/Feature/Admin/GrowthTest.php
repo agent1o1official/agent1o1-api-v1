@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
+use App\Events\Notifications\AnnouncementsChanged;
 use App\Models\Admin\BroadcastCampaign;
 use App\Models\Auth\User;
 use App\Models\Notifications\ChangelogEntry;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\BroadcastMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
 
@@ -32,6 +34,22 @@ it('shows a published announcement to its audience until they close it', functio
 
     Passport::actingAs(User::factory()->create());
     $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('tells open apps to refetch announcements when a live one changes, but not while it is a draft', function (): void {
+    Event::fake([AnnouncementsChanged::class]);
+
+    $id = $this->postJson('/api/super-admin/v1/announcements', ['title' => 'Draft'], $this->headers)->assertCreated()->json('data.id');
+    $this->patchJson("/api/super-admin/v1/announcements/{$id}", ['title' => 'Still a draft'], $this->headers)->assertOk();
+
+    Event::assertNotDispatched(AnnouncementsChanged::class);
+
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/announcements/{$id}", ['title' => 'Live and edited'], $this->headers)->assertOk();
+    $this->postJson("/api/super-admin/v1/announcements/{$id}/end", [], $this->headers)->assertOk();
+    $this->deleteJson("/api/super-admin/v1/announcements/{$id}", [], $this->headers)->assertNoContent();
+
+    Event::assertDispatchedTimes(AnnouncementsChanged::class, 4);
 });
 
 it('sends a campaign once to everyone previewed, refusing a stale count', function (): void {

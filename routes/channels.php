@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\Workspaces\Permission;
+use App\Events\Notifications\AnnouncementsChanged;
 use App\Models\Auth\User;
 use App\Models\Channels\Device;
 use App\Models\Pages\Page;
@@ -25,6 +26,18 @@ use Illuminate\Support\Facades\Broadcast;
 */
 
 Broadcast::channel('App.Models.User.{id}', fn (User $user, string $id): bool => (string) $user->id === $id);
+
+/*
+|--------------------------------------------------------------------------
+| Announcements Channel
+|--------------------------------------------------------------------------
+|
+| Nudges every signed-in member to fetch their announcements again. It
+| carries nothing, so anyone signed in may listen.
+|
+*/
+
+Broadcast::channel(AnnouncementsChanged::CHANNEL, fn (User $user): bool => true);
 
 /*
 |--------------------------------------------------------------------------
