@@ -79,6 +79,7 @@ jobs:
       - name: Migrate, roll back and migrate again
         if: matrix.database == 'pgsql'
         env:
+          APP_ENV: testing
           DB_CONNECTION: pgsql
           DB_DATABASE: testing
           CACHE_STORE: array
