@@ -11,7 +11,7 @@ use App\Services\Notifications\ChangelogFeed;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Count a member's unread changelog entries, and mark them read. */
+/** Count a member's unread changelog entries, and mark them, or one of them, read. */
 final readonly class ChangelogReadController
 {
     public function __construct(private ChangelogFeed $feed) {}
@@ -36,5 +36,20 @@ final readonly class ChangelogReadController
         }
 
         return ApiResponse::success(['unread' => 0]);
+    }
+
+    /** Mark one visible entry read. */
+    public function update(Request $request, string $entry): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return ApiResponse::success(['unread' => 0]);
+        }
+
+        $id = $this->feed->visible($user)->whereKey($entry)->value('id') ?? abort(404);
+        ChangelogRead::query()->firstOrCreate(['changelog_entry_id' => $id, 'user_id' => $user->id], ['read_at' => now()]);
+
+        return ApiResponse::success(['unread' => $this->feed->unread($user)]);
     }
 }

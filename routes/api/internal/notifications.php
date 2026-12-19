@@ -58,6 +58,7 @@ Route::middleware('auth:api')->group(function (): void {
     Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->whereUuid('announcement')->name('announcements.dismiss');
     Route::get('changelog-reads', [ChangelogReadController::class, 'index'])->name('changelog.unread');
     Route::post('changelog-reads', [ChangelogReadController::class, 'store'])->name('changelog.read');
+    Route::put('changelog-reads/{entry}', [ChangelogReadController::class, 'update'])->whereUuid('entry')->name('changelog.read-one');
 });
 
 /*

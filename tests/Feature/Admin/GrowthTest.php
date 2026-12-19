@@ -12,6 +12,7 @@ use App\Notifications\Admin\BroadcastMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -105,6 +106,20 @@ it('publishes a changelog entry for visitors and counts what a member has not re
     $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 1);
     $this->postJson('/api/v1/changelog-reads')->assertOk();
     $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+});
+
+it('marks one changelog entry read at a time, and takes the breaking, deprecation and security categories', function (): void {
+    $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'bad', 'title' => 'Bad', 'summary' => 'x', 'body' => 'x', 'category' => 'rumour'], $this->headers)->assertUnprocessable();
+    $ids = collect(['breaking', 'security'])->map(function (string $category): string {
+        $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => $category, 'title' => ucfirst($category), 'summary' => 'x', 'body' => 'x', 'category' => $category], $this->headers)->assertCreated()->json('data.id');
+        $this->postJson("/api/super-admin/v1/changelog/{$id}/publish", [], $this->headers)->assertOk();
+
+        return $id;
+    });
+
+    Passport::actingAs($this->member);
+    $this->putJson("/api/v1/changelog-reads/{$ids[0]}")->assertOk()->assertJsonPath('data.unread', 1);
+    $this->putJson('/api/v1/changelog-reads/'.Str::uuid())->assertNotFound();
 });
 
 it('publishes a scheduled entry once its time comes', function (): void {

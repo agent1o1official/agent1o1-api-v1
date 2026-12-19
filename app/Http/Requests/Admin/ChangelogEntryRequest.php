@@ -29,7 +29,7 @@ final class ChangelogEntryRequest extends AdminRequest
             'summary' => [$required, 'string', 'max:500'],
             'body' => [$required, 'string', 'max:50000'],
             'cover_image_url' => ['sometimes', 'nullable', 'url:https', 'max:2048'],
-            'category' => ['sometimes', Rule::in(['feature', 'improvement', 'fix', 'announcement'])],
+            'category' => ['sometimes', Rule::in(['feature', 'improvement', 'fix', 'announcement', 'breaking', 'deprecation', 'security'])],
             'visibility' => ['sometimes', Rule::in(['public', 'authenticated'])],
             'is_pinned' => ['sometimes', 'boolean'],
             'is_major' => ['sometimes', 'boolean'],
