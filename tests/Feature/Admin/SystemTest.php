@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Runs\RunStatus;
+use App\Jobs\Admin\SendBroadcastJob;
+use App\Jobs\Channels\SendChannelMessageJob;
+use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Admin\ScheduledCommandRun;
 use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Runs\Run;
@@ -32,6 +35,20 @@ it('runs the health checks and keeps a snapshot', function (): void {
     $this->artisan('super-admin:health-snapshot')->assertSuccessful();
     expect(SystemHealthSnapshot::query()->count())->toBe(1);
     $this->getJson(SYSTEM_API.'/health/history', $this->headers)->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('names a scheduled command that missed its time, and skips Horizon, Redis and Reverb where they are not used', function (): void {
+    ScheduledCommandRun::query()->create(['command' => 'super-admin:health-snapshot', 'started_at' => now()->subMinutes(20)]);
+    ScheduledCommandRun::query()->create(['command' => 'triggers:run-due', 'started_at' => now()]);
+
+    $this->getJson(SYSTEM_API.'/health', $this->headers)->assertOk()
+        ->assertJsonPath('data.checks.scheduler.status', 'degraded')
+        ->assertJsonPath('data.checks.horizon.status', 'skipped')
+        ->assertJsonPath('data.checks.redis.status', 'skipped')
+        ->assertJsonPath('data.checks.reverb.status', 'skipped')
+        ->assertJsonPath('data.checks.queues.details.longest_wait_seconds', 0);
+    expect($this->getJson(SYSTEM_API.'/health', $this->headers)->json('data.checks.scheduler.details.overdue'))->toContain('super-admin:health-snapshot');
+    $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertJsonFragment(['command' => 'super-admin:health-snapshot', 'overdue' => true]);
 });
 
 it('reports a run stuck for hours', function (): void {
@@ -65,4 +82,15 @@ it('pings the health check address every minute only when one is set', function 
     config()->set('services.healthchecks.scheduler_url', 'https://hc-ping.test/abc');
 
     expect($heartbeat?->filtersPass(app()))->toBeTrue();
+});
+
+it('puts busy jobs on their own queues under Horizon and keeps the default queue otherwise', function (): void {
+    config()->set('queue.lanes', []);
+    expect(new SendChannelMessageJob('m1')->queue)->toBeNull();
+
+    config()->set('queue.lanes', ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']);
+    expect(new SendChannelMessageJob('m1')->queue)->toBe('channels')
+        ->and(new SendBroadcastJob('c1')->queue)->toBe('broadcasts')
+        ->and(new RunTurnJob('t1')->queue)->toBe('ai')
+        ->and(collect(config('horizon.defaults'))->pluck('queue')->flatten()->all())->toContain('channels', 'triggers', 'broadcasts', 'ai');
 });

@@ -8,6 +8,7 @@ use App\Actions\Notifications\SendNotification;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\PlanGrantStatus;
+use App\Enums\Billing\ReferralOnPlan;
 use App\Enums\Billing\ReferralRecipient;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralRewardType;
@@ -22,6 +23,7 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
@@ -48,8 +50,14 @@ final readonly class ReferralRewards
     /** Earn what the programme gives for a step; one that can happen again names the occasion. */
     public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null): void
     {
+        $joinedPlan = $this->codes->rewardWorkspace($referral->referred)?->currentPlan();
+
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
+
+            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug)) {
+                continue;
+            }
 
             if ($trigger === ReferralTrigger::Milestone && $this->convertedBy($referral->referrer) < ($rule->milestone ?? PHP_INT_MAX)) {
                 continue;
@@ -61,23 +69,29 @@ final readonly class ReferralRewards
 
             $credits = $rule->recipient === ReferralRecipient::Referrer ? $this->withinMonthlyCap($referral, $rule, $recipient) : $rule->credits;
 
-            if ($rule->reward === ReferralRewardType::Credits && ($credits ?? 0) <= 0) {
+            $amount = $rule->amount_percent === null ? $rule->amount_cents : (int) round(($joinedPlan->price_monthly ?? 0) * $rule->amount_percent / 100);
+
+            if (($rule->reward === ReferralRewardType::Credits && ($credits ?? 0) <= 0) || ($rule->reward === ReferralRewardType::InvoiceCredit && ($amount ?? 0) <= 0)) {
                 continue;
             }
 
-            ReferralReward::query()->createOrFirst(['idempotency_key' => $trigger === ReferralTrigger::Milestone ? "rule:{$rule->id}:user:{$recipient->id}" : "rule:{$rule->id}:referral:{$referral->id}".($occasion === null ? '' : ":{$occasion}")], [
+            $reward = ReferralReward::query()->createOrFirst(['idempotency_key' => $trigger === ReferralTrigger::Milestone ? "rule:{$rule->id}:user:{$recipient->id}" : "rule:{$rule->id}:referral:{$referral->id}".($occasion === null ? '' : ":{$occasion}")], [
                 'referral_id' => $referral->id,
                 'rule_id' => $rule->id,
                 'user_id' => $recipient->id,
                 'trigger' => $trigger,
                 'reward' => $rule->reward,
-                'credits' => $credits,
+                'credits' => $rule->reward === ReferralRewardType::PlanTime ? ($rule->fallback_credits ?? $credits) : $credits,
                 'plan_id' => $rule->plan_id,
                 'days' => $rule->days,
-                'amount_cents' => $rule->amount_cents,
+                'amount_cents' => $amount,
                 'status' => $referral->program->manual_approval ? ReferralRewardStatus::AwaitingApproval : ReferralRewardStatus::Held,
-                'grant_after' => now()->addDays($referral->program->hold_days),
+                'grant_after' => now()->addDays($rule->hold_days ?? $referral->program->hold_days),
             ]);
+
+            if ($trigger === ReferralTrigger::Milestone && $reward->wasRecentlyCreated) {
+                $this->send->handle([$recipient], new ReferralMilestoneReached((int) $rule->milestone));
+            }
         }
     }
 
@@ -93,7 +107,7 @@ final readonly class ReferralRewards
         return $granted;
     }
 
-    /** Give a reward now, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead, or have never paid through Stripe when it is money off an invoice. */
+    /** Give a reward now, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
     public function grant(ReferralReward $reward): bool
     {
         if ($reward->trigger->dependsOnPayment() && $reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
@@ -140,6 +154,16 @@ final readonly class ReferralRewards
 
             $plan = $locked->reward === ReferralRewardType::PlanTime ? $locked->plan : null;
             $current = $workspace->currentPlan();
+            $ruleId = $locked->getAttribute('rule_id');
+            $rule = $plan instanceof Plan && is_string($ruleId) ? ReferralRule::query()->whereKey($ruleId)->first() : null;
+            $onPlan = $rule instanceof ReferralRule ? $rule->if_already_on_plan : ReferralOnPlan::Credits;
+            $needsPlan = $plan instanceof Plan && (! $current instanceof Plan || ($current->tier ?? 0) < ($plan->tier ?? 0) || $this->runningGrant($workspace, $plan) instanceof PlanGrant);
+
+            if ($plan instanceof Plan && ! $needsPlan && $onPlan === ReferralOnPlan::Skip) {
+                $locked->fill(['status' => ReferralRewardStatus::Revoked, 'reason' => 'Already on as good a plan.'])->save();
+
+                return false;
+            }
 
             if ($locked->reward === ReferralRewardType::InvoiceCredit) {
                 $locked->balance_transaction_id = $this->balance->add($workspace, (int) $locked->amount_cents, 'Referral reward', "referral-reward:{$locked->id}:give");
@@ -149,7 +173,7 @@ final readonly class ReferralRewards
                 }
             } elseif ($locked->reward === ReferralRewardType::TrialDays) {
                 $locked->workspace_id = $workspace->id;
-            } elseif ($plan instanceof Plan && (! $current instanceof Plan || ($current->tier ?? 0) < ($plan->tier ?? 0) || $this->runningGrant($workspace, $plan) instanceof PlanGrant)) {
+            } elseif ($plan instanceof Plan && ($needsPlan || $onPlan === ReferralOnPlan::Extend)) {
                 $locked->plan_grant_id = $this->givePlanTime($workspace, $plan, $locked->days ?? 0)->id;
             } elseif (($locked->credits ?? 0) > 0) {
                 $locked->credit_grant_id = $this->wallet->grant($workspace, CreditGrantSource::Referral, (int) $locked->credits, ['idempotency_key' => "referral-reward:{$locked->id}", 'reference' => $locked, 'reason' => 'Referral reward'])->id;

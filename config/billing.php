@@ -96,7 +96,31 @@ return [
     'overage' => [
         'default_limit' => is_numeric(env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000)) ? (int) env('BILLING_OVERAGE_DEFAULT_LIMIT', 1_000_000) : null,
         'minimum_invoice_cents' => (int) env('BILLING_OVERAGE_MINIMUM_INVOICE_CENTS', 50),
+
         'credit_value_usd' => (float) env('BILLING_OVERAGE_CREDIT_VALUE_USD', 0.0065),
+    ],
+
+    'referral_visits_keep_days' => (int) env('BILLING_REFERRAL_VISITS_KEEP_DAYS', 90),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Payment Fees And Margin Floor
+    |--------------------------------------------------------------------------
+    |
+    | payment_fee_rate is the share of each payment the card processor keeps,
+    | so margins are worked out on revenue net of it. A plan, price or pack
+    | whose net price leaves less than margin_floor.rate after what its
+    | credits can cost is refused; a lifetime price is spread over
+    | lifetime_months. billing:margin-check reports anything on sale below it.
+    |
+    */
+
+    'payment_fee_rate' => (float) env('BILLING_PAYMENT_FEE_RATE', 0.03),
+
+    'margin_floor' => [
+        'enabled' => (bool) env('BILLING_MARGIN_FLOOR_ENABLED', true),
+        'rate' => (float) env('BILLING_MARGIN_FLOOR_RATE', 0.3),
+        'lifetime_months' => (int) env('BILLING_MARGIN_LIFETIME_MONTHS', 36),
     ],
 
     /*

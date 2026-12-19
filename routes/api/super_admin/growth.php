@@ -22,9 +22,12 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralBlockedDomainControlle
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralCodeController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralProgramController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralProgramCopyController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralProgramDefaultController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralReviewController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRewardController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleOrderController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralRuleToggleController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralSimulationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Growth\ReferralStatsController;
 use Illuminate\Support\Facades\Route;
@@ -87,6 +90,11 @@ Route::middleware($full)->group(function (): void {
     Route::prefix('referrals')->as('referrals.')->middleware('super-admin.can:referrals.manage')->group(function (): void {
         Route::get('/', [ReferralReviewController::class, 'index'])->name('index');
         Route::get('stats', [ReferralStatsController::class, 'index'])->name('stats');
+        Route::get('{referral}', [ReferralReviewController::class, 'show'])->whereUuid('referral')->name('show');
+        Route::get('programs/{program}', [ReferralProgramController::class, 'show'])->whereUuid('program')->name('programs.show');
+        Route::post('programs/{program}/make-default', [ReferralProgramDefaultController::class, 'store'])->whereUuid('program')->name('programs.make-default');
+        Route::post('programs/{program}/rules/reorder', [ReferralRuleOrderController::class, 'update'])->whereUuid('program')->name('rules.reorder');
+        Route::post('rules/{rule}/toggle', [ReferralRuleToggleController::class, 'store'])->whereUuid('rule')->name('rules.toggle');
         Route::post('{referral}/reject', [ReferralReviewController::class, 'destroy'])->whereUuid('referral')->name('reject');
         Route::post('{referral}/restore', [ReferralReviewController::class, 'update'])->whereUuid('referral')->name('restore');
         Route::get('blocked-domains', [ReferralBlockedDomainController::class, 'index'])->name('blocked-domains.index');
@@ -106,6 +114,7 @@ Route::middleware($full)->group(function (): void {
         Route::get('rewards', [ReferralRewardController::class, 'index'])->name('rewards.index');
         Route::post('rewards', [ReferralRewardController::class, 'store'])->middleware(['throttle:super-admin-sensitive', 'super-admin.idempotent'])->name('rewards.store');
         Route::post('rewards/{reward}/approve', [ReferralRewardController::class, 'update'])->whereUuid('reward')->middleware('throttle:super-admin-sensitive')->name('rewards.approve');
+        Route::post('rewards/{reward}/grant-now', [ReferralRewardController::class, 'update'])->whereUuid('reward')->middleware('throttle:super-admin-sensitive')->name('rewards.grant-now');
         Route::post('rewards/{reward}/revoke', [ReferralRewardController::class, 'destroy'])->whereUuid('reward')->middleware('throttle:super-admin-sensitive')->name('rewards.revoke');
     });
 });

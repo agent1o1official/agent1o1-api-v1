@@ -18,6 +18,8 @@ final class E2bSandboxDriver implements SandboxDriver
 {
     private const int CODE_PORT = 49999;
 
+    private const int FILES_PORT = 49983;
+
     /** Determine whether an API key is set. */
     public function isAvailable(): bool
     {
@@ -70,6 +72,24 @@ final class E2bSandboxDriver implements SandboxDriver
         }
 
         return new SandboxResult($stdout, $stderr, array_values(array_filter($results, fn (string $result): bool => $result !== '')), $error, (int) ceil(microtime(true) - $started));
+    }
+
+    /** Read a file through the computer's own file service. */
+    public function readFile(string $id, ?string $accessToken, string $path): ?string
+    {
+        $response = Http::withHeaders(array_filter(['X-Access-Token' => $accessToken]))
+            ->timeout(60)
+            ->get('https://'.self::FILES_PORT."-{$id}.".config()->string('runtime.sandbox.e2b.domain').'/files', ['path' => $path, 'username' => 'user']);
+
+        // The file service answers 404 both for a missing file and, through the edge, for a stopped computer; only the latter names the sandbox.
+        if ($response->status() === 404 && ! str_contains(mb_strtolower($response->body()), 'sandbox')) {
+            return null;
+        }
+
+        $this->ensureAlive($response);
+        $this->ensureOk($response, 'read the file');
+
+        return $response->body();
     }
 
     /** Push back a computer's idle stop. */

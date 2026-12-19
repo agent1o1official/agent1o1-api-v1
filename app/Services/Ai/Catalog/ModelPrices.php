@@ -31,9 +31,14 @@ final class ModelPrices
      * Get the price an unpriced model is billed at: the dearest price of its cost tier, or the configured fallback.
      *
      * High on purpose, so a missing price overcharges instead of losing money.
+     * In "flat" mode every unpriced model pays the configured fallback.
      */
     public function fallbackFor(?string $provider, ?string $model): ModelRates
     {
+        if (config()->string('ai.pricing.unpriced_fallback.mode', 'tier_max') === 'flat') {
+            return new ModelRates(config()->float('ai.pricing.unpriced_fallback.input', 15.0), config()->float('ai.pricing.unpriced_fallback.output', 75.0));
+        }
+
         $tiers = $this->tiers();
         $tier = $tiers["{$provider}:{$model}"] ?? null;
         $input = 0.0;

@@ -128,14 +128,18 @@ final readonly class ChannelFiles
     /** Get the words of a voice note, or null when it can't be heard. */
     private function transcribe(ChannelConversation $conversation, string $bytes, ChannelFile $file, string $type, ?User $sender): ?string
     {
+        if (blank(config('ai.default_for_transcription'))) {
+            return null;
+        }
+
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'voice-'.bin2hex(random_bytes(16));
         file_put_contents($path, $bytes);
 
         try {
             $this->credits->assertCanSpend($conversation->workspace);
             $outcome = $this->calls->run(
-                new AiCallRequest($conversation->workspace, 'channel_transcription', userId: $sender?->id, provider: config()->string('ai.default_for_transcription'), reason: 'Voice message'),
-                fn (array $providers): TranscriptionResponse => Transcription::fromUpload(new UploadedFile($path, $this->safeName($file->name), $type, null, true))->timeout(60)->generate((string) array_key_first($providers)),
+                new AiCallRequest($conversation->workspace, 'channel_transcription', userId: $sender?->id, provider: config()->string('ai.default_for_transcription'), providerModel: config()->string('ai.transcription_model', '') ?: null, reason: 'Voice message'),
+                fn (array $providers): TranscriptionResponse => Transcription::fromUpload(new UploadedFile($path, $this->safeName($file->name), $type, null, true))->timeout(60)->generate((string) array_key_first($providers), array_first($providers) ?: null),
             );
         } catch (Throwable $exception) {
             report($exception);

@@ -28,6 +28,13 @@ interface SandboxDriver
     public function run(string $id, ?string $accessToken, string $language, string $code, int $timeoutSeconds): SandboxResult;
 
     /**
+     * Read a file from a computer, getting null when there is none at that path.
+     *
+     * @throws SandboxGone
+     */
+    public function readFile(string $id, ?string $accessToken, string $path): ?string;
+
+    /**
      * Keep a computer alive for this long idle.
      *
      * @throws SandboxGone

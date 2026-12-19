@@ -103,6 +103,19 @@ it('comes back to the conversation when a follow-up is due, and can cancel one',
         ->and(ToolCallRecord::query()->where('tool_call_id', 's3')->value('result'))->toContain('Daily: Report');
 });
 
+it('refuses a follow-up too far ahead or one that repeats too often', function (): void {
+    RuntimeAgent::fake([
+        new ToolCall('f1', 'schedule_follow_up', ['title' => 'Later', 'task' => 'Check in', 'run_at' => now()->addDays(400)->format('Y-m-d H:i')]),
+        new ToolCall('f2', 'schedule_follow_up', ['title' => 'Often', 'task' => 'Poll', 'cron' => '*/5 * * * *']),
+        'I could not set either.',
+    ]);
+    talk($this, ableAgent($this));
+
+    expect(Trigger::query()->count())->toBe(0)
+        ->and(ToolCallRecord::query()->where('tool_call_id', 'f1')->value('result'))->toContain('at most 365 days away')
+        ->and(ToolCallRecord::query()->where('tool_call_id', 'f2')->value('result'))->toContain('at most once every 60 minutes');
+});
+
 it('refuses a follow-up set by hand through the trigger API', function (): void {
     $agent = ableAgent($this);
     $this->postJson("{$this->api}/triggers", ['target_type' => 'agent', 'target_id' => $agent->id, 'type' => 'schedule', 'config' => ['cron' => '0 9 * * *', 'follow_up' => ['conversation_id' => 'x']]])->assertJsonValidationErrors('config.follow_up');
@@ -185,6 +198,24 @@ it('scores quiet conversations, and alerts on a failed criterion that should', f
 
     $this->postJson("{$this->api}/agents/{$agent->id}/conversations/{$conversation['id']}/score")->assertOk()->assertJsonPath('data.score.grade', 'pass');
     expect(AgentScore::query()->count())->toBe(1);
+});
+
+it('scores sentiment with the agent\'s guidance, or not at all when it is switched off', function (): void {
+    $agent = ableAgent($this);
+    $this->patchJson("{$this->api}/agents/{$agent->id}/scoring-settings", ['enabled' => true, 'sentiment_guidance' => 'Short answers are not rude.'])
+        ->assertOk()->assertJsonPath('data.settings.sentiment_enabled', true)->assertJsonPath('data.settings.sentiment_guidance', 'Short answers are not rude.');
+    ConversationScorerAgent::fake([
+        ['criteria' => [], 'tags' => [], 'data' => [], 'sentiment' => 'negative', 'outcome' => 'success', 'summary' => 'Fine.'],
+        ['criteria' => [], 'tags' => [], 'data' => [], 'sentiment' => 'negative', 'outcome' => 'success', 'summary' => 'Fine.'],
+    ]);
+    RuntimeAgent::fake(['Yes.']);
+
+    $conversation = talk($this, $agent, 'Hi');
+    expect(AgentScore::query()->sole()->getAttribute('sentiment'))->toBe('negative');
+    ConversationScorerAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'Short answers are not rude.'));
+
+    $this->patchJson("{$this->api}/agents/{$agent->id}/scoring-settings", ['sentiment_enabled' => false])->assertOk();
+    $this->postJson("{$this->api}/agents/{$agent->id}/conversations/{$conversation['id']}/score")->assertOk()->assertJsonPath('data.score.sentiment', null);
 });
 
 it('emails a triggered agent\'s report to the members its trigger names', function (): void {

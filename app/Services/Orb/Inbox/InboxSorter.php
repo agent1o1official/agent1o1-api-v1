@@ -9,6 +9,7 @@ use App\Ai\Agents\Orb\ReplyDrafterAgent;
 use App\Contracts\Orb\Mailbox;
 use App\Data\Ai\AiCallRequest;
 use App\Data\Orb\MailMessage;
+use App\Enums\Billing\Feature;
 use App\Enums\Orb\InboxMessageStatus;
 use App\Enums\Orb\InboxReplyStatus;
 use App\Enums\Orb\StyleKind;
@@ -40,10 +41,6 @@ final readonly class InboxSorter
 
     private const int LOOK_AT = 100;
 
-    private const int MAX_LABELS = 3;
-
-    private const float MIN_CONFIDENCE = 0.6;
-
     public function __construct(
         private Inboxes $inboxes,
         private AiCalls $calls,
@@ -55,7 +52,7 @@ final readonly class InboxSorter
     /** Sort what arrived since the last check, oldest first, getting how many emails; what doesn't fit is left for the next check. */
     public function check(Inbox $inbox): int
     {
-        if (! $inbox->enabled) {
+        if (! $inbox->enabled || ! ($inbox->workspace->currentPlan()?->hasFeature(Feature::SmartInbox) ?? false)) {
             return 0;
         }
 
@@ -132,14 +129,14 @@ final readonly class InboxSorter
     private function classify(Inbox $inbox, InboxMessage $record, MailMessage $message, Collection $labels): array
     {
         $definitions = $labels->map(fn (InboxLabel $label): string => "- {$label->name}: {$label->definition}")->implode("\n");
-        $result = $this->ask($inbox, $record, new InboxClassifierAgent($definitions, self::MAX_LABELS), $message->describe());
+        $result = $this->ask($inbox, $record, new InboxClassifierAgent($definitions, config()->integer('orb.inbox.labels_per_email')), $message->describe());
         $byName = $labels->keyBy(fn (InboxLabel $label): string => Str::lower($label->name));
         $applied = new Collection;
 
         foreach (Cast::rows($result['labels'] ?? []) as $choice) {
             $label = $byName->get(Str::lower(Cast::string($choice['name'] ?? '')));
 
-            if ($label instanceof InboxLabel && Cast::float($choice['confidence'] ?? 0) >= self::MIN_CONFIDENCE && $applied->count() < self::MAX_LABELS && $applied->doesntContain('id', $label->id)) {
+            if ($label instanceof InboxLabel && Cast::float($choice['confidence'] ?? 0) >= config()->float('orb.inbox.min_confidence') && $applied->count() < config()->integer('orb.inbox.labels_per_email') && $applied->doesntContain('id', $label->id)) {
                 $applied->push($label);
             }
         }

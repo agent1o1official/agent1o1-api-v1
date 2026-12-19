@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
+use App\Actions\Templates\CreateTemplate;
 use App\Enums\Templates\TemplateType;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Templates\CreateTemplateRequest;
 use App\Http\Requests\Templates\TemplateDetailsRequest;
 use App\Http\Resources\Templates\TemplateResource;
 use App\Http\Responses\ApiResponse;
+use App\Models\Auth\User;
 use App\Models\Templates\Template;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +23,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
-/** The template catalogue: the workspace's own templates and the platform's together, and changing or deleting the workspace's own. */
+/** The template catalogue: the workspace's own templates and the platform's together, and writing, changing or deleting the workspace's own. */
 final class TemplateController extends Controller
 {
     private const int PER_PAGE = 24;
@@ -44,6 +48,16 @@ final class TemplateController extends Controller
             ->paginate(self::PER_PAGE);
 
         return ApiResponse::paginated(TemplateResource::collection($templates));
+    }
+
+    /** Write a Playbook or agent template from scratch. */
+    public function store(CreateTemplateRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateTemplate $create): JsonResponse
+    {
+        Gate::authorize('perform', [$workspace, Permission::TemplateManage]);
+
+        $template = $create->handle($workspace->id, $user, TemplateType::from($request->string('type')->toString()), $request->string('name')->toString(), $request->content(), $request->details());
+
+        return ApiResponse::created(['template' => TemplateResource::make($template)], 'Template created.');
     }
 
     /** Read one, with its content. */

@@ -8,6 +8,8 @@ use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Data\Orb\MailMessage;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Orb\Inbox;
@@ -30,6 +32,7 @@ beforeEach(function (): void {
     $model = ModelCatalog::query()->create(['slug' => 'personal-assistant', 'display_name' => 'Default', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => true]);
     $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
     syncSetup('connectors');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['smart_inbox' => true]]);
     $this->workspace = Workspace::factory()->create();
     $this->workspace->owner->forceFill(['email' => 'me@acme.test'])->save();
     $this->orb = "/api/v1/workspaces/{$this->workspace->id}/orb";
@@ -91,6 +94,13 @@ it('archives only mail whose every label says so, and drafts nothing for strange
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/modify') && $request['removeLabelIds'] === ['INBOX']);
 });
 
+it('refuses to switch Smart Inbox on without it on the plan', function (): void {
+    Plan::query()->update(['features' => []]);
+    ($this->connect)('gmail');
+
+    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertUnprocessable()->assertJsonPath('message', 'Smart Inbox is not on your plan. Upgrade to switch it on.');
+});
+
 it('keeps the member’s own labels', function (): void {
     $label = $this->postJson("{$this->orb}/inbox/labels", ['name' => 'Clients', 'definition' => 'From a paying client.'])->assertCreated()->json('data.label.id');
     $this->postJson("{$this->orb}/inbox/labels", ['name' => 'Clients', 'definition' => 'Twice.'])->assertUnprocessable();
@@ -134,4 +144,23 @@ it('prepares each outside meeting once, shortly before it, and spends nothing wh
     expect(collect($meetings)->firstWhere('title', 'Call client')['prepared'])->toBeTrue()->and($later['prepared'])->toBeFalse();
     $this->postJson("{$this->orb}/meetings/prepare", ['key' => $later['key']])->assertAccepted();
     expect(MeetingPrep::query()->count())->toBe(2)->and(Task::query()->count())->toBe(1);
+});
+
+it('opens a chat about an email from its suggested reply, only for the member\'s own mail', function (): void {
+    RuntimeAgent::fake(['Here is a warmer version.']);
+    $inbox = Inbox::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'app' => 'gmail']);
+    $email = InboxMessage::query()->create(['inbox_id' => $inbox->id, 'provider_message_id' => 'm1', 'from' => 'Sam <sam@client.test>', 'subject' => 'Quote?', 'received_at' => now(), 'status' => 'sorted', 'reply' => 'Yes, by Friday.', 'reply_status' => 'suggested']);
+
+    $this->postJson("{$this->orb}/inbox/messages/{$email->id}/chat", ['note' => 'Make it warmer.'])
+        ->assertCreated()
+        ->assertJsonPath('data.thread.title', 'Reply: Quote?')
+        ->assertJsonPath('data.thread.kind', 'topic');
+
+    expect($email->refresh()->reply_status->value)->toBe('accepted');
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'Yes, by Friday.') && str_contains($prompt->prompt, 'Make it warmer.'));
+
+    $other = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $other->id, 'role' => 'member', 'joined_at' => now()]);
+    Passport::actingAs($other);
+    $this->postJson("{$this->orb}/inbox/messages/{$email->id}/chat")->assertNotFound();
 });

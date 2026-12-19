@@ -17,6 +17,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\PlatformEmail;
 use App\Services\Channels\SenderProof;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
     /**
      * Create a new driver instance.
      */
-    public function __construct(private SenderProof $senderProof) {}
+    public function __construct(private SenderProof $senderProof, private PlatformEmail $platformEmail) {}
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -90,12 +91,24 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
         return null;
     }
 
-    /** Find the account the mail was sent to. */
+    /** Find the account the mail was sent to; mail to the shared address goes to the proven sender's own workspace. */
     public function accountFor(Request $request): ?ChannelAccount
     {
         $recipients = array_map(fn (array $to): string => Str::lower(Cast::string($to['Email'] ?? null)), [...Cast::rows($request->input('ToFull', [])), ...Cast::rows($request->input('CcFull', []))]);
 
-        return $recipients === [] ? null : ChannelAccount::query()->where('kind', ChannelKind::Email)->whereIn('external_id', $recipients)->first();
+        if ($recipients === []) {
+            return null;
+        }
+
+        $account = ChannelAccount::query()->where('kind', ChannelKind::Email)->whereIn('external_id', $recipients)->first();
+
+        if ($account instanceof ChannelAccount || ! array_any($recipients, $this->platformEmail->isAddress(...))) {
+            return $account;
+        }
+
+        $sender = $this->sender($request);
+
+        return $sender !== '' && $this->isProven($sender, $request) ? $this->platformEmail->accountFor($sender) : null;
     }
 
     /**
@@ -106,7 +119,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
     public function parse(Request $request, ChannelAccount $account): array
     {
         $from = Cast::array($request->input('FromFull', []));
-        $email = Str::lower(Cast::string($from['Email'] ?? $request->input('From')));
+        $email = $this->sender($request);
         $text = trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody')));
 
         $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
@@ -115,7 +128,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             return [];
         }
 
-        if (config('channels.email.require_proven_sender', true) !== false && ! $this->senderProof->isProven($email, $this->headers($request))) {
+        if (! $this->isProven($email, $request)) {
             Log::info('An email was dropped because its sender could not be proven.', ['account_id' => $account->id, 'domain' => Str::afterLast($email, '@')]);
 
             return [];
@@ -134,6 +147,18 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId],
             files: $files,
         )];
+    }
+
+    /** Get the sender's address. */
+    private function sender(Request $request): string
+    {
+        return Str::lower(Cast::string(Cast::array($request->input('FromFull', []))['Email'] ?? $request->input('From')));
+    }
+
+    /** Determine whether the sender is proven, or proof is switched off. */
+    private function isProven(string $email, Request $request): bool
+    {
+        return config('channels.email.require_proven_sender', true) === false || $this->senderProof->isProven($email, $this->headers($request));
     }
 
     /** Send a reply by mail, in the thread it answers. */

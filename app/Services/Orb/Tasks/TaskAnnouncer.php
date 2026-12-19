@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace App\Services\Orb\Tasks;
 
+use App\Enums\Notifications\NotificationType;
 use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\MessageRole;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
+use App\Models\Auth\User;
 use App\Models\Orb\Task;
+use App\Notifications\Orb\OrbTaskReady;
 use App\Services\Orb\Delivery;
 use App\Services\Orb\Threads;
 use Illuminate\Support\Str;
 
 /**
  * Orb messages the member first: a task with something for them gets a task update in the main thread, held back while they are mid-conversation.
+ *
+ * A brief, a meeting brief or a follow-up reminder also sends a notice, so
+ * it reaches the bell and email as the member chose.
  */
 final readonly class TaskAnnouncer
 {
@@ -50,5 +56,9 @@ final readonly class TaskAnnouncer
         $main->forceFill(['last_message_at' => now()])->save();
 
         $this->delivery->send($message);
+
+        if (! $failed && OrbTaskReady::typeFor($task->preset) instanceof NotificationType) {
+            User::query()->find($task->user_id)?->notify(new OrbTaskReady($task, $text, $message->id));
+        }
     }
 }

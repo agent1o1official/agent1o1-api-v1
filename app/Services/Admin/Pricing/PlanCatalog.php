@@ -20,14 +20,49 @@ final readonly class PlanCatalog
     /** The fields changed here; prices and gateway ids are not among them. */
     public const array FIELDS = ['name', 'slug', 'description', 'tier', 'credits_monthly', 'limits', 'features', 'enabled_intervals', 'trial_days', 'badge', 'is_public'];
 
-    public function __construct(private AdminAudit $audit) {}
+    public function __construct(private AdminAudit $audit, private MarginFloor $marginFloor) {}
 
     /**
      * Make a plan, switched off until it is turned on.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws AdminRefused
      */
     public function create(SuperAdmin $actor, array $data): Plan
+    {
+        return DB::transaction(function () use ($actor, $data): Plan {
+            $plan = $this->insert($actor, $data);
+            $this->marginFloor->guardPlan($plan->refresh(), []);
+
+            return $plan;
+        });
+    }
+
+    /**
+     * Change a plan's details.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws AdminRefused
+     */
+    public function update(SuperAdmin $actor, Plan $plan, array $data, ?string $reason = null): Plan
+    {
+        $changes = array_intersect_key($data, array_flip(self::FIELDS));
+        $this->marginFloor->guardPlan($plan, $changes);
+        $original = $plan->getAttributes();
+        $plan->update($changes);
+        $this->audit->recordChanges($actor, 'pricing.plan.updated', $plan, $original, $reason);
+
+        return $plan;
+    }
+
+    /**
+     * Insert a new plan and audit it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function insert(SuperAdmin $actor, array $data): Plan
     {
         $plan = Plan::query()->create([
             'limits' => [],
@@ -37,20 +72,6 @@ final readonly class PlanCatalog
             'sort_order' => Cast::int(Plan::query()->max('sort_order')) + 1,
         ]);
         $this->audit->record($actor, 'pricing.plan.created', $plan, null, $plan->only([...self::FIELDS, 'price_monthly', 'price_yearly']));
-
-        return $plan;
-    }
-
-    /**
-     * Change a plan's details.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    public function update(SuperAdmin $actor, Plan $plan, array $data, ?string $reason = null): Plan
-    {
-        $original = $plan->getAttributes();
-        $plan->update(array_intersect_key($data, array_flip(self::FIELDS)));
-        $this->audit->recordChanges($actor, 'pricing.plan.updated', $plan, $original, $reason);
 
         return $plan;
     }

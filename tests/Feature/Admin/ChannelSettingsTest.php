@@ -7,6 +7,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelInterest;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Channels\ChannelSetting;
+use App\Models\Notifications\ChangelogEntry;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Channels\ChannelOpened;
 use App\Notifications\Channels\ChannelPaused;
@@ -60,8 +61,10 @@ it('answers the system health views', function (): void {
 it('opens a channel at its set time, and pauses and brings back one whose messages fail', function (): void {
     Notification::fake();
     $this->patchJson('/api/super-admin/v1/system/channel-settings/discord', ['status' => 'coming_soon', 'reason' => 'Not ready for launch yet'], $this->headers)->assertOk();
-    $this->patchJson('/api/super-admin/v1/system/channel-settings/discord/plan', ['scheduled_status' => 'enabled', 'scheduled_for' => now()->addHour()->toIso8601String()], $this->headers)->assertOk();
+    $entry = ChangelogEntry::query()->create(['slug' => 'discord', 'title' => 'Discord is here', 'summary' => 'S', 'body' => 'B']);
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/discord/plan', ['scheduled_status' => 'enabled', 'scheduled_for' => now()->addHour()->toIso8601String(), 'launch_changelog_entry_id' => $entry->id], $this->headers)->assertOk();
     $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram/plan', ['auto_pause' => true], $this->headers)->assertOk()->assertJsonPath('data.auto_pause', true);
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram/plan', ['default_monthly_credits' => 500], $this->headers)->assertOk()->assertJsonPath('data.default_monthly_credits', 500);
     $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => 'Bot', 'external_id' => '1', 'webhook_secret' => 'x']);
     $status = fn (string $kind): string => ChannelSetting::query()->where('kind', $kind)->sole()->status->value;
 
@@ -77,6 +80,7 @@ it('opens a channel at its set time, and pauses and brings back one whose messag
     $this->travel(61)->minutes();
     $this->artisan('super-admin:watch-channels')->assertSuccessful();
     expect($status('discord'))->toBe('enabled')->and($status('telegram'))->toBe('enabled');
+    expect($entry->refresh()->getAttribute('status'))->toBe('published')->and($entry->published_at)->not->toBeNull();
 
     $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => 'maintenance', 'reason' => 'Planned work tonight'], superAdminHeaders($this->admin))->assertOk();
     $this->artisan('super-admin:watch-channels')->assertSuccessful();

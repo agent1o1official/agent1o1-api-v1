@@ -27,6 +27,7 @@ final class RuleResource extends JsonResource
         return [
             'id' => $this->id,
             'tool' => $this->tool,
+            'effect' => $this->effect->value,
             'description' => $this->description,
             'destination' => $this->destination,
             'recipients' => $this->recipients ?? [],

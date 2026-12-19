@@ -20,7 +20,10 @@ final class DeliverToChannel implements ShouldQueue
 
     public function __construct(
         public readonly string $deliveryId,
-    ) {}
+    ) {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /**
      * Get the seconds to wait between attempts.

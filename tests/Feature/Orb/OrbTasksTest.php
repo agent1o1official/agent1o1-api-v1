@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Actions\Orb\UpdateTask;
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Enums\Notifications\NotificationType;
 use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Workspaces\Role;
+use App\Events\Orb\BrandChanged;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
 use App\Models\Ai\ModelCatalog;
@@ -19,10 +21,13 @@ use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
 use App\Models\Triggers\TriggerEvent;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Orb\OrbTaskReady;
 use App\Services\Http\SafeHttp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -69,9 +74,12 @@ it('makes the morning brief from its preset as a scheduled task with its own cha
 
 it('runs a due task in its own chat, records the run, and messages the member first in the main thread', function (): void {
     RuntimeAgent::fake(['Three things need you today: sign the lease, reply to Sam, and prep the 10am.']);
+    Notification::fake();
     $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief'])->json('data.task.id'));
 
     runDueTask($task);
+
+    Notification::assertSentTo($this->workspace->owner, OrbTaskReady::class, fn (OrbTaskReady $notice): bool => $notice->type === NotificationType::OrbBriefReady && str_contains((string) $notice->body, 'sign the lease'));
 
     $run = Run::query()->sole();
     expect($run->status)->toBe(RunStatus::Completed)
@@ -88,6 +96,21 @@ it('runs a due task in its own chat, records the run, and messages the member fi
         ->and($update->content)->toStartWith('Morning brief: Three things');
 
     $this->getJson("{$this->base}/tasks/{$task->id}")->assertOk()->assertJsonPath('data.runs.0.status', 'completed')->assertJsonPath('data.task.thread_id', $task->thread_id);
+});
+
+it('reads only the apps a brief is given, and on later runs only what changed since the last one', function (): void {
+    syncSetup('connectors');
+    RuntimeAgent::fake(['First brief.', 'Second brief.']);
+    $this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['made_up_app']]])->assertJsonValidationErrors('options.sources.0');
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['gmail', 'slack']]])->assertCreated()->json('data.task.id'));
+
+    runDueTask($task);
+    $this->travel(1)->days();
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['options' => ['sources' => ['gmail']]])->assertOk();
+    runDueTask($task->refresh());
+
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "- gmail\n- slack") && ! str_contains($prompt->prompt, 'changed since'));
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, '- gmail (only what changed since') && ! str_contains($prompt->prompt, 'slack'));
 });
 
 it('keeps a quiet check-in silent when nothing needs the member, and waits for a pause in the chat before speaking up', function (): void {
@@ -235,5 +258,11 @@ it('tells the apps the assistant\'s name and look before anyone signs in', funct
     config()->set('orb.name', 'Nova');
     auth()->forgetGuards();
 
-    $this->getJson('/api/v1/app-config')->assertOk()->assertJsonPath('data.brand.name', 'Nova')->assertJsonStructure(['data' => ['brand' => ['tagline', 'color', 'icon_url']]]);
+    $this->getJson('/api/v1/app-config')->assertOk()->assertJsonPath('data.brand.name', 'Nova')->assertJsonStructure(['data' => ['brand' => ['tagline', 'color', 'icon_url', 'avatar_url', 'feature_names' => ['brief', 'inbox']]]])->assertJsonPath('data.brand.features.voice', true);
+    config()->set('ai.default_for_transcription');
+    $this->getJson('/api/v1/app-config')->assertJsonPath('data.brand.features.voice', false);
+
+    Event::fake([BrandChanged::class]);
+    $this->artisan('orb:brand-refresh')->assertSuccessful();
+    Event::assertDispatched(BrandChanged::class, fn (BrandChanged $event): bool => $event->broadcastWith()['brand']['name'] === 'Nova');
 });

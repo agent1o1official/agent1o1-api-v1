@@ -14,10 +14,13 @@ use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 
-/** The platform's spend guard rails as super admins see and change them: the kill switch, the budgets, and pausing one workspace's AI use. */
+/** The platform's spend guard rails as super admins see and change them: the kill switch, the budgets, price enforcement, and pausing one workspace's AI use. */
 final readonly class SpendControls
 {
     private const string THROTTLED = 'spend-controls:throttled';
+
+    /** The settings here that are not guard rails, by the name they are changed under. */
+    private const array PRICING = ['price_enforcement' => 'ai.pricing.price_enforcement', 'unpriced_fallback_mode' => 'ai.pricing.unpriced_fallback.mode'];
 
     public function __construct(private BillingSettings $settings, private CostGuard $guard, private AdminAudit $audit) {}
 
@@ -38,6 +41,8 @@ final readonly class SpendControls
 
         return [
             ...$this->settings->current('billing.guardrails.'),
+            'price_enforcement' => config()->string('ai.pricing.price_enforcement', 'warn'),
+            'unpriced_fallback_mode' => config()->string('ai.pricing.unpriced_fallback.mode', 'tier_max'),
             'today_spend_usd' => round((float) AiCallEvent::query()->where('occurred_at', '>=', today())->where('own_key', false)->sum('provider_cost_usd'), 4),
             'throttled_workspaces' => $throttled,
         ];
@@ -53,7 +58,7 @@ final readonly class SpendControls
         $keyed = [];
 
         foreach ($values as $name => $value) {
-            $keyed["billing.guardrails.{$name}"] = $value;
+            $keyed[self::PRICING[$name] ?? "billing.guardrails.{$name}"] = $value;
         }
 
         $before = $this->settings->set($keyed);

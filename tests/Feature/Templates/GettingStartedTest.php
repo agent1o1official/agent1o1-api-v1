@@ -40,3 +40,21 @@ it('ticks off what the workspace has really done, suggests templates for the mem
     Passport::actingAs($teammate);
     $this->getJson($url)->assertJsonPath('data.getting_started.dismissed', false);
 });
+
+it('gives the home screen in one request', function (): void {
+    $workspace = Workspace::factory()->create();
+    $workflow = Workflow::query()->create(['workspace_id' => $workspace->id, 'name' => 'A', 'slug' => 'a']);
+    Run::query()->create(['workspace_id' => $workspace->id, 'runnable_type' => 'workflow', 'runnable_id' => $workflow->id, 'workflow_id' => $workflow->id, 'trigger_type' => 'manual', 'status' => RunStatus::Running]);
+    $url = "/api/v1/workspaces/{$workspace->id}/dashboard";
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson($url)->assertOk()
+        ->assertJsonPath('data.runs.runs', 1)
+        ->assertJsonPath('data.in_flight', 1)
+        ->assertJsonPath('data.pending_approvals', 0)
+        ->assertJsonPath('data.counts.workflows', 1)
+        ->assertJsonPath('data.credits.available', 0)
+        ->assertJsonPath('data.getting_started.dismissed', false)
+        ->assertJsonCount(1, 'data.recent_runs');
+    $this->getJson("{$url}?days=500")->assertUnprocessable();
+});

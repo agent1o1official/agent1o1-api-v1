@@ -32,7 +32,7 @@ final readonly class SyncEndedTrials
             ->where('status', SubscriptionStatus::Trialing)
             ->whereNotNull('trial_ends_at')
             ->where('trial_ends_at', '<', now())
-            ->each(function (Subscription $subscription) use (&$synced): void {
+            ->eachById(function (Subscription $subscription) use (&$synced): void {
                 try {
                     $this->payments->driver($subscription->gateway)->syncSubscription($subscription);
                 } catch (Throwable $exception) {

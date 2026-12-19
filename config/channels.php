@@ -45,6 +45,30 @@ return [
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),
         'require_proven_sender' => (bool) env('CHANNELS_EMAIL_REQUIRE_PROVEN_SENDER', true),
         'authserv_id' => env('CHANNELS_EMAIL_AUTHSERV_ID'),
+        'platform_address' => env('CHANNELS_EMAIL_PLATFORM_ADDRESS'),
+        'platform_aliases' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CHANNELS_EMAIL_PLATFORM_ALIASES', ''))))),
+        'platform_name' => env('CHANNELS_EMAIL_PLATFORM_NAME', env('ORB_NAME', 'Orb')),
+        'platform_destination' => 'orb',
+    ],
+
+    'sms' => [
+        'max_parts' => (int) env('CHANNELS_SMS_MAX_PARTS', 3),
+        'orb_daily_messages' => (int) env('CHANNELS_SMS_ORB_DAILY_MESSAGES', 50),
+        'platform' => [
+            'account_sid' => env('TWILIO_ACCOUNT_SID'),
+            'auth_token' => env('TWILIO_AUTH_TOKEN'),
+            'phone_number' => env('TWILIO_PHONE_NUMBER'),
+            'name' => env('CHANNELS_SMS_PLATFORM_NAME', env('ORB_NAME', 'Orb')),
+            'signature' => env('CHANNELS_SMS_PLATFORM_SIGNATURE', '— '.env('ORB_NAME', 'Orb')),
+            'destination' => 'orb',
+            'per_minute' => (int) env('CHANNELS_SMS_PLATFORM_PER_MINUTE', 20),
+            'per_hour' => (int) env('CHANNELS_SMS_PLATFORM_PER_HOUR', 200),
+        ],
+    ],
+
+    'telegram' => [
+        'description' => env('CHANNELS_TELEGRAM_DESCRIPTION', 'Send a message and get an answer here. Send /help to see what you can do, or /stop to stop a reply.'),
+        'short_description' => env('CHANNELS_TELEGRAM_SHORT_DESCRIPTION', 'Answers your messages, powered by '.env('APP_NAME', 'Agent1o1').'.'),
     ],
 
     'teams' => [

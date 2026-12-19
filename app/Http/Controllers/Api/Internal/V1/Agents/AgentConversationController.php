@@ -32,7 +32,7 @@ final class AgentConversationController extends Controller
 {
     private const int PER_PAGE = 50;
 
-    /** List them, latest first, optionally by how they started. */
+    /** List them, latest first, optionally by how they started; archived ones only when asked for. */
     public function index(Request $request, Workspace $workspace, Agent $agent, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentChat]);
@@ -43,6 +43,7 @@ final class AgentConversationController extends Controller
             ->where('agent_id', $agent->id)
             ->unless($manages, fn (Builder $query): Builder => $query->where('user_id', $user->id))
             ->when($request->filled('source'), fn (Builder $query): Builder => $query->where('source', $request->string('source')->toString()))
+            ->when($request->boolean('archived'), fn (Builder $query): Builder => $query->whereNotNull('archived_at'), fn (Builder $query): Builder => $query->whereNull('archived_at'))
             ->with('version')
             ->latest('last_message_at')
             ->latest()
@@ -85,13 +86,16 @@ final class AgentConversationController extends Controller
         return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))]);
     }
 
-    /** Rename one, or change how freely the agent acts in it. */
+    /** Rename one, change how freely the agent acts in it, only simulate what it does, or archive it. */
     public function update(Request $request, Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user): JsonResponse
     {
         $this->authorizeConversation($workspace, $agent, $conversation, $user);
-        $request->validate(['title' => ['sometimes', 'required', 'string', 'max:255'], 'autonomy' => $this->autonomyRules($workspace, $agent, $user)]);
+        $request->validate(['title' => ['sometimes', 'required', 'string', 'max:255'], 'autonomy' => $this->autonomyRules($workspace, $agent, $user), 'test_mode' => ['sometimes', 'boolean:strict'], 'archived' => ['sometimes', 'boolean:strict']]);
 
-        $conversation->update(Cast::array($request->only(['title', 'autonomy'])));
+        $conversation->update([
+            ...Cast::array($request->only(['title', 'autonomy', 'test_mode'])),
+            ...$request->has('archived') ? ['archived_at' => $request->boolean('archived') ? ($conversation->archived_at ?? now()) : null] : [],
+        ]);
 
         return ApiResponse::success(['conversation' => AgentConversationResource::make($conversation->load('version'))], 'Saved.');
     }

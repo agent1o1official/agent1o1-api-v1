@@ -39,7 +39,10 @@ final class RouteProviderEventJob implements ShouldQueue
 
     public function __construct(
         public ProviderEvent $event,
-    ) {}
+    ) {
+        $lane = config('queue.lanes.triggers');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Route the event to the matching subscriptions. */
     public function handle(PushSources $sources, TriggerIntake $intake): void

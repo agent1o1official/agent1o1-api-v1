@@ -13,6 +13,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Runtime\ToolCallStatus;
+use App\Enums\Runtime\TurnStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Role;
@@ -21,6 +22,7 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
@@ -71,6 +73,10 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
     $agent = makeAgent($this, ['description' => 'Helps customers']);
     $second = makeAgent($this);
     expect($agent->slug)->toBe('support-bot')->and($second->slug)->toBe('support-bot-2');
+    expect(makeAgent($this, ['slug' => 'helpdesk'])->slug)->toBe('helpdesk');
+    $this->postJson($this->base, ['name' => 'Taken', 'slug' => 'helpdesk'])->assertJsonValidationErrors('slug');
+    $this->postJson($this->base, ['name' => 'Odd', 'slug' => 'Not A Slug'])->assertJsonValidationErrors('slug');
+    $this->patchJson("{$this->base}/{$agent->id}", ['slug' => 'renamed'])->assertJsonValidationErrors('slug');
 
     $this->patchJson("{$this->base}/{$agent->id}", ['autonomy' => 'autopilot', 'instructions' => 'Be kind.'])->assertOk()->assertJsonPath('data.agent.autonomy', 'autopilot');
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'knowledge', 'ref' => 'faq'])->assertCreated();
@@ -81,13 +87,27 @@ it('makes, changes, copies, trashes and restores agents, with slugs that stay un
     $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
     $this->getJson("{$this->base}?trashed=1")->assertOk()->assertJsonCount(1, 'data');
     $this->postJson("{$this->base}/{$agent->id}/restore")->assertOk();
-    $this->getJson($this->base)->assertJsonCount(3, 'data');
+    $this->getJson($this->base)->assertJsonCount(4, 'data');
 
     $viewer = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
     Passport::actingAs($viewer);
     $this->getJson("{$this->base}/{$agent->id}")->assertOk();
     $this->patchJson("{$this->base}/{$agent->id}", ['name' => 'Mine'])->assertForbidden();
+});
+
+it('keeps agents within the plan when making, copying and restoring them', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['agents' => 2]]);
+    $agent = makeAgent($this);
+    makeAgent($this);
+
+    $this->postJson($this->base, ['name' => 'One too many'])->assertStatus(402);
+    $this->postJson("{$this->base}/{$agent->id}/duplicate")->assertStatus(402);
+
+    $this->deleteJson("{$this->base}/{$agent->id}")->assertNoContent();
+    makeAgent($this, ['name' => 'Takes the slot']);
+    $this->postJson("{$this->base}/{$agent->id}/restore")->assertStatus(402);
 });
 
 it('only adds tools that exist in the workspace, and app steps only on the team\'s or the editor\'s own account', function (): void {
@@ -145,6 +165,22 @@ it('lets autonomy decide what waits: ask holds changes, autopilot acts but holds
     $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Email Sam', 'draft' => true])->assertCreated();
     expect(FakeActionTool::$ran)->toBe(['send_note'])->and(Approval::query()->count())->toBe(2);
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'You are read-only'));
+});
+
+it('simulates what the agent does in a conversation set to test, and hides archived conversations', function (): void {
+    $agent = makeAgent($this, ['autonomy' => 'autopilot']);
+    RuntimeAgent::fake(['Hi.', new ToolCall('c1', 'send_note', ['to' => 'sam@acme.com']), 'Sent (simulated).']);
+    $conversation = $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Hello', 'draft' => true])->assertCreated()->json('data.conversation.id');
+    $url = "{$this->base}/{$agent->id}/conversations/{$conversation}";
+
+    $this->patchJson($url, ['test_mode' => true])->assertOk()->assertJsonPath('data.conversation.test_mode', true);
+    $this->postJson("{$url}/messages", ['text' => 'Email Sam'])->assertStatus(202);
+    expect(FakeActionTool::$ran)->toBe([]);
+
+    $this->patchJson($url, ['archived' => true])->assertOk()->assertJsonPath('data.conversation.archived_at', fn (?string $at): bool => $at !== null);
+    $this->getJson("{$this->base}/{$agent->id}/conversations")->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->base}/{$agent->id}/conversations?archived=1")->assertOk()->assertJsonCount(1, 'data');
+    $this->patchJson($url, ['archived' => false])->assertOk()->assertJsonPath('data.conversation.archived_at', null);
 });
 
 it('gives the agent its Playbooks, skills and sub-agents, and keeps memory per agent', function (): void {
@@ -211,6 +247,34 @@ it('suggests trusting a Playbook a person keeps approving unchanged, then runs i
     expect(Approval::query()->count())->toBe(1);
 
     $this->deleteJson("{$this->base}/{$agent->id}/trust/playbook_refund_order")->assertOk()->assertJsonPath('data.trusted', []);
+});
+
+it('remembers an approved Playbook, and stops the agent when a rejection asks to, deciding in a batch', function (): void {
+    $agent = makeAgent($this);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refund order', 'slug' => 'refund-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $workflow->id])->assertCreated();
+
+    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.', 'Done.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
+    $approvals = "/api/v1/workspaces/{$this->workspace->id}/approvals";
+
+    $this->postJson("{$approvals}/".Approval::query()->sole()->id.'/decision', ['decision' => 'approve', 'remember' => true])->assertOk();
+    $this->getJson("{$this->base}/{$agent->id}/trust")->assertOk()->assertJsonPath('data.trusted', ['playbook_refund_order']);
+
+    RuntimeAgent::fake([new ToolCall('c2', 'wipe_records', []), 'Wiped.', 'Done.']);
+    $conversation = AgentConversation::query()->findOrFail($this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Wipe it all', 'draft' => true])->assertCreated()->json('data.conversation.id'));
+    $held = Approval::query()->where('status', 'pending')->sole();
+
+    $this->postJson("{$approvals}/decisions", ['decisions' => array_fill(0, 101, ['id' => (string) Str::uuid(), 'decision' => 'reject'])])->assertJsonValidationErrors('decisions');
+    $this->postJson("{$approvals}/decisions", ['decisions' => [['id' => $held->id, 'decision' => 'reject', 'stop' => true], ['id' => (string) Str::uuid(), 'decision' => 'approve']]])
+        ->assertOk()
+        ->assertJsonPath('data.approvals.0.status', 'rejected')
+        ->assertJsonPath('data.skipped.0.reason', 'Not found.');
+
+    expect(Turn::query()->where('session_id', $conversation->runtime_session_id)->latest()->first()?->status)->toBe(TurnStatus::Cancelled)
+        ->and(FakeActionTool::$ran)->toBe([]);
 });
 
 it('lists, corrects and forgets what an agent remembers, and only its own memories', function (): void {

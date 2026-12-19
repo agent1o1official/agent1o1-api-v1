@@ -60,8 +60,28 @@ it('deletes only a plan nobody had, and previews impact on subscribers', functio
     $this->deleteJson(PRICING_API."/plans/{$unused->id}", ['reason' => 'Cleaning up old plans'], $this->headers)->assertNoContent();
 });
 
+it('refuses a plan price or credit pack that leaves less than the margin floor', function (): void {
+    $plan = Plan::factory()->create(['slug' => 'team', 'price_monthly' => 4900, 'credits_monthly' => 5000]);
+
+    $this->putJson(PRICING_API."/plans/{$plan->id}/prices", stepUp($this->admin, ['prices' => ['monthly' => 2900]]), $this->headers)
+        ->assertUnprocessable()->assertJsonPath('message', 'This leaves a margin under the 30% floor: team (monthly) at 11%.');
+    $this->patchJson(PRICING_API."/plans/{$plan->id}", ['credits_monthly' => 9000], $this->headers)->assertUnprocessable();
+    $this->postJson(PRICING_API.'/packs', ['key' => 'cheap', 'label' => 'Cheap', 'credits' => 50000, 'price_cents' => 2000], $this->headers)->assertUnprocessable();
+
+    expect($plan->refresh()->price_monthly)->toBe(4900)->and($plan->credits_monthly)->toBe(5000);
+});
+
+it('reports what is on sale under the margin floor', function (): void {
+    Plan::factory()->create(['slug' => 'starter', 'price_monthly' => 1000, 'credits_monthly' => 2000, 'is_active' => true]);
+
+    $this->artisan('billing:margin-check')->expectsOutputToContain('starter')->assertFailed();
+
+    Plan::query()->update(['price_monthly' => 5000]);
+    $this->artisan('billing:margin-check')->assertSuccessful();
+});
+
 it('manages credit packs and keeps the price list from support', function (): void {
-    $id = $this->postJson(PRICING_API.'/packs', ['key' => 'mega', 'label' => 'Mega pack', 'credits' => 50000, 'price_cents' => 9900], $this->headers)->assertCreated()->json('data.id');
+    $id = $this->postJson(PRICING_API.'/packs', ['key' => 'mega', 'label' => 'Mega pack', 'credits' => 10000, 'price_cents' => 9900], $this->headers)->assertCreated()->json('data.id');
     $this->deleteJson(PRICING_API."/packs/{$id}", [], $this->headers)->assertNoContent();
 
     $support = superAdmin(SuperAdminRole::Support);

@@ -24,7 +24,7 @@ return [
 
     'environment' => env('SENTRY_ENVIRONMENT', env('APP_ENV', 'production')),
 
-    'send_default_pii' => false,
+    'send_default_pii' => (bool) env('SENTRY_SEND_DEFAULT_PII', false),
 
     'max_request_body_size' => 'none',
 
@@ -49,7 +49,7 @@ return [
     ],
 
     'tracing' => [
-        'queue_job_transactions' => false,
+        'queue_job_transactions' => (bool) env('SENTRY_TRACE_QUEUE_ENABLED', false),
         'queue_jobs' => true,
         'sql_queries' => true,
         'sql_bindings' => false,

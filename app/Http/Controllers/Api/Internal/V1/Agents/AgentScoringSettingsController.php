@@ -45,6 +45,6 @@ final class AgentScoringSettingsController extends Controller
      */
     private function present(AgentScoringSettings $settings): array
     {
-        return ['enabled' => $settings->enabled, 'criteria' => $settings->criteria ?? [], 'tags' => $settings->tags ?? [], 'data_points' => $settings->data_points ?? [], 'sentiment_affects_grade' => $settings->sentiment_affects_grade];
+        return ['enabled' => $settings->enabled, 'criteria' => $settings->criteria ?? [], 'tags' => $settings->tags ?? [], 'data_points' => $settings->data_points ?? [], 'sentiment_affects_grade' => $settings->sentiment_affects_grade, 'sentiment_enabled' => $settings->sentiment_enabled, 'sentiment_guidance' => $settings->sentiment_guidance];
     }
 }

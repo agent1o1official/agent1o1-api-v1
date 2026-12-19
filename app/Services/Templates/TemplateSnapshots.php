@@ -51,6 +51,18 @@ final readonly class TemplateSnapshots
     }
 
     /**
+     * Get content given for a template without its private settings.
+     *
+     * @param  array<string, mixed>  $content
+     *
+     * @return array<string, mixed>
+     */
+    public function clean(array $content): array
+    {
+        return Cast::array($this->scrub($content));
+    }
+
+    /**
      * Drop private settings at every depth.
      *
      * @param  array<array-key, mixed>  $value

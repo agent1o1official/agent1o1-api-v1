@@ -82,6 +82,9 @@ it('turns a voice note into text', function (): void {
 
     $this->postJson("{$this->base}/orb/transcriptions", ['audio' => UploadedFile::fake()->create('note.pdf', 10, 'application/pdf')])->assertUnprocessable();
     $this->post("{$this->base}/orb/transcriptions", ['audio' => UploadedFile::fake()->createWithContent('note.mp3', "ID3\x03".str_repeat('a', 400))], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.text', 'Book a table for two.');
+
+    config()->set('orb.voice', false);
+    $this->post("{$this->base}/orb/transcriptions", ['audio' => UploadedFile::fake()->createWithContent('note.mp3', "ID3\x03".str_repeat('a', 400))], ['Accept' => 'application/json'])->assertForbidden();
 });
 
 it('links the member’s number with a texted code that no message log shows', function (): void {

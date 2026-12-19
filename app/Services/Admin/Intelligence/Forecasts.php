@@ -83,7 +83,7 @@ final readonly class Forecasts
     }
 
     /**
-     * Project daily margin: revenue a day (monthly recurring revenue over 30) less projected AI spend, in cents.
+     * Project daily margin: revenue a day (monthly recurring revenue over 30) less card fees and projected AI spend, in cents.
      *
      * @return list<array{date: string, revenue: int, spend: int, value: int}>
      */
@@ -94,7 +94,7 @@ final readonly class Forecasts
 
         foreach ($this->mrr($ahead)['projected'] as $point) {
             $revenue = intdiv($point['value'], 30);
-            $margin[] = ['date' => $point['date'], 'revenue' => $revenue, 'spend' => $spend[$point['date']] ?? 0, 'value' => $revenue - ($spend[$point['date']] ?? 0)];
+            $margin[] = ['date' => $point['date'], 'revenue' => $revenue, 'spend' => $spend[$point['date']] ?? 0, 'value' => $revenue - UnitEconomics::paymentFee($revenue) - ($spend[$point['date']] ?? 0)];
         }
 
         return $margin;

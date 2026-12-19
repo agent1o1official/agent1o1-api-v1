@@ -6,6 +6,7 @@ use App\Actions\Billing\DeductCredits;
 use App\Enums\Billing\CreditGrantSource;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Billing\Credits\CreditWallet;
@@ -102,4 +103,22 @@ it('lists what the credits were spent on', function (): void {
         ->assertOk()
         ->assertJsonPath('data.0.credits', 5)
         ->assertJsonPath('meta.total', 1);
+});
+
+it('suggests the next plan up when a workspace runs out of credits', function (): void {
+    $workspace = Workspace::factory()->create();
+    $current = $workspace->currentPlan();
+    $next = Plan::query()->where('is_active', true)->where('is_public', true)->where('tier', '>', $current->tier ?? 0)->where('credits_monthly', '>', (int) $current?->getAttribute('credits_monthly'))->orderBy('tier')->orderBy('price_monthly')->firstOrFail();
+
+    try {
+        resolve(CreditGate::class)->assertCanSpend($workspace, 100_000_000);
+        $this->fail('Expected the gate to refuse.');
+    } catch (InsufficientCredits $exception) {
+        expect($exception->errors()['upgrade'])->toMatchArray(['plan_id' => $next->id, 'slug' => $next->getAttribute('slug')]);
+    }
+
+    Plan::query()->whereKeyNot($current?->id)->update(['is_public' => false]);
+    expect(fn () => resolve(CreditGate::class)->assertCanSpend($workspace, 100_000_000))->toThrow(function (InsufficientCredits $exception): void {
+        expect($exception->upgrade)->toBeNull();
+    });
 });

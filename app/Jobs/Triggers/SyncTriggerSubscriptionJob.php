@@ -36,7 +36,10 @@ final class SyncTriggerSubscriptionJob implements ShouldQueue
 
     public function __construct(
         public string $triggerId,
-    ) {}
+    ) {
+        $lane = config('queue.lanes.triggers');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /**
      * Let one sync per trigger run at a time.

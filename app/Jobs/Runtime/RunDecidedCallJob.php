@@ -20,6 +20,8 @@ final class RunDecidedCallJob implements ShouldQueue
 
     public function __construct(public string $toolCallId)
     {
+        $lane = config('queue.lanes.ai');
+        $this->onQueue(is_string($lane) ? $lane : null);
         $this->onConnection(config()->string('queue.long_running_connection'));
     }
 

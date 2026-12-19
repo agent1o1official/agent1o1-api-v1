@@ -32,6 +32,25 @@ return [
         'margin_min_usd' => (float) env('MODEL_WORKSPACE_MARGIN_MIN_USD', 5),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Provider service level targets
+    |--------------------------------------------------------------------------
+    |
+    | What a provider route should manage: the share of calls that succeed,
+    | the share that fail over to another route, and the 95th percentile
+    | latency. Routes with fewer than min_calls in the window are not judged.
+    | Live operations marks misses and the provider_slo_breach alert fires.
+    |
+    */
+
+    'slo' => [
+        'success_rate' => (float) env('MODEL_SLO_SUCCESS_RATE', 0.98),
+        'failover_rate' => (float) env('MODEL_SLO_FAILOVER_RATE', 0.1),
+        'p95_ms' => (int) env('MODEL_SLO_P95_MS', 30000),
+        'min_calls' => (int) env('MODEL_SLO_MIN_CALLS', 20),
+    ],
+
     'price_sync' => [
         'enabled' => (bool) env('MODEL_PRICE_SYNC_ENABLED', true),
         'feed_url' => env('MODEL_PRICE_SYNC_FEED_URL', 'https://openrouter.ai/api/v1/models'),

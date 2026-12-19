@@ -57,7 +57,7 @@ final readonly class AskAgentSlackStep implements SlackStepHandler
         $account = $step->account;
         $member = $this->slack->memberFor($account, Cast::string($inputs['asked_by'] ?? null));
 
-        if (! $member instanceof User || ! ($account->workspace->roleOf($member)?->has(Permission::AgentChat) ?? false)) {
+        if (! $member instanceof User || ! $account->workspace->allows($member, Permission::AgentChat)) {
             throw new SlackStepRefused('The person in "Asked by" must be a member of the workspace who can chat with agents, with the same email in Slack.');
         }
 

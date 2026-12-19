@@ -12,7 +12,7 @@ use Illuminate\Console\Command;
 
 /** Publish scheduled changelog entries and start scheduled campaigns that are due; run every minute. */
 #[Signature('super-admin:growth-due')]
-#[Description('Publish scheduled changelog entries and start scheduled broadcasts')]
+#[Description('Publish scheduled changelog entries start scheduled broadcasts and resume held ones')]
 final class GrowthDueCommand extends Command
 {
     /** Execute the console command. */
@@ -20,7 +20,8 @@ final class GrowthDueCommand extends Command
     {
         $published = $changelog->publishDue();
         $started = $campaigns->startDue();
-        $this->components->info("Published {$published} entries, started {$started} campaigns.");
+        $resumed = $campaigns->resumeHeld();
+        $this->components->info("Published {$published} entries, started {$started} campaigns, resumed {$resumed}.");
 
         return self::SUCCESS;
     }

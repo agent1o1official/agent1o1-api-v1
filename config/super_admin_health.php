@@ -18,15 +18,18 @@ return [
 
     'scheduler' => [
         'stale_seconds' => (int) env('HEALTH_SCHEDULER_STALE_SECONDS', 180),
+        'overdue_grace_seconds' => (int) env('HEALTH_SCHEDULER_OVERDUE_GRACE_SECONDS', 300),
         'keep_runs_days' => 7,
     ],
 
     'queues' => [
-        'names' => ['default', 'long'],
+        'names' => ['default', 'long', 'workflows-dispatch', 'workflows-execute', 'channels', 'triggers', 'broadcasts', 'ai'],
         'size_warning' => (int) env('HEALTH_QUEUE_SIZE_WARNING', 500),
         'size_critical' => (int) env('HEALTH_QUEUE_SIZE_CRITICAL', 5000),
         'failed_jobs_warning' => (int) env('HEALTH_FAILED_JOBS_WARNING', 25),
         'failed_jobs_critical' => (int) env('HEALTH_FAILED_JOBS_CRITICAL', 200),
+        'wait_warning_seconds' => (int) env('HEALTH_QUEUE_WAIT_WARNING_SECONDS', 300),
+        'wait_critical_seconds' => (int) env('HEALTH_QUEUE_WAIT_CRITICAL_SECONDS', 1800),
     ],
 
     'disk' => [

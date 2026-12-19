@@ -24,6 +24,7 @@ use App\Models\Runtime\Turn;
 use App\Notifications\Agents\AgentEvalRegressed;
 use App\Services\Agents\AgentHost;
 use App\Services\Integrations\Nodes\Cast;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -98,6 +99,34 @@ final readonly class EvalRuns
 
         $result->update(['status' => $passed ? EvalResultStatus::Passed : EvalResultStatus::Failed, 'output' => $answer, 'tool_calls' => $toolCalls, 'assertions' => $graded]);
         $this->settle($result->run);
+    }
+
+    /** Record an error for the case a turn answered, when grading it failed outside the grader. */
+    public function errorTurn(string $turnId, string $error): void
+    {
+        $turn = Turn::query()->with('session')->find($turnId);
+        $result = $turn instanceof Turn ? AgentEvalResult::query()->with('run')->where('conversation_id', $turn->session->host_id)->first() : null;
+
+        if (! $result instanceof AgentEvalResult || $result->status->isSettled()) {
+            return;
+        }
+
+        $result->update(['status' => EvalResultStatus::Errored, 'error' => $error]);
+        $this->settle($result->run);
+    }
+
+    /** Record an error for cases still running since before a time, finish their runs, and get how many cases failed. */
+    public function failStuck(CarbonInterface $before): int
+    {
+        $stuck = AgentEvalResult::query()->with('run')->where('status', EvalResultStatus::Running)->where('updated_at', '<', $before)->get();
+
+        foreach ($stuck as $result) {
+            $result->update(['status' => EvalResultStatus::Errored, 'error' => 'The case never finished.']);
+        }
+
+        AgentEvalRun::query()->where('status', EvalRunStatus::Running)->where('started_at', '<', $before)->each(fn (AgentEvalRun $run) => $this->settle($run));
+
+        return $stuck->count();
     }
 
     /** Finish the run once every case is graded. */

@@ -55,6 +55,32 @@ final readonly class AgentPlans
         });
     }
 
+    /** Skip a step the person no longer wants, so it won't run; the plan is done once nothing is left. */
+    public function skip(AgentPlan $plan, int $index): AgentPlan
+    {
+        return DB::transaction(function () use ($plan, $index): AgentPlan {
+            $locked = AgentPlan::query()->lockForUpdate()->findOrFail($plan->id);
+            $steps = $locked->steps;
+
+            if (isset($steps[$index]) && ! $steps[$index]['done']) {
+                $steps[$index] = [...$steps[$index], 'done' => true, 'skipped' => true];
+                $locked->update(['steps' => $steps, 'status' => array_all($steps, fn (array $step): bool => $step['done']) ? PlanStatus::Done : PlanStatus::Active]);
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Get the steps of a plan still to run.
+     *
+     * @return list<array{tool: string, summary: string, arguments: array<string, mixed>, done: bool, skipped?: bool}>
+     */
+    public function remaining(AgentPlan $plan): array
+    {
+        return array_values(array_filter($plan->steps, fn (array $step): bool => ! $step['done']));
+    }
+
     /** Compare as a person would: the model restates arguments rather than copying them. */
     private function loosely(mixed $value): string
     {

@@ -87,6 +87,6 @@ final readonly class SafetyCheck
     /** Get the member's standing rules. */
     private function rules(Session $session): string
     {
-        return Rule::query()->where('workspace_id', $session->workspace_id)->where('user_id', $session->user_id)->where('enabled', true)->pluck('description')->map(fn (mixed $rule): string => '- '.Cast::string($rule))->implode("\n");
+        return Rule::query()->where('workspace_id', $session->workspace_id)->where('user_id', $session->user_id)->where('enabled', true)->get()->map(fn (Rule $rule): string => "- ({$rule->effect->value}) {$rule->description}")->implode("\n");
     }
 }

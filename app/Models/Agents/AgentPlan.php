@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A plan a person approved for a conversation: the actions the agent may take without asking again, each once.
  *
  * @property PlanStatus $status
- * @property list<array{tool: string, summary: string, arguments: array<string, mixed>, done: bool}> $steps
+ * @property list<array{tool: string, summary: string, arguments: array<string, mixed>, done: bool, skipped?: bool}> $steps
  * @property-read AgentConversation $conversation
  */
 #[Fillable(['conversation_id', 'goal', 'steps', 'status'])]

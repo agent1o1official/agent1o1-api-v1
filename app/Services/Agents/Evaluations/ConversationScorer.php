@@ -52,7 +52,7 @@ final readonly class ConversationScorer
         )->result->toArray();
 
         $criteria = $this->criteria($found, $settings);
-        $sentiment = Cast::string($found['sentiment'] ?? 'neutral');
+        $sentiment = $settings->sentiment_enabled ? Cast::string($found['sentiment'] ?? 'neutral') : null;
         $outcome = Cast::string($found['outcome'] ?? 'unknown');
         $known = array_column($settings->data_points ?? [], 'key');
         $values = array_intersect_key(array_column(Cast::rows($found['data'] ?? []), 'value', 'key'), array_flip($known));
@@ -103,7 +103,7 @@ final readonly class ConversationScorer
      *
      * @param  list<array{key: string, result: string, reason: string}>  $criteria
      */
-    private function grade(array $criteria, AgentScoringSettings $settings, string $sentiment, string $outcome): ScoreGrade
+    private function grade(array $criteria, AgentScoringSettings $settings, ?string $sentiment, string $outcome): ScoreGrade
     {
         $failed = array_column(array_filter($criteria, fn (array $result): bool => $result['result'] === 'failure'), 'key');
         $alerts = array_column(array_filter($settings->criteria ?? [], fn (array $criterion): bool => $criterion['alert']), 'key');
@@ -123,7 +123,9 @@ final readonly class ConversationScorer
         $list = fn (?array $items): string => $items === null || $items === [] ? '(none)' : (json_encode($items, JSON_UNESCAPED_UNICODE) ?: '(none)');
 
         return "Agent: {$conversation->agent->name}".($conversation->agent->description === null ? '' : " - {$conversation->agent->description}")
-            ."\n\nCriteria: {$list($settings->criteria)}\n\nTags: {$list($settings->tags)}\n\nData points: {$list($settings->data_points)}\n\nThe conversation:\n"
+            ."\n\nCriteria: {$list($settings->criteria)}"
+            .($settings->sentiment_enabled ? ($settings->sentiment_guidance === null ? '' : "\n\nHow to judge sentiment: {$settings->sentiment_guidance}") : "\n\nSentiment isn't scored here: answer neutral.")
+            ."\n\nTags: {$list($settings->tags)}\n\nData points: {$list($settings->data_points)}\n\nThe conversation:\n"
             .UntrustedContent::wrap('conversation', Str::limit($transcript, self::MAX_TRANSCRIPT_CHARS));
     }
 }

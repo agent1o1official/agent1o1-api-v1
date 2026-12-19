@@ -15,7 +15,7 @@ use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
-/** List who joined through links, rule one out, or overrule a rejection. */
+/** List who joined through links, show one, rule one out, or overrule a rejection. */
 final readonly class ReferralReviewController
 {
     public function __construct(private Referrals $referrals, private AdminAudit $audit) {}
@@ -28,6 +28,12 @@ final readonly class ReferralReviewController
             ->latest()->paginate($request->perPage(50));
 
         return ApiResponse::success(['data' => $page->items(), 'total' => $page->total()]);
+    }
+
+    /** Show one, with both people, its programme and what it earned. */
+    public function show(Referral $referral): JsonResponse
+    {
+        return ApiResponse::success($referral->load(['referrer:id,name,email', 'referred:id,name,email', 'program:id,name', 'rewards'])->toArray());
     }
 
     /** Rule one out, taking back what it earned. */

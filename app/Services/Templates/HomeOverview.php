@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Templates;
+
+use App\Enums\Approvals\ApprovalSource;
+use App\Models\Agents\Agent;
+use App\Models\Approvals\Approval;
+use App\Models\Auth\User;
+use App\Models\Runs\Run;
+use App\Models\Triggers\Trigger;
+use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\CreditWallet;
+use App\Services\Workflows\Usage\WorkspaceUsage;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * The whole home screen in one read: runs over a window, what is waiting, credits, counts, the getting-started checklist and the latest runs.
+ *
+ * What is waiting and the counts are not limited to the window: a run stuck
+ * since last week and an approval nobody answered are what a home screen is for.
+ */
+final readonly class HomeOverview
+{
+    private const int RECENT_RUNS = 5;
+
+    /**
+     * Create a new service instance.
+     */
+    public function __construct(private WorkspaceUsage $usage, private GettingStarted $gettingStarted, private CreditWallet $wallet) {}
+
+    /**
+     * Get the overview for a member, over the last days, with the credit balance when they may see billing.
+     *
+     * @return array{days: int, runs: mixed, in_flight: mixed, pending_approvals: int, pending_agent_actions: int, credits: ?array{available: int}, counts: array{workflows: int, agents: int, active_triggers: int, members: int}, getting_started: array<string, mixed>}
+     */
+    public function for(Workspace $workspace, User $user, int $days, bool $withCredits): array
+    {
+        $stats = $this->usage->runStats($workspace->id, $days, null);
+        $pending = Approval::query()->where('workspace_id', $workspace->id)->pending();
+
+        return [
+            'days' => $days,
+            'runs' => $stats['totals'],
+            'in_flight' => $stats['in_flight'],
+            'pending_approvals' => (clone $pending)->where('source', ApprovalSource::WorkflowStep)->count(),
+            'pending_agent_actions' => (clone $pending)->whereIn('source', [ApprovalSource::AgentAction, ApprovalSource::OrbAction])->count(),
+            'credits' => $withCredits ? ['available' => $this->wallet->balance($workspace)] : null,
+            'counts' => [
+                'workflows' => Workflow::query()->where('workspace_id', $workspace->id)->count(),
+                'agents' => Agent::query()->where('workspace_id', $workspace->id)->count(),
+                'active_triggers' => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count(),
+                'members' => $workspace->members()->count(),
+            ],
+            'getting_started' => $this->gettingStarted->for($workspace, $user),
+        ];
+    }
+
+    /**
+     * Get the latest top-level runs.
+     *
+     * @return Collection<int, Run>
+     */
+    public function recentRuns(Workspace $workspace): Collection
+    {
+        return Run::query()->where('workspace_id', $workspace->id)->whereNull('parent_run_id')->with('nodeRuns.creditTransaction')->latest()->latest('id')->limit(self::RECENT_RUNS)->get();
+    }
+}

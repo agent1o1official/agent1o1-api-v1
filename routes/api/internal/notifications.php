@@ -42,10 +42,10 @@ Route::middleware('auth:api')->group(function (): void {
     Route::post('changelog-reads', [ChangelogReadController::class, 'store'])->name('changelog.read');
 });
 
-Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog.index');
-Route::get('changelog/latest-major', [ChangelogLatestMajorController::class, 'show'])->name('changelog.latest-major');
+Route::get('changelog', [ChangelogController::class, 'index'])->middleware('throttle:changelog-reads')->name('changelog.index');
+Route::get('changelog/latest-major', [ChangelogLatestMajorController::class, 'show'])->middleware('throttle:changelog-reads')->name('changelog.latest-major');
 Route::get('changelog/feed.{format}', [ChangelogFeedController::class, 'show'])->whereIn('format', ['rss', 'json'])->middleware('throttle:60,1')->name('changelog.feed');
-Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->name('changelog.show');
+Route::get('changelog/{slug}', [ChangelogController::class, 'show'])->where('slug', '[A-Za-z0-9_-]+')->middleware('throttle:changelog-reads')->name('changelog.show');
 
 Route::get('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'show'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe.show');
 Route::post('notifications/unsubscribe/{user}', [UnsubscribeController::class, 'store'])->middleware(['signed', 'throttle:30,1'])->name('notifications.unsubscribe');

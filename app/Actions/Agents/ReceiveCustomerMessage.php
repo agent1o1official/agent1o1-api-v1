@@ -54,7 +54,8 @@ final readonly class ReceiveCustomerMessage
             return;
         }
 
-        $agent = $this->places->agentFor($deployment, $channel);
+        $asked = $this->places->asked($deployment, $channel, $inbound);
+        $agent = $asked['agent'] ?? $this->places->agentFor($deployment, $channel);
 
         if ($agent->trashed() && ! AgentConversation::query()->where('channel_conversation_id', $channel->id)->whereNotNull('handed_off_at')->exists()) {
             $this->fallback($deployment, $channel, $message);
@@ -63,7 +64,7 @@ final readonly class ReceiveCustomerMessage
         }
 
         $files = $this->files->collect($channel, $inbound, $channel->identity?->user);
-        $text = $files->text($inbound->text, namesFiles: true);
+        $text = $files->text($asked['text'] ?? $inbound->text, namesFiles: true);
 
         if ($text === '') {
             return;

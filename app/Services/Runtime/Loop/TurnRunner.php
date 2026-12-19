@@ -21,6 +21,8 @@ use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Jobs\Runtime\ResumeTurnJob;
 use App\Jobs\Runtime\RunTurnJob;
+use App\Models\Ai\ModelCatalog;
+use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Billing\Credits\CreditGate;
@@ -38,6 +40,7 @@ use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\Error as StreamError;
+use Laravel\Ai\Streaming\Events\ReasoningDelta;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
@@ -98,7 +101,7 @@ final readonly class TurnRunner
                 $session->workspace,
                 config()->integer('billing.holds.assistant_reply'),
                 fn (): AiCallOutcome => $this->calls->run(
-                    new AiCallRequest($session->workspace, 'runtime_turn', userId: $session->user_id, model: $model, chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage, reason: $host->chargeReason(), preference: $host instanceof TunesModel ? $host->modelSettings($session)->source : null),
+                    $this->callFor($turn, $session, $host, $model),
                     fn (array $providers): array => $this->answer($turn, $host, $agent, $providers),
                 ),
                 fn () => $this->creditGate->assertCanSpend($session->workspace),
@@ -121,6 +124,27 @@ final readonly class TurnRunner
 
             $this->fail($turn, $exception);
         }
+    }
+
+    /**
+     * Build the turn's model call: on the catalogue model, or straight on the host's provider when the catalogue has no such model.
+     */
+    private function callFor(Turn $turn, Session $session, SessionHost $host, string $model): AiCallRequest
+    {
+        $settings = $host instanceof TunesModel ? $host->modelSettings($session) : null;
+        $direct = $settings?->provider !== null && ! ModelCatalog::query()->where('slug', $model)->where('is_active', true)->exists();
+
+        return new AiCallRequest(
+            $session->workspace,
+            'runtime_turn',
+            userId: $session->user_id,
+            model: $direct ? null : $model,
+            provider: $direct ? $settings->provider : null,
+            providerModel: $direct ? $settings->providerModel : null,
+            chargedFor: $turn->continuations === 0 ? $turn : $turn->userMessage,
+            reason: $host->chargeReason(),
+            preference: $direct ? null : $settings?->source,
+        );
     }
 
     /**
@@ -201,7 +225,7 @@ final readonly class TurnRunner
     }
 
     /**
-     * Pull the stream to its end, relaying text in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled.
+     * Pull the stream to its end, relaying text and the model's reasoning in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled.
      *
      * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>}
      */
@@ -209,12 +233,26 @@ final readonly class TurnRunner
     {
         $text = '';
         $buffer = '';
+        $reasoning = '';
         $calls = [];
         $results = [];
         $checked = microtime(true);
         $chunk = config()->integer('runtime.chunk_bytes');
 
         foreach ($stream as $event) {
+            if ($event instanceof ReasoningDelta) {
+                $reasoning .= $event->delta;
+
+                if (strlen($reasoning) >= $chunk) {
+                    $this->show(new TurnActivity($turn, $host, 'reasoning', ['delta' => $reasoning]));
+                    $reasoning = '';
+                }
+
+                continue;
+            }
+
+            $reasoning = $this->flushReasoning($turn, $host, $reasoning);
+
             if ($event instanceof TextDelta) {
                 $text .= $event->delta;
                 $buffer .= $event->delta;
@@ -259,6 +297,16 @@ final readonly class TurnRunner
         $activity->seq = $this->live->record($activity->turnId, $activity->broadcastAs(), $activity->broadcastWith());
 
         event($activity);
+    }
+
+    /** Send what is left of the reasoning before anything else is shown, and get the empty buffer. */
+    private function flushReasoning(Turn $turn, SessionHost $host, string $reasoning): string
+    {
+        if ($reasoning !== '') {
+            $this->show(new TurnActivity($turn, $host, 'reasoning', ['delta' => $reasoning]));
+        }
+
+        return '';
     }
 
     /** Send what is left of the reply's text. */

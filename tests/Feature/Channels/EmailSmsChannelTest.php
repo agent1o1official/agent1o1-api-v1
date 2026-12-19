@@ -68,6 +68,34 @@ it('gives an email account its own address, reads replies without the quoted thr
         ->and($sent[0]->getFrom()[0]->getAddress())->toBe('support@in.example.test');
 });
 
+it('takes mail to the shared address from a member\'s account email into their workspace, and threads replies back there', function (): void {
+    config()->set('channels.email', [...config()->array('channels.email'), 'platform_address' => 'orb', 'platform_aliases' => ['hi'], 'platform_name' => 'Orb', 'platform_destination' => 'fake_destination']);
+    $owner = $this->workspace->owner;
+    $owner->forceFill(['email' => 'owner@example.com', 'email_verified_at' => now(), 'current_workspace_id' => $this->workspace->id])->save();
+    $url = route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token';
+    $mail = fn (string $from, string $to, string $id): array => [
+        'FromFull' => ['Email' => $from],
+        'ToFull' => [['Email' => $to]],
+        'Subject' => 'Hello',
+        'StrippedTextReply' => "Note {$id}",
+        'MessageID' => $id,
+        'Headers' => [['Name' => 'Received-SPF', 'Value' => "Pass envelope-from={$from};"]],
+    ];
+
+    $this->postJson($url, $mail('stranger@example.com', 'orb@in.example.test', 'm-1'))->assertOk();
+    expect(ChannelAccount::query()->count())->toBe(0);
+
+    $this->postJson($url, $mail('owner@example.com', 'HI@in.example.test', 'm-2'))->assertOk();
+    $account = ChannelAccount::query()->sole();
+    expect($account->workspace_id)->toBe($this->workspace->id)
+        ->and($account->external_id)->toStartWith('orb+')
+        ->and(array_column($this->destination->received, 'text'))->toBe(['Note m-2'])
+        ->and(ChannelConversation::query()->sole()->identity->user_id)->toBe($owner->id);
+
+    $this->postJson($url, $mail('owner@example.com', (string) $account->external_id, 'm-3'))->assertOk();
+    expect(ChannelAccount::query()->count())->toBe(1)->and($this->destination->received)->toHaveCount(2);
+});
+
 it('connects a Twilio number, reads signed texts, and replies from the same number', function (): void {
     $sid = 'AC'.str_repeat('a', 32);
     Http::fake([

@@ -28,15 +28,23 @@ final class UpdateChannelAccountRequest extends FormRequest
             'destination_id' => ['sometimes', 'nullable', 'string', 'max:64'],
             'template_name' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
             'template_language' => [$this->isWhatsApp() ? 'sometimes' : 'prohibited', 'nullable', 'string', 'max:15', 'regex:/^[a-z]{2,3}(_[A-Z]{2})?$/'],
+            'answers_groups' => [$this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
+            'allow_chat_approvals' => [$this->isKind(ChannelKind::Slack) || $this->isKind(ChannelKind::Teams) || $this->isKind(ChannelKind::Discord) ? 'sometimes' : 'prohibited', 'boolean:strict'],
         ];
+    }
+
+    /** Determine whether the account is of a kind. */
+    private function isKind(ChannelKind $kind): bool
+    {
+        $account = $this->route('account');
+
+        return $account instanceof ChannelAccount && $account->kind === $kind;
     }
 
     /** Determine whether the account is a WhatsApp number, whose reply template can change. */
     private function isWhatsApp(): bool
     {
-        $account = $this->route('account');
-
-        return $account instanceof ChannelAccount && $account->kind === ChannelKind::WhatsApp;
+        return $this->isKind(ChannelKind::WhatsApp);
     }
 
     /**
@@ -46,8 +54,16 @@ final class UpdateChannelAccountRequest extends FormRequest
      */
     public function accountChanges(): array
     {
-        /** @var array<string, mixed> */
-        return $this->safe()->except(['template_name', 'template_language']);
+        /** @var array<string, mixed> $changes */
+        $changes = $this->safe()->except(['template_name', 'template_language', 'answers_groups', 'allow_chat_approvals']);
+        $account = $this->route('account');
+        $flags = array_map(boolval(...), $this->safe()->only(['answers_groups', 'allow_chat_approvals']));
+
+        if ($flags !== [] && $account instanceof ChannelAccount) {
+            $changes['settings'] = [...$account->settings ?? [], ...$flags];
+        }
+
+        return $changes;
     }
 
     /**

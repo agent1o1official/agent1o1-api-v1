@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class PlanPrices
 {
-    public function __construct(private PricingGateways $gateways, private AdminAudit $audit) {}
+    public function __construct(private PricingGateways $gateways, private AdminAudit $audit, private MarginFloor $marginFloor) {}
 
     /**
      * Set new amounts, in cents per interval; intervals already at that amount are skipped.
@@ -44,6 +44,8 @@ final readonly class PlanPrices
         if ($changes === []) {
             return $plan;
         }
+
+        $this->marginFloor->guardPlan($plan, array_combine(array_map(fn (string $interval): string => "price_{$interval}", array_keys($changes)), array_column($changes, 'amount')));
 
         $before = $plan->only(['price_monthly', 'price_quarterly', 'price_yearly', 'price_lifetime']);
         $updates = [];

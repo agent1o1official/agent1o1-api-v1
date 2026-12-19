@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Agents\Admin\AdminAnalystAgent;
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Ai\PriceEnforcement;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Models\Admin\AdminRecommendation;
 use App\Models\Ai\AiCallEvent;
@@ -14,9 +15,11 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\WeeklyBriefingMessage;
+use App\Services\Billing\BillingSettings;
 use App\Services\Billing\Experiments;
 use App\Services\Billing\Guardrails\CostGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Ai\Tools\Request;
 
@@ -34,7 +37,7 @@ beforeEach(function (): void {
 
 it('weighs each customer revenue against what their AI use cost', function (): void {
     $this->getJson('/api/super-admin/v1/intelligence/economics', $this->headers)->assertOk()
-        ->assertJsonPath('data.revenue_cents', 3000)->assertJsonPath('data.ai_cost_cents', 1650)->assertJsonPath('data.subsidised_workspaces', 1);
+        ->assertJsonPath('data.revenue_cents', 3000)->assertJsonPath('data.payment_fees_cents', 90)->assertJsonPath('data.ai_cost_cents', 1650)->assertJsonPath('data.margin_cents', 1260)->assertJsonPath('data.subsidised_workspaces', 1);
 
     $this->getJson('/api/super-admin/v1/intelligence/economics/customers', $this->headers)->assertOk()->assertJsonPath('data.0.name', 'Heavy Free User');
     $this->getJson('/api/super-admin/v1/intelligence/risks/margin-at-risk', $this->headers)->assertOk()->assertJsonCount(1, 'data');
@@ -43,12 +46,30 @@ it('weighs each customer revenue against what their AI use cost', function (): v
 it('works out recommendations once, and keeps a dismissed one dismissed', function (): void {
     ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
 
-    $this->postJson('/api/super-admin/v1/intelligence/recommendations/refresh', [], $this->headers)->assertOk()->assertJsonPath('data.open', 2);
+    Log::spy();
+
+    $this->postJson('/api/super-admin/v1/intelligence/recommendations/refresh', [], $this->headers)->assertOk()->assertJsonPath('data.open', 3);
     $id = AdminRecommendation::query()->where('kind', 'price')->value('id');
     $this->patchJson("/api/super-admin/v1/intelligence/recommendations/{$id}", ['status' => 'dismissed'], $this->headers)->assertOk();
 
     $this->artisan('super-admin:recommend')->assertSuccessful();
-    expect(AdminRecommendation::query()->where('status', 'open')->count())->toBe(1);
+    expect(AdminRecommendation::query()->where('status', 'open')->count())->toBe(2);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, '3 new recommendations'))->once();
+});
+
+it('applies a recommendation in one click and refuses one with nothing to apply', function (): void {
+    ModelPrice::query()->create(['provider' => 'groq', 'model_id' => 'llama', 'input_per_mtok' => 1, 'output_per_mtok' => 1, 'source' => 'estimate', 'status' => 'unverified']);
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+    $this->artisan('super-admin:recommend')->assertSuccessful();
+
+    $enforce = AdminRecommendation::query()->where('kind', 'price_enforcement')->value('id');
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$enforce}/apply", stepUp($owner), $headers)->assertOk()->assertJsonPath('data.status', 'done');
+    expect(PriceEnforcement::current())->toBe(PriceEnforcement::Enforce);
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$enforce}/apply", stepUp($owner), $headers)->assertStatus(409);
+
+    $price = AdminRecommendation::query()->where('kind', 'price')->value('id');
+    $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$price}/apply", stepUp($owner), $headers)->assertStatus(409);
 });
 
 it('forecasts revenue and spend ahead', function (): void {
@@ -81,6 +102,20 @@ it('simulates pricing and routing without changing anything', function (): void 
         ->assertOk()->assertJsonPath('data.projected_cost_usd', 2)->assertJsonPath('data.saving_usd', 16);
 
     expect($plan->refresh()->price_monthly)->toBe(3000);
+});
+
+it('switches price enforcement and unpriced billing without a deploy', function (): void {
+    $owner = superAdmin(SuperAdminRole::Owner);
+    $headers = superAdminHeaders($owner);
+
+    $this->putJson('/api/super-admin/v1/intelligence/spend-controls', stepUp($owner, ['price_enforcement' => 'enforce', 'unpriced_fallback_mode' => 'flat']), $headers)
+        ->assertOk()->assertJsonPath('data.price_enforcement', 'enforce')->assertJsonPath('data.unpriced_fallback_mode', 'flat');
+    $this->putJson('/api/super-admin/v1/intelligence/spend-controls', stepUp($owner, ['price_enforcement' => 'sometimes']), $headers)->assertUnprocessable();
+
+    config()->set('ai.pricing.price_enforcement', 'warn');
+    resolve(BillingSettings::class)->apply();
+
+    expect(PriceEnforcement::current())->toBe(PriceEnforcement::Enforce)->and(config('ai.pricing.unpriced_fallback.mode'))->toBe('flat');
 });
 
 it('shows live operations, changes spend controls and pauses one workspace', function (): void {

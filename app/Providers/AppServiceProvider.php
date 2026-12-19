@@ -91,6 +91,7 @@ use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
+use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\ReferralVisitDay;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\SubscriptionCancellation;
@@ -252,6 +253,7 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configurePlanLimits(): void
     {
+        $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Agents, fn (Workspace $workspace): int => Agent::query()->where('workspace_id', $workspace->id)->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Pages, fn (Workspace $workspace): int => Page::query()->where('workspace_id', $workspace->id)->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::Workflows, fn (Workspace $workspace): int => Workflow::query()->where('workspace_id', $workspace->id)->visible()->count());
         $this->app->make(PlanLimits::class)->countUsing(PlanLimit::ActiveTriggers, fn (Workspace $workspace): int => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count());
@@ -402,6 +404,7 @@ class AppServiceProvider extends ServiceProvider
             'referral_reward' => ReferralReward::class,
             'referral' => Referral::class,
             'referral_code' => ReferralCode::class,
+            'referral_visit' => ReferralVisit::class,
             'referral_visit_day' => ReferralVisitDay::class,
             'setup_sync' => SetupSync::class,
             'referral_rule' => ReferralRule::class,
@@ -516,6 +519,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('chat-page-unlock', fn (Request $request): Limit => Limit::perMinute(5)->by('chat-unlock:'.Cast::string($request->route('slug')).'|'.$request->ip()));
         RateLimiter::for('chat-page-starts', fn (Request $request): array => [Limit::perMinute(10)->by('chat-start:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.starts_per_address_per_day'))->by('chat-start-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
         RateLimiter::for('chat-page-messages', fn (Request $request): array => [Limit::perMinute(10)->by('chat-send:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.messages_per_address_per_day'))->by('chat-send-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
+        RateLimiter::for('changelog-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('changelog-read:'.$request->ip()));
         RateLimiter::for('referral-visits', fn (Request $request): Limit => Limit::perMinute(20)->by('referral-visit:'.$request->ip()));
         RateLimiter::for('workflow-builder-messages', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('workflow-builder-assist', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

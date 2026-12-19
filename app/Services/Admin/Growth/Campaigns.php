@@ -16,6 +16,7 @@ use App\Services\Admin\Audit\AdminAudit;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Notifications\Audiences;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -97,6 +98,25 @@ final readonly class Campaigns
         }
 
         return $due->count();
+    }
+
+    /** Carry on every campaign held at yesterday's daily limit, getting how many. */
+    public function resumeHeld(): int
+    {
+        $resumed = 0;
+
+        foreach (BroadcastCampaign::query()->where('status', 'sending')->get(['id']) as $campaign) {
+            $id = $campaign->id;
+            $until = Cache::get(SendBroadcastJob::heldKey($id));
+
+            if (is_int($until) && $until <= now()->getTimestamp()) {
+                Cache::forget(SendBroadcastJob::heldKey($id));
+                dispatch(new SendBroadcastJob($id));
+                $resumed++;
+            }
+        }
+
+        return $resumed;
     }
 
     /**

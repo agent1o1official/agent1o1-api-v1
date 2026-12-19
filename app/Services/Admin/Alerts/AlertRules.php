@@ -16,6 +16,7 @@ use App\Services\Admin\Alerts\Evaluators\FailedRunsSpike;
 use App\Services\Admin\Alerts\Evaluators\InternalModelCannotRun;
 use App\Services\Admin\Alerts\Evaluators\PaymentFailures;
 use App\Services\Admin\Alerts\Evaluators\ProviderPaused;
+use App\Services\Admin\Alerts\Evaluators\ProviderSloBreach;
 use App\Services\Admin\Alerts\Evaluators\QueueBacklog;
 use App\Services\Admin\Alerts\Evaluators\SchedulerDead;
 use App\Services\Admin\Alerts\Evaluators\ServiceDown;
@@ -44,6 +45,7 @@ final readonly class AlertRules
         'channel_failure_rate' => ['class' => ChannelFailureRate::class, 'name' => 'Channel replies failing', 'severity' => AlertSeverity::Warning, 'cooldown' => 60],
         'internal_model_cannot_run' => ['class' => InternalModelCannotRun::class, 'name' => 'Built-in model can\'t run', 'severity' => AlertSeverity::Critical, 'cooldown' => 360],
         'backups_unhealthy' => ['class' => BackupsUnhealthy::class, 'name' => 'Backups unhealthy', 'severity' => AlertSeverity::Critical, 'cooldown' => 720],
+        'provider_slo_breach' => ['class' => ProviderSloBreach::class, 'name' => 'Provider misses its targets', 'severity' => AlertSeverity::Warning, 'cooldown' => 60],
     ];
 
     /** Create the built-in rules that don't exist yet. */

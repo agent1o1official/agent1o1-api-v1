@@ -8,13 +8,13 @@ use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Facades\Queue;
 use Throwable;
 
-/** How many jobs wait on each queue, on both the normal and the long-running connection. */
+/** How many jobs wait on each queue, on both the normal and the long-running connection, and how long the oldest has waited. */
 final readonly class QueueInspector
 {
     /**
      * List the queues.
      *
-     * @return list<array{name: string, connection: string, size: int}>
+     * @return list<array{name: string, connection: string, size: int, oldest_wait_seconds: ?int}>
      */
     public function queues(): array
     {
@@ -24,12 +24,14 @@ final readonly class QueueInspector
         foreach ($connections as $connection) {
             foreach (Cast::strings(config()->array('super_admin_health.queues.names')) as $name) {
                 try {
-                    $size = Queue::connection($connection)->size($name);
+                    $queue = Queue::connection($connection);
+                    $size = $queue->size($name);
+                    $oldest = $queue->creationTimeOfOldestPendingJob($name);
                 } catch (Throwable) {
                     continue;
                 }
 
-                $queues[] = ['name' => $name, 'connection' => $connection, 'size' => $size];
+                $queues[] = ['name' => $name, 'connection' => $connection, 'size' => $size, 'oldest_wait_seconds' => is_numeric($oldest) ? max(0, now()->getTimestamp() - (int) $oldest) : null];
             }
         }
 

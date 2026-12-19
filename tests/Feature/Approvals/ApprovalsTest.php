@@ -100,6 +100,27 @@ it('lets only named approvers and the owner decide, and tells only them', functi
     $this->postJson("{$this->base}/approvals/{$open->id}/decision", ['decision' => 'approve'])->assertForbidden();
 });
 
+it('decides a batch only where the member may, skipping the rest and other workspaces', function (): void {
+    $approver = memberWith($this->workspace, Role::Member);
+    $theirs = askApproval($this->workspace, ['source' => ApprovalSource::AgentAction, 'approverIds' => [$approver->id]]);
+    $notTheirs = askApproval($this->workspace, ['source' => ApprovalSource::AgentAction, 'approverIds' => [$this->workspace->owner_id]]);
+    $elsewhere = askApproval(Workspace::factory()->create(), ['source' => ApprovalSource::AgentAction]);
+
+    Passport::actingAs($approver);
+    $this->postJson("{$this->base}/approvals/decisions", ['decisions' => [
+        ['id' => $theirs->id, 'decision' => 'approve'],
+        ['id' => $notTheirs->id, 'decision' => 'approve'],
+        ['id' => $elsewhere->id, 'decision' => 'approve'],
+    ]])->assertOk()
+        ->assertJsonCount(1, 'data.approvals')
+        ->assertJsonPath('data.skipped.0.id', $notTheirs->id)
+        ->assertJsonPath('data.skipped.1', ['id' => $elsewhere->id, 'reason' => 'Not found.']);
+
+    expect($theirs->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and($notTheirs->refresh()->status)->toBe(ApprovalStatus::Pending)
+        ->and($elsewhere->refresh()->status)->toBe(ApprovalStatus::Pending);
+});
+
 it('expires approvals past their time and refuses a late decision', function (): void {
     $approval = askApproval($this->workspace, ['expiresAt' => now()->addHour()]);
     $later = askApproval($this->workspace, ['expiresAt' => now()->addDay()]);

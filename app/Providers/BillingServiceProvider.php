@@ -28,7 +28,7 @@ class BillingServiceProvider extends ServiceProvider
         $this->app->singleton(PlanLimits::class);
         $this->app->singleton(CostGuard::class);
 
-        $this->app->singleton(StripeClient::class, fn (): StripeClient => new StripeClient(['api_key' => config()->string('payments.gateways.stripe.secret', '') ?: null]));
+        $this->app->singleton(StripeClient::class, fn (): StripeClient => new StripeClient(array_filter(['api_key' => config()->string('payments.gateways.stripe.secret', '') ?: null, 'stripe_version' => config()->string('payments.gateways.stripe.api_version', '') ?: null])));
     }
 
     /**

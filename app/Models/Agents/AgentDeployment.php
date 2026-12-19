@@ -7,6 +7,7 @@ namespace App\Models\Agents;
 use App\Enums\Agents\DeploymentStatus;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelSetting;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,6 +21,7 @@ use Override;
  * A published agent answering customers on one channel account, within a monthly credit limit, falling back to a set message past it.
  *
  * @property DeploymentStatus $status
+ * @property ?list<string> $places
  * @property ?int $monthly_credit_limit
  * @property int $idle_minutes
  * @property-read Workspace $workspace
@@ -27,14 +29,20 @@ use Override;
  * @property-read ChannelAccount $channelAccount
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
+#[Fillable(['workspace_id', 'agent_id', 'channel_account_id', 'places', 'status', 'monthly_credit_limit', 'idle_minutes', 'fallback_message', 'created_by'])]
 class AgentDeployment extends Model
 {
     use HasUuids;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['status' => 'active', 'idle_minutes' => 1440];
+    protected $attributes = ['status' => 'active', 'idle_minutes' => 1440, 'places' => null];
+
+    /** Determine whether it answers everywhere on its account not given to another agent. */
+    public function isDefault(): bool
+    {
+        return $this->places === null || $this->places === [];
+    }
 
     /** Get the credits its conversations used this month. */
     public function creditsThisMonth(): int
@@ -45,10 +53,18 @@ class AgentDeployment extends Model
             ->sum('credits');
     }
 
+    /** Get the most credits it may spend a month: its own limit, else the channel's platform default. */
+    public function creditLimit(): ?int
+    {
+        return $this->monthly_credit_limit ?? ChannelSetting::query()->where('kind', ChannelAccount::query()->whereKey($this->channel_account_id)->select('kind'))->first()?->default_monthly_credits;
+    }
+
     /** Determine whether it has used up its monthly credits. */
     public function isOverLimit(): bool
     {
-        return $this->monthly_credit_limit !== null && $this->creditsThisMonth() >= $this->monthly_credit_limit;
+        $limit = $this->creditLimit();
+
+        return $limit !== null && $this->creditsThisMonth() >= $limit;
     }
 
     /**
@@ -112,6 +128,7 @@ class AgentDeployment extends Model
             'status' => DeploymentStatus::class,
             'monthly_credit_limit' => 'integer',
             'idle_minutes' => 'integer',
+            'places' => 'array',
         ];
     }
 }

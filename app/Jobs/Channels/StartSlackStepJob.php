@@ -18,7 +18,11 @@ final class StartSlackStepJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public string $stepId) {}
+    public function __construct(public string $stepId)
+    {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Start it. */
     public function handle(SlackSteps $steps): void

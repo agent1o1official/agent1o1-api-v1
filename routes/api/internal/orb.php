@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\Internal\V1\Orb\HandoffHandBackController;
 use App\Http\Controllers\Api\Internal\V1\Orb\HandoffReplyController;
 use App\Http\Controllers\Api\Internal\V1\Orb\InboxController;
 use App\Http\Controllers\Api\Internal\V1\Orb\InboxLabelController;
+use App\Http\Controllers\Api\Internal\V1\Orb\InboxSuggestionController;
+use App\Http\Controllers\Api\Internal\V1\Orb\InstructionsSettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MeetingController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\MemoryResetController;
@@ -62,6 +64,8 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::patch('settings/privacy', [PrivacySettingsController::class, 'update'])->name('settings.privacy.update');
     Route::get('settings/proactive', [ProactiveSettingsController::class, 'show'])->name('settings.proactive.show');
     Route::put('settings/proactive', [ProactiveSettingsController::class, 'update'])->name('settings.proactive.update');
+    Route::get('settings/instructions', [InstructionsSettingsController::class, 'show'])->name('settings.instructions.show');
+    Route::put('settings/instructions', [InstructionsSettingsController::class, 'update'])->name('settings.instructions.update');
     Route::get('settings/model', [ModelSettingsController::class, 'show'])->name('settings.model.show');
     Route::put('settings/model', [ModelSettingsController::class, 'update'])->name('settings.model.update');
     Route::delete('data', [OrbDataController::class, 'destroy'])->name('data.destroy');
@@ -75,6 +79,7 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::post('meetings/prepare', [MeetingController::class, 'store'])->middleware('throttle:10,1')->name('meetings.prepare');
     Route::get('inbox', [InboxController::class, 'show'])->name('inbox.show');
     Route::patch('inbox', [InboxController::class, 'update'])->name('inbox.update');
+    Route::post('inbox/messages/{message}/chat', [InboxSuggestionController::class, 'store'])->whereUuid('message')->middleware('throttle:20,1')->name('inbox.messages.chat');
     Route::post('inbox/labels', [InboxLabelController::class, 'store'])->name('inbox.labels.store');
     Route::patch('inbox/labels/{label}', [InboxLabelController::class, 'update'])->whereUuid('label')->name('inbox.labels.update');
     Route::delete('inbox/labels/{label}', [InboxLabelController::class, 'destroy'])->whereUuid('label')->name('inbox.labels.destroy');

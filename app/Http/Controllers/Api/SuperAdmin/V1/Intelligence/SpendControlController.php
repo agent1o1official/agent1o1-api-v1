@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\SuperAdmin\V1\Intelligence;
 
+use App\Enums\Ai\PriceEnforcement;
 use App\Enums\Billing\SpendKillSwitch;
 use App\Http\Requests\Admin\StepUpRequest;
 use App\Http\Responses\ApiResponse;
@@ -32,6 +33,8 @@ final readonly class SpendControlController
             'free_tier_daily_budget_usd' => ['sometimes', 'numeric', 'min:0'],
             'platform_daily_budget_usd' => ['sometimes', 'numeric', 'min:0'],
             'platform_hard_stop_ratio' => ['sometimes', 'numeric', 'min:1', 'max:10'],
+            'price_enforcement' => ['sometimes', Rule::enum(PriceEnforcement::class)],
+            'unpriced_fallback_mode' => ['sometimes', Rule::in(['tier_max', 'flat'])],
         ]);
         $this->controls->update($request->admin(), array_diff_key($values, ['reason' => true, 'totp_code' => true]), $request->reason());
 

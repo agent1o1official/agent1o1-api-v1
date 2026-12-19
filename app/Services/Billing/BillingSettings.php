@@ -9,7 +9,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Billing settings super admins may change without a deploy: which intervals are on sale, and the free credit, trial and spend guard rules.
+ * Billing settings super admins may change without a deploy: which intervals are on sale, the free credit, trial and spend guard rules, and how unverified model prices are handled.
  *
  * Each stored value overrides the config key of the same name, so every reader
  * keeps reading config. A change takes effect on the next decision; nothing
@@ -35,6 +35,8 @@ final readonly class BillingSettings
         'billing.guardrails.free_tier_daily_budget_usd' => 'float',
         'billing.guardrails.platform_daily_budget_usd' => 'float',
         'billing.guardrails.platform_hard_stop_ratio' => 'float',
+        'ai.pricing.price_enforcement' => 'string',
+        'ai.pricing.unpriced_fallback.mode' => 'string',
     ];
 
     private const string CACHE_KEY = 'billing.settings';

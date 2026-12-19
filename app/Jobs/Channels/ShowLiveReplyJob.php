@@ -18,7 +18,11 @@ final class ShowLiveReplyJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public string $conversationId, public string $key) {}
+    public function __construct(public string $conversationId, public string $key)
+    {
+        $lane = config('queue.lanes.channels');
+        $this->onQueue(is_string($lane) ? $lane : null);
+    }
 
     /** Show it. */
     public function handle(LiveReplies $replies): void

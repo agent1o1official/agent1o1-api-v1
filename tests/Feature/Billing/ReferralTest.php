@@ -19,9 +19,11 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
+use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\ReferralJoined;
+use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\ReferralRewards;
@@ -84,6 +86,22 @@ it('greets a visitor, joins them to the link, and shows the referrer only a firs
         ->assertJsonPath('data.totals.joined', 1)
         ->assertJsonPath('data.referrals.0.name', 'Asha');
     expect($response->getContent())->not->toContain('Patel')->not->toContain($joined->email);
+});
+
+it('keeps where a visit came from, and joins a new account to its link at signup with that campaign', function (): void {
+    createPasswordClient();
+    $this->postJson('/api/v1/referrals/visits', ['code' => $this->code->code, 'visitor_id' => 'v-1', 'landing_url' => 'https://example.test/pricing', 'referrer_url' => 'https://news.test/post', 'utm_source' => 'newsletter', 'utm_campaign' => 'spring'])->assertOk();
+    $visit = ReferralVisit::query()->sole();
+    expect($visit->ip_hash)->toHaveLength(64)->and($visit->ip_hash)->not->toBe('127.0.0.1');
+
+    $this->postJson('/api/v1/auth/register', ['name' => 'Asha Patel', 'email' => 'asha@patel-studio.test', 'password' => 'Str0ng-pass!', 'password_confirmation' => 'Str0ng-pass!', 'referral_code' => strtolower($this->code->code), 'referral_visitor_id' => 'v-1'])->assertCreated();
+    $referral = Referral::query()->sole();
+    expect($referral->referrer_id)->toBe($this->referrer->id)
+        ->and($referral->source)->toBe(['utm_source' => 'newsletter', 'utm_campaign' => 'spring', 'landing_url' => 'https://example.test/pricing', 'referrer_url' => 'https://news.test/post'])
+        ->and($visit->refresh()->claimed_by)->toBe($referral->referred_id);
+
+    $this->postJson('/api/v1/auth/register', ['name' => 'Bo', 'email' => 'bo@other-studio.test', 'password' => 'Str0ng-pass!', 'password_confirmation' => 'Str0ng-pass!', 'referral_code' => 'NOTACODE'])->assertCreated();
+    expect(Referral::query()->count())->toBe(1);
 });
 
 it('pays once, only after the hold, when the new person starts paying', function (): void {
@@ -197,6 +215,7 @@ it('keeps a referrer within the monthly cap and gives a milestone once', functio
 
     expect(ReferralReward::query()->where('trigger', 'milestone')->count())->toBe(1)
         ->and((int) ReferralReward::query()->sum('credits'))->toBe(800);
+    Notification::assertSentToTimes($this->referrer, ReferralMilestoneReached::class, 1);
 });
 
 it('adds plan time, stacks it, and gives credits instead to someone already on a better plan', function (): void {
@@ -222,6 +241,38 @@ it('adds plan time, stacks it, and gives credits instead to someone already on a
         ->and(CreditGrant::query()->where('source', CreditGrantSource::Referral)->sole()->amount)->toBe(75);
 });
 
+it('follows a rule\'s own dates, hold, plan conditions and share of the plan price', function (): void {
+    $team = Plan::factory()->create(['slug' => 'team', 'price_monthly' => 5000]);
+    rewardRule($this->program, ['name' => 'Ended', 'ends_at' => now()->subDay()]);
+    rewardRule($this->program, ['name' => 'Other plans', 'conditions' => ['plan_slugs' => ['enterprise']]]);
+    rewardRule($this->program, ['name' => 'Share', 'reward' => 'invoice_credit', 'credits' => null, 'amount_percent' => 20, 'hold_days' => 3, 'conditions' => ['plan_slugs' => ['team']]]);
+
+    $referral = joinWith($this->code->code);
+    payFor($referral, ['plan_id' => $team->id]);
+    resolve(Referrals::class)->advanceAll();
+
+    $reward = ReferralReward::query()->sole();
+    expect($reward->amount_cents)->toBe(1000)->and((int) round(now()->diffInDays($reward->grant_after)))->toBe(3);
+});
+
+it('gives fallback credits, adds the time anyway, or skips a plan reward for someone already on as good a plan, as the rule says', function (string $onPlan, int $planGrants, int $credits, string $status): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30, 'credits' => null, 'fallback_credits' => 90, 'if_already_on_plan' => $onPlan]);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+
+    expect(PlanGrant::query()->count())->toBe($planGrants)
+        ->and((int) CreditGrant::query()->where('source', CreditGrantSource::Referral)->sum('amount'))->toBe($credits)
+        ->and(ReferralReward::query()->sole()->status->value)->toBe($status);
+})->with([
+    'credits' => ['credits', 0, 90, 'granted'],
+    'extend' => ['extend', 1, 0, 'granted'],
+    'skip' => ['skip', 0, 0, 'revoked'],
+]);
+
 it('lets a member choose free words and only a workspace they own', function (): void {
     $taken = resolve(ReferralCodes::class)->for(User::factory()->create());
     Passport::actingAs($this->referrer);
@@ -229,7 +280,23 @@ it('lets a member choose free words and only a workspace they own', function ():
     $this->patchJson('/api/v1/referrals', ['code' => 'ravi-teams'])->assertOk()->assertJsonPath('data.code', 'RAVI-TEAMS');
     $this->patchJson('/api/v1/referrals', ['code' => $taken->code])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => Workspace::factory()->create()->id])->assertUnprocessable();
-    $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id);
+    $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id)
+        ->assertJsonPath('data.enabled', true)->assertJsonPath('data.can_customize_code', true);
+
+    $this->program->update(['allow_custom_codes' => false]);
+    $this->patchJson('/api/v1/referrals', ['code' => 'ravi-again'])->assertUnprocessable();
+    $this->getJson('/api/v1/referrals')->assertJsonPath('data.can_customize_code', false);
+});
+
+it('pages through the people who joined', function (): void {
+    foreach (range(1, 3) as $ignored) {
+        joinWith($this->code->code);
+    }
+
+    Passport::actingAs($this->referrer);
+    $this->getJson('/api/v1/referrals?per_page=2')->assertOk()->assertJsonCount(2, 'data.referrals')->assertJsonPath('data.pages.referrals_total', 3)->assertJsonPath('data.pages.has_more', true);
+    $this->getJson('/api/v1/referrals?per_page=2&page=2')->assertJsonCount(1, 'data.referrals')->assertJsonPath('data.pages.has_more', false);
+    $this->getJson('/api/v1/referrals?per_page=500')->assertUnprocessable();
 });
 
 it('rewards each later payment once, with money off the next Stripe invoice that can be taken back', function (): void {

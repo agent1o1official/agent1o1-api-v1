@@ -29,7 +29,7 @@ final readonly class ExpirePlanGrants
             ->where('status', PlanGrantStatus::Active)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now())
-            ->each(function (PlanGrant $grant) use (&$expired): void {
+            ->eachById(function (PlanGrant $grant) use (&$expired): void {
                 $claimed = PlanGrant::query()->whereKey($grant->id)->where('status', PlanGrantStatus::Active)->update(['status' => PlanGrantStatus::Expired]);
 
                 if ($claimed === 0) {

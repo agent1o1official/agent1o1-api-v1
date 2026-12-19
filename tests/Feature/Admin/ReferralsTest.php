@@ -162,3 +162,31 @@ it('counts link visits by day for the stats', function (): void {
         ->assertJsonPath('data.visits', 3)->assertJsonPath('data.visits_all_time', 3)
         ->assertJsonPath('data.visits_by_day', [['day' => today()->subDay()->toDateString(), 'visits' => 1], ['day' => today()->toDateString(), 'visits' => 2]]);
 });
+
+it('shows a programme with its rules in order, reorders and switches them, and makes it the default', function (): void {
+    $program = ReferralProgram::query()->create(['name' => 'Spring', 'is_active' => true]);
+    $first = $program->rules()->create(['name' => 'First', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 100, 'sort_order' => 0]);
+    $second = $program->rules()->create(['name' => 'Second', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 200, 'sort_order' => 1]);
+    $other = ReferralProgram::query()->create(['name' => 'Old', 'is_default' => true]);
+
+    $this->postJson("{$this->base}/programs/{$program->id}/rules/reorder", ['rule_ids' => [$second->id]], $this->headers)->assertUnprocessable();
+    $this->postJson("{$this->base}/programs/{$program->id}/rules/reorder", ['rule_ids' => [$second->id, $first->id]], $this->headers)->assertOk();
+    $this->postJson("{$this->base}/rules/{$first->id}/toggle", [], $this->headers)->assertOk()->assertJsonPath('data.is_active', false);
+    $this->getJson("{$this->base}/programs/{$program->id}", $this->headers)->assertOk()
+        ->assertJsonPath('data.rules.0.name', 'Second')->assertJsonPath('data.rules.1.is_active', false)->assertJsonPath('data.results.joined', 0);
+
+    $this->postJson("{$this->base}/programs/{$program->id}/make-default", ['reason' => 'Spring is the new default'], $this->headers)->assertOk()->assertJsonPath('data.is_default', true);
+    expect($other->refresh()->is_default)->toBeFalse();
+});
+
+it('shows one referral and gives a held reward now', function (): void {
+    $program = ReferralProgram::query()->create(['name' => 'Launch', 'is_active' => true, 'hold_days' => 30]);
+    $program->rules()->create(['name' => 'Join', 'trigger' => 'verified', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 300]);
+    $referrer = Workspace::factory()->create()->owner->refresh();
+    $referral = resolve(Referrals::class)->claim(User::factory()->create(['email' => 'new@person-studio.test'])->refresh(), resolve(ReferralCodes::class)->for($referrer)->refresh()->code);
+    resolve(Referrals::class)->advanceAll();
+    $reward = ReferralReward::query()->sole();
+
+    $this->getJson("{$this->base}/{$referral->id}", $this->headers)->assertOk()->assertJsonPath('data.program.name', 'Launch')->assertJsonPath('data.rewards.0.status', 'held');
+    $this->postJson("{$this->base}/rewards/{$reward->id}/grant-now", stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.status', 'granted');
+});

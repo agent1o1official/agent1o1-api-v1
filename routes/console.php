@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Ai\AiCallEvent;
+use App\Models\Billing\ReferralVisit;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationDelivery;
@@ -27,7 +28,11 @@ Schedule::command('billing:sync-ended-trials')->hourly()->onOneServer()->without
 
 Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
 
+Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer();
+
 Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
+
+Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('notifications:send-summaries')->dailyAt(config()->string('notifications.digest.send_at'))->onOneServer()->withoutOverlapping();
 
@@ -43,7 +48,7 @@ Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->
 
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
 
-Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, ChannelMessage::class]])->daily()->onOneServer()->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, ChannelMessage::class, ReferralVisit::class]])->daily()->onOneServer()->withoutOverlapping();
 
 Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
 
@@ -67,6 +72,8 @@ Schedule::command('workflows:archive-idle-builder-sessions')->daily()->onOneServ
 
 Schedule::command('agents:run-due-reflections')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
 
+Schedule::command('agents:fail-stuck-work')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+
 Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
@@ -83,7 +90,7 @@ Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.night
 
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
 
-Schedule::command('super-admin:watch-channels')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping();
 
 Schedule::command('super-admin:recommend')->dailyAt('04:00')->onOneServer();
 

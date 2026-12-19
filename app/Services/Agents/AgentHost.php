@@ -76,7 +76,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
 
         $skills = Skill::query()->whereKey($agent->refsOf(AgentToolKind::Skill))->where('workspace_id', $session->workspace_id)->orderBy('name')->get(['slug', 'name', 'description'])
             ->map(fn (Skill $skill): string => "- {$skill->slug}: {$skill->name}".($skill->description === null ? '' : " ({$skill->description})"));
-        $acting = "\n\n{$this->actions->mode($agent, AgentPolicy::for($session->workspace_id))->note()}".($this->isTesting($agent) ? ' This is a test run: actions are only simulated and nothing is really sent or changed. Say so when you report what you did.' : '');
+        $acting = "\n\n{$this->actions->mode($agent, AgentPolicy::for($session->workspace_id))->note()}".($this->isTesting($agent, $session) ? ' This is a test run: actions are only simulated and nothing is really sent or changed. Say so when you report what you did.' : '');
         $customer = $this->customerNote($session);
 
         return "You are {$agent->name}".($agent->description === null ? '' : ", {$agent->description}").'. Today is '.now($session->workspace->timezone ?? 'UTC')->format('l j F Y').'.'
@@ -206,7 +206,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
 
         $agent = $this->definition($session);
 
-        return $agent instanceof AgentDefinition ? $this->actions->screen($agent, $session, $this->model($session), $tool, $this->ruleFor($agent, $session, $tool), $arguments, $effect, $this->isTesting($agent)) : null;
+        return $agent instanceof AgentDefinition ? $this->actions->screen($agent, $session, $this->model($session), $tool, $this->ruleFor($agent, $session, $tool), $arguments, $effect, $this->isTesting($agent, $session)) : null;
     }
 
     /** Run the model at the agent's temperature, with the web when it is allowed; an eval case gets the same. */
@@ -232,10 +232,11 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         return SourceId::resolve($source, $model->routes ?? [], ($agent->modelSource['strict'] ?? false) === true);
     }
 
-    /** Determine whether what the agent does is only simulated, as it is set now whatever the version. */
-    private function isTesting(AgentDefinition $agent): bool
+    /** Determine whether what the agent does is only simulated: the agent as it is set now whatever the version, or the conversation. */
+    private function isTesting(AgentDefinition $agent, Session $session): bool
     {
-        return Agent::query()->whereKey($agent->agentId)->where('test_mode', true)->exists();
+        return Agent::query()->whereKey($agent->agentId)->where('test_mode', true)->exists()
+            || AgentConversation::query()->whereKey($session->host_id)->where('test_mode', true)->exists();
     }
 
     /**

@@ -182,6 +182,18 @@ it('cancels a razorpay subscription at the cycle end and says it cannot be resum
         ->assertJsonPath('message', 'Razorpay does not support undoing a scheduled cancellation.');
 });
 
+it('re-syncs a trial that ended while its webhook was missed, and leaves running trials alone', function (): void {
+    $ended = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_ended', 'status' => SubscriptionStatus::Trialing, 'trial_ends_at' => now()->subHour()]);
+    $running = Subscription::factory()->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_running', 'status' => SubscriptionStatus::Trialing, 'trial_ends_at' => now()->addDay()]);
+    Http::fake(['api.razorpay.com/v1/subscriptions/sub_ended' => Http::response(['id' => 'sub_ended', 'plan_id' => 'plan_pro_monthly', 'status' => 'halted'])]);
+
+    $this->artisan('billing:sync-ended-trials')->assertSuccessful();
+
+    expect($ended->fresh()?->status)->not->toBe(SubscriptionStatus::Trialing)
+        ->and($running->fresh()?->status)->toBe(SubscriptionStatus::Trialing)
+        ->and($this->workspace->fresh()?->currentPlan()?->slug)->toBe('free');
+});
+
 it('lets only admins start a checkout', function (): void {
     $editor = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $editor->id, 'role' => Role::Editor]);

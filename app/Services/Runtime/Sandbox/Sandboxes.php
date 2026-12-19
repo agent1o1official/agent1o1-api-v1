@@ -71,6 +71,26 @@ final readonly class Sandboxes
         return [$result, $fresh];
     }
 
+    /**
+     * Read a file from the session's computer; null when it has no computer, the computer stopped, or there is no such file.
+     */
+    public function readFile(Session $session, string $path): ?string
+    {
+        $sandbox = Sandbox::query()->where('session_id', $session->id)->first();
+
+        if (! $sandbox instanceof Sandbox) {
+            return null;
+        }
+
+        try {
+            return $this->manager->current()->readFile($sandbox->provider_sandbox_id, $sandbox->access_token, $path);
+        } catch (SandboxGone) {
+            $sandbox->delete();
+
+            return null;
+        }
+    }
+
     /** Start a computer for the session. */
     private function start(SandboxDriver $driver, Session $session, int $idle): Sandbox
     {

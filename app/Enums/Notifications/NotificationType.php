@@ -50,6 +50,10 @@ enum NotificationType: string
     case SecurityAlert = 'auth.security_alert';
     case ReferralJoined = 'referral.joined';
     case ReferralRewardGranted = 'referral.reward_granted';
+    case ReferralMilestoneReached = 'referral.milestone_reached';
+    case OrbBriefReady = 'orb.brief_ready';
+    case OrbMeetingBriefReady = 'orb.meeting_brief_ready';
+    case OrbFollowUpDue = 'orb.follow_up_due';
     case PlatformMessage = 'admin.message';
     case ProductNews = 'admin.product_news';
 
@@ -91,6 +95,10 @@ enum NotificationType: string
             self::SecurityAlert => 'Security alerts',
             self::ReferralJoined => 'Someone joins with your link',
             self::ReferralRewardGranted => 'You earn a referral reward',
+            self::ReferralMilestoneReached => 'You reach a referral milestone',
+            self::OrbBriefReady => 'Your daily brief is ready',
+            self::OrbMeetingBriefReady => 'A meeting brief is ready',
+            self::OrbFollowUpDue => 'A follow-up reminder',
             self::PlatformMessage => 'Messages from the team',
             self::ProductNews => 'Product news and offers',
         };
@@ -277,11 +285,28 @@ enum NotificationType: string
                 severity: NotificationSeverity::Info,
                 scope: NotificationScope::Account,
             ),
+            self::ReferralMilestoneReached => new NotificationDefinition(
+                category: NotificationCategory::Referrals,
+                severity: NotificationSeverity::Success,
+                scope: NotificationScope::Account,
+                defaultEmail: true,
+            ),
             self::ReferralRewardGranted => new NotificationDefinition(
                 category: NotificationCategory::Referrals,
                 severity: NotificationSeverity::Info,
                 scope: NotificationScope::Account,
                 defaultEmail: true,
+            ),
+            self::OrbBriefReady, self::OrbMeetingBriefReady => new NotificationDefinition(
+                category: NotificationCategory::Assistant,
+                severity: NotificationSeverity::Info,
+                actionLabel: 'Open Orb',
+            ),
+            self::OrbFollowUpDue => new NotificationDefinition(
+                category: NotificationCategory::Assistant,
+                severity: NotificationSeverity::Info,
+                needsAction: true,
+                actionLabel: 'Open Orb',
             ),
             self::PlatformMessage => new NotificationDefinition(
                 category: NotificationCategory::ProductUpdates,
@@ -314,7 +339,7 @@ enum NotificationType: string
             return '/settings/privacy';
         }
 
-        if ($this === self::ReferralJoined || $this === self::ReferralRewardGranted) {
+        if (in_array($this, [self::ReferralJoined, self::ReferralRewardGranted, self::ReferralMilestoneReached], true)) {
             return '/settings/referrals';
         }
 
@@ -345,6 +370,7 @@ enum NotificationType: string
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
             self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
             self::AgentReflectionsReady => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
+            self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/orb",
         };
     }
 

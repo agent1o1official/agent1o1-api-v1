@@ -7,6 +7,7 @@ namespace App\Services\Channels\Drivers;
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -18,6 +19,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\PlatformSms;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
@@ -28,13 +30,17 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * SMS on a Twilio number: connecting points the number's incoming messages at the account's URL; each text must carry Twilio's signature, and replies go out from the same number.
  *
- * Buttons are written as options the person can text back.
+ * Buttons are written as options the person can text back. Workspaces without a
+ * number can use the platform's shared one, routed by the sender's linked mobile.
  */
-final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles
+final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, RoutesByPayload
 {
     private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
 
     private const int MAX_TEXT = 1600;
+
+    /** Create a new driver instance. */
+    public function __construct(private PlatformSms $platform) {}
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -88,6 +94,18 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
         }
     }
 
+    /** Answer nothing on the shared number's URL: every text is checked against its signature when read. */
+    public function platformHandshake(Request $request): ?Response
+    {
+        return null;
+    }
+
+    /** Find the account a text to the shared number is for. */
+    public function accountFor(Request $request): ?ChannelAccount
+    {
+        return $this->platform->isConfigured() && Cast::string($request->input('To')) === $this->platform->credential('phone_number') ? $this->platform->accountForSender(Cast::string($request->input('From'))) : null;
+    }
+
     /** Twilio makes no verification call. */
     public function handshake(Request $request, ChannelAccount $account): ?Response
     {
@@ -109,7 +127,7 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
             $signed .= $key.Cast::string($value);
         }
 
-        $expected = base64_encode(hash_hmac('sha1', $signed, $account->credential('auth_token') ?? '', true));
+        $expected = base64_encode(hash_hmac('sha1', $signed, $this->credential($account, 'auth_token'), true));
 
         if (! hash_equals($expected, Cast::string($request->header('X-Twilio-Signature')))) {
             throw new InvalidChannelSignature;
@@ -148,7 +166,7 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
             throw new RuntimeException('That file isn\'t kept by Twilio.');
         }
 
-        $response = Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(30)->get($file->ref);
+        $response = Http::withBasicAuth($this->credential($account, 'account_sid'), $this->credential($account, 'auth_token'))->timeout(30)->get($file->ref);
 
         return $response->successful() ? $response->body() : throw new RuntimeException("Twilio wouldn't give the file: HTTP {$response->status()}.");
     }
@@ -164,34 +182,89 @@ final class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFil
     {
         $account = $conversation->account;
         $body = $message->text.($message->buttons === [] ? '' : "\n\nReply: ".implode(' / ', array_map(fn (Button $button): string => $button->label, $message->buttons)));
-        $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
-            'From' => $account->credential('phone_number'),
-            'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
-            'Body' => mb_substr($body, 0, self::MAX_TEXT),
-        ]);
+        $signature = $this->platform->isPlatform($account) ? Cast::string(config('channels.sms.platform.signature')) : '';
+        $body .= $signature === '' ? '' : "\n{$signature}";
+        $sid = '';
 
-        if ($response->failed()) {
-            throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
+        foreach ($this->parts($body) as $part) {
+            $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
+                'From' => $this->credential($account, 'phone_number'),
+                'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
+                'Body' => $part,
+            ]);
+
+            if ($response->failed()) {
+                throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
+            }
+
+            $sid = Cast::string($response->json('sid'));
         }
 
-        return Cast::string($response->json('sid'));
+        return $sid;
     }
 
-    /** Get what SMS can show. */
+    /**
+     * Split a long text into numbered texts at line or word breaks, up to the configured number; the last says the rest is in the app.
+     *
+     * @return list<string>
+     */
+    private function parts(string $body): array
+    {
+        if (mb_strlen($body) <= self::MAX_TEXT) {
+            return [$body];
+        }
+
+        $max = max(1, config()->integer('channels.sms.max_parts', 3));
+        $room = self::MAX_TEXT - 12;
+        $parts = [];
+        $rest = $body;
+
+        while ($rest !== '' && count($parts) < $max) {
+            $cut = mb_strlen($rest) <= $room ? mb_strlen($rest) : $this->breakBefore($rest, $room);
+            $parts[] = rtrim(mb_substr($rest, 0, $cut));
+            $rest = ltrim(mb_substr($rest, $cut));
+        }
+
+        if ($rest !== '') {
+            $parts[count($parts) - 1] = mb_substr($parts[count($parts) - 1], 0, $room - 30).'… (the rest is in the app)';
+        }
+
+        $total = count($parts);
+
+        return array_map(fn (string $part, int $index): string => $part.' ('.($index + 1)."/{$total})", $parts, array_keys($parts));
+    }
+
+    /** Find where to break a text before a length: the last line break, else the last space, else the length itself. */
+    private function breakBefore(string $text, int $length): int
+    {
+        $head = mb_substr($text, 0, $length);
+        $break = mb_strrpos($head, "\n");
+        $break = $break === false || $break < $length / 2 ? mb_strrpos($head, ' ') : $break;
+
+        return $break === false || $break < $length / 2 ? $length : $break;
+    }
+
+    /** Get a Twilio credential: the shared number's for a hidden account, else the account's own. */
+    private function credential(ChannelAccount $account, string $key): string
+    {
+        return $this->platform->isPlatform($account) ? $this->platform->credential($key) : ($account->credential($key) ?? '');
+    }
+
+    /** Get what SMS can show: a long reply goes out as several numbered texts. */
     public function capabilities(): ChannelCapabilities
     {
-        return new ChannelCapabilities(buttons: false, maxTextLength: self::MAX_TEXT, maxButtons: 0);
+        return new ChannelCapabilities(buttons: false, maxTextLength: (self::MAX_TEXT - 12) * max(1, config()->integer('channels.sms.max_parts', 3)), maxButtons: 0);
     }
 
     /** Get the Twilio client for an account. */
     private function api(ChannelAccount $account): PendingRequest
     {
-        return Http::withBasicAuth($account->credential('account_sid') ?? '', $account->credential('auth_token') ?? '')->timeout(15)->acceptJson();
+        return Http::withBasicAuth($this->credential($account, 'account_sid'), $this->credential($account, 'auth_token'))->timeout(15)->acceptJson();
     }
 
     /** Get the account's API base. */
     private function base(ChannelAccount $account): string
     {
-        return self::API.($account->credential('account_sid') ?? '').'/';
+        return self::API.$this->credential($account, 'account_sid').'/';
     }
 }

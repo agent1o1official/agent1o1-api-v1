@@ -64,13 +64,13 @@ final class ChannelManager extends Manager
     /** Create the email driver. */
     protected function createEmailDriver(): ChannelDriver
     {
-        return new EmailDriver(new SenderProof);
+        return new EmailDriver(new SenderProof, new PlatformEmail);
     }
 
     /** Create the SMS driver. */
     protected function createSmsDriver(): ChannelDriver
     {
-        return new SmsDriver;
+        return new SmsDriver(new PlatformSms);
     }
 
     /** Create the Slack driver. */

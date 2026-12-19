@@ -8,6 +8,7 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelSetting;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
@@ -87,4 +88,18 @@ it('stays silent while paused, and answers with the fallback message past the mo
     $this->patchJson("{$this->api}/agent-deployments/{$deployment}", ['status' => 'paused', 'monthly_credit_limit' => null])->assertOk()->assertJsonPath('data.deployment.status', 'paused');
     ($this->customer)('m3', 'Hello?');
     expect($this->driver->sent)->toHaveCount(2)->and(Turn::query()->count())->toBe(1);
+});
+
+it('holds a deployment with no limit of its own to the channel\'s platform default', function (): void {
+    ChannelSetting::query()->create(['kind' => 'telegram', 'default_monthly_credits' => 10]);
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated();
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/deployments", ['channel_account_id' => $this->account->id, 'fallback_message' => 'We are closed for now.'])
+        ->assertCreated()->assertJsonPath('data.deployment.effective_monthly_credit_limit', 10);
+    RuntimeAgent::fake(['Sure.']);
+
+    ($this->customer)('m1', 'Hello');
+    Turn::query()->sole()->forceFill(['credits' => 25])->save();
+    ($this->customer)('m2', 'Still there?');
+
+    expect(array_column($this->driver->sent, 'text'))->toBe(['Sure.', 'We are closed for now.']);
 });

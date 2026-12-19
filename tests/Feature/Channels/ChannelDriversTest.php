@@ -33,6 +33,7 @@ it('connects a Telegram bot, reads private messages, mentions in groups and butt
     Http::fake([
         "api.telegram.org/bot{$token}/getMe" => Http::response(['ok' => true, 'result' => ['id' => 777, 'username' => 'helper_bot']]),
         "api.telegram.org/bot{$token}/setWebhook" => Http::response(['ok' => true, 'result' => true]),
+        "api.telegram.org/bot{$token}/setMy*" => Http::response(['ok' => true, 'result' => true]),
         "api.telegram.org/bot{$token}/answerCallbackQuery" => Http::response(['ok' => true, 'result' => true]),
         "api.telegram.org/bot{$token}/sendMessage" => Http::response(['ok' => true, 'result' => ['message_id' => 55]]),
     ]);
@@ -52,6 +53,10 @@ it('connects a Telegram bot, reads private messages, mentions in groups and butt
     $this->postJson($url, $update(2, 'group', 'chatting among ourselves'), $headers)->assertOk();
     $this->postJson($url, $update(3, 'group', '@helper_bot what time is it?'), $headers)->assertOk();
     $this->postJson($url, ['update_id' => 4, 'callback_query' => ['id' => 'cb1', 'from' => ['id' => 9, 'first_name' => 'Sam'], 'message' => ['chat' => ['id' => 9]], 'data' => 'approve:1']], $headers)->assertOk();
+
+    $this->patchJson("{$this->base}/accounts/{$account->id}", ['answers_groups' => false])->assertOk()->assertJsonPath('data.account.answers_groups', false);
+    $this->postJson($url, $update(5, 'group', '@helper_bot are you there?'), $headers)->assertOk();
+    $this->patchJson("{$this->base}/accounts/{$account->id}", ['template_name' => 'x'])->assertJsonValidationErrors('template_name');
 
     expect(array_column($this->destination->received, 'text'))->toBe(['hi', 'what time is it?', ''])
         ->and(ChannelMessage::query()->where('payload->button_id', 'approve:1')->exists())->toBeTrue()
@@ -141,6 +146,8 @@ it('points every Telegram bot at the current address without dropping waiting me
         ->assertSuccessful();
 
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setWebhook') && $request['url'] === route('hooks.channels', ['account' => $bot->id, 'secret' => $bot->webhook_secret]) && $request['drop_pending_updates'] === false);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyCommands') && in_array('stop', array_column($request['commands'], 'command'), true));
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyDescription'));
 });
 
 it('reports a half set up channel and fails, and passes once it is complete or off', function (): void {

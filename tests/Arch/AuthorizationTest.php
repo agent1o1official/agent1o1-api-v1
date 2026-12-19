@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Approvals\ApprovalDecisionBatchController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelAvailabilityController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelInterestController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationPreferenceController;
@@ -30,11 +31,14 @@ uses(TestCase::class);
 /**
  * Actions every member may take, so being a member is the whole check.
  *
+ * Deciding approvals in a batch is listed because `ResolveApprovals` checks `canBeDecidedBy()` on each one and skips the rest.
+ *
  * @return list<string>
  */
 function memberOnlyActions(): array
 {
     return [
+        ApprovalDecisionBatchController::class.'@store',
         ChannelAvailabilityController::class.'@index',
         ChannelInterestController::class.'@store',
         NotificationPreferenceController::class.'@show',

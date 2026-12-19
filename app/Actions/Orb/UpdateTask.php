@@ -9,6 +9,7 @@ use App\Enums\Triggers\TriggerType;
 use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Models\Orb\Task;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Support\Facades\DB;
 
@@ -26,7 +27,7 @@ final readonly class UpdateTask
     /**
      * Apply the changes given; a schedule key that is present sets or clears the schedule.
      *
-     * @param  array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}, event?: ?TaskEvent}  $changes
+     * @param  array{title?: string, instructions?: ?string, status?: TaskStatus, needs_input?: bool, quiet?: bool, options?: ?array<string, mixed>, schedule?: ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}, event?: ?TaskEvent}  $changes
      *
      * @throws TaskChangeRefused
      * @throws PlanLimitExceeded
@@ -41,6 +42,12 @@ final readonly class UpdateTask
 
         return DB::transaction(function () use ($task, $changes, $status): Task {
             $task->fill(array_intersect_key($changes, array_flip(['title', 'instructions', 'needs_input', 'quiet', 'options'])));
+
+            $cursors = Cast::array($task->getOriginal('options'))['cursors'] ?? null;
+
+            if (isset($changes['options']) && is_array($cursors)) {
+                $task->options = [...$changes['options'], 'cursors' => $cursors];
+            }
 
             if ($status instanceof TaskStatus && $status !== $task->status) {
                 $task->status = $status;

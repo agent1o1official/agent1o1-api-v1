@@ -25,11 +25,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | Outside the local environment, only users with these email addresses
-    | may open the Horizon dashboard. Set them as a comma separated list.
+    | may open the Horizon dashboard. Set them as a comma separated list;
+    | when unset, the people who get super admin alerts may open it.
     |
     */
 
-    'allowed_emails' => array_values(array_filter(explode(',', (string) env('ADMIN_ALERT_EMAILS', '')))),
+    'allowed_emails' => array_values(array_filter(explode(',', (string) (env('ADMIN_ALERT_EMAILS') ?: env('SUPER_ADMIN_ALERT_EMAILS', ''))))),
 
     /*
     |--------------------------------------------------------------------------
@@ -268,25 +269,90 @@ return [
             'timeout' => 130,
             'nice' => 0,
         ],
+        // Each busy area on its own queue (see queue.lanes), so one can't starve the others. Timeouts stay under
+        // the connection's retry_after: 90 seconds on redis, 960 on redis-long.
+        'supervisor-channels' => [
+            'connection' => 'redis',
+            'queue' => ['channels'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 60,
+            'nice' => 0,
+        ],
+        'supervisor-triggers' => [
+            'connection' => 'redis',
+            'queue' => ['triggers'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 60,
+            'nice' => 0,
+        ],
+        'supervisor-broadcasts' => [
+            'connection' => 'redis',
+            'queue' => ['broadcasts'],
+            'balance' => 'simple',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 85,
+            'nice' => 0,
+        ],
+        'supervisor-ai' => [
+            'connection' => 'redis-long',
+            'queue' => ['ai'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'tries' => 1,
+            'timeout' => 900,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
         'production' => [
             'supervisor-1' => [
-                'maxProcesses' => 10,
+                'maxProcesses' => (int) env('HORIZON_DEFAULT_MAX_PROCESSES', 5),
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
             'supervisor-long' => [
-                'maxProcesses' => 5,
+                'maxProcesses' => (int) env('HORIZON_LONG_MAX_PROCESSES', 2),
             ],
             'supervisor-workflows-dispatch' => [
-                'maxProcesses' => 4,
+                'maxProcesses' => (int) env('HORIZON_WORKFLOWS_DISPATCH_MAX_PROCESSES', 2),
             ],
             'supervisor-workflows-execute' => [
-                'maxProcesses' => 10,
+                'maxProcesses' => (int) env('HORIZON_WORKFLOWS_EXECUTE_MAX_PROCESSES', 5),
                 'balanceMaxShift' => 2,
                 'balanceCooldown' => 3,
+            ],
+            'supervisor-channels' => [
+                'maxProcesses' => (int) env('HORIZON_CHANNELS_MAX_PROCESSES', 3),
+            ],
+            'supervisor-triggers' => [
+                'maxProcesses' => (int) env('HORIZON_TRIGGERS_MAX_PROCESSES', 2),
+            ],
+            'supervisor-broadcasts' => [
+                'maxProcesses' => (int) env('HORIZON_BROADCASTS_MAX_PROCESSES', 1),
+            ],
+            'supervisor-ai' => [
+                'maxProcesses' => (int) env('HORIZON_AI_MAX_PROCESSES', 4),
             ],
         ],
 

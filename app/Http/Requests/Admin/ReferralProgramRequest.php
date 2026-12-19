@@ -32,6 +32,7 @@ final class ReferralProgramRequest extends AdminRequest
             'monthly_referral_limit' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'min_account_age_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'block_same_domain' => ['sometimes', 'boolean:strict'],
+            'allow_custom_codes' => ['sometimes', 'boolean:strict'],
             'network_daily_limit' => ['sometimes', 'integer', 'min:1', 'max:1000'],
         ];
     }

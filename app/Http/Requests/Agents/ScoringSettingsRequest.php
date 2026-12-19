@@ -22,6 +22,8 @@ final class ScoringSettingsRequest extends FormRequest
         return [
             'enabled' => ['sometimes', 'boolean:strict'],
             'sentiment_affects_grade' => ['sometimes', 'boolean:strict'],
+            'sentiment_enabled' => ['sometimes', 'boolean:strict'],
+            'sentiment_guidance' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'criteria' => ['sometimes', 'array', 'max:30'],
             'criteria.*.key' => ['required', 'string', 'distinct', self::KEY],
             'criteria.*.name' => ['required', 'string', 'max:255'],

@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\LiveOperationsController
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\ModelEconomicsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\PlanEconomicsController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\PricingSimulationController;
+use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RecommendationApplicationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RecommendationController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RiskController;
 use App\Http\Controllers\Api\SuperAdmin\V1\Intelligence\RoutingSimulationController;
@@ -53,6 +54,7 @@ Route::prefix('intelligence')->as('intelligence.')->middleware($full)->group(fun
         Route::post('experiments/{experiment}/start', [ExperimentRunController::class, 'store'])->whereUuid('experiment')->name('experiments.start');
         Route::post('experiments/{experiment}/stop', [ExperimentRunController::class, 'destroy'])->whereUuid('experiment')->name('experiments.stop');
         Route::patch('recommendations/{recommendation}', [RecommendationController::class, 'update'])->whereUuid('recommendation')->name('recommendations.update');
+        Route::post('recommendations/{recommendation}/apply', [RecommendationApplicationController::class, 'store'])->whereUuid('recommendation')->middleware('throttle:super-admin-sensitive')->name('recommendations.apply');
     });
 
     Route::middleware('super-admin.can:models.view')->group(function (): void {

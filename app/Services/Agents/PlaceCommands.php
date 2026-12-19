@@ -23,10 +23,12 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Pick who answers from inside Slack, Teams or Discord: "use Sales bot" puts that agent in the channel, "clear" goes back to the deployed one, "agents" lists them.
+ * Pick who answers from inside Slack, Teams or Discord: "use Sales bot" puts that agent in the channel, "clear" goes back to the deployed one, "agents" lists them,
+ * and "ask Sales bot: ..." hands one message to another agent without switching.
  *
- * Only a member who manages agents can; from anyone else the words are an
- * ordinary message, so a customer who writes "use my coupon" gets an answer.
+ * Only a member who manages agents can switch, and only a member who may chat
+ * with agents can ask; from anyone else the words are an ordinary message, so
+ * a customer who writes "use my coupon" gets an answer.
  */
 final readonly class PlaceCommands
 {
@@ -62,6 +64,44 @@ final readonly class PlaceCommands
         return $reply !== null;
     }
 
+    /**
+     * Read "ask <agent> <message>" from a member who may chat with agents: the agent asked and what to ask it, or null when it isn't that.
+     *
+     * @return ?array{agent: Agent, text: string}
+     */
+    public function asked(AgentDeployment $deployment, ChannelConversation $conversation, InboundMessage $inbound): ?array
+    {
+        if ($this->place($conversation) === null || preg_match('/^ask\s+(?<rest>.+)$/isu', trim($inbound->text), $match) !== 1) {
+            return null;
+        }
+
+        $rest = $match['rest'];
+        $agents = $this->published($deployment)->sortByDesc(fn (Agent $agent): int => mb_strlen($agent->name));
+        $agent = $agents->first(fn (Agent $agent): bool => $this->startsWithName($rest, $agent->name) || $this->startsWithName($rest, $agent->slug));
+
+        if (! $agent instanceof Agent) {
+            return null;
+        }
+
+        $name = $this->startsWithName($rest, $agent->name) ? $agent->name : $agent->slug;
+        $text = trim(ltrim(mb_substr($rest, mb_strlen($name)), " \t:,-"));
+        $member = $this->member($conversation, $inbound);
+
+        if ($text === '' || ! $member instanceof User || ! $deployment->workspace->allows($member, Permission::AgentChat)) {
+            return null;
+        }
+
+        return ['agent' => $agent, 'text' => $text];
+    }
+
+    /** Determine whether text starts with an agent's name as a whole word. */
+    private function startsWithName(string $text, string $name): bool
+    {
+        $length = mb_strlen($name);
+
+        return $length > 0 && mb_strtolower(mb_substr($text, 0, $length)) === mb_strtolower($name) && preg_match('/^($|[\s:,-])/u', mb_substr($text, $length)) === 1;
+    }
+
     /** Get the agent answering in a conversation's place: the one picked there, else the deployed one. */
     public function agentFor(AgentDeployment $deployment, ChannelConversation $conversation): Agent
     {
@@ -72,7 +112,7 @@ final readonly class PlaceCommands
     }
 
     /** Get the place a conversation is in, on the services that have several. */
-    private function place(ChannelConversation $conversation): ?string
+    public function place(ChannelConversation $conversation): ?string
     {
         $context = $conversation->context ?? [];
         $place = Cast::string($context['channel'] ?? $context['channel_id'] ?? $context['conversation_id'] ?? '');
@@ -108,7 +148,7 @@ final readonly class PlaceCommands
     {
         $chosen = AgentPlaceChoice::query()->where('channel_account_id', $deployment->channel_account_id)->where('place', $place)->value('agent_id') ?? $deployment->agent_id;
 
-        return "Agents that can answer here:\n".$this->published($deployment)->map(fn (Agent $agent): string => "- {$agent->name}".($agent->id === $chosen ? ' (answering now)' : ''))->implode("\n")."\nSay \"use\" and a name to switch.";
+        return "Agents that can answer here:\n".$this->published($deployment)->map(fn (Agent $agent): string => "- {$agent->name}".($agent->id === $chosen ? ' (answering now)' : ''))->implode("\n")."\nSay \"use\" and a name to switch, or \"ask\" and a name to ask one question.";
     }
 
     /**
@@ -122,7 +162,7 @@ final readonly class PlaceCommands
     }
 
     /** Find the member who wrote: linked to the sender, or by the email Slack shares. */
-    private function member(ChannelConversation $conversation, InboundMessage $inbound): ?User
+    public function member(ChannelConversation $conversation, InboundMessage $inbound): ?User
     {
         $driver = $this->channels->for($conversation->account->kind);
 
