@@ -28,4 +28,10 @@ final readonly class KnowledgeCredentialUse implements ReportsCredentialUse
         return array_values(KnowledgeSource::query()->where('workspace_id', $credential->workspace_id)->where('connector_credential_id', $credential->id)->orderBy('name')->get(['id', 'name'])
             ->map(fn (KnowledgeSource $source): array => ['id' => $source->id, 'name' => Cast::string($source->getAttribute('name')), 'count' => 1])->all());
     }
+
+    /** Sync the sources through another account. */
+    public function move(ConnectorCredential $from, ConnectorCredential $to): int
+    {
+        return KnowledgeSource::query()->where('workspace_id', $from->workspace_id)->where('connector_credential_id', $from->id)->update(['connector_credential_id' => $to->id]);
+    }
 }

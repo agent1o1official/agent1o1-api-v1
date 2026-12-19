@@ -44,4 +44,14 @@ final class CredentialUsage
 
         return [...$usage, 'total' => $total];
     }
+
+    /**
+     * Point everything that pins one account at another, area by area.
+     *
+     * @return array<string, int>
+     */
+    public function move(ConnectorCredential $from, ConnectorCredential $to): array
+    {
+        return array_map(fn (ReportsCredentialUse $reporter): int => $reporter->move($from, $to), $this->reporters);
+    }
 }

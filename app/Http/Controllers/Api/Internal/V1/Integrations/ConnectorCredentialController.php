@@ -11,6 +11,7 @@ use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Integrations\ConnectAccountRequest;
+use App\Http\Requests\Integrations\DisconnectAccountRequest;
 use App\Http\Requests\Integrations\UpdateConnectedAccountRequest;
 use App\Http\Resources\Integrations\ConnectorCredentialResource;
 use App\Http\Responses\ApiResponse;
@@ -85,12 +86,16 @@ final class ConnectorCredentialController extends Controller
     }
 
     /** Disconnect an account. */
-    public function destroy(Workspace $workspace, ConnectorCredential $connectorCredential, #[CurrentUser] User $user, DisconnectAccount $disconnectAccount): Response
+    public function destroy(DisconnectAccountRequest $request, Workspace $workspace, ConnectorCredential $connectorCredential, #[CurrentUser] User $user, DisconnectAccount $disconnectAccount): Response
     {
         Gate::authorize('perform', [$workspace, Permission::ConnectorManage]);
         abort_unless($connectorCredential->isVisibleTo($workspace, $user), 404);
 
-        $disconnectAccount->handle($connectorCredential);
+        $replacement = $request->filled('replace_with')
+            ? ConnectorCredential::query()->whereBelongsTo($workspace)->visibleTo($user)->findOrFail($request->string('replace_with')->toString())
+            : null;
+
+        $disconnectAccount->handle($connectorCredential, $replacement);
 
         return ApiResponse::noContent();
     }

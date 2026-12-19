@@ -8,6 +8,7 @@ use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\Secret;
+use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Credentials\CredentialResolver;
 use App\Services\Integrations\Credentials\CredentialTokens;
@@ -118,6 +119,27 @@ it('keeps a refresh token on reconnect unless the app already refused it', funct
     'still good' => [false, 'rt_old'],
     'refused' => [true, null],
 ]);
+
+it('moves what uses an account onto another before disconnecting it', function (): void {
+    $connector = Connector::factory()->create();
+    $old = account($this->workspace, $connector, ['name' => 'Old', 'is_default' => true]);
+    $new = account($this->workspace, $connector, ['name' => 'New']);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Sync', 'slug' => 'sync', 'created_by' => $this->workspace->owner_id]);
+    $step = $workflow->nodes()->create(['key' => 'send', 'type' => 'acme.send', 'config' => ['credential_id' => $old->id, 'to' => 'x']]);
+    $version = $workflow->versions()->create(['version' => 1, 'graph' => ['nodes' => [['key' => 'send', 'type' => 'acme.send', 'config' => ['credential_id' => $old->id]]], 'edges' => []]]);
+    $workflow->forceFill(['current_version_id' => $version->id])->save();
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$old->id}", ['replace_with' => account($this->workspace, Connector::factory()->create())->id])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'The replacement must be another account for the same app.');
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$old->id}", ['replace_with' => $new->id])->assertNoContent();
+
+    expect(ConnectorCredential::query()->find($old->id))->toBeNull()
+        ->and($step->fresh()?->config)->toBe(['credential_id' => $new->id, 'to' => 'x'])
+        ->and($version->fresh()?->graph['nodes'][0]['config']['credential_id'] ?? null)->toBe($new->id)
+        ->and($new->fresh()?->getAttribute('is_default'))->toBeTrue();
+});
 
 it('only sends oauth codes back to our own frontend', function (): void {
     $connector = Connector::factory()->oauth()->create();

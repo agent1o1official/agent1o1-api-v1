@@ -32,4 +32,13 @@ final readonly class AgentCredentialUse implements ReportsCredentialUse
         return array_values(Agent::query()->whereKey($counts->keys())->orderBy('name')->get(['id', 'name'])
             ->map(fn (Agent $agent): array => ['id' => $agent->id, 'name' => $agent->name, 'count' => Cast::int($counts->get($agent->id, 0))])->all());
     }
+
+    /** Point the agents' tools that pin one account at another. */
+    public function move(ConnectorCredential $from, ConnectorCredential $to): int
+    {
+        return AgentTool::query()->whereIn('agent_id', Agent::query()->where('workspace_id', $from->workspace_id)->select('id'))
+            ->where('config->credential_id', $from->id)->get()
+            ->each(fn (AgentTool $tool): bool => $tool->update(['config' => [...$tool->config ?? [], 'credential_id' => $to->id]]))
+            ->count();
+    }
 }

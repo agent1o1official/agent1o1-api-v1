@@ -10,7 +10,11 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
 use App\Services\Integrations\Nodes\Cast;
 
-/** Report the workflows with steps that pin a connected account. */
+/**
+ * Report the workflows with steps that pin a connected account.
+ *
+ * @phpstan-import-type Graph from Workflow
+ */
 final readonly class WorkflowCredentialUse implements ReportsCredentialUse
 {
     /** Get the key its list is shown under. */
@@ -31,5 +35,55 @@ final readonly class WorkflowCredentialUse implements ReportsCredentialUse
 
         return array_values(Workflow::query()->whereKey($counts->keys())->orderBy('name')->get(['id', 'name'])
             ->map(fn (Workflow $workflow): array => ['id' => $workflow->id, 'name' => $workflow->name, 'count' => Cast::int($counts->get($workflow->id, 0))])->all());
+    }
+
+    /**
+     * Point the draft steps and each workflow's published graph at another account.
+     *
+     * Only the current version changes: older versions are history, and going back to one is deliberate.
+     */
+    public function move(ConnectorCredential $from, ConnectorCredential $to): int
+    {
+        $nodes = WorkflowNode::query()->whereIn('workflow_id', Workflow::query()->where('workspace_id', $from->workspace_id)->select('id'))
+            ->where('config->credential_id', $from->id)->get()
+            ->each(fn (WorkflowNode $node): bool => $node->update(['config' => [...$node->config ?? [], 'credential_id' => $to->id]]));
+
+        $workflowIds = $nodes->map(fn (WorkflowNode $node): string => $node->workflow_id)->all();
+
+        Workflow::query()->where('workspace_id', $from->workspace_id)->whereNotNull('current_version_id')->with('currentVersion')
+            ->each(function (Workflow $workflow) use ($from, $to, &$workflowIds): void {
+                $version = $workflow->currentVersion;
+
+                if ($version === null) {
+                    return;
+                }
+
+                $graph = $this->repoint($version->graph, $from->id, $to->id);
+                $editorGraph = $version->editor_graph === null ? null : $this->repoint($version->editor_graph, $from->id, $to->id);
+
+                if ($graph !== $version->graph || $editorGraph !== $version->editor_graph) {
+                    $version->forceFill(['graph' => $graph, 'editor_graph' => $editorGraph])->save();
+                    $workflowIds[] = $workflow->id;
+                }
+            });
+
+        return count(array_unique($workflowIds));
+    }
+
+    /**
+     * Point a graph's steps that pin one account at another.
+     *
+     * @param  Graph  $graph
+     *
+     * @return Graph
+     */
+    private function repoint(array $graph, string $fromId, string $toId): array
+    {
+        $graph['nodes'] = array_map(
+            fn (array $node): array => ($node['config']['credential_id'] ?? null) === $fromId ? [...$node, 'config' => [...$node['config'], 'credential_id' => $toId]] : $node,
+            $graph['nodes'],
+        );
+
+        return $graph;
     }
 }
