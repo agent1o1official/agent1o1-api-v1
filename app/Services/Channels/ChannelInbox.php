@@ -11,6 +11,7 @@ use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
+use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
@@ -93,7 +94,10 @@ final readonly class ChannelInbox
         try {
             $destination->receive($conversation, $message, $inbound);
         } catch (Throwable $exception) {
-            report($exception);
+            if (! $exception instanceof WorkspaceSuspended) {
+                report($exception);
+            }
+
             $message->forceFill(['status' => ChannelMessageStatus::Failed, 'error' => 'The destination could not take the message.'])->save();
         }
     }

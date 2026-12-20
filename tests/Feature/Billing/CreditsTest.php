@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Billing\DeductCredits;
 use App\Enums\Billing\CreditGrantSource;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Workspaces\Workspace;
@@ -73,6 +74,12 @@ it('refuses to start work without enough credits', function (): void {
 
     resolve(CreditGate::class)->assertCanSpend($workspace, 10);
 })->throws(InsufficientCredits::class);
+
+it('refuses to start work in a suspended workspace, whatever its credits', function (): void {
+    $workspace = Workspace::factory()->create(['suspended_at' => now()]);
+
+    resolve(CreditGate::class)->assertCanSpend($workspace);
+})->throws(WorkspaceSuspended::class, 'This workspace has been suspended.');
 
 it('lets the next period start with a fresh allowance and expires the old one', function (): void {
     $workspace = Workspace::factory()->create();

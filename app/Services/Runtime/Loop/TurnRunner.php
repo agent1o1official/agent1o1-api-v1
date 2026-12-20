@@ -19,6 +19,7 @@ use App\Events\Runtime\TurnFinished;
 use App\Exceptions\Ai\ModelUnavailable;
 use App\Exceptions\Billing\CostLimitReached;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Jobs\Runtime\ResumeTurnJob;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Ai\ModelCatalog;
@@ -120,7 +121,7 @@ final readonly class TurnRunner
 
             $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results, $reasoning);
         } catch (Throwable $exception) {
-            if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable) {
+            if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable && ! $exception instanceof WorkspaceSuspended) {
                 report($exception);
             }
 

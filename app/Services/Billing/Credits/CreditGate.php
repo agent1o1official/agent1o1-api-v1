@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing\Credits;
 
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\UpgradeSuggestion;
 
@@ -30,14 +31,17 @@ final readonly class CreditGate
     }
 
     /**
-     * Stop here if neither the workspace's credits nor its overage can cover the credits.
+     * Stop here if the workspace is suspended, or neither its credits nor its overage can cover the credits.
      *
      * Credits set aside for other work going on now don't count as available, unless what starts here waits its turn anyway.
      *
      * @throws InsufficientCredits
+     * @throws WorkspaceSuspended
      */
     public function assertCanSpend(Workspace $workspace, int $credits = 1, bool $countHolds = true): void
     {
+        throw_if($workspace->isSuspended(), WorkspaceSuspended::class);
+
         $available = $this->available($workspace);
 
         if ($available !== null && $countHolds) {
