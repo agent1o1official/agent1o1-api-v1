@@ -8,12 +8,17 @@ use App\Enums\Approvals\ApprovalSource;
 use App\Models\Agents\Agent;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Billing\CreditTransaction;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditWallet;
+use App\Services\Billing\Credits\UsagePeriods;
+use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Diagnostics\NodeTester;
 use App\Services\Workflows\Usage\WorkspaceUsage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -29,12 +34,12 @@ final readonly class HomeOverview
     /**
      * Create a new service instance.
      */
-    public function __construct(private WorkspaceUsage $usage, private GettingStarted $gettingStarted, private CreditWallet $wallet) {}
+    public function __construct(private WorkspaceUsage $usage, private GettingStarted $gettingStarted, private CreditWallet $wallet, private UsagePeriods $periods) {}
 
     /**
      * Get the overview for a member, over the last days, with the credit balance when they may see billing.
      *
-     * @return array{days: int, runs: mixed, in_flight: mixed, pending_approvals: int, pending_agent_actions: int, credits: ?array{available: int}, counts: array{workflows: int, agents: int, active_triggers: int, members: int}, getting_started: array<string, mixed>}
+     * @return array{days: int, window: mixed, runs: mixed, in_flight: mixed, in_flight_by_status: mixed, pending_approvals: int, pending_agent_actions: int, credits: ?array{available: int, used_this_period: int, limit_this_period: int, period_starts_at: string, period_ends_at: string, window_credits: int}, counts: array{workflows: int, agents: int, active_triggers: int, members: int}, getting_started: array<string, mixed>}
      */
     public function for(Workspace $workspace, User $user, int $days, bool $withCredits): array
     {
@@ -43,13 +48,15 @@ final readonly class HomeOverview
 
         return [
             'days' => $days,
+            'window' => $stats['window'],
             'runs' => $stats['totals'],
             'in_flight' => $stats['in_flight'],
+            'in_flight_by_status' => $stats['in_flight_by_status'],
             'pending_approvals' => (clone $pending)->where('source', ApprovalSource::WorkflowStep)->count(),
             'pending_agent_actions' => (clone $pending)->whereIn('source', [ApprovalSource::AgentAction, ApprovalSource::OrbAction])->count(),
-            'credits' => $withCredits ? ['available' => $this->wallet->balance($workspace)] : null,
+            'credits' => $withCredits ? $this->credits($workspace, $days) : null,
             'counts' => [
-                'workflows' => Workflow::query()->where('workspace_id', $workspace->id)->count(),
+                'workflows' => Workflow::query()->where('workspace_id', $workspace->id)->visible()->count(),
                 'agents' => Agent::query()->where('workspace_id', $workspace->id)->count(),
                 'active_triggers' => Trigger::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count(),
                 'members' => $workspace->members()->count(),
@@ -59,12 +66,31 @@ final readonly class HomeOverview
     }
 
     /**
-     * Get the latest top-level runs.
+     * Get the balance, what the current billing period used of its allowance, and what the window spent.
+     *
+     * @return array{available: int, used_this_period: int, limit_this_period: int, period_starts_at: string, period_ends_at: string, window_credits: int}
+     */
+    private function credits(Workspace $workspace, int $days): array
+    {
+        $period = $this->periods->current($workspace);
+
+        return [
+            'available' => $this->wallet->balance($workspace),
+            'used_this_period' => Cast::int($period->getAttribute('credits_used')),
+            'limit_this_period' => Cast::int($period->getAttribute('credits_limit')),
+            'period_starts_at' => $period->starts_at->toIso8601String(),
+            'period_ends_at' => $period->ends_at->toIso8601String(),
+            'window_credits' => (int) CreditTransaction::query()->where('workspace_id', $workspace->id)->where('created_at', '>=', now()->subDays($days - 1)->startOfDay())->sum('credits'),
+        ];
+    }
+
+    /**
+     * Get the latest top-level runs, leaving out tests of a single step.
      *
      * @return Collection<int, Run>
      */
     public function recentRuns(Workspace $workspace): Collection
     {
-        return Run::query()->where('workspace_id', $workspace->id)->whereNull('parent_run_id')->with('nodeRuns.creditTransaction')->latest()->latest('id')->limit(self::RECENT_RUNS)->get();
+        return Run::query()->where('workspace_id', $workspace->id)->whereNull('parent_run_id')->where(fn (Builder $query): Builder => $query->whereNull('trigger_type')->orWhere('trigger_type', '!=', NodeTester::TRIGGER_TYPE))->with('nodeRuns.creditTransaction')->latest()->latest('id')->limit(self::RECENT_RUNS)->get();
     }
 }

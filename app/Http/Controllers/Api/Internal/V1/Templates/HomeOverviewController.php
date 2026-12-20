@@ -19,12 +19,12 @@ use Illuminate\Support\Facades\Gate;
 /** The home screen in one request. */
 final class HomeOverviewController extends Controller
 {
-    /** Show it, over the last two weeks by default. */
+    /** Show it, over the last 30 days by default. */
     public function show(Request $request, Workspace $workspace, #[CurrentUser] User $user, HomeOverview $overview): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunView]);
-        $request->validate(['days' => ['sometimes', 'integer', 'min:1', 'max:90']]);
+        $request->validate(['days' => ['sometimes', 'integer', 'min:1', 'max:365']]);
 
-        return ApiResponse::success([...$overview->for($workspace, $user, $request->integer('days', 14), Gate::allows('perform', [$workspace, Permission::BillingView])), 'recent_runs' => RunResource::collection($overview->recentRuns($workspace))]);
+        return ApiResponse::success([...$overview->for($workspace, $user, $request->integer('days', 30), Gate::allows('perform', [$workspace, Permission::BillingView])), 'recent_runs' => RunResource::collection($overview->recentRuns($workspace))]);
     }
 }

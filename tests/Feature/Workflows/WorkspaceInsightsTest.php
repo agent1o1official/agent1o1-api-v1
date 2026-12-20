@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Actions\Agents\StartAgentConversation;
+use App\Actions\Billing\DeductCredits;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Agents\ConversationSource;
+use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Enums\Runs\RunStatus;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentTool;
 use App\Models\Ai\ModelUsageDaily;
@@ -19,6 +22,8 @@ use App\Models\Workflows\Folder;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\CreditWallet;
+use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -83,4 +88,29 @@ it('counts what each agent\'s conversations spent', function (): void {
     $session?->turns()->create(['user_message_id' => $message?->id, 'status' => 'completed', 'credits' => 40]);
 
     $this->getJson("{$this->base}/dashboard/credit-usage")->assertOk()->assertJsonPath('data.top_agents.0.name', 'Helper')->assertJsonPath('data.top_agents.0.credits', 40);
+});
+
+it('counts cancelled runs against success, leaves out step tests, and shows run times, top-ups and the billing period', function (): void {
+    $run = fn (array $attributes): Run => Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'workflow_id' => $this->workflow->id, 'status' => RunStatus::Completed, 'started_at' => now()->subSeconds(4), 'finished_at' => now(), ...$attributes]);
+    $run([]);
+    $run(['status' => RunStatus::Failed, 'started_at' => now()->subSeconds(2)]);
+    $run(['status' => RunStatus::Cancelled, 'started_at' => now()->subSeconds(6)]);
+    $run(['status' => RunStatus::Running, 'finished_at' => null]);
+    $run(['trigger_type' => 'node_test']);
+    Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Loop child', 'slug' => 'loop-child', 'is_internal' => true]);
+    resolve(UsagePeriods::class)->current($this->workspace)->update(['credits_limit' => 100]);
+    resolve(CreditWallet::class)->grant($this->workspace, CreditGrantSource::Topup, 500);
+    resolve(DeductCredits::class)->handle($this->workspace, 130, $this->workspace->owner);
+    $this->workflow->delete();
+
+    $this->getJson("{$this->base}/dashboard/run-stats")->assertOk()
+        ->assertJsonPath('data.days', 30)
+        ->assertJsonPath('data.totals.runs', 4)->assertJsonPath('data.totals.cancelled', 1)->assertJsonPath('data.totals.by_status.awaiting_approval', 0)
+        ->assertJsonPath('data.totals.success_rate', 0.3333)->assertJsonPath('data.totals.avg_duration_ms', 4000)
+        ->assertJsonPath('data.in_flight', 1)->assertJsonPath('data.in_flight_by_status.running', 1)
+        ->assertJsonPath('data.top_workflows.0.name', 'Greeter')->assertJsonPath('data.top_workflows.0.failed', 1);
+    $this->getJson("{$this->base}/dashboard/credit-usage")->assertOk()->assertJsonPath('data.topup_credits', 130)->assertJsonPath('data.series.29.topup_credits', 130);
+    $this->getJson("{$this->base}/dashboard")->assertOk()
+        ->assertJsonPath('data.counts.workflows', 0)->assertJsonPath('data.credits.window_credits', 130)->assertJsonPath('data.credits.limit_this_period', 100)
+        ->assertJsonCount(4, 'data.recent_runs');
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Workflows\Usage;
 
+use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Runs\RunStatus;
 use App\Models\Ai\ModelUsageDaily;
 use App\Models\Billing\CreditTransaction;
@@ -11,6 +12,7 @@ use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Ai\Usage\UsageLabels;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Diagnostics\NodeTester;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -27,37 +29,66 @@ final readonly class WorkspaceUsage
     /**
      * Get run totals, a daily series and the busiest workflows over the last days, for one workflow when given.
      *
+     * Only top-level runs count, and never a test of a single step.
+     *
      * @return array<string, mixed>
      */
     public function runStats(string $workspaceId, int $days, ?string $workflowId): array
     {
         $since = CarbonImmutable::now()->subDays($days - 1)->startOfDay();
-        $runs = fn (): Builder => Run::query()->where('workspace_id', $workspaceId)->whereNull('parent_run_id')->where('created_at', '>=', $since)->when($workflowId !== null, fn (Builder $query): Builder => $query->where('workflow_id', $workflowId));
-        $byStatus = [];
+        $all = fn (): Builder => Run::query()->where('workspace_id', $workspaceId)->whereNull('parent_run_id')->where(fn (Builder $query): Builder => $query->whereNull('trigger_type')->orWhere('trigger_type', '!=', NodeTester::TRIGGER_TYPE));
+        $runs = fn (): Builder => $all()->where('created_at', '>=', $since)->when($workflowId !== null, fn (Builder $query): Builder => $query->where('workflow_id', $workflowId));
+        $byStatus = array_fill_keys(array_map(fn (RunStatus $status): string => $status->value, RunStatus::cases()), 0);
 
         foreach ($runs()->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->get() as $row) {
             $byStatus[Cast::string($row->status ?? '')] = Cast::int($row->total ?? 0);
         }
 
-        $finished = ($byStatus[RunStatus::Completed->value] ?? 0) + ($byStatus[RunStatus::Failed->value] ?? 0);
+        $completed = $byStatus[RunStatus::Completed->value];
+        $failed = $byStatus[RunStatus::Failed->value];
+        $cancelled = $byStatus[RunStatus::Cancelled->value];
+        $finished = $completed + $failed + $cancelled;
         $daily = [];
+        $durations = [];
 
-        foreach ($runs()->get(['created_at', 'status']) as $run) {
+        foreach ($runs()->get(['created_at', 'status', 'started_at', 'finished_at']) as $run) {
             $day = $run->created_at?->toDateString() ?? '';
-            $daily[$day] ??= ['runs' => 0, 'failed' => 0];
+            $daily[$day] ??= ['runs' => 0, 'completed' => 0, 'failed' => 0];
             $daily[$day]['runs']++;
+            $daily[$day]['completed'] += $run->status === RunStatus::Completed ? 1 : 0;
             $daily[$day]['failed'] += $run->status === RunStatus::Failed ? 1 : 0;
+
+            if ($run->status->isTerminal() && ($duration = $run->durationMs()) !== null) {
+                $durations[] = $duration;
+            }
         }
+
+        $inFlight = array_fill_keys(array_map(fn (RunStatus $status): string => $status->value, RunStatus::inFlight()), 0);
+
+        foreach ($all()->whereIn('status', RunStatus::inFlight())->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->get() as $row) {
+            $inFlight[Cast::string($row->status ?? '')] = Cast::int($row->total ?? 0);
+        }
+
+        $top = $runs()->whereNotNull('workflow_id')->selectRaw('workflow_id, count(*) as runs, sum(case when status = ? then 1 else 0 end) as failed', [RunStatus::Failed->value])->groupBy('workflow_id')->orderByDesc('runs')->limit(5)->toBase()->get();
+        $names = Workflow::withTrashed()->whereIn('id', $top->map(fn (object $row): string => Cast::string($row->workflow_id ?? ''))->all())->pluck('name', 'id');
 
         return [
             'days' => $days,
+            'window' => ['starts_at' => $since->toIso8601String(), 'ends_at' => CarbonImmutable::now()->toIso8601String()],
             'workflow_id' => $workflowId,
-            'totals' => ['runs' => array_sum($byStatus), 'by_status' => $byStatus, 'success_rate' => $finished === 0 ? null : round(($byStatus[RunStatus::Completed->value] ?? 0) / $finished, 4)],
-            'in_flight' => Run::query()->where('workspace_id', $workspaceId)->whereIn('status', [RunStatus::Pending, RunStatus::Running])->count(),
-            'series' => $this->series($since, $days, fn (string $day): array => ['date' => $day, ...($daily[$day] ?? ['runs' => 0, 'failed' => 0])]),
-            'top_workflows' => array_values(Run::query()->where('workspace_id', $workspaceId)->whereNotNull('workflow_id')->whereNull('parent_run_id')->where('created_at', '>=', $since)
-                ->selectRaw('workflow_id, count(*) as runs')->groupBy('workflow_id')->orderByDesc('runs')->limit(5)->toBase()->get()
-                ->map(fn (object $row): array => ['id' => Cast::string($row->workflow_id ?? ''), 'name' => Workflow::query()->whereKey(Cast::string($row->workflow_id ?? ''))->value('name'), 'runs' => Cast::int($row->runs ?? 0)])->all()),
+            'totals' => [
+                'runs' => array_sum($byStatus),
+                'completed' => $completed,
+                'failed' => $failed,
+                'cancelled' => $cancelled,
+                'by_status' => $byStatus,
+                'success_rate' => $finished === 0 ? null : round($completed / $finished, 4),
+                'avg_duration_ms' => $durations === [] ? null : (int) round(array_sum($durations) / count($durations)),
+            ],
+            'in_flight' => array_sum($inFlight),
+            'in_flight_by_status' => $inFlight,
+            'series' => $this->series($since, $days, fn (string $day): array => ['date' => $day, ...($daily[$day] ?? ['runs' => 0, 'completed' => 0, 'failed' => 0])]),
+            'top_workflows' => array_values($top->map(fn (object $row): array => ['id' => Cast::string($row->workflow_id ?? ''), 'name' => $names[Cast::string($row->workflow_id ?? '')] ?? null, 'runs' => Cast::int($row->runs ?? 0), 'failed' => Cast::int($row->failed ?? 0)])->all()),
         ];
     }
 
@@ -71,16 +102,23 @@ final readonly class WorkspaceUsage
         $since = CarbonImmutable::now()->subDays($days - 1)->startOfDay();
         $spent = fn (): Builder => CreditTransaction::query()->where('workspace_id', $workspaceId)->where('created_at', '>=', $since);
         $daily = [];
+        $topups = [];
 
         foreach ($spent()->get(['created_at', 'credits']) as $charge) {
             $day = $charge->created_at?->toDateString() ?? '';
             $daily[$day] = ($daily[$day] ?? 0) + Cast::int($charge->getAttribute('credits'));
         }
 
+        foreach ($this->topupDraws($workspaceId, $since) as $day => $credits) {
+            $topups[$day] = $credits;
+        }
+
         $result = [
             'days' => $days,
+            'window' => ['starts_at' => $since->toIso8601String(), 'ends_at' => CarbonImmutable::now()->toIso8601String()],
             'total_credits' => (int) $spent()->sum('credits'),
-            'series' => $this->series($since, $days, fn (string $day): array => ['date' => $day, 'credits' => $daily[$day] ?? 0]),
+            'topup_credits' => array_sum($topups),
+            'series' => $this->series($since, $days, fn (string $day): array => ['date' => $day, 'credits' => $daily[$day] ?? 0, 'topup_credits' => $topups[$day] ?? 0]),
             'by_kind' => array_values($spent()->selectRaw('source_type, count(*) as charges, sum(credits) as credits')->groupBy('source_type')->orderByDesc('credits')->toBase()->get()
                 ->map(fn (object $row): array => ['kind' => Cast::string($row->source_type ?? ''), 'charges' => Cast::int($row->charges ?? 0), 'credits' => Cast::int($row->credits ?? 0)])->all()),
             'top_workflows' => $this->topWorkflows($workspaceId, $since),
@@ -94,6 +132,26 @@ final readonly class WorkspaceUsage
         }
 
         return $result;
+    }
+
+    /**
+     * Get the credits drawn from bought top-ups each day.
+     *
+     * @return array<string, int>
+     */
+    private function topupDraws(string $workspaceId, CarbonImmutable $since): array
+    {
+        $days = [];
+        $draws = DB::table('credit_grant_allocations')->join('credit_transactions', 'credit_transactions.id', '=', 'credit_grant_allocations.credit_transaction_id')->join('credit_grants', 'credit_grants.id', '=', 'credit_grant_allocations.credit_grant_id')
+            ->where('credit_transactions.workspace_id', $workspaceId)->where('credit_transactions.created_at', '>=', $since)->where('credit_grants.source', CreditGrantSource::Topup->value)
+            ->get(['credit_transactions.created_at as created_at', 'credit_grant_allocations.credits as credits']);
+
+        foreach ($draws as $draw) {
+            $day = CarbonImmutable::parse(Cast::string($draw->created_at ?? 'now'))->toDateString();
+            $days[$day] = ($days[$day] ?? 0) + Cast::int($draw->credits ?? 0);
+        }
+
+        return $days;
     }
 
     /**
