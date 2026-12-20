@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Admin\SetupOwnership;
 use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\SetupSync;
 use App\Models\Billing\Plan;
@@ -9,7 +10,10 @@ use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\NodeCategory;
+use App\Services\Admin\Setup\Datasets\CreditPacksDataset;
+use App\Services\Admin\Setup\SetupDatasetBase;
 use App\Services\Admin\System\Checks\SetupDataCheck;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -71,4 +75,38 @@ it('makes the referral programme on a fresh install only, and keeps throwaway do
     syncSetup('referral-program');
 
     expect(ReferralProgram::query()->count())->toBe(0);
+});
+
+it('stops the seeder when a setup dataset fails to sync', function (): void {
+    app()->instance(CreditPacksDataset::class, new class extends SetupDatasetBase
+    {
+        public function key(): string
+        {
+            return 'credit-packs';
+        }
+
+        public function label(): string
+        {
+            return 'Credit packs';
+        }
+
+        public function ownership(): SetupOwnership
+        {
+            return SetupOwnership::Admin;
+        }
+
+        public function rows(): int
+        {
+            return 0;
+        }
+
+        public function apply(): void {}
+
+        public function problems(): array
+        {
+            return ['Credit pack [starter] appears more than once.'];
+        }
+    });
+
+    expect(fn () => $this->seed(DatabaseSeeder::class))->toThrow(RuntimeException::class, 'Setup sync failed: credit-packs (Credit pack [starter] appears more than once.)');
 });
