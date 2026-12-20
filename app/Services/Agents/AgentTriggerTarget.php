@@ -7,6 +7,7 @@ namespace App\Services\Agents;
 use App\Actions\Agents\SendAgentMessage;
 use App\Actions\Agents\StartAgentConversation;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Triggers\ChecksTargetConfig;
 use App\Contracts\Triggers\TriggerTarget;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
@@ -29,7 +30,7 @@ use Throwable;
 /**
  * Let triggers start agents: each event opens a conversation on the published version, told what happened, and is recorded as a run that settles when the agent answers.
  */
-final readonly class AgentTriggerTarget implements TriggerTarget
+final readonly class AgentTriggerTarget implements ChecksTargetConfig, TriggerTarget
 {
     public const string TYPE = AgentHost::KEY;
 
@@ -144,6 +145,24 @@ final readonly class AgentTriggerTarget implements TriggerTarget
             'config.post_to.place' => ['required_with:config.post_to', 'string', 'max:128'],
             'config.post_to.place_name' => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /**
+     * Refuse posting to a channel deployment that belongs to another agent.
+     *
+     * @param  array<array-key, mixed>  $config
+     *
+     * @return array<string, string>
+     */
+    public function configErrors(string $targetId, array $config): array
+    {
+        $deploymentId = is_array($config['post_to'] ?? null) ? ($config['post_to']['deployment_id'] ?? null) : null;
+
+        if (! is_string($deploymentId) || AgentDeployment::query()->where('agent_id', $targetId)->whereKey($deploymentId)->exists()) {
+            return [];
+        }
+
+        return ['config.post_to.deployment_id' => 'Pick one of this agent\'s own channels to post in.'];
     }
 
     /** Run the triggered conversation with the trigger's own autonomy and test mode, when it sets them. */

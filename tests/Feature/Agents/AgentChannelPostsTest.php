@@ -7,6 +7,7 @@ use App\Data\Triggers\IncomingEvent;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentDeployment;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
@@ -68,4 +69,15 @@ it('answers in the app when the trigger names a deployment that is paused', func
 
     Http::assertNotSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'chat.postMessage'));
     expect(ChannelConversation::query()->count())->toBe(0)->and(AgentConversation::query()->sole()->channel_conversation_id)->toBeNull();
+});
+
+it('saves where an agent trigger posts, and refuses another agent\'s channel', function (): void {
+    $other = Agent::query()->findOrFail($this->postJson("{$this->api}/agents", ['name' => 'Other', 'instructions' => 'Help.'])->json('data.agent.id'));
+    $othersDeployment = AgentDeployment::query()->create(['workspace_id' => $this->workspace->id, 'agent_id' => $other->id, 'channel_account_id' => $this->account->id, 'status' => 'active', 'created_by' => $this->workspace->owner_id])->id;
+    $store = fn (string $deployment) => $this->postJson("{$this->api}/triggers", ['target_type' => 'agent', 'target_id' => $this->agent->id, 'type' => 'webhook', 'config' => ['post_to' => ['deployment_id' => $deployment, 'place' => 'C1']]]);
+
+    $store($othersDeployment)->assertJsonValidationErrors('config.post_to.deployment_id');
+    $trigger = $store($this->deployment)->assertCreated()->json('data.trigger.id');
+
+    $this->patchJson("{$this->api}/triggers/{$trigger}", ['config' => ['post_to' => ['deployment_id' => $othersDeployment, 'place' => 'C1']]])->assertJsonValidationErrors('config.post_to.deployment_id');
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Triggers;
 
+use App\Contracts\Triggers\ChecksTargetConfig;
 use App\Data\Triggers\TriggerPreset;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Workspaces\Workspace;
@@ -34,7 +35,7 @@ final class StoreTriggerRequest extends FormRequest
     }
 
     /**
-     * Check the target is in this workspace, so a trigger can't start another tenant's work.
+     * Check the target is in this workspace, so a trigger can't start another tenant's work, and that its settings fit the target.
      *
      * @return list<callable(Validator): void>
      */
@@ -50,6 +51,14 @@ final class StoreTriggerRequest extends FormRequest
 
             if (! $target->exists($workspace, $this->string('target_id')->toString())) {
                 $validator->errors()->add('target_id', 'The selected target id is invalid.');
+
+                return;
+            }
+
+            if ($target instanceof ChecksTargetConfig) {
+                foreach ($target->configErrors($this->string('target_id')->toString(), $this->array('config')) as $field => $message) {
+                    $validator->errors()->add($field, $message);
+                }
             }
         }];
     }
