@@ -117,6 +117,7 @@ final readonly class StripeGateway implements PaymentDriver
             'client_reference_id' => $checkout->workspace->id,
             'success_url' => $checkout->successUrl,
             'cancel_url' => $checkout->cancelUrl,
+            ...($checkout->allowPromotionCodes ? ['allow_promotion_codes' => true] : []),
         ]));
 
         return CheckoutSession::redirect(PaymentGateway::Stripe, $session->id, (string) $session->url);

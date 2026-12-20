@@ -21,6 +21,7 @@ final readonly class OneTimeCheckout
         public string $successUrl,
         public string $cancelUrl,
         public ?string $gatewayPriceId = null,
+        public bool $allowPromotionCodes = false,
     ) {}
 
     /**

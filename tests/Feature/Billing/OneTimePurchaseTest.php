@@ -9,6 +9,7 @@ use App\Enums\Billing\PlanGrantStatus;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
+use App\Models\Billing\PricingCoupon;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditGate;
@@ -115,6 +116,24 @@ it('puts the workspace on a plan it bought for life', function (): void {
         ->assertJsonPath('data.current_plan.slug', 'pro')
         ->assertJsonPath('data.plan_grant.source', 'lifetime_purchase')
         ->assertJsonPath('data.credits.available', 15000);
+});
+
+it('lets a lifetime buyer enter a promotion code while a coupon is on offer', function (): void {
+    config()->set('billing.intervals.lifetime', true);
+    Plan::query()->where('slug', 'pro')->update(['stripe_price_id_lifetime' => 'price_pro_lifetime', 'enabled_intervals' => null]);
+    PricingCoupon::query()->create(['code' => 'LAUNCH', 'name' => 'Launch', 'percent_off' => 20, 'duration' => 'once', 'is_active' => true]);
+    $stripe = new FakeStripeHttpClient([
+        'POST /v1/customers' => ['id' => 'cus_123', 'object' => 'customer'],
+        'POST /v1/checkout/sessions' => ['id' => 'cs_123', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/cs_123'],
+    ]);
+    ApiRequestor::setHttpClient($stripe);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", [
+        'plan_id' => Plan::query()->where('slug', 'pro')->value('id'), 'interval' => 'lifetime', 'gateway' => 'stripe',
+    ])->assertOk();
+
+    $session = collect($stripe->requests)->firstWhere('url', 'https://api.stripe.com/v1/checkout/sessions');
+    expect($session['params']['allow_promotion_codes'] ?? null)->toBe('true');
 });
 
 it('confirms a razorpay pack purchase once razorpay says the order is paid', function (): void {

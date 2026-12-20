@@ -15,6 +15,7 @@ use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Exceptions\Billing\PaymentsUnavailable;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\PricingCoupon;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Payments\PaymentManager;
 
@@ -65,6 +66,7 @@ final readonly class CheckoutLifetimePlan
             successUrl: $back.'success',
             cancelUrl: $back.'cancel',
             gatewayPriceId: $plan->gatewayPriceId($gateway, BillingInterval::Lifetime),
+            allowPromotionCodes: PricingCoupon::query()->where('is_active', true)->exists(),
         ));
 
         $grant->update(['checkout_reference' => $session->reference]);
