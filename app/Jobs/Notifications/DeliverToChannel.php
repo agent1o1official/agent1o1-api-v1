@@ -40,7 +40,7 @@ final class DeliverToChannel implements ShouldQueue
     {
         $delivery = NotificationDelivery::query()->find($this->deliveryId);
 
-        if ($delivery !== null && $deliverToChannel->handle($delivery) && $this->attempts() < self::MAX_ATTEMPTS) {
+        if ($delivery !== null && $deliverToChannel->handle($delivery, $this->attempts() >= self::MAX_ATTEMPTS) && $this->attempts() < self::MAX_ATTEMPTS) {
             $this->release($this->backoff()[$this->attempts() - 1] ?? 1800);
         }
     }

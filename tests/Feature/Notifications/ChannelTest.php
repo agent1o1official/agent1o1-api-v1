@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Notifications\DeliverToChannel as DeliverToChannelAction;
 use App\Enums\Notifications\DeliveryStatus;
 use App\Models\Auth\User;
 use App\Models\Notifications\NotificationChannel;
@@ -80,6 +81,22 @@ it('switches a channel off after failing again and again, and tells the admins',
 
     $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}", ['is_active' => true])
         ->assertJsonPath('data.channel.consecutive_failures', 0);
+});
+
+it('counts a failure toward switching the channel off only once its retries are used up', function (): void {
+    config()->set('notifications.channels.disable_after_failures', 2);
+    Http::fake(['hooks.example.com/*' => Http::response('down', 503)]);
+    [$channel] = webhookChannel($this->workspace);
+    $delivery = $channel->deliveries()->create(['workspace_id' => $this->workspace->id, 'event_key' => 'test', 'status' => DeliveryStatus::Pending, 'payload' => ['ok' => true]]);
+
+    expect(resolve(DeliverToChannelAction::class)->handle($delivery, lastAttempt: false))->toBeTrue()
+        ->and(resolve(DeliverToChannelAction::class)->handle($delivery, lastAttempt: false))->toBeTrue()
+        ->and($channel->fresh()?->consecutive_failures)->toBe(0)
+        ->and($channel->fresh()?->is_active)->toBeTrue();
+
+    resolve(DeliverToChannelAction::class)->handle($delivery);
+
+    expect($channel->fresh()?->consecutive_failures)->toBe(1);
 });
 
 it('shows only the url host and rotates the secret', function (): void {

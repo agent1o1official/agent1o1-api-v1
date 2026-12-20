@@ -27,8 +27,8 @@ final readonly class DeliverToChannel
         private SendNotification $sendNotification,
     ) {}
 
-    /** Post the delivery and record the outcome; get whether a later retry could succeed. */
-    public function handle(NotificationDelivery $delivery): bool
+    /** Post the delivery and record the outcome; get whether a later retry could succeed. A failure that will be retried doesn't count toward switching the channel off. */
+    public function handle(NotificationDelivery $delivery, bool $lastAttempt = true): bool
     {
         $channel = $delivery->channel;
 
@@ -41,13 +41,13 @@ final readonly class DeliverToChannel
         try {
             $response = $this->http->postJson($channel->config['url'], $delivery->payload, $this->headers($channel, $delivery->payload));
         } catch (InvalidArgumentException $exception) {
-            return $this->fail($delivery, $exception->getMessage(), retryable: false);
+            return $this->fail($delivery, $exception->getMessage(), retryable: false, lastAttempt: $lastAttempt);
         } catch (Throwable $exception) {
-            return $this->fail($delivery, 'Could not reach the channel: '.$exception->getMessage(), retryable: true);
+            return $this->fail($delivery, 'Could not reach the channel: '.$exception->getMessage(), retryable: true, lastAttempt: $lastAttempt);
         }
 
         if (! $response->successful()) {
-            return $this->fail($delivery, "The channel answered HTTP {$response->status()}.", retryable: $response->serverError() || in_array($response->status(), [408, 429], true));
+            return $this->fail($delivery, "The channel answered HTTP {$response->status()}.", retryable: $response->serverError() || in_array($response->status(), [408, 429], true), lastAttempt: $lastAttempt);
         }
 
         $delivery->update(['status' => DeliveryStatus::Delivered, 'delivered_at' => now(), 'error' => null]);
@@ -78,14 +78,14 @@ final readonly class DeliverToChannel
         ];
     }
 
-    /** Record a failure, switching the channel off after too many in a row. */
-    private function fail(NotificationDelivery $delivery, string $error, bool $retryable): bool
+    /** Record a failure, switching the channel off after too many deliveries in a row failed for good. */
+    private function fail(NotificationDelivery $delivery, string $error, bool $retryable, bool $lastAttempt): bool
     {
         $delivery->update(['status' => DeliveryStatus::Failed, 'error' => Str::limit($error, 480)]);
 
         $channel = $delivery->channel;
         $channel->forceFill([
-            'consecutive_failures' => $channel->consecutive_failures + 1,
+            'consecutive_failures' => $channel->consecutive_failures + ($retryable && ! $lastAttempt ? 0 : 1),
             'last_failed_at' => now(),
             'last_error' => Str::limit($error, 480),
         ]);
