@@ -55,13 +55,14 @@ it('runs a turn with the host tools, streams it and logs each tool call', functi
     $this->getJson("{$this->base}/turns/{$turn->id}")->assertOk()->assertJsonPath('data.turn.tool_calls.0.status', 'succeeded');
 });
 
-it('streams the model\'s reasoning before its answer', function (): void {
+it('streams the model\'s reasoning before its answer and keeps it with the reply', function (): void {
     Event::fake([TurnActivity::class, TurnChanged::class]);
     RuntimeAgent::fake([AgentResponse::fakeWithReasoning('First I check the calendar.', 'You are free at noon.')]);
 
     $turn = resolve(TurnLoop::class)->send($this->session, 'When am I free?');
 
-    expect($turn->replyMessage->content)->toBe('You are free at noon.');
+    expect($turn->replyMessage->content)->toBe('You are free at noon.')
+        ->and($turn->replyMessage->meta['reasoning'] ?? null)->toBe('First I check the calendar.');
     Event::assertDispatched(TurnActivity::class, fn (TurnActivity $event): bool => $event->type === 'reasoning' && $event->broadcastAs() === 'runtime.reasoning' && str_contains((string) $event->payload['delta'], 'calendar'));
 });
 

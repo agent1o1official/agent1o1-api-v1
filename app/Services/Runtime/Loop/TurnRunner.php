@@ -60,6 +60,8 @@ final readonly class TurnRunner
 
     private const int WITHOUT_PROVIDER_WEB_MINUTES = 60;
 
+    private const int MAX_SAVED_REASONING = 20000;
+
     public function __construct(
         private SessionHosts $hosts,
         private TurnContext $context,
@@ -107,16 +109,16 @@ final readonly class TurnRunner
                 fn () => $this->creditGate->assertCanSpend($session->workspace),
             );
 
-            [$text, $cancelled, $calls, $results] = $outcome->result;
+            [$text, $cancelled, $calls, $results, $reasoning] = $outcome->result;
             $turn->forceFill(['credits' => $turn->credits + $outcome->credits, 'usage' => $this->addUsage($turn->usage ?? [], $outcome->usage->toArray())])->save();
 
             if (! $cancelled && $agent->ranOutOfTime()) {
-                $this->carryOn($turn, $text, $calls, $results);
+                $this->carryOn($turn, $text, $calls, $results, $reasoning);
 
                 return;
             }
 
-            $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results);
+            $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results, $reasoning);
         } catch (Throwable $exception) {
             if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable) {
                 report($exception);
@@ -152,7 +154,7 @@ final readonly class TurnRunner
      *
      * @param  array<string, string>  $providers
      *
-     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>}
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string}
      */
     private function answer(Turn $turn, SessionHost $host, RuntimeAgent $agent, array $providers): array
     {
@@ -180,10 +182,10 @@ final readonly class TurnRunner
      * @param  list<array<mixed>>  $calls
      * @param  list<array<mixed>>  $results
      */
-    private function carryOn(Turn $turn, string $text, array $calls, array $results): void
+    private function carryOn(Turn $turn, string $text, array $calls, array $results, string $reasoning = ''): void
     {
         $session = $turn->session;
-        $session->messages()->create(['turn_id' => $turn->id, 'role' => MessageRole::Assistant, 'content' => trim($text), 'tool_calls' => $calls ?: null, 'tool_results' => $results ?: null]);
+        $session->messages()->create(['turn_id' => $turn->id, 'role' => MessageRole::Assistant, 'content' => trim($text), 'tool_calls' => $calls ?: null, 'tool_results' => $results ?: null, 'meta' => self::reasoningMeta($reasoning)]);
         $next = $session->messages()->create([
             'turn_id' => $turn->id,
             'role' => MessageRole::Decision,
@@ -227,13 +229,14 @@ final readonly class TurnRunner
     /**
      * Pull the stream to its end, relaying text and the model's reasoning in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled.
      *
-     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>}
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string}
      */
     private function consume(Turn $turn, SessionHost $host, StreamableAgentResponse $stream): array
     {
         $text = '';
         $buffer = '';
         $reasoning = '';
+        $reasoned = '';
         $calls = [];
         $results = [];
         $checked = microtime(true);
@@ -242,6 +245,7 @@ final readonly class TurnRunner
         foreach ($stream as $event) {
             if ($event instanceof ReasoningDelta) {
                 $reasoning .= $event->delta;
+                $reasoned .= $event->delta;
 
                 if (strlen($reasoning) >= $chunk) {
                     $this->show(new TurnActivity($turn, $host, 'reasoning', ['delta' => $reasoning]));
@@ -281,14 +285,16 @@ final readonly class TurnRunner
                 if ($turn->isCancelRequested()) {
                     $this->flush($turn, $host, $buffer);
 
-                    return [$text, true, $calls, $results];
+                    return [$text, true, $calls, $results, $reasoned];
                 }
             }
         }
 
         $this->flush($turn, $host, $buffer);
 
-        return [$text, $turn->isCancelRequested(), $calls, $results];
+        $this->flushReasoning($turn, $host, $reasoning);
+
+        return [$text, $turn->isCancelRequested(), $calls, $results, $reasoned];
     }
 
     /** Broadcast a step of the turn, numbered and kept a while for apps that reconnect. */
@@ -297,6 +303,18 @@ final readonly class TurnRunner
         $activity->seq = $this->live->record($activity->turnId, $activity->broadcastAs(), $activity->broadcastWith());
 
         event($activity);
+    }
+
+    /**
+     * Keep the model's reasoning with its reply, so it is still there after a reload; the longest part is cut off.
+     *
+     * @return ?array{reasoning: string}
+     */
+    private static function reasoningMeta(string $reasoning): ?array
+    {
+        $reasoning = trim($reasoning);
+
+        return $reasoning === '' ? null : ['reasoning' => mb_substr($reasoning, 0, self::MAX_SAVED_REASONING)];
     }
 
     /** Send what is left of the reasoning before anything else is shown, and get the empty buffer. */
@@ -323,7 +341,7 @@ final readonly class TurnRunner
      * @param  list<array<mixed>>  $calls
      * @param  list<array<mixed>>  $results
      */
-    private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = []): void
+    private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = [], string $reasoning = ''): void
     {
         [$text, $citations] = $this->citations->number($turn->session, $text, $results);
 
@@ -335,6 +353,7 @@ final readonly class TurnRunner
             'tool_results' => $results ?: null,
             'usage' => $turn->usage,
             'citations' => $citations ?: null,
+            'meta' => self::reasoningMeta($reasoning),
         ]);
 
         if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $this->holdsCalls($turn)) {
