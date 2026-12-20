@@ -9,6 +9,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Field;
 use App\Services\Integrations\Registry\AsNode;
+use Illuminate\Support\Arr;
 use RuntimeException;
 
 #[AsNode(type: 'google_youtube_update_video', category: 'google_youtube')]
@@ -62,7 +63,7 @@ class YouTubeUpdateVideoNode extends AbstractYouTubeNode
 
         $title = trim(Cast::string($config['title'] ?? ''));
         $description = trim(Cast::string($config['description'] ?? ''));
-        $tags = array_values(array_filter(array_map(trim(...), Cast::strings($config['tags'] ?? []))));
+        $tags = array_values(array_filter(array_map(trim(...), Cast::strings(Arr::wrap($config['tags'] ?? [])))));
         $privacy = trim(Cast::string($config['privacy'] ?? ''));
 
         if ($title !== '') {

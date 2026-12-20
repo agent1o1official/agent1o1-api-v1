@@ -11,6 +11,7 @@ use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Concerns\ActsAsTrigger;
 use App\Services\Integrations\Nodes\Field;
 use App\Services\Integrations\Registry\AsNode;
+use Illuminate\Support\Arr;
 
 #[AsNode(type: 'github_list_issues', category: 'github')]
 class GitHubListIssuesNode extends AbstractGitHubNode implements SupportsTriggerMode
@@ -51,7 +52,7 @@ class GitHubListIssuesNode extends AbstractGitHubNode implements SupportsTrigger
     {
         return ['issues' => $this->get($context, "/repos/{$this->repo($config)}/issues", $config, [
             'state' => $config['state'] ?? 'open',
-            'labels' => implode(',', array_filter(Cast::strings($config['labels'] ?? []))) ?: null,
+            'labels' => implode(',', array_filter(Cast::strings(Arr::wrap($config['labels'] ?? [])))) ?: null,
             'per_page' => $config['per_page'] ?? 30,
         ])];
     }

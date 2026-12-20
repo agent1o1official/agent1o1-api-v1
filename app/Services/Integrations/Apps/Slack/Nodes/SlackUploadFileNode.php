@@ -9,6 +9,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Field;
 use App\Services\Integrations\Registry\AsNode;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -69,7 +70,7 @@ class SlackUploadFileNode extends AbstractSlackNode
             throw new RuntimeException('Slack API error [file upload]: the upload address answered '.$sent->status().'.');
         }
 
-        $channels = array_values(array_filter(Cast::strings($config['channels'])));
+        $channels = array_values(array_filter(Cast::strings(Arr::wrap($config['channels']))));
         $comment = trim(Cast::string($config['initial_comment'] ?? ''));
 
         $completed = $this->post($context, 'files.completeUploadExternal', $config, array_filter([

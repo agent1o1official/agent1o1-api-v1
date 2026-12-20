@@ -59,6 +59,19 @@ it('posts a slack message with the connected account, and reports slack errors',
     expect(fn () => $node->execute(new NodeContext($this->workspace->id), ['channel' => 'C1', 'text' => 'Hi']))->toThrow(RuntimeException::class, 'channel_not_found');
 });
 
+it('shares a slack upload to one channel given as plain text', function (): void {
+    connectApp($this->workspace, 'slack');
+    Http::fake([
+        'slack.com/api/files.getUploadURLExternal*' => Http::response(['ok' => true, 'upload_url' => 'https://files.slack.com/upload/v1/abc', 'file_id' => 'F2']),
+        'files.slack.com/*' => Http::response('OK'),
+        'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F2']]]),
+    ]);
+
+    resolve(NodeRegistry::class)->resolve('slack_upload_file')->execute(new NodeContext($this->workspace->id), ['channels' => 'C1', 'content' => 'x']);
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), 'completeUploadExternal') && $request['channels'] === 'C1');
+});
+
 it('creates a github issue', function (): void {
     connectApp($this->workspace, 'github');
     Http::fake(['api.github.com/repos/acme/app/issues' => Http::response(['id' => 7, 'number' => 12, 'title' => 'Bug', 'html_url' => 'https://github.com/acme/app/issues/12'])]);

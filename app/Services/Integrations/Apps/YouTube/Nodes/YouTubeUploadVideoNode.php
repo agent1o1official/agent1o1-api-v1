@@ -12,6 +12,7 @@ use App\Services\Integrations\Nodes\Field;
 use App\Services\Integrations\Registry\AsNode;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -82,7 +83,7 @@ class YouTubeUploadVideoNode extends AbstractYouTubeNode
             $type = explode(';', Cast::string($download->header('Content-Type')))[0];
             $type = str_starts_with($type, 'video/') ? $type : 'video/*';
 
-            $tags = array_values(array_filter(array_map(trim(...), Cast::strings($config['tags'] ?? []))));
+            $tags = array_values(array_filter(array_map(trim(...), Cast::strings(Arr::wrap($config['tags'] ?? [])))));
             $token = $this->accessToken($context, $config);
 
             $session = Http::withToken($token)

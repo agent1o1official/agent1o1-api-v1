@@ -9,6 +9,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Field;
 use App\Services\Integrations\Registry\AsNode;
+use Illuminate\Support\Arr;
 
 #[AsNode(type: 'google_calendar_check_availability', category: 'google_calendar')]
 class GoogleCalendarCheckAvailabilityNode extends AbstractGoogleCalendarNode
@@ -44,7 +45,7 @@ class GoogleCalendarCheckAvailabilityNode extends AbstractGoogleCalendarNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $ids = array_values(array_filter(Cast::strings($config['calendar_ids'] ?? []))) ?: ['primary'];
+        $ids = array_values(array_filter(Cast::strings(Arr::wrap($config['calendar_ids'] ?? [])))) ?: ['primary'];
 
         $response = $this->post($context, '/freeBusy', $config, [
             'timeMin' => $config['time_min'],
