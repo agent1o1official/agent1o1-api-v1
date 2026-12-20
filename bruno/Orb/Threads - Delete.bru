@@ -1,0 +1,32 @@
+meta {
+  name: Threads - Delete
+  type: http
+  seq: 58
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/threads/:thread
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  thread: {{threadId}}
+}
+
+docs {
+  Delete a topic and its messages.
+
+  List a member's main thread and topics, start a topic, change one, and
+  delete a topic.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/threads/{thread}` (route
+  `internal.orb.threads.destroy`)
+}

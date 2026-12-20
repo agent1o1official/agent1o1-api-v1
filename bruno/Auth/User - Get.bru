@@ -1,0 +1,23 @@
+meta {
+  name: User - Get
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/v1/user
+  body: none
+  auth: inherit
+}
+
+docs {
+  Show the signed-in user.
+
+  Show and change the signed-in user's own account.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/user` (route `internal.user.show`)
+}

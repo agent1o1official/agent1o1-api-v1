@@ -1,0 +1,40 @@
+meta {
+  name: Billing Credit Transactions - List
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/credit-transactions
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first.
+
+  List a workspace's credit charges.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/workspaces/{workspace}/credit-transactions`
+  (route `super-admin.billing.credit-transactions`)
+}

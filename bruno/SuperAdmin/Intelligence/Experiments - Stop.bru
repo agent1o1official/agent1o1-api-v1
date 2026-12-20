@@ -1,0 +1,41 @@
+meta {
+  name: Experiments - Stop
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/intelligence/experiments/:experiment/stop
+  body: json
+  auth: bearer
+}
+
+params:path {
+  experiment: {{saExperimentId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Stop it.
+
+  Start or stop an experiment.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/intelligence/experiments/{experiment}/stop` (route
+  `super-admin.intelligence.experiments.stop`)
+}

@@ -1,0 +1,38 @@
+meta {
+  name: Tasks - List
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~list: example
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List one list: active (the default), suggested, saved, or history; tasks
+  that need the member come first.
+
+  The member's task list and each task's page: add, change and delete tasks.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `list`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/tasks` (route
+  `internal.orb.tasks.index`)
+}

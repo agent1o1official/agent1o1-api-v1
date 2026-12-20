@@ -1,0 +1,45 @@
+meta {
+  name: Invoices - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/invoices
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~cursor: example
+  ~per_page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List invoices newest first; walk on with meta.next_cursor.
+
+  Show a workspace's invoices from the gateway that bills it.
+
+  Open invoices are included: an unpaid one is what a customer needs to see
+  after a failed charge.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `cursor`
+  - `per_page` — integer
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/invoices` (route
+  `internal.billing.invoices.index`)
+}

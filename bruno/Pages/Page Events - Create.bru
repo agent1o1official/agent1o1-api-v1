@@ -1,0 +1,41 @@
+meta {
+  name: Page Events - Create
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/events
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "type": "example"
+  }
+}
+
+docs {
+  Count it.
+
+  Count what a member does on a live page in the app, as the public link
+  counts it for visitors.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Body fields:
+  - `type` — required, in
+
+  Answers `204 No Content`, with no body.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/events` (route
+  `internal.pages.events`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Publish Approval Policy - Get
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/publish-approval-policy
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the policy.
+
+  Whether the workspace reviews workflow changes before they go live: readable
+  by anyone who sees workflows, set by admins while the plan includes it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/publish-approval-policy` (route
+  `internal.publish-approval-policy.show`)
+}

@@ -1,0 +1,45 @@
+meta {
+  name: Referrals Rules - Reorder
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/programs/:program/rules/reorder
+  body: json
+  auth: bearer
+}
+
+params:path {
+  program: {{saProgramId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "rule_ids": "example"
+  }
+}
+
+docs {
+  Reorder them; every rule of the programme must be listed once.
+
+  Put a programme's rules in the order they are checked.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `rule_ids` — required, list, min:1
+  - `rule_ids.*` — uuid, distinct
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/programs/{program}/rules/reorder` (route
+  `super-admin.referrals.rules.reorder`)
+}

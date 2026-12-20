@@ -1,0 +1,26 @@
+meta {
+  name: Preferences - Get
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/v1/notifications/preferences
+  body: none
+  auth: inherit
+}
+
+docs {
+  List the user's saved settings; anything not listed uses the catalogue's
+  defaults.
+
+  Show and change where the signed-in user gets notifications: account-wide,
+  or in a workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/notifications/preferences` (route
+  `internal.notifications.preferences.show`)
+}

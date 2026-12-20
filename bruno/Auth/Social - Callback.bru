@@ -1,0 +1,33 @@
+meta {
+  name: Social - Callback
+  type: http
+  seq: 37
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/social/:provider/callback
+  body: json
+  auth: none
+}
+
+params:path {
+  provider: google
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Finish the provider's sign-in and send the frontend a one-time code.
+
+  Sign in with Google or GitHub.
+
+  The callback lands on the frontend with a one-time code, never with tokens
+  in the URL.
+
+  No sign-in needed.
+
+  `POST /api/v1/auth/social/{provider}/callback` (route
+  `internal.auth.social.callback`)
+}

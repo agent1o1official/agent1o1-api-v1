@@ -1,0 +1,54 @@
+meta {
+  name: Templates - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/templates
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~type: example
+  ~category: example
+  ~search: example
+  ~mine: true
+  ~role: founder
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them: those for a job role first (marked recommended), then featured;
+  by one or more types, category or a search.
+
+  The template catalogue: the workspace's own templates and the platform's
+  together, and writing, changing or deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.view` permission.
+
+  Query fields:
+  - `type` — sometimes
+  - `type.*` — in:workflow,agent,page
+  - `category` — sometimes, string, max:60
+  - `search` — sometimes, string, max:120
+  - `mine` — sometimes, boolean
+  - `role` — sometimes,
+    in:founder,sales,marketing,operations,support,engineering,product,security,hr,legal,finance,other
+  - `per_page` — sometimes, integer, min:1
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/templates` (route
+  `internal.templates.index`)
+}

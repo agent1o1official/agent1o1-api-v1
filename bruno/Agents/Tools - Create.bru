@@ -1,0 +1,73 @@
+meta {
+  name: Tools - Create
+  type: http
+  seq: 67
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/tools
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "kind": "node",
+    "ref": "example",
+    "rule": {
+      "conditions": [
+        {
+          "field": "example",
+          "op": "eq",
+          "then": "allow"
+        }
+      ]
+    }
+  }
+}
+
+docs {
+  Add one.
+
+  The tools on an agent's draft: app steps, Playbooks, knowledge, skills and
+  sub-agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `AgentToolRequest`):
+  - `kind` — required, in:node,playbook,knowledge,skill,subagent
+  - `ref` — required, string, max:255
+  - `config` — sometimes, nullable, array
+  - `config.credential_id` — sometimes, nullable, uuid
+  - `config.mode` — sometimes
+  - `exposed_fields` — sometimes, nullable, array
+  - `exposed_fields.*` — string, max:255
+  - `rule` — sometimes, nullable, array:mode,conditions,limit,approvers
+  - `rule.approvers` — sometimes, nullable, array, max:20
+  - `rule.approvers.*` — string, distinct,
+    regex:/^(user:[0-9a-f-]{36}|role:(owner|admin|editor|member|viewer))$/
+  - `rule.mode` — sometimes, nullable, in:allow,ask,deny
+  - `rule.limit` — sometimes, nullable, array:max,per,then
+  - `rule.limit.max` — required_with:rule.limit, integer, min:1, max:100000
+  - `rule.limit.per` — required_with:rule.limit, in:minute,hour,day
+  - `rule.limit.then` — required_with:rule.limit, in:ask,deny
+  - `rule.conditions` — sometimes, nullable, array, max:20
+  - `rule.conditions.*.field` — required, string, max:255
+  - `rule.conditions.*.op` — required,
+    in:eq,neq,in,not_in,contains,not_contains,gt,gte,lt,lte,domain_in,domain_not_in,count_gt,exists,missing
+  - `rule.conditions.*.value` — nullable
+  - `rule.conditions.*.then` — required, in:allow,ask,deny
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/tools` (route
+  `internal.agents.tools.store`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Announcements - Get
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/announcements/:announcement
+  body: none
+  auth: bearer
+}
+
+params:path {
+  announcement: {{saAnnouncementId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List, write and delete in-app announcements.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/announcements/{announcement}` (route
+  `super-admin.announcements.show`)
+}

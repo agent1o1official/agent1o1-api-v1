@@ -1,0 +1,35 @@
+meta {
+  name: Reflections - Dismiss
+  type: http
+  seq: 59
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-reflections/:reflection/dismiss
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  reflection: {{reflectionId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Decide it.
+
+  Dismiss a proposed improvement.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agent-reflections/{reflection}/dismiss`
+  (route `internal.agents.reflections.dismiss`)
+}

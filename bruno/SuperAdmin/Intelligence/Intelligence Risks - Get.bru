@@ -1,0 +1,32 @@
+meta {
+  name: Intelligence Risks - Get
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/risks/:list
+  body: none
+  auth: bearer
+}
+
+params:path {
+  list: margin-at-risk
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one list.
+
+  Show a list of customers worth a look.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/risks/{list}` (route
+  `super-admin.intelligence.risks`)
+}

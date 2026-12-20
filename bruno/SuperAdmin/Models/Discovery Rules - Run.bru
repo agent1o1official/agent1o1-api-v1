@@ -1,0 +1,34 @@
+meta {
+  name: Discovery Rules - Run
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/rules/:rule/run
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Applies a rule now, to everything available that it matches.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/rules/{rule}/run` (route
+  `super-admin.models.discovery.rules.run`)
+}

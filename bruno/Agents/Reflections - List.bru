@@ -1,0 +1,38 @@
+meta {
+  name: Reflections - List
+  type: http
+  seq: 56
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/reflections
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: pending
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them, pending by default.
+
+  The improvements an agent's reviews proposed.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields:
+  - `status` — sometimes, in:pending,applied,dismissed,superseded
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/reflections` (route
+  `internal.agents.reflections.index`)
+}

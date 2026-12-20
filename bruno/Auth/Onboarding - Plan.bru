@@ -1,0 +1,32 @@
+meta {
+  name: Onboarding - Plan
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/plan
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "plan": "example"
+  }
+}
+
+docs {
+  Confirm it.
+
+  Confirm the plan during onboarding.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `plan` — required, string, max:80
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/plan` (route `internal.onboarding.plan`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Models - List
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: draft
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `status` — nullable, in:draft,active,deprecated,overdue,retired
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models` (route `super-admin.models.index`)
+}

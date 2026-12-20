@@ -1,0 +1,58 @@
+meta {
+  name: Discovery - Unignore
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/unignore
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `IgnoreProviderModelsRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `ids` — required_without:filter, prohibits:filter, array, min:1,
+    max:1000
+  - `ids.*` — uuid
+  - `filter` — required_without:ids, array
+  - `filter.provider` — sometimes, array, max:50
+  - `filter.provider.*` — string, max:60
+  - `filter.brand` — sometimes, array, max:50
+  - `filter.brand.*` — string, max:60
+  - `filter.kind` — sometimes, array
+  - `filter.kind.*` — in:chat,embedding,image,audio,moderation,other,all
+  - `filter.status` — sometimes, in:available,new,linked,ignored,missing,all
+  - `filter.q` — sometimes, nullable, string, max:120
+  - `filter.tool_use` — sometimes, nullable, boolean
+  - `filter.vision` — sometimes, nullable, boolean
+  - `filter.reasoning` — sometimes, nullable, boolean
+  - `filter.free` — sometimes, nullable, boolean
+  - `filter.min_context` — sometimes, nullable, integer, min:0
+  - `filter.max_input_price` — sometimes, nullable, numeric, min:0
+  - `filter.max_output_price` — sometimes, nullable, numeric, min:0
+  - `filter.canonical_key` — sometimes, nullable, string, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/unignore` (route
+  `super-admin.models.discovery.unignore`)
+}

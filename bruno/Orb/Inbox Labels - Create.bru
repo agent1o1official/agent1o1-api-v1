@@ -1,0 +1,46 @@
+meta {
+  name: Inbox Labels - Create
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/inbox/labels
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.label?.id;
+    if (id) {
+      bru.setVar("labelId", id);
+    }
+  }
+}
+
+docs {
+  Add one.
+
+  Add, change and remove the labels Orb files the member's mail under; mail
+  already filed keeps them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Stores the new record's ID as `labelId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/inbox/labels` (route
+  `internal.orb.inbox.labels.store`)
+}

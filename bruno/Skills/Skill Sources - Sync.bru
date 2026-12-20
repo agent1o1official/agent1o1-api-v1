@@ -1,0 +1,33 @@
+meta {
+  name: Skill Sources - Sync
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/sync
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Queue the sync; a publish-once source may be gone when it finishes.
+
+  Sync a skill repository now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/sync`
+  (route `internal.skill-sources.sync`)
+}

@@ -1,0 +1,34 @@
+meta {
+  name: Search
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/search
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~q: example
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Search.
+
+  Search users, workspaces and runs from one box.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `q`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/search` (route `super-admin.search`)
+}

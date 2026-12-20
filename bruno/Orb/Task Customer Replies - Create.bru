@@ -1,0 +1,40 @@
+meta {
+  name: Task Customer Replies - Create
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/customer-replies
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+}
+
+body:json {
+  {
+    "text": "Hello"
+  }
+}
+
+docs {
+  Send it.
+
+  Send the owner's own words to the customer a handoff task is about.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `text` — required, string, max:4000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/tasks/{task}/customer-replies`
+  (route `internal.orb.tasks.customer-replies`)
+}

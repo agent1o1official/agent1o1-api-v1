@@ -1,0 +1,84 @@
+meta {
+  name: Triggers - Update
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+body:json {
+  {
+    "config": {
+      "filters": [
+        {
+          "path": "example"
+        }
+      ]
+    }
+  }
+}
+
+docs {
+  Change one.
+
+  List, create, change and delete a workspace's triggers.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `trigger.manage` permission.
+
+  Body fields (from `UpdateTriggerRequest`):
+  - `config` — nullable, array
+  - `config.cron` — nullable, string
+  - `config.run_once_at` — nullable, date
+  - `config.timezone` — nullable, string
+  - `config.url` — nullable, string, safe_outbound_url
+  - `config.method` — nullable, string, in:get,post,GET,POST
+  - `config.newest_first` — nullable, boolean
+  - `config.items_path` — nullable, string, max:255
+  - `config.id_path` — nullable, string, max:255
+  - `config.cursor_path` — nullable, string, max:255
+  - `config.cursor_param` — nullable, string, max:255
+  - `config.filters` — nullable, array
+  - `config.filters.*.source` — nullable, in:payload,header
+  - `config.filters.*.path` — required_with:config.filters, string, max:255
+  - `config.filters.*.operator` — nullable, string, max:32
+  - `config.filters.*.value` — nullable
+  - `config.node_type` — nullable, string, max:128
+  - `config.node_config` — nullable, array
+  - `config.poll_interval_minutes` — nullable, integer, between:1,1440
+  - `config.authentication` — nullable, in:none,header_token,signature
+  - `config.header_name` — nullable, string, max:64, regex:/^[A-Za-z0-9-]+$/
+  - `config.if_already_running` — nullable, string, in:queue,skip
+  - `config.start_from` — nullable, string, in:now,beginning
+  - `config.max_runs_per_minute` — nullable, integer, between:1,600
+  - `config.batch_seconds` — nullable, integer, between:5,3600
+  - `config.debounce_seconds` — nullable, integer, between:5,3600
+  - `config.storm_limit` — nullable, integer, between:10,10000
+  - `config.max_concurrent_runs` — nullable, integer, between:1,100
+  - `config.response_mode` — nullable, string, in:immediate,wait
+  - `config.response_timeout_seconds` — nullable, integer, between:1,25
+  - `config.pass_headers` — nullable, array, max:20
+  - `config.pass_headers.*` — string, max:64, regex:/^[A-Za-z0-9-]+$/
+  - `config.max_failures` — nullable, integer, between:1,20
+  - `is_active` — nullable, boolean
+  - `credential_id` — nullable, uuid, exists
+  - `signing_secret` — nullable, string, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/triggers/{trigger}` (route
+  `internal.triggers.update`)
+}

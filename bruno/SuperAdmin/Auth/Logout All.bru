@@ -1,0 +1,32 @@
+meta {
+  name: Logout All
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/logout-all
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Sign out everywhere.
+
+  End every session of the signed-in super admin.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `POST /api/super-admin/v1/auth/logout-all` (route
+  `super-admin.auth.logout-all`)
+}

@@ -1,0 +1,84 @@
+meta {
+  name: Skills - Create
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "instructions": "Hello",
+    "name": "Example Name",
+    "references": [
+      {
+        "content": "Hello",
+        "title": "Example Title"
+      }
+    ],
+    "scripts": [
+      {
+        "code": "123456",
+        "language": "python",
+        "name": "Example Name"
+      }
+    ]
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.skill?.id;
+    if (id) {
+      bru.setVar("skillId", id);
+    }
+  }
+}
+
+docs {
+  Create a skill.
+
+  List, create, show, change and remove a workspace's skills.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.skill.manage` permission.
+
+  Body fields (from `StoreSkillRequest`):
+  - `name` — required, string, max:255, unique_skill_name
+  - `slug` — nullable, string, max:255, alpha_dash, unique
+  - `description` — nullable, string, max:500
+  - `category` — nullable, string, max:255
+  - `icon` — nullable, string, max:255
+  - `color` — nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+  - `tags` — nullable, array, max:50
+  - `tags.*` — string, max:64
+  - `instructions` — required, string, max:50000
+  - `is_shared` — sometimes, boolean
+  - `references` — sometimes, array, max:50
+  - `references.*.title` — required, string, max:255
+  - `references.*.content` — required, string, max:100000
+  - `scripts` — sometimes, array, max:20
+  - `scripts.*.name` — required, string, max:255
+  - `scripts.*.description` — nullable, string
+  - `scripts.*.language` — required, string,
+    in:python,javascript,typescript,bash
+  - `scripts.*.code` — required, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `skillId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills` (route `internal.skills.store`)
+}

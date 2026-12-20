@@ -1,0 +1,37 @@
+meta {
+  name: Scores - Create
+  type: http
+  seq: 62
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations/:conversation/score
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  conversation: {{agentConversationId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Score a conversation now, whether or not scoring is on.
+
+  How an agent's conversations went.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/agents/{agent}/conversations/{conversation}/score`
+  (route `internal.agents.scores.store`)
+}

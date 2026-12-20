@@ -1,0 +1,30 @@
+meta {
+  name: Settings Instructions - Get
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/instructions
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show them.
+
+  The instructions a member wants Orb to follow in every chat.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/settings/instructions` (route
+  `internal.orb.settings.instructions.show`)
+}

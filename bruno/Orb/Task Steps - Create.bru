@@ -1,0 +1,40 @@
+meta {
+  name: Task Steps - Create
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/steps
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+}
+
+body:json {
+  {
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Add a step at the end.
+
+  Add, change, tick off and remove a task's steps.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `StoreTaskStepRequest`):
+  - `title` — required, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/tasks/{task}/steps` (route
+  `internal.orb.tasks.steps.store`)
+}

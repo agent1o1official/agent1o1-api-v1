@@ -1,0 +1,31 @@
+meta {
+  name: Identities - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/identities
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them.
+
+  List and unlink the signed-in member's linked accounts on the workspace's
+  messaging services.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/channels/identities` (route
+  `internal.channels.identities.index`)
+}

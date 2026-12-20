@@ -1,0 +1,32 @@
+meta {
+  name: Account Places - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account/places
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+docs {
+  List them.
+
+  List where a channel account can post on its own: Slack and Discord
+  channels, and the Telegram groups its bot has heard from.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/channels/accounts/{account}/places`
+  (route `internal.channels.accounts.places`)
+}

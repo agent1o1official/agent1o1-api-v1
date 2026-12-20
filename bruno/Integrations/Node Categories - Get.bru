@@ -1,0 +1,28 @@
+meta {
+  name: Node Categories - Get
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/v1/node-categories/:nodeCategory
+  body: none
+  auth: inherit
+}
+
+params:path {
+  nodeCategory: {{nodeCategoryId}}
+}
+
+docs {
+  Show one category with its nodes.
+
+  Show the node categories, with whether the user pinned each.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/node-categories/{nodeCategory}` (route
+  `internal.node-categories.show`)
+}

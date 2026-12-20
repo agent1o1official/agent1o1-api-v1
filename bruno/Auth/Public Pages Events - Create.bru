@@ -1,0 +1,36 @@
+meta {
+  name: Public Pages Events - Create
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/p/:token/events
+  body: json
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+}
+
+body:json {
+  {
+    "type": "example"
+  }
+}
+
+docs {
+  Count it.
+
+  The visitor started filling in a page, or clicked its badge.
+
+  No sign-in needed.
+
+  Body fields:
+  - `type` — required, in
+
+  Answers `204 No Content`, with no body.
+
+  `POST /api/v1/p/{token}/events` (route `internal.public-pages.events`)
+}

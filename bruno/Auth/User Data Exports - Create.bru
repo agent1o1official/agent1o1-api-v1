@@ -1,0 +1,27 @@
+meta {
+  name: User Data Exports - Create
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{baseUrl}}/v1/user/data-exports
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Ask for a copy.
+
+  Let someone download a copy of their data.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/user/data-exports` (route `internal.user.data-exports.store`)
+}

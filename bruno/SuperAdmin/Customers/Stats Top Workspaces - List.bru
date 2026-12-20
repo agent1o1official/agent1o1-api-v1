@@ -1,0 +1,37 @@
+meta {
+  name: Stats Top Workspaces - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/stats/top-workspaces
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+  ~limit: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  Show the workspaces that used the most credits lately.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+  - `limit` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/stats/top-workspaces` (route
+  `super-admin.stats.top-workspaces`)
+}

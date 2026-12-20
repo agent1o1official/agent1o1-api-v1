@@ -1,0 +1,31 @@
+meta {
+  name: Accounts - Delete
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+docs {
+  Disconnect one.
+
+  List, connect, show, change and disconnect the workspace's channel accounts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/channels/accounts/{account}` (route
+  `internal.channels.accounts.destroy`)
+}

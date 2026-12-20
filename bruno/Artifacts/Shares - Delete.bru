@@ -1,0 +1,31 @@
+meta {
+  name: Shares - Delete
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts/:artifact/shares/:member
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  artifact: {{artifactId}}
+  member: {{artifactMemberId}}
+}
+
+docs {
+  Stop sharing it with a member.
+
+  Share a piece of work with a member of the workspace, or stop sharing it,
+  for its creator or a manager.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/artifacts/{artifact}/shares/{member}`
+  (route `internal.artifacts.shares.destroy`)
+}

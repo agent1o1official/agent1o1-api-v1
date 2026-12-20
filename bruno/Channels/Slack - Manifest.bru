@@ -1,0 +1,40 @@
+meta {
+  name: Slack - Manifest
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/slack/manifest
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~name: Example Name
+  ~account: {{accountId}}
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it.
+
+  Give the manifest for a member's own Slack app: the one to create it from,
+  or with an account, the one that finishes it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Query fields:
+  - `name` — nullable, string, max:255
+  - `account` — nullable, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/channels/slack/manifest` (route
+  `internal.channels.slack.manifest`)
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Tags - List
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/tags
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them by name, with how many workflows each labels.
+
+  List, create, change and delete a workspace's tags.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/tags` (route `internal.tags.index`)
+}

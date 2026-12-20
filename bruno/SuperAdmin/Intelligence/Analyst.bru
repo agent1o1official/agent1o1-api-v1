@@ -1,0 +1,37 @@
+meta {
+  name: Analyst
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/intelligence/analyst
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "question": "Hello"
+  }
+}
+
+docs {
+  Ask it.
+
+  Ask the analyst a question about the business.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `question` — required, string, min:5, max:2000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/intelligence/analyst` (route
+  `super-admin.intelligence.analyst`)
+}

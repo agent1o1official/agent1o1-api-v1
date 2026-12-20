@@ -1,0 +1,40 @@
+meta {
+  name: Knowledge Base Sources - Create
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "type": "url"
+  }
+}
+
+docs {
+  Add a source and start syncing it; a shared one needs agent.manage.
+
+  List, add, change and remove the web pages and apps the knowledge base keeps
+  in sync.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` or `agent.manage` permission.
+
+  Body fields:
+  - `type` — required, in:url,google_drive,gmail,outlook,github,slack
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/knowledge-base/sources` (route
+  `internal.knowledge-base.sources.store`)
+}

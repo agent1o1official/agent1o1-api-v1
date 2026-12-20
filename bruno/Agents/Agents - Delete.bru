@@ -1,0 +1,32 @@
+meta {
+  name: Agents - Delete
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Move it to the trash, with its triggers switched off.
+
+  A workspace's agents: list them (or the trash), make one, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}` (route
+  `internal.agents.destroy`)
+}

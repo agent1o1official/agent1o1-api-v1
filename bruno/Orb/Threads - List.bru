@@ -1,0 +1,39 @@
+meta {
+  name: Threads - List
+  type: http
+  seq: 55
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/threads
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~archived: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them: the main thread first, then topics by latest activity; archived
+  ones only when asked, and tasks' chats live on their task.
+
+  List a member's main thread and topics, start a topic, change one, and
+  delete a topic.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `archived` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/threads` (route
+  `internal.orb.threads.index`)
+}

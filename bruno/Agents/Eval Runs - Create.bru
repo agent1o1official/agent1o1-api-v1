@@ -1,0 +1,42 @@
+meta {
+  name: Eval Runs - Create
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-suites/:suite/runs
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  suite: {{agentEvalSuiteId}}
+}
+
+body:json {
+  {
+    "draft": true
+  }
+}
+
+docs {
+  Start one: on the published version, or on the draft when asked or when
+  nothing is published.
+
+  Runs of an eval suite: list them, start one against the published version or
+  the draft, and read one's results.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields:
+  - `draft` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agent-eval-suites/{suite}/runs` (route
+  `internal.agents.eval-runs.store`)
+}

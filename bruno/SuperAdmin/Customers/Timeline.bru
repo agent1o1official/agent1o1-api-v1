@@ -1,0 +1,45 @@
+meta {
+  name: Timeline
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/customers/:type/:id/timeline
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~before: 2027-01-04T09:00:00Z
+  ~types: 
+  ~limit: 1
+}
+
+params:path {
+  type: {{saCustomerType}}
+  id: {{saCustomerId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show a page.
+
+  Show a page of a customer's timeline.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `before` — nullable, date
+  - `types` — nullable, array
+  - `types.*` — string
+  - `limit` — nullable, integer, min:1, max:100
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/customers/{type}/{id}/timeline` (route
+  `super-admin.customers.timeline`)
+}

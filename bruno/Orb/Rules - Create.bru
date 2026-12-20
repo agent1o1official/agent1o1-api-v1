@@ -1,0 +1,60 @@
+meta {
+  name: Rules - Create
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/rules
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "description": "Example text",
+    "tool": "example"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.rule?.id;
+    if (id) {
+      bru.setVar("ruleId", id);
+    }
+  }
+}
+
+docs {
+  Add one; rules never cover payments, purchases, deletions or creating
+  accounts.
+
+  The member's rules for what Orb may do without asking.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `StoreRuleRequest`):
+  - `tool` — required, string, max:255
+  - `effect` — sometimes, in:allow,ask,deny
+  - `description` — required, string, max:1000
+  - `destination` — nullable, string, max:500
+  - `recipients` — nullable, array, max:50
+  - `recipients.*` — string, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `ruleId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/rules` (route
+  `internal.orb.rules.store`)
+}

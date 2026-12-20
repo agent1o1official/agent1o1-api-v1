@@ -1,0 +1,28 @@
+meta {
+  name: Economics - Credit Utilization
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/economics/credit-utilization
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show how much of their monthly credits customers use.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/economics/credit-utilization` (route
+  `super-admin.intelligence.economics.credit-utilization`)
+}

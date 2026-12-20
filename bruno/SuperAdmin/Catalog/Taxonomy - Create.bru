@@ -1,0 +1,41 @@
+meta {
+  name: Taxonomy - Create
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/catalog/taxonomy/:kind
+  body: json
+  auth: bearer
+}
+
+params:path {
+  kind: functions
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Add one.
+
+  List, add, change and remove the functions and vendors apps are filed under.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/catalog/taxonomy/{kind}` (route
+  `super-admin.catalog.taxonomy.store`)
+}

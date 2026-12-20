@@ -1,0 +1,41 @@
+meta {
+  name: Plans - Restore
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/restore
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Bring it back, still off sale.
+
+  Archive a plan or bring it back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/plans/{plan}/restore` (route
+  `super-admin.pricing.plans.restore`)
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Artifacts - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts/:artifact
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  artifact: {{artifactId}}
+}
+
+docs {
+  Show one with its versions and who it is shared with.
+
+  List the work a member can open, upload files, show one with its versions,
+  rename it, change its access, and delete it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/artifacts/{artifact}` (route
+  `internal.artifacts.show`)
+}

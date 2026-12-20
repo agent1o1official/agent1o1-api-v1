@@ -1,0 +1,44 @@
+meta {
+  name: Eval Suites - Update
+  type: http
+  seq: 32
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-suites/:suite
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  suite: {{agentEvalSuiteId}}
+}
+
+body:json {
+  {
+    "description": "Example text",
+    "name": "Example Name",
+    "run_on_publish": true
+  }
+}
+
+docs {
+  Change one.
+
+  An agent's eval suites.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `EvalSuiteRequest`):
+  - `name` — sometimes, string, max:255
+  - `description` — sometimes, nullable, string, max:2000
+  - `run_on_publish` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/agent-eval-suites/{suite}` (route
+  `internal.agents.eval-suites.update`)
+}

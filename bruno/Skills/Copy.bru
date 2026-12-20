@@ -1,0 +1,46 @@
+meta {
+  name: Copy
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/copy
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.skill?.id;
+    if (id) {
+      bru.setVar("skillId", id);
+    }
+  }
+}
+
+docs {
+  Copy it.
+
+  Make an editable copy of a skill, such as one synced from a repository.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.skill.manage` permission.
+
+  Stores the new record's ID as `skillId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills/{skill}/copy` (route
+  `internal.skills.copy`)
+}

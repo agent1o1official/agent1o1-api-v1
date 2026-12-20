@@ -1,0 +1,34 @@
+meta {
+  name: Discovery Launches - List
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/launches
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  How each model switched on in the last `days` days is doing in its first
+  week.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `days` — sometimes, integer, between:1,90
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/launches` (route
+  `super-admin.models.discovery.launches`)
+}

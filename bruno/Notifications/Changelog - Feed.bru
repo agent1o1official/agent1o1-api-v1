@@ -1,0 +1,26 @@
+meta {
+  name: Changelog - Feed
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/changelog/feed.:format
+  body: none
+  auth: none
+}
+
+params:path {
+  format: rss
+}
+
+docs {
+  Show it in the format asked for.
+
+  Publish the public changelog as an RSS or JSON Feed, for feed readers and
+  other sites.
+
+  No sign-in needed.
+
+  `GET /api/v1/changelog/feed.{format}` (route `internal.changelog.feed`)
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Notifications - List
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/v1/notifications
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: inbox
+  ~category: example
+  ~workspace_id: {{workspaceId}}
+  ~needs_action: true
+  ~per_page: 25
+  ~page: 1
+}
+
+docs {
+  List notifications, newest first: the inbox, unread, archived or all, by
+  category, workspace or needing action.
+
+  List and delete the signed-in user's notifications.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields:
+  - `status` — sometimes, in:inbox,unread,archived,all
+  - `category` — sometimes, string
+  - `workspace_id` — sometimes, string
+  - `needs_action` — sometimes, boolean
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/notifications` (route `internal.notifications.index`)
+}

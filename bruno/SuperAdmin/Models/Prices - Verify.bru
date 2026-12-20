@@ -1,0 +1,39 @@
+meta {
+  name: Prices - Verify
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/prices/:price/verify
+  body: json
+  auth: bearer
+}
+
+params:path {
+  price: {{saPriceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Confirms an existing price against the provider without changing it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/prices/{price}/verify` (route
+  `super-admin.models.prices.verify`)
+}

@@ -1,0 +1,24 @@
+meta {
+  name: User Pending Email - Delete
+  type: http
+  seq: 51
+}
+
+delete {
+  url: {{baseUrl}}/v1/user/pending-email
+  body: none
+  auth: inherit
+}
+
+docs {
+  Cancel the pending email change.
+
+  Manage a pending email change.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/user/pending-email` (route
+  `internal.user.pending-email.destroy`)
+}

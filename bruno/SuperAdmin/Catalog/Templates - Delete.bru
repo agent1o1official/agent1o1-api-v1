@@ -1,0 +1,40 @@
+meta {
+  name: Templates - Delete
+  type: http
+  seq: 19
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/catalog/templates/:template
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  template: {{saTemplateId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Hide one from everyone; publishing it shows it again.
+
+  List templates (the platform's, or workspaces' to pick one to publish), and
+  curate and hide the platform's.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/catalog/templates/{template}` (route
+  `super-admin.catalog.templates.destroy`)
+}

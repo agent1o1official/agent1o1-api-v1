@@ -1,0 +1,31 @@
+meta {
+  name: AI Providers - List
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/ai-providers
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, featured first, then in the admin's or config's order.
+
+  List the AI providers a workspace can add its own keys for, with the models
+  each key would run.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `ai-credential.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/ai-providers` (route
+  `internal.ai-providers.index`)
+}

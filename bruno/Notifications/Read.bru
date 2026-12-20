@@ -1,0 +1,40 @@
+meta {
+  name: Read
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/v1/notifications/read
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "ids": []
+  }
+}
+
+docs {
+  Mark the chosen notifications read, or all of them.
+
+  Mark notifications read.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `NotificationSelectionRequest`):
+  - `ids` — required_without:all, array, max:500
+  - `ids.*` — uuid
+  - `all` — sometimes, boolean
+  - `category` — sometimes,
+    in:workspace,runs,triggers,connections,agents,billing,assistant,referrals,security,product_updates
+  - `workspace_id` — sometimes, uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/notifications/read` (route `internal.notifications.read`)
+}

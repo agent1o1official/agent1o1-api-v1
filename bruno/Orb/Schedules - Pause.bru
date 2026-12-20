@@ -1,0 +1,32 @@
+meta {
+  name: Schedules - Pause
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/schedules/pause
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Pause them all.
+
+  The off switch: pause all of a member's scheduled tasks, or resume them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  `POST /api/v1/workspaces/{workspace}/orb/schedules/pause` (route
+  `internal.orb.schedules.pause`)
+}

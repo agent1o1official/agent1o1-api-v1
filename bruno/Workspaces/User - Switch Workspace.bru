@@ -1,0 +1,33 @@
+meta {
+  name: User - Switch Workspace
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/user/switch-workspace
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "workspace_id": "{{workspaceId}}"
+  }
+}
+
+docs {
+  Switch to another workspace the user belongs to.
+
+  Switch the workspace the user works in.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SwitchWorkspaceRequest`):
+  - `workspace_id` — required, uuid, exists:workspaces,id
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/user/switch-workspace` (route
+  `internal.user.switch-workspace`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Reflections - Get
+  type: http
+  seq: 57
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-reflections/:reflection
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  reflection: {{reflectionId}}
+}
+
+docs {
+  Show one, with the run that found it.
+
+  The improvements an agent's reviews proposed.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agent-reflections/{reflection}` (route
+  `internal.agents.reflections.show`)
+}

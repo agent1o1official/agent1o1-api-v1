@@ -1,0 +1,53 @@
+meta {
+  name: Accounts - Update
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+body:json {
+  {
+    "name": "Example Name",
+    "status": "active"
+  }
+}
+
+docs {
+  Rename, pause or re-point one.
+
+  List, connect, show, change and disconnect the workspace's channel accounts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Body fields (from `UpdateChannelAccountRequest`):
+  - `name` — sometimes, required, string, max:255
+  - `status` — sometimes, required, in:active,paused
+  - `destination` — sometimes, nullable, string, in:orb,agent
+  - `destination_id` — sometimes, nullable, string, max:64
+  - `template_name` — prohibited, nullable, string, max:512,
+    regex:/^[a-z0-9_]+$/
+  - `template_language` — prohibited, nullable, string, max:15,
+    regex:/^[a-z]{2,3}(_[A-Z]{2})?$/
+  - `answers_groups` — prohibited, boolean:strict
+  - `allow_chat_approvals` — prohibited, boolean:strict
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/channels/accounts/{account}` (route
+  `internal.channels.accounts.update`)
+}

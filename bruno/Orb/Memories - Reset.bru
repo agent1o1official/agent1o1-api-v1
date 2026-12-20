@@ -1,0 +1,38 @@
+meta {
+  name: Memories - Reset
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/memories
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~confirm: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Reset it.
+
+  Make Orb forget everything it remembers about a member; they confirm by
+  sending confirm: true.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Query fields:
+  - `confirm` — required, accepted
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/memories` (route
+  `internal.orb.memories.reset`)
+}

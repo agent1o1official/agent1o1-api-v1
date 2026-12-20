@@ -1,0 +1,32 @@
+meta {
+  name: 2FA - Disable
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/2fa/disable
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "current_password": "change-me-please"
+  }
+}
+
+docs {
+  Turn it off.
+
+  Turn two-factor authentication on and off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `CurrentPasswordRequest`):
+  - `current_password` — required, string, current_password:api
+
+  Answers `204 No Content`, with no body.
+
+  `POST /api/v1/auth/2fa/disable` (route `internal.auth.2fa.disable`)
+}

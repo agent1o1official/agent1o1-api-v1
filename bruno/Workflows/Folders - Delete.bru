@@ -1,0 +1,30 @@
+meta {
+  name: Folders - Delete
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/folders/:folder
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  folder: {{folderId}}
+}
+
+docs {
+  Delete one; what was in it falls back to no folder.
+
+  List, create, change and delete a workspace's folders of workflows or
+  agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/folders/{folder}` (route
+  `internal.folders.destroy`)
+}

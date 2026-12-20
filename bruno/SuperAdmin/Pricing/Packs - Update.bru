@@ -1,0 +1,53 @@
+meta {
+  name: Packs - Update
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/pricing/packs/:pack
+  body: json
+  auth: bearer
+}
+
+params:path {
+  pack: {{saPackId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "credits": 1,
+    "key": "example",
+    "label": "Example Label",
+    "price_cents": 50
+  }
+}
+
+docs {
+  Change one.
+
+  List, make, change and retire credit packs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `CreditPackRequest`):
+  - `key` — required, string, max:40, alpha_dash, unique
+  - `label` — required, string, max:80
+  - `credits` — required, integer, min:1, max:100000000
+  - `price_cents` — required, integer, min:50, max:10000000
+  - `badge` — sometimes, nullable, string, max:40
+  - `is_active` — sometimes, boolean
+  - `sort_order` — sometimes, integer, min:0, max:1000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/pricing/packs/{pack}` (route
+  `super-admin.pricing.packs.update`)
+}

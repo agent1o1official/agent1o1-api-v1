@@ -1,0 +1,26 @@
+meta {
+  name: Endpoints - List
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/endpoints
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/endpoints` (route
+  `super-admin.models.endpoints.index`)
+}

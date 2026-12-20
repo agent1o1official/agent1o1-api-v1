@@ -1,0 +1,37 @@
+meta {
+  name: Credit Policies - Update
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/pricing/credit-policies
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Change them; credits already granted are untouched.
+
+  Show and change the free credit, trial, abuse and spend guard rules.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/pricing/credit-policies` (route
+  `super-admin.pricing.credit-policies.update`)
+}

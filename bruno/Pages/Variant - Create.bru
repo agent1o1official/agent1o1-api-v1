@@ -1,0 +1,35 @@
+meta {
+  name: Variant - Create
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/variant
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start version B from the draft.
+
+  Start or drop a page's version B, for an A/B test.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/variant` (route
+  `internal.pages.variant.store`)
+}

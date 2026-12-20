@@ -1,0 +1,33 @@
+meta {
+  name: Model Catalog - List
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/v1/model-catalog
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~workspace_id: {{workspaceId}}
+}
+
+docs {
+  List the active, public models in catalogue order.
+
+  Show the models people can pick, as a member of a workspace sees them when
+  one is named.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.update` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `workspace_id`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/model-catalog` (route `internal.model-catalog.index`)
+}

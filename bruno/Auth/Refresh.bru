@@ -1,0 +1,39 @@
+meta {
+  name: Refresh
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/refresh
+  body: json
+  auth: none
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.status === 200 || res.status === 201) {
+    const d = res.body.data ?? {};
+    if (d.two_factor_challenge) bru.setVar("twoFactorChallenge", d.two_factor_challenge);
+    if (d.tokens?.access_token) bru.setVar("accessToken", d.tokens.access_token);
+  }
+}
+
+docs {
+  Swap the refresh token cookie for new tokens.
+
+  Renew access tokens.
+
+  No sign-in needed.
+
+  Stores `accessToken` (or `twoFactorChallenge` when a two-factor code is
+  needed next). The refresh token comes back as an httpOnly cookie, so keep
+  Bruno's cookie jar on.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/auth/refresh` (route `internal.auth.refresh`)
+}

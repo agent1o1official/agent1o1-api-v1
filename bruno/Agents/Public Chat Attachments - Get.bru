@@ -1,0 +1,28 @@
+meta {
+  name: Public Chat Attachments - Get
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{baseUrl}}/v1/a/:slug/conversation/attachments/:attachment
+  body: none
+  auth: none
+}
+
+params:path {
+  slug: {{agentSlug}}
+  attachment: {{attachmentId}}
+}
+
+docs {
+  Show it.
+
+  Show a visitor a file they sent; it is served sandboxed, as the bytes are a
+  stranger's.
+
+  No sign-in needed.
+
+  `GET /api/v1/a/{slug}/conversation/attachments/{attachment}` (route
+  `internal.public-chat.attachments.show`)
+}

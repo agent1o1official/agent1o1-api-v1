@@ -1,0 +1,32 @@
+meta {
+  name: Pages - Get
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  Read one, with what stops it publishing.
+
+  A workspace's pages: list them, make one for a Playbook, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}` (route
+  `internal.pages.show`)
+}

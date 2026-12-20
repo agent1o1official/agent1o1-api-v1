@@ -1,0 +1,31 @@
+meta {
+  name: Workflow Builder Sessions - Get
+  type: http
+  seq: 57
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+docs {
+  Show a session with its draft and messages.
+
+  List, start, show, rename, archive and delete builder sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}`
+  (route `internal.workflow-builder-sessions.show`)
+}

@@ -1,0 +1,38 @@
+meta {
+  name: Billing Usage Insights - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/usage-insights
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~days: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it, for the last month by default.
+
+  Show where the credits went: by day, by kind of work, the workflows and
+  agents that spent most, and the models used.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Query fields:
+  - `days` — sometimes, integer, min:1, max:365
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/usage-insights` (route
+  `internal.billing.usage-insights`)
+}

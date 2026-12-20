@@ -1,0 +1,47 @@
+meta {
+  name: Orbit - List
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/orbit
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~kind: brief
+  ~task_id: {{taskId}}
+  ~search: example
+  ~per_page: 25
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List it.
+
+  Orbit: the finished work Orb made for a member, newest first, by kind or by
+  task, with the task each piece was made for.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Query fields:
+  - `kind` — sometimes,
+    in:brief,document,deck,sheet,image,dashboard,site,data,file
+  - `task_id` — sometimes, uuid
+  - `search` — sometimes, string, max:120
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/orbit` (route
+  `internal.orb.orbit.index`)
+}

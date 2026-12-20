@@ -1,0 +1,40 @@
+meta {
+  name: Subscription - Preview
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/subscription/preview
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~plan_id: {{planId}}
+  ~interval: monthly
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the prorated invoice a change would produce, or null when it can't be
+  previewed.
+
+  Preview plan changes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Query fields (from `PreviewPlanChangeRequest`):
+  - `plan_id` — required, uuid, exists:plans,id
+  - `interval` — required, in:monthly,quarterly,yearly,lifetime
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/subscription/preview` (route
+  `internal.billing.subscription.preview`)
+}

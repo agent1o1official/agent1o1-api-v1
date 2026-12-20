@@ -1,0 +1,38 @@
+meta {
+  name: Data - Delete
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/data
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~confirm: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Delete it.
+
+  Delete everything Orb holds about a member; they confirm by sending confirm:
+  true.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Query fields:
+  - `confirm` — required, accepted
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/data` (route
+  `internal.orb.data.destroy`)
+}

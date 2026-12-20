@@ -1,0 +1,43 @@
+meta {
+  name: Intelligence Calls - List
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/calls
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: example
+  ~provider: example
+  ~workspace_id: {{workspaceId}}
+  ~feature: example
+  ~limit: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List the latest, by status, provider, workspace or feature.
+
+  Show recent AI calls across the platform, and every step of one trace.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `status`
+  - `provider`
+  - `workspace_id`
+  - `feature`
+  - `limit` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/calls` (route
+  `super-admin.intelligence.calls`)
+}

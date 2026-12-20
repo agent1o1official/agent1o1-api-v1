@@ -1,0 +1,44 @@
+meta {
+  name: Draft
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/draft
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "change": "example",
+    "current": "example",
+    "model_catalog_id": "{{modelCatalogId}}"
+  }
+}
+
+docs {
+  Draft it.
+
+  Draft an agent from a description; nothing is saved until the member makes
+  it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `AgentInstructionsRequest`):
+  - `change` — nullable, string, max:2000
+  - `current` — nullable, string, max:50000
+  - `model_catalog_id` — nullable, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/draft` (route
+  `internal.agents.draft`)
+}

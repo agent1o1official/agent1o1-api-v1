@@ -1,0 +1,31 @@
+meta {
+  name: Discovery - Get
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/models/:providerModel
+  body: none
+  auth: bearer
+}
+
+params:path {
+  providerModel: {{saProviderModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  One staged model in full: its raw listing, the same model at other
+  providers, and the catalog entry it is (or would be) a route of.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/models/{providerModel}` (route
+  `super-admin.models.discovery.show`)
+}

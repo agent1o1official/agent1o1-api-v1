@@ -1,0 +1,43 @@
+meta {
+  name: Scores - List
+  type: http
+  seq: 61
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/scores
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~grade: pass
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List the scores, newest first, optionally of one grade.
+
+  How an agent's conversations went.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Query fields:
+  - `grade` — sometimes, in:pass,needs_review,needs_attention
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/scores` (route
+  `internal.agents.scores.index`)
+}

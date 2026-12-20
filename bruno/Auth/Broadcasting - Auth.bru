@@ -1,0 +1,23 @@
+meta {
+  name: Broadcasting - Auth
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/broadcasting/auth
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Authenticate the request for channel access.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  `POST /api/broadcasting/auth`
+}

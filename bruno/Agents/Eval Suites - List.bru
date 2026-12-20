@@ -1,0 +1,31 @@
+meta {
+  name: Eval Suites - List
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/eval-suites
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them.
+
+  An agent's eval suites.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/eval-suites` (route
+  `internal.agents.eval-suites.index`)
+}

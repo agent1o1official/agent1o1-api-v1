@@ -1,0 +1,32 @@
+meta {
+  name: Conversations - Get
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations/:conversation
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  conversation: {{agentConversationId}}
+}
+
+docs {
+  Read one.
+
+  Conversations with an agent: a member's own chats and tests, and every
+  conversation for those who manage agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/agents/{agent}/conversations/{conversation}`
+  (route `internal.agents.conversations.show`)
+}

@@ -1,0 +1,52 @@
+meta {
+  name: Plan Prices - Update
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/prices
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "prices": [],
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Change it.
+
+  Change what a plan costs new buyers.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `PlanPricesRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `prices` — required, array, min:1
+  - `prices.monthly` — sometimes, integer, min:0, max:10000000
+  - `prices.quarterly` — sometimes, integer, min:0, max:10000000
+  - `prices.yearly` — sometimes, integer, min:0, max:10000000
+  - `prices.lifetime` — sometimes, integer, min:0, max:10000000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/pricing/plans/{plan}/prices` (route
+  `super-admin.pricing.plans.prices.update`)
+}

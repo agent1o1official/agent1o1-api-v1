@@ -1,0 +1,47 @@
+meta {
+  name: Plans - Preview
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/preview
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "credits_monthly": 1,
+    "features": [],
+    "limits": {},
+    "prices": []
+  }
+}
+
+docs {
+  Preview it.
+
+  Preview what a plan change would do to its customers.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `credits_monthly` — sometimes, integer, min:0
+  - `limits` — sometimes, array
+  - `features` — sometimes, array
+  - `prices` — sometimes, array
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/plans/{plan}/preview` (route
+  `super-admin.pricing.plans.preview`)
+}

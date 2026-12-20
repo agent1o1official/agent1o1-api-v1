@@ -1,0 +1,42 @@
+meta {
+  name: Refresh
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/refresh
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "refresh_token": "example"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 || res.status === 201) {
+    const d = res.body.data ?? {};
+    if (d.two_factor_challenge) bru.setVar("superAdminChallenge", d.two_factor_challenge);
+    if (d.tokens?.access_token) bru.setVar("superAdminToken", d.tokens.access_token);
+  }
+}
+
+docs {
+  Refresh.
+
+  Trade a refresh token for a fresh pair.
+
+  No sign-in needed.
+
+  Body fields (from `TokenRefreshRequest`):
+  - `refresh_token` — required, string
+
+  Stores `superAdminToken` (or `superAdminChallenge` when a two-factor code is
+  needed next). The refresh token comes back as an httpOnly cookie, so keep
+  Bruno's cookie jar on.
+
+  `POST /api/super-admin/v1/auth/refresh` (route `super-admin.auth.refresh`)
+}

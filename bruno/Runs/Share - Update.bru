@@ -1,0 +1,48 @@
+meta {
+  name: Share - Update
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/share
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+body:json {
+  {
+    "expires_in_days": 1,
+    "show_branding": true,
+    "show_input": true,
+    "show_output": true,
+    "show_steps": true
+  }
+}
+
+docs {
+  Turn the link on or change what it shows.
+
+  See, turn on, change and take down a run's public link.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.share` permission.
+
+  Body fields (from `ShareRunRequest`):
+  - `show_input` — sometimes, boolean
+  - `show_output` — sometimes, boolean
+  - `show_steps` — sometimes, boolean
+  - `show_branding` — sometimes, boolean
+  - `expires_in_days` — sometimes, nullable, integer, in:1,7,30,90
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/runs/{run}/share` (route
+  `internal.runs.share.update`)
+}

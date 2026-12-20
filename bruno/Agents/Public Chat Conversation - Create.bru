@@ -1,0 +1,37 @@
+meta {
+  name: Public Chat Conversation - Create
+  type: http
+  seq: 49
+}
+
+post {
+  url: {{baseUrl}}/v1/a/:slug/conversation
+  body: json
+  auth: none
+}
+
+params:path {
+  slug: {{agentSlug}}
+}
+
+body:json {
+  {
+    "turnstile_token": "example"
+  }
+}
+
+docs {
+  Start one; nothing is stored until the first message.
+
+  Start a visitor's conversation on a chat page, and show it back to them.
+
+  No sign-in needed.
+
+  Body fields:
+  - `turnstile_token` — nullable, string, max:2048
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/a/{slug}/conversation` (route
+  `internal.public-chat.conversation.store`)
+}

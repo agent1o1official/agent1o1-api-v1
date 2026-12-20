@@ -1,0 +1,47 @@
+meta {
+  name: Conversations - List
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~source: example
+  ~archived: true
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them, latest first, optionally by how they started; archived ones only
+  when asked for.
+
+  Conversations with an agent: a member's own chats and tests, and every
+  conversation for those who manage agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` or `agent.manage` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `source`
+  - `archived` — boolean
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/conversations` (route
+  `internal.agents.conversations.index`)
+}

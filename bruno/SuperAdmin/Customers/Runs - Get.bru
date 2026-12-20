@@ -1,0 +1,31 @@
+meta {
+  name: Runs - Get
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/runs/:run
+  body: none
+  auth: bearer
+}
+
+params:path {
+  run: {{saRunId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one; the look is audited.
+
+  List and show any workspace's runs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/runs/{run}` (route `super-admin.runs.show`)
+}

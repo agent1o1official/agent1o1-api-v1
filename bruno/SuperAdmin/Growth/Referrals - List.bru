@@ -1,0 +1,39 @@
+meta {
+  name: Referrals - List
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: example
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first, by status when asked.
+
+  List who joined through links, show one, rule one out, or overrule a
+  rejection.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `status`
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals` (route `super-admin.referrals.index`)
+}

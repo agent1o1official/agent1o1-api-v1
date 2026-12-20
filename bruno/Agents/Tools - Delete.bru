@@ -1,0 +1,31 @@
+meta {
+  name: Tools - Delete
+  type: http
+  seq: 69
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/tools/:tool
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  tool: {{agentToolId}}
+}
+
+docs {
+  Remove a tool.
+
+  The tools on an agent's draft: app steps, Playbooks, knowledge, skills and
+  sub-agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}/tools/{tool}` (route
+  `internal.agents.tools.destroy`)
+}

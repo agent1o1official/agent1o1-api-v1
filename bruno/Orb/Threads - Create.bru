@@ -1,0 +1,57 @@
+meta {
+  name: Threads - Create
+  type: http
+  seq: 56
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/threads
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "title": "Example Title"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.thread?.id;
+    if (id) {
+      bru.setVar("threadId", id);
+    }
+  }
+}
+
+docs {
+  Start a topic, or a private chat that leaves nothing behind and is forgotten
+  after a day.
+
+  List a member's main thread and topics, start a topic, change one, and
+  delete a topic.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `StoreTopicRequest`):
+  - `private` — sometimes, boolean
+  - `title` — required_unless:private,true,1, nullable, string, max:255
+  - `notes` — nullable, string, max:5000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `threadId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/threads` (route
+  `internal.orb.threads.store`)
+}

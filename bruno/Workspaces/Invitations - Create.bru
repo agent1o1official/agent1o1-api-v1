@@ -1,0 +1,52 @@
+meta {
+  name: Invitations - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/invitations
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "email": "user@example.com",
+    "role": "owner"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.invitation?.id;
+    if (id) {
+      bru.setVar("invitationId", id);
+    }
+  }
+}
+
+docs {
+  Invite someone by email.
+
+  Send and withdraw invitations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `member.invite` permission.
+
+  Body fields (from `InviteMemberRequest`):
+  - `email` — required, email, max:255
+  - `role` — required, in:owner,admin,editor,member,viewer
+
+  Stores the new record's ID as `invitationId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/invitations` (route
+  `internal.workspaces.invitations.store`)
+}

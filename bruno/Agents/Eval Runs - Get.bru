@@ -1,0 +1,32 @@
+meta {
+  name: Eval Runs - Get
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-runs/:run
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{agentEvalRunId}}
+}
+
+docs {
+  Read one with each case's result.
+
+  Runs of an eval suite: list them, start one against the published version or
+  the draft, and read one's results.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agent-eval-runs/{run}` (route
+  `internal.agents.eval-runs.show`)
+}

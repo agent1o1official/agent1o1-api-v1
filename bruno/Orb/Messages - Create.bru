@@ -1,0 +1,61 @@
+meta {
+  name: Messages - Create
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/messages
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "text": "Hello"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.message?.id;
+    if (id) {
+      bru.setVar("messageId", id);
+    }
+  }
+}
+
+docs {
+  Send it.
+
+  Send Orb a message from the app; the answer streams on `orb.{user}`.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `SendMessageRequest`):
+  - `text` — required_without_all:files,attachments, nullable, string,
+    max:20000
+  - `topic_id` — nullable, uuid
+  - `attachments` — nullable, array, max:10
+  - `attachments.*` — uuid, distinct
+  - `files` — nullable, array, max:10
+  - `files.*` — file,
+    mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md,markdown,json,xml,yaml,yml,html,htm,docx,xlsx,xls,pptx,odt,ods,
+    max:25600
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `messageId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/messages` (route
+  `internal.orb.messages.store`)
+}

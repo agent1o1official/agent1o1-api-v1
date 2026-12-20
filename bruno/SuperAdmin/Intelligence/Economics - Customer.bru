@@ -1,0 +1,39 @@
+meta {
+  name: Economics - Customer
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/economics/customers/:workspace
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it, for the last month by default.
+
+  Show one customer's economics in detail.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/economics/customers/{workspace}`
+  (route `super-admin.intelligence.economics.customer`)
+}

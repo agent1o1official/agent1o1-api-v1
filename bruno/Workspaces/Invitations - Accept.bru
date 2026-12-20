@@ -1,0 +1,33 @@
+meta {
+  name: Invitations - Accept
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/invitations/accept
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "token": "example"
+  }
+}
+
+docs {
+  Accept the invitation the token belongs to.
+
+  Join workspaces from invitation links.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `AcceptInvitationRequest`):
+  - `token` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/invitations/accept` (route
+  `internal.workspaces.invitations.accept`)
+}

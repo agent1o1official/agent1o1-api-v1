@@ -1,0 +1,60 @@
+meta {
+  name: Discovery Saved Filters - Create
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/saved-filters
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "filters": [],
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `SaveFilterRequest`):
+  - `name` — required, string, min:2, max:80
+  - `filters` — required, array
+  - `filters.provider` — sometimes, array, max:50
+  - `filters.provider.*` — string, max:60
+  - `filters.brand` — sometimes, array, max:50
+  - `filters.brand.*` — string, max:60
+  - `filters.kind` — sometimes, array
+  - `filters.kind.*` — in:chat,embedding,image,audio,moderation,other,all
+  - `filters.status` — sometimes,
+    in:available,new,linked,ignored,missing,all
+  - `filters.q` — sometimes, nullable, string, max:120
+  - `filters.tool_use` — sometimes, nullable, boolean
+  - `filters.vision` — sometimes, nullable, boolean
+  - `filters.reasoning` — sometimes, nullable, boolean
+  - `filters.free` — sometimes, nullable, boolean
+  - `filters.min_context` — sometimes, nullable, integer, min:0
+  - `filters.max_input_price` — sometimes, nullable, numeric, min:0
+  - `filters.max_output_price` — sometimes, nullable, numeric, min:0
+  - `filters.canonical_key` — sometimes, nullable, string, max:255
+  - `filters.sort` — sometimes,
+    in:name,newest,context,input_price,output_price,provider
+  - `filters.direction` — sometimes, in:asc,desc
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/saved-filters` (route
+  `super-admin.models.discovery.saved-filters.store`)
+}

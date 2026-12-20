@@ -1,0 +1,35 @@
+meta {
+  name: AI Providers - Connect
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/ai-providers/:provider/connect
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  provider: {{aiProvider}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Start: get the provider's sign-in page.
+
+  Connect an AI provider in one click.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `ai-credential.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/ai-providers/{provider}/connect` (route
+  `internal.ai-providers.connect`)
+}

@@ -1,0 +1,70 @@
+meta {
+  name: Changelog - Update
+  type: http
+  seq: 26
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry
+  body: json
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "body": "Hello",
+    "slug": "example-slug",
+    "summary": "Example text",
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Change one.
+
+  List, show, write and delete changelog entries.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ChangelogEntryRequest`):
+  - `slug` — required, string, max:120, alpha_dash, unique
+  - `version` — sometimes, nullable, string, max:40
+  - `title` — required, string, max:160
+  - `summary` — required, string, max:500
+  - `body` — required, string, max:50000
+  - `cover_image_url` — sometimes, nullable, url:https, max:2048
+  - `category` — sometimes,
+    in:feature,improvement,fix,announcement,breaking,deprecation,security
+  - `visibility` — sometimes, in:public,authenticated
+  - `is_pinned` — sometimes, boolean
+  - `is_major` — sometimes, boolean
+  - `areas` — sometimes, nullable, array
+  - `areas.*` —
+    in:orb,agents,workflows,pages,templates,integrations,channels,billing,workspace,api,mobile
+  - `audience` — sometimes, nullable,
+    array:plans,roles,workspace_ids,user_ids,inactive_days
+  - `audience.plans` — sometimes, array
+  - `audience.plans.*` — string, exists
+  - `audience.roles` — sometimes, in:owners,all
+  - `audience.workspace_ids` — sometimes, array, max:1000
+  - `audience.workspace_ids.*` — uuid
+  - `audience.user_ids` — sometimes, array, max:1000
+  - `audience.user_ids.*` — uuid
+  - `audience.inactive_days` — sometimes, nullable, integer, min:1, max:3650
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/changelog/{entry}` (route
+  `super-admin.changelog.update`)
+}

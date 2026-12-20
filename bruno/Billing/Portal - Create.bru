@@ -1,0 +1,34 @@
+meta {
+  name: Portal - Create
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/portal
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Get a one-time link to the portal.
+
+  Open the gateway's billing portal.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/billing/portal` (route
+  `internal.billing.portal.store`)
+}

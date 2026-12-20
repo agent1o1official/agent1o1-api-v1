@@ -1,0 +1,31 @@
+meta {
+  name: Model Preferences - Delete
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/model-preferences/:modelCatalogId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  modelCatalogId: {{modelCatalogId}}
+}
+
+docs {
+  Go back to Automatic.
+
+  Choose where a workspace's calls to one model run.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.update` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/model-preferences/{modelCatalogId}`
+  (route `internal.model-preferences.destroy`)
+}

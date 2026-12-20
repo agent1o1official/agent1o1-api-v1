@@ -1,0 +1,47 @@
+meta {
+  name: Subscription Cancellation - Accept
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/subscription/cancellation/accept-offer
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "offer": "discount",
+    "reason": "too_expensive"
+  }
+}
+
+docs {
+  Accept the discount or help offered instead of cancelling.
+
+  Take offers made to keep cancelling subscribers.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `AcceptCancellationOfferRequest`):
+  - `offer` — required, in:discount,downgrade,help
+  - `reason` — required,
+    in:too_expensive,not_using_enough,missing_feature,too_hard,switching_tool,project_ended,other
+  - `comment` — sometimes, nullable, string, max:2000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/billing/subscription/cancellation/accept-offer`
+  (route `internal.billing.subscription.cancellation.accept`)
+}

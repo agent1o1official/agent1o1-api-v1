@@ -1,0 +1,35 @@
+meta {
+  name: Tasks - Hand Back
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/hand-back
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Hand it back.
+
+  Give a handed-over customer back to the agent, closing the task.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/tasks/{task}/hand-back` (route
+  `internal.orb.tasks.hand-back`)
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Knowledge Base - Document
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/document
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~source: example
+  ~collection: example
+  ~private: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Read a document back as text.
+
+  Read or remove a whole knowledge base document.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields (from `KnowledgeDocumentRequest`):
+  - `source` — required, string, max:255
+  - `collection` — nullable, string, max:255
+  - `private` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/knowledge-base/document` (route
+  `internal.knowledge-base.document`)
+}

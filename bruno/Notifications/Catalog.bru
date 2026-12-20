@@ -1,0 +1,24 @@
+meta {
+  name: Catalog
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/v1/notifications/catalog
+  body: none
+  auth: inherit
+}
+
+docs {
+  List the categories and their events.
+
+  Show every kind of notification, so the frontend can build its settings page
+  and bell.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/notifications/catalog` (route `internal.notifications.catalog`)
+}

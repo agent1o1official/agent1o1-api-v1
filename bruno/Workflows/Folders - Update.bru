@@ -1,0 +1,45 @@
+meta {
+  name: Folders - Update
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/folders/:folder
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  folder: {{folderId}}
+}
+
+body:json {
+  {
+    "color": "#336699",
+    "name": "Example Name",
+    "parent_id": "{{parentId}}",
+    "position": 1
+  }
+}
+
+docs {
+  Change one.
+
+  List, create, change and delete a workspace's folders of workflows or
+  agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateFolderRequest`):
+  - `name` — sometimes, string, max:255
+  - `color` — sometimes, nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+  - `parent_id` — sometimes, nullable, uuid, different:folder, exists
+  - `position` — sometimes, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/folders/{folder}` (route
+  `internal.folders.update`)
+}

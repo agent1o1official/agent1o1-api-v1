@@ -1,0 +1,32 @@
+meta {
+  name: Changelog - Delete
+  type: http
+  seq: 27
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry
+  body: none
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete one.
+
+  List, show, write and delete changelog entries.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/changelog/{entry}` (route
+  `super-admin.changelog.destroy`)
+}

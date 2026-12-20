@@ -1,0 +1,56 @@
+meta {
+  name: Conversation Messages - Create
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations/:conversation/messages
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  conversation: {{agentConversationId}}
+}
+
+body:json {
+  {
+    "text": "Hello"
+  }
+}
+
+docs {
+  Send it, with files, a skill picked for it, or in place of an earlier
+  message.
+
+  Send a message in one of the member's own agent conversations; the answer
+  streams on the session's channel.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` permission.
+
+  Body fields (from `SendAgentMessageRequest`):
+  - `text` — required_without_all:files,attachments, nullable, string,
+    max:20000
+  - `skill_id` — nullable, uuid
+  - `replaces_message_id` — nullable, uuid
+  - `attachments` — nullable, array, max:10
+  - `attachments.*` — uuid, distinct
+  - `files` — nullable, array, max:10
+  - `files.*` — file,
+    mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md,markdown,json,xml,yaml,yml,html,htm,docx,xlsx,xls,pptx,odt,ods,
+    max:25600
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/agents/{agent}/conversations/{conversation}/messages`
+  (route `internal.agents.conversations.messages.store`)
+}

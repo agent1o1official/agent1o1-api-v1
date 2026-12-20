@@ -1,0 +1,51 @@
+meta {
+  name: Plan Grants - Create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/plan-grants
+  body: json
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "expires_at": "2027-01-04T09:00:00Z",
+    "plan_id": "{{planId}}",
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Comp plan time.
+
+  List, comp and withdraw a workspace's plan time.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `PlanGrantRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `plan_id` — required, uuid, exists
+  - `expires_at` — required, date, after:now
+  - `source` — nullable, in:manual,promo
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/billing/workspaces/{workspace}/plan-grants` (route
+  `super-admin.billing.plan-grants.store`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Nodes - Delete
+  type: http
+  seq: 20
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes/:node
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  node: {{nodeId}}
+}
+
+docs {
+  Delete one.
+
+  Manage a workspace's custom nodes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `node.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/nodes/{node}` (route
+  `internal.nodes.destroy`)
+}

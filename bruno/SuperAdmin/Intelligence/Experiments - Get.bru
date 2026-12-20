@@ -1,0 +1,32 @@
+meta {
+  name: Experiments - Get
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/experiments/:experiment
+  body: none
+  auth: bearer
+}
+
+params:path {
+  experiment: {{saExperimentId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one with how each variant is doing.
+
+  List, show with results and create experiments.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/experiments/{experiment}` (route
+  `super-admin.intelligence.experiments.show`)
+}

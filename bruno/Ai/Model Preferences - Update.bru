@@ -1,0 +1,45 @@
+meta {
+  name: Model Preferences - Update
+  type: http
+  seq: 16
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/model-preferences/:modelCatalogId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  modelCatalogId: {{modelCatalogId}}
+}
+
+body:json {
+  {
+    "source": "example"
+  }
+}
+
+docs {
+  Pick a source; it must be offered and available right now, and Automatic
+  clears the choice.
+
+  Choose where a workspace's calls to one model run.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.update` permission.
+
+  Body fields (from `UpdateModelPreferenceRequest`):
+  - `source` — required, string, max:80
+  - `strict` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/model-preferences/{modelCatalogId}`
+  (route `internal.model-preferences.update`)
+}

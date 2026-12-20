@@ -1,0 +1,47 @@
+meta {
+  name: Approvals - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/approvals
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: pending
+  ~source: workflow_step
+  ~run_id: {{runId}}
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, pending by default and oldest first, since the longest-blocked
+  work is the one to unblock.
+
+  List and show a workspace's approvals.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Query fields (from `IndexApprovalsRequest`):
+  - `status` — nullable, in:pending,approved,rejected,expired,withdrawn
+  - `source` — nullable, in:workflow_step,agent_action,orb_action
+  - `run_id` — nullable, uuid
+  - `per_page` — nullable, integer, min:1, max:100
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/approvals` (route
+  `internal.approvals.index`)
+}

@@ -1,0 +1,33 @@
+meta {
+  name: Channel Settings - Get
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/channel-settings/:channel
+  body: none
+  auth: bearer
+}
+
+params:path {
+  channel: {{saChannelSettingChannel}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one with its status history.
+
+  List channels with their status and use, show one with its history, and
+  switch one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/channel-settings/{channel}` (route
+  `super-admin.system.channel-settings.show`)
+}

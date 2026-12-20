@@ -1,0 +1,32 @@
+meta {
+  name: Broadcasts - Get
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign
+  body: none
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List, show, write and delete broadcast campaigns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/broadcasts/{campaign}` (route
+  `super-admin.broadcasts.show`)
+}

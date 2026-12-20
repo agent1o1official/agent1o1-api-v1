@@ -1,0 +1,39 @@
+meta {
+  name: Memories - List
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/memories
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~search: example
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them, newest first, matching a search when given.
+
+  List, add, correct and forget what an agent has remembered across its
+  conversations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `search`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/memories` (route
+  `internal.agents.memories.index`)
+}

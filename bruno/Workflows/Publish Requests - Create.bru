@@ -1,0 +1,51 @@
+meta {
+  name: Publish Requests - Create
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/publish-requests
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "notes": "Example text"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.publish_request?.id;
+    if (id) {
+      bru.setVar("publishRequestId", id);
+    }
+  }
+}
+
+docs {
+  Ask for a review of the draft.
+
+  List, show and ask for reviews of a workflow's changes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.publish` permission.
+
+  Body fields (from `PublishRequestRequest`):
+  - `notes` — nullable, string, max:1000
+
+  Stores the new record's ID as `publishRequestId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/publish-requests`
+  (route `internal.workflows.publish-requests.store`)
+}

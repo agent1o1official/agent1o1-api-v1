@@ -1,0 +1,33 @@
+meta {
+  name: Generations - Get
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/generations/:generation
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  generation: {{pageGenerationId}}
+}
+
+docs {
+  Read one.
+
+  Ask AI to design or rework a page; the builder hears page.generation on the
+  page's channel, or reads the generation, when it's done.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/generations/{generation}`
+  (route `internal.pages.generations.show`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Spend Controls - Get
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/spend-controls
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them.
+
+  Show and change the platform spend guard rails.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/spend-controls` (route
+  `super-admin.intelligence.spend-controls.show`)
+}

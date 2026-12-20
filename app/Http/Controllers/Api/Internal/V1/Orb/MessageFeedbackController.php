@@ -63,6 +63,6 @@ final class MessageFeedbackController extends Controller
     private function authorizeMessage(Workspace $workspace, Message $message, User $user): void
     {
         Gate::authorize('perform', [$workspace, Permission::AssistantUse]);
-        abort_if($message->thread->workspace_id !== $workspace->id || $message->thread->user_id !== $user->id || $message->role !== MessageRole::Orb, 404);
+        abort_if($message->thread->workspace_id !== $workspace->id || $message->thread->user_id !== $user->id || $message->thread->hasExpired() || $message->role !== MessageRole::Orb, 404);
     }
 }

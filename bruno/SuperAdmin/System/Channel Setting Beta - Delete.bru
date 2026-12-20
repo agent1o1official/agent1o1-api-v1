@@ -1,0 +1,34 @@
+meta {
+  name: Channel Setting Beta - Delete
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/system/channel-settings/:channel/beta-workspaces/:workspace
+  body: none
+  auth: bearer
+}
+
+params:path {
+  channel: {{saChannelSettingChannel}}
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Remove one.
+
+  List, add and remove the workspaces in a channel's beta.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE
+  /api/super-admin/v1/system/channel-settings/{channel}/beta-workspaces/{workspace}`
+  (route `super-admin.system.channel-settings.beta.destroy`)
+}

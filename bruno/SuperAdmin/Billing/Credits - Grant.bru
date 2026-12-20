@@ -1,0 +1,49 @@
+meta {
+  name: Credits - Grant
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/credits/grant
+  body: json
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "credits": 1,
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Give credits.
+
+  List, give and take back a workspace's credits.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `GrantCreditsRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `credits` — required, integer, min:1, max:100000
+  - `expires_at` — nullable, date, after:now
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/billing/workspaces/{workspace}/credits/grant`
+  (route `super-admin.billing.credits.grant`)
+}

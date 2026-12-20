@@ -1,0 +1,27 @@
+meta {
+  name: Preview
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/artifacts/:artifact/preview
+  body: none
+  auth: none
+}
+
+params:path {
+  artifact: {{artifactId}}
+}
+
+docs {
+  Show it.
+
+  Show a version in the browser from a short-lived signed link, sandboxed: an
+  uploaded or made HTML page can't run scripts as this site.
+
+  No sign-in needed.
+
+  `GET /api/v1/artifacts/{artifact}/preview` (route
+  `internal.artifacts.preview`)
+}

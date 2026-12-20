@@ -1,0 +1,23 @@
+meta {
+  name: Sessions - List
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{baseUrl}}/v1/auth/sessions
+  body: none
+  auth: inherit
+}
+
+docs {
+  List the sessions that are still signed in, newest first.
+
+  Show and end the signed-in user's sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/auth/sessions` (route `internal.auth.sessions.index`)
+}

@@ -1,0 +1,43 @@
+meta {
+  name: Workflow Builder Sessions - Update
+  type: http
+  seq: 59
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "status": "active",
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Rename, archive or unarchive it; unarchiving a promoted session keeps it
+  promoted.
+
+  List, start, show, rename, archive and delete builder sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `UpdateBuilderSessionRequest`):
+  - `title` — sometimes, required, string, max:255
+  - `status` — sometimes, required, in:active,archived
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}`
+  (route `internal.workflow-builder-sessions.update`)
+}

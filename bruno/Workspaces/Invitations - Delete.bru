@@ -1,0 +1,31 @@
+meta {
+  name: Invitations - Delete
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/invitations/:invitation
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  invitation: {{invitationId}}
+}
+
+docs {
+  Withdraw an invitation.
+
+  Send and withdraw invitations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `member.invite` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/invitations/{invitation}` (route
+  `internal.workspaces.invitations.destroy`)
+}

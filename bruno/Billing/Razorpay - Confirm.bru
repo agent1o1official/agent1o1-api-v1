@@ -1,0 +1,47 @@
+meta {
+  name: Razorpay - Confirm
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/razorpay/confirm
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "razorpay_payment_id": "{{razorpayPaymentId}}",
+    "razorpay_signature": "example"
+  }
+}
+
+docs {
+  Confirm a subscription or one-time order payment.
+
+  Settle Razorpay checkouts as soon as the modal reports success.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `ConfirmRazorpayRequest`):
+  - `razorpay_subscription_id` — required_without:razorpay_order_id,
+    prohibits:razorpay_order_id, string
+  - `razorpay_order_id` — required_without:razorpay_subscription_id, string
+  - `razorpay_payment_id` — required, string
+  - `razorpay_signature` — required, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/billing/razorpay/confirm` (route
+  `internal.billing.razorpay.confirm`)
+}

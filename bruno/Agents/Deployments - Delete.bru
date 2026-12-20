@@ -1,0 +1,30 @@
+meta {
+  name: Deployments - Delete
+  type: http
+  seq: 20
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-deployments/:deployment
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  deployment: {{agentDeploymentId}}
+}
+
+docs {
+  Take the agent off the channel account.
+
+  Where an agent answers customers: put it on a channel account, change its
+  limits or pause it, and take it off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agent-deployments/{deployment}`
+  (route `internal.agents.deployments.destroy`)
+}

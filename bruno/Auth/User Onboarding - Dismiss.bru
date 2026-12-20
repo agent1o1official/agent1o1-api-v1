@@ -1,0 +1,28 @@
+meta {
+  name: User Onboarding - Dismiss
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/v1/user/dismiss-onboarding
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Hide it.
+
+  Show a member's onboarding, and hide it without finishing.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/user/dismiss-onboarding` (route
+  `internal.user.onboarding.dismiss`)
+}

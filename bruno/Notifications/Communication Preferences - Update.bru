@@ -1,0 +1,33 @@
+meta {
+  name: Communication Preferences - Update
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{baseUrl}}/v1/communication-preferences
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "marketing": true
+  }
+}
+
+docs {
+  Save the choice.
+
+  Show and change whether the signed-in user gets marketing messages at all.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateCommunicationPreferencesRequest`):
+  - `marketing` — required, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/communication-preferences` (route
+  `internal.communication-preferences.update`)
+}

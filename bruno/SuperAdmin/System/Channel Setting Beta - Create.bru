@@ -1,0 +1,41 @@
+meta {
+  name: Channel Setting Beta - Create
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/channel-settings/:channel/beta-workspaces
+  body: json
+  auth: bearer
+}
+
+params:path {
+  channel: {{saChannelSettingChannel}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "workspace_id": "{{workspaceId}}"
+  }
+}
+
+docs {
+  Add one.
+
+  List, add and remove the workspaces in a channel's beta.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `workspace_id` — required, uuid, exists:workspaces,id
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/system/channel-settings/{channel}/beta-workspaces`
+  (route `super-admin.system.channel-settings.beta.store`)
+}

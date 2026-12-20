@@ -1,0 +1,33 @@
+meta {
+  name: Changelog - List
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/changelog
+  body: none
+  auth: none
+}
+
+params:query {
+  ~per_page: 1
+  ~page: 1
+}
+
+docs {
+  List the entries, newest first.
+
+  Show the changelog: to visitors the public entries, to members also theirs.
+
+  No sign-in needed.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `per_page` — integer
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/changelog` (route `internal.changelog.index`)
+}

@@ -1,0 +1,40 @@
+meta {
+  name: Phone Link - Start
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/phone-link
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "phone": "+15555550100"
+  }
+}
+
+docs {
+  Text a code.
+
+  Link the member's own mobile number, so they can text the workspace's
+  number: ask for a code, then confirm it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Body fields:
+  - `phone` — required, string, max:32
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/phone-link` (route
+  `internal.channels.phone-link.start`)
+}

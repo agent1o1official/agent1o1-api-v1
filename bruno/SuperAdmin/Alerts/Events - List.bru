@@ -1,0 +1,39 @@
+meta {
+  name: Events - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/alerts/events
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: open
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first, open ones by default.
+
+  List alert events, show one, and acknowledge or resolve one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `status` — nullable, in:open,acknowledged,resolved,active,all
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/alerts/events` (route
+  `super-admin.alerts.events.index`)
+}

@@ -1,0 +1,45 @@
+meta {
+  name: Eval Suites - Create
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/eval-suites
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Make one.
+
+  An agent's eval suites.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `EvalSuiteRequest`):
+  - `name` — required, string, max:255
+  - `description` — sometimes, nullable, string, max:2000
+  - `run_on_publish` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/eval-suites` (route
+  `internal.agents.eval-suites.store`)
+}

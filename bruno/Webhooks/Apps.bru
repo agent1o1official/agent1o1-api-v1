@@ -1,0 +1,34 @@
+meta {
+  name: Apps
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/hooks/apps/:provider
+  body: json
+  auth: none
+}
+
+params:path {
+  provider: {{appProvider}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Take the delivery.
+
+  Take the events a provider pushes for every connected account at once.
+
+  It verifies the request, answers a handshake, stores each event once and
+  queues its routing, then answers at once, since providers give a few seconds
+  and retry when we are slow.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  `POST /api/hooks/apps/{provider}` (route `hooks.apps`)
+}

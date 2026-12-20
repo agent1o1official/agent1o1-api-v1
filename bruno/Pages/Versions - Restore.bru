@@ -1,0 +1,37 @@
+meta {
+  name: Versions - Restore
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/versions/:version/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  version: {{pageVersionNumber}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Restore it, saving the current draft first.
+
+  Put a saved version back as a page's draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/pages/{page}/versions/{version}/restore`
+  (route `internal.pages.versions.restore`)
+}

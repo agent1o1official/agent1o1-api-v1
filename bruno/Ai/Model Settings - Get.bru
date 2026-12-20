@@ -1,0 +1,30 @@
+meta {
+  name: Model Settings - Get
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/model-settings
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the settings.
+
+  Show and change which models a workspace offers, and its default.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/model-settings` (route
+  `internal.model-settings.show`)
+}

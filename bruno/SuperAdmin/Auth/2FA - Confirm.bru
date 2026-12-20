@@ -1,0 +1,37 @@
+meta {
+  name: 2FA - Confirm
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/2fa/confirm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+docs {
+  Confirm setup.
+
+  Set up two-factor sign-in: start it, then confirm it with a code.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `TwoFactorCodeRequest`):
+  - `code` — required, string, max:16
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/auth/2fa/confirm` (route
+  `super-admin.auth.2fa.confirm`)
+}

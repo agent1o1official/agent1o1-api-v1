@@ -1,0 +1,35 @@
+meta {
+  name: Overview
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/overview
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show the headline revenue figures.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/revenue/overview` (route
+  `super-admin.revenue.overview`)
+}

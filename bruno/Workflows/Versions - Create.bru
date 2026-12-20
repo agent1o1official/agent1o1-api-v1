@@ -1,0 +1,40 @@
+meta {
+  name: Versions - Create
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/versions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "notes": "Example text"
+  }
+}
+
+docs {
+  Publish the draft as the next version.
+
+  List, show and publish a workflow's versions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.publish` permission.
+
+  Body fields (from `PublishWorkflowRequest`):
+  - `notes` — nullable, string, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/versions` (route
+  `internal.workflows.versions.store`)
+}

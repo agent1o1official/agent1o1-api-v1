@@ -1,0 +1,32 @@
+meta {
+  name: Trust - List
+  type: http
+  seq: 70
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/trust
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them.
+
+  List the tools an agent runs without asking and the ones it has earned trust
+  on, trust one, or make one ask again.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/trust` (route
+  `internal.agents.trust.index`)
+}

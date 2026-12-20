@@ -1,0 +1,41 @@
+meta {
+  name: Archive
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/notifications/archive
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "ids": []
+  }
+}
+
+docs {
+  Archive the chosen notifications, marking them read.
+
+  Archive notifications, and bring them back.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `NotificationSelectionRequest`):
+  - `ids` — required_without:all, array, max:500
+  - `ids.*` — uuid
+  - `all` — sometimes, boolean
+  - `category` — sometimes,
+    in:workspace,runs,triggers,connections,agents,billing,assistant,referrals,security,product_updates
+  - `workspace_id` — sometimes, uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/notifications/archive` (route
+  `internal.notifications.archive`)
+}

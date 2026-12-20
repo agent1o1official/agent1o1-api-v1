@@ -1,0 +1,41 @@
+meta {
+  name: Inbox Labels - Update
+  type: http
+  seq: 10
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/inbox/labels/:label
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  label: {{labelId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Change one, in the mailbox too when its name changes.
+
+  Add, change and remove the labels Orb files the member's mail under; mail
+  already filed keeps them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (read in the controller, not validated by a form request):
+  - `name`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/inbox/labels/{label}` (route
+  `internal.orb.inbox.labels.update`)
+}

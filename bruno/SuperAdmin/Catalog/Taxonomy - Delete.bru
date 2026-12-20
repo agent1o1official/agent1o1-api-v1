@@ -1,0 +1,40 @@
+meta {
+  name: Taxonomy - Delete
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/catalog/taxonomy/:kind/:id
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  kind: functions
+  id: {{saTaxonomyId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Remove one no app uses.
+
+  List, add, change and remove the functions and vendors apps are filed under.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/catalog/taxonomy/{kind}/{id}` (route
+  `super-admin.catalog.taxonomy.destroy`)
+}

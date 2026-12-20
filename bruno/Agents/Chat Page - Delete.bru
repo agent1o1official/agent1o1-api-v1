@@ -1,0 +1,30 @@
+meta {
+  name: Chat Page - Delete
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/chat-page
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Take it down, with its conversations.
+
+  Give an agent a public chat page, change its link and settings, or take it
+  down.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}/chat-page` (route
+  `internal.agents.chat-page.destroy`)
+}

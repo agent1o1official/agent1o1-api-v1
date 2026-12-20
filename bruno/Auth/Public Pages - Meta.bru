@@ -1,0 +1,28 @@
+meta {
+  name: Public Pages - Meta
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/v1/p/:token/meta
+  body: none
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+}
+
+docs {
+  Show it.
+
+  A page's link card, for the server that renders its HTML head; answers for a
+  password page too, with what its owner chose to show.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/p/{token}/meta` (route `internal.public-pages.meta`)
+}

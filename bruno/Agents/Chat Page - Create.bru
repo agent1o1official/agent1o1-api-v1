@@ -1,0 +1,72 @@
+meta {
+  name: Chat Page - Create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/chat-page
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "allow_actions": "example",
+    "allow_attachments": "example",
+    "daily_message_limit": 1,
+    "fallback_message": "example",
+    "greeting": "example",
+    "monthly_credit_limit": 1,
+    "password": "change-me-please",
+    "show_branding": "example",
+    "slug": "example-slug",
+    "status": "active",
+    "title": "Example Title"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.page?.id;
+    if (id) {
+      bru.setVar("pageId", id);
+    }
+  }
+}
+
+docs {
+  Put the agent on a page of its own.
+
+  Give an agent a public chat page, change its link and settings, or take it
+  down.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ChatPageRequest`):
+  - `slug` — sometimes, string,
+    regex:/^[a-z0-9](?:[a-z0-9]|-(?!-)){1,62}[a-z0-9]$/,
+    not_in:admin,api,app,help,login,new,settings,signup,support, unique
+  - `title` — sometimes, nullable, string, max:120
+  - `greeting` — sometimes, nullable, string, max:500
+  - `password` — sometimes, nullable, string, min:4, max:72
+  - `allow_actions` — sometimes, boolean:strict
+  - `allow_attachments` — sometimes, boolean:strict
+  - `daily_message_limit` — sometimes, nullable, integer, min:1, max:500
+  - `show_branding` — sometimes, boolean:strict
+  - `status` — sometimes, in:active,paused
+  - `monthly_credit_limit` — sometimes, nullable, integer, min:1
+  - `fallback_message` — sometimes, nullable, string, max:1000
+
+  Stores the new record's ID as `pageId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/chat-page` (route
+  `internal.agents.chat-page.store`)
+}

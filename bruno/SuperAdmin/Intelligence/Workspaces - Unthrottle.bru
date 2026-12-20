@@ -1,0 +1,39 @@
+meta {
+  name: Workspaces - Unthrottle
+  type: http
+  seq: 30
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/intelligence/workspaces/:workspace/throttle
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Resume it.
+
+  Pause or resume one workspace's AI use.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/super-admin/v1/intelligence/workspaces/{workspace}/throttle`
+  (route `super-admin.intelligence.workspaces.unthrottle`)
+}

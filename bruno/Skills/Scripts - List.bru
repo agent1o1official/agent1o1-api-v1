@@ -1,0 +1,31 @@
+meta {
+  name: Scripts - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/scripts
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+docs {
+  List the scripts.
+
+  List, add, change and remove a skill's helper scripts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/skills/{skill}/scripts` (route
+  `internal.skills.scripts.index`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Run Node Runs - List
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/runs/:run/node-runs
+  body: none
+  auth: bearer
+}
+
+params:path {
+  run: {{saRunId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  Show a run's steps, without their inputs and outputs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/runs/{run}/node-runs` (route
+  `super-admin.runs.node-runs`)
+}

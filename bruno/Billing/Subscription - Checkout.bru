@@ -1,0 +1,47 @@
+meta {
+  name: Subscription - Checkout
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/subscription/checkout
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "interval": "monthly",
+    "plan_id": "{{planId}}"
+  }
+}
+
+docs {
+  Open a checkout, a subscription or, for the lifetime interval, one payment:
+  a page to redirect to, or Razorpay modal options.
+
+  Start plan checkouts, or change the plan of a live subscription in place.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `CheckoutSubscriptionRequest`):
+  - `plan_id` — required, uuid, exists:plans,id
+  - `interval` — required, in:monthly,quarterly,yearly,lifetime
+  - `gateway` — sometimes, nullable, in:stripe,razorpay
+  - `return_to` — sometimes, nullable, in:onboarding
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/billing/subscription/checkout` (route
+  `internal.billing.subscription.checkout`)
+}

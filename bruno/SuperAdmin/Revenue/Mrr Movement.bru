@@ -1,0 +1,35 @@
+meta {
+  name: Mrr Movement
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/mrr-movement
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show how monthly recurring revenue moved over a window.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/revenue/mrr-movement` (route
+  `super-admin.revenue.mrr-movement`)
+}

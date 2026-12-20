@@ -1,0 +1,33 @@
+meta {
+  name: Versions - Get
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/versions/:version
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  version: {{pageVersionNumber}}
+}
+
+docs {
+  Read one.
+
+  A page's saved versions: list them, save the draft as one, and read one by
+  its number.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/versions/{version}` (route
+  `internal.pages.versions.show`)
+}

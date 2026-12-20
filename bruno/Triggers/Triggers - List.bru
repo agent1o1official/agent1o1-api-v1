@@ -1,0 +1,46 @@
+meta {
+  name: Triggers - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~target_type: example
+  ~target_id: {{targetId}}
+  ~per_page: 1
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, newest first, with each one's last event and its last day of
+  outcomes.
+
+  List, create, change and delete a workspace's triggers.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `trigger.view` permission.
+
+  Query fields (from `IndexTriggersRequest`):
+  - `target_type` — nullable, string, max:64
+  - `target_id` — nullable, uuid
+  - `per_page` — nullable, integer, min:1, max:100
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/triggers` (route
+  `internal.triggers.index`)
+}

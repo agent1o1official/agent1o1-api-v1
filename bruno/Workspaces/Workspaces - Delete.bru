@@ -1,0 +1,28 @@
+meta {
+  name: Workspaces - Delete
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Delete a workspace.
+
+  List, create and manage workspaces.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}` (route
+  `internal.workspaces.destroy`)
+}

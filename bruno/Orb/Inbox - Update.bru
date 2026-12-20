@@ -1,0 +1,50 @@
+meta {
+  name: Inbox - Update
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/inbox
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "app": "example",
+    "draft_replies": "example",
+    "drafting_instructions": "example",
+    "enabled": "example",
+    "known_senders_only": "example",
+    "skip_labelled": "example"
+  }
+}
+
+docs {
+  Change it.
+
+  Show and change how Orb sorts the member's mailbox; switching it on is what
+  lets it label, archive and draft there.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `enabled` — sometimes, boolean:strict
+  - `app` — sometimes, nullable, in
+  - `draft_replies` — sometimes, boolean:strict
+  - `known_senders_only` — sometimes, boolean:strict
+  - `skip_labelled` — sometimes, boolean:strict
+  - `drafting_instructions` — sometimes, nullable, string, max:4000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/inbox` (route
+  `internal.orb.inbox.update`)
+}

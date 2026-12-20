@@ -1,0 +1,30 @@
+meta {
+  name: Discovery Imports - Get
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/imports/:import
+  body: none
+  auth: bearer
+}
+
+params:path {
+  import: {{saImportId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  One import run with its per-model results: poll this for progress.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/imports/{import}` (route
+  `super-admin.models.discovery.imports.show`)
+}

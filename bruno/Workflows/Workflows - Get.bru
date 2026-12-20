@@ -1,0 +1,31 @@
+meta {
+  name: Workflows - Get
+  type: http
+  seq: 65
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+docs {
+  Show one with its draft steps.
+
+  List, create, show, change and trash a workspace's workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflows/{workflow}` (route
+  `internal.workflows.show`)
+}

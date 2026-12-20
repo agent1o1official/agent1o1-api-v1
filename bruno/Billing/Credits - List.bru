@@ -1,0 +1,40 @@
+meta {
+  name: Credits - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/credits
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the charges, newest first.
+
+  Show what a workspace's credits were spent on.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `per_page` — integer
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/credits` (route
+  `internal.billing.credits.index`)
+}

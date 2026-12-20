@@ -1,0 +1,41 @@
+meta {
+  name: Broadcasts - Retry Failed
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/retry-failed
+  body: json
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Send it again.
+
+  Send a campaign again to the people it failed for.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/broadcasts/{campaign}/retry-failed` (route
+  `super-admin.broadcasts.retry-failed`)
+}

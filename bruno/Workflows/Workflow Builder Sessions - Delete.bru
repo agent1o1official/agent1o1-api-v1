@@ -1,0 +1,31 @@
+meta {
+  name: Workflow Builder Sessions - Delete
+  type: http
+  seq: 60
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+docs {
+  Delete it with its messages and history.
+
+  List, start, show, rename, archive and delete builder sessions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}`
+  (route `internal.workflow-builder-sessions.destroy`)
+}

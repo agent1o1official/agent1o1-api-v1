@@ -1,0 +1,32 @@
+meta {
+  name: Tasks - Reopen
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks/:task/complete
+  body: none
+  auth: bearer
+}
+
+params:path {
+  task: {{saTaskId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Undo it.
+
+  Mark a task done for this period, or undo it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/operations/tasks/{task}/complete` (route
+  `super-admin.operations.tasks.reopen`)
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Discovery Saved Filters - List
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/saved-filters
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/saved-filters` (route
+  `super-admin.models.discovery.saved-filters.index`)
+}

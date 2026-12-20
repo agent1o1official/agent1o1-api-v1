@@ -1,0 +1,63 @@
+meta {
+  name: Graph
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/graph
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "edges": [
+      {
+        "from": "example",
+        "to": "example"
+      }
+    ],
+    "nodes": [
+      {
+        "key": "example",
+        "type": "example"
+      }
+    ]
+  }
+}
+
+docs {
+  Replace the draft.
+
+  Save the draft graph as the canvas autosaves it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `ReplaceGraphRequest`):
+  - `nodes` — present, array, max:500
+  - `nodes.*.key` — required, string, max:255
+  - `nodes.*.type` — required, string, max:255
+  - `nodes.*.config` — nullable, array
+  - `nodes.*.position` — nullable, array
+  - `edges` — present, array, max:2000
+  - `edges.*.from` — required, string, max:255
+  - `edges.*.to` — required, string, max:255
+  - `edges.*.condition` — nullable, string, max:255
+  - `base_version` — sometimes, nullable, integer, min:0
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/workflows/{workflow}/graph` (route
+  `internal.workflows.graph`)
+}

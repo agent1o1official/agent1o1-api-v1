@@ -1,0 +1,31 @@
+meta {
+  name: Knowledge Base Collections - List
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/collections
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the collections the member can see, shared and private apart, with
+  their chunk counts.
+
+  List and remove knowledge base collections.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/knowledge-base/collections` (route
+  `internal.knowledge-base.collections.index`)
+}

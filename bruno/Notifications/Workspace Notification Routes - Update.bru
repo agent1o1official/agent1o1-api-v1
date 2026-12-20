@@ -1,0 +1,49 @@
+meta {
+  name: Workspace Notification Routes - Update
+  type: http
+  seq: 36
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-routes/:notificationRoute
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationRoute: {{notificationRouteId}}
+}
+
+body:json {
+  {
+    "category": "workspace",
+    "event_key": "workspace.member_invited",
+    "min_severity": "critical",
+    "notification_channel_id": "{{notificationChannelId}}"
+  }
+}
+
+docs {
+  Change a rule.
+
+  Manage the rules that send a workspace's notifications to its channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Body fields (from `StoreNotificationRouteRequest`):
+  - `notification_channel_id` — sometimes, uuid, exists
+  - `event_key` — sometimes, nullable, prohibits:category,
+    in:workspace.member_invited,workspace.member_joined,workspace.member_removed,workspace.member_role_changed,billing.pl...
+  - `category` — sometimes, nullable,
+    in:workspace,runs,triggers,connections,agents,billing,assistant,referrals,security,product_updates
+  - `min_severity` — sometimes, nullable, in:critical,warning,info,success
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH
+  /api/v1/workspaces/{workspace}/notification-routes/{notificationRoute}`
+  (route `internal.workspaces.notification-routes.update`)
+}

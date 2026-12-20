@@ -1,0 +1,31 @@
+meta {
+  name: Reply Watches - Delete
+  type: http
+  seq: 23
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/reply-watches/:watch
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  watch: {{replyWatchId}}
+}
+
+docs {
+  Stop watching one.
+
+  The email threads a member has Orb watch for a reply.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/reply-watches/{watch}` (route
+  `internal.orb.reply-watches.destroy`)
+}

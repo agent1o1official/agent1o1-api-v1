@@ -1,0 +1,45 @@
+meta {
+  name: Message Feedback - Create
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/messages/:message/feedback
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  message: {{messageId}}
+}
+
+body:json {
+  {
+    "rating": "up"
+  }
+}
+
+docs {
+  Rate it; rating again replaces the first.
+
+  Rate one of Orb's replies; a comment also teaches Orb the member's style,
+  once they agreed to that.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `rating` — required, in:up,down
+  - `comment` — nullable, string, max:2000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/messages/{message}/feedback` (route
+  `internal.orb.messages.feedback.store`)
+}

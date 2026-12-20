@@ -1,0 +1,37 @@
+meta {
+  name: Sessions - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/sessions/:session
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~before: {{beforeId}}
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{sessionId}}
+}
+
+docs {
+  Show it, or with before the messages older than that one.
+
+  Show a runtime session with its latest messages and recent turns, as its
+  host allows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields:
+  - `before` — nullable, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runtime/sessions/{session}` (route
+  `internal.runtime.sessions.show`)
+}

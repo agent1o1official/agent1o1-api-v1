@@ -1,0 +1,32 @@
+meta {
+  name: Recommendations - Refresh
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/intelligence/recommendations/refresh
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Work them out again now.
+
+  List recommendations, work them out again, and decide one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/intelligence/recommendations/refresh` (route
+  `super-admin.intelligence.recommendations.refresh`)
+}

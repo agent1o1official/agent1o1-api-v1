@@ -1,0 +1,27 @@
+meta {
+  name: Run Shares - Get
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/s/:token
+  body: none
+  auth: none
+}
+
+params:path {
+  token: {{shareToken}}
+}
+
+docs {
+  Show the run as the link shows it, counted as a view.
+
+  Show a shared run at its public link; the token is the only key.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/s/{token}` (route `internal.run-shares.show`)
+}

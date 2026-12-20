@@ -1,0 +1,59 @@
+meta {
+  name: From Workflow
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/template
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "category": "example",
+    "color": "#336699",
+    "description": "Example text",
+    "icon": "example",
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.template?.id;
+    if (id) {
+      bru.setVar("templateId", id);
+    }
+  }
+}
+
+docs {
+  Save it, without any connected account.
+
+  Save a Playbook as one of the workspace's templates.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` or `workflow.view` permission.
+
+  Body fields (from `TemplateDetailsRequest`):
+  - `name` — sometimes, nullable, string, max:120
+  - `description` — sometimes, nullable, string, max:2000
+  - `category` — sometimes, nullable, string, max:60
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, max:20
+
+  Stores the new record's ID as `templateId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/template` (route
+  `internal.templates.from-workflow`)
+}

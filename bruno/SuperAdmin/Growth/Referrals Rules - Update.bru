@@ -1,0 +1,69 @@
+meta {
+  name: Referrals Rules - Update
+  type: http
+  seq: 58
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/referrals/rules/:rule
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "name": "Example Name",
+    "recipient": "referrer",
+    "reward": "credits",
+    "trigger": "verified"
+  }
+}
+
+docs {
+  Change one.
+
+  Add, change and remove what a referral programme rewards; rewards already
+  earned keep their values.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReferralRuleRequest`):
+  - `name` — required, string, max:120
+  - `is_active` — sometimes, boolean:strict
+  - `trigger` — required,
+    in:verified,activated,first_payment,repeat_payment,milestone,manual
+  - `recipient` — required, in:referrer,referred, conditional_rules
+  - `reward` — required, in:credits,plan_time,invoice_credit,trial_days
+  - `credits` — required_if, nullable, integer, min:1, max:1000000
+  - `plan_id` — required_if, nullable, uuid, exists:plans,id
+  - `amount_cents` — required_if, nullable, integer, min:1, max:100000
+  - `amount_percent` — sometimes, nullable, integer, min:1, max:100
+  - `days` — required_if, nullable, integer, min:1, max:365
+  - `milestone` — required_if, nullable, integer, min:1, max:10000
+  - `max_per_person` — sometimes, nullable, integer, min:1
+  - `sort_order` — sometimes, integer, min:0, max:1000
+  - `hold_days` — sometimes, nullable, integer, min:0, max:365
+  - `if_already_on_plan` — sometimes, in:credits,extend,skip
+  - `fallback_credits` — sometimes, nullable, integer, min:1, max:1000000
+  - `conditions` — sometimes, nullable, array:plan_slugs
+  - `conditions.plan_slugs` — sometimes, list
+  - `conditions.plan_slugs.*` — string, exists:plans,slug
+  - `starts_at` — sometimes, nullable, date
+  - `ends_at` — sometimes, nullable, date, after:starts_at
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/referrals/rules/{rule}` (route
+  `super-admin.referrals.rules.update`)
+}

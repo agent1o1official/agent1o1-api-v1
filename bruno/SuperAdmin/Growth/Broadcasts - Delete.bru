@@ -1,0 +1,32 @@
+meta {
+  name: Broadcasts - Delete
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign
+  body: none
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete a draft, or cancel a scheduled one.
+
+  List, show, write and delete broadcast campaigns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/broadcasts/{campaign}` (route
+  `super-admin.broadcasts.destroy`)
+}

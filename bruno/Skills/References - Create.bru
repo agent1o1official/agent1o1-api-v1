@@ -1,0 +1,45 @@
+meta {
+  name: References - Create
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/references
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+}
+
+body:json {
+  {
+    "content": "Hello",
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Add a reference.
+
+  List, add, change and remove a skill's reference material; each change bumps
+  the skill's version.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillReferenceRequest`):
+  - `title` — required, string, max:255
+  - `content` — required, string, max:100000
+  - `sort_order` — sometimes, integer, min:0
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skills/{skill}/references` (route
+  `internal.skills.references.store`)
+}

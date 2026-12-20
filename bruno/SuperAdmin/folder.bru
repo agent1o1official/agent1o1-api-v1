@@ -1,0 +1,28 @@
+meta {
+  name: SuperAdmin
+  seq: 21
+}
+
+docs {
+  The Super Admin API (`/api/super-admin/v1`): back-office operations for the
+  people running the platform. It has its own accounts and tokens; a member
+  token never works here and a super admin token never works on the member
+  API.
+
+  ## Switching it on
+
+  With `SUPER_ADMIN_ENABLED=false` (the default) none of these routes exist.
+  `SUPER_ADMIN_HOST` limits them to one host when set.
+
+  ## Getting in
+
+  1. Create the first owner on the server: `php artisan super-admin:create
+  you@example.com --role=owner`.
+  2. `Auth/Login`: the answer is a setup token (two-factor not set up yet) or
+  a two-factor challenge, stored as `superAdminChallenge`.
+  3. Finish two-factor setup or verification in the `Auth` folder;
+  `superAdminToken` is then set and every request here uses it.
+
+  Variables in this folder start with `sa` (`saWorkspaceId`, `saAccountId`,
+  ...) so they never clash with the member API's.
+}

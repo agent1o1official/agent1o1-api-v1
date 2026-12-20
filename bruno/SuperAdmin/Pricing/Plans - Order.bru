@@ -1,0 +1,41 @@
+meta {
+  name: Plans - Order
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/order
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "plan_ids": []
+  }
+}
+
+docs {
+  Order them.
+
+  Put plans in order.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `plan_ids` — required, array, min:1
+  - `plan_ids.*` — uuid, distinct
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/pricing/plans/order` (route
+  `super-admin.pricing.plans.order`)
+}

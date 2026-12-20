@@ -1,0 +1,58 @@
+meta {
+  name: Accounts - Create
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "kind": "telegram"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.account?.id;
+    if (id) {
+      bru.setVar("accountId", id);
+    }
+  }
+}
+
+docs {
+  Connect one.
+
+  List, connect, show, change and disconnect the workspace's channel accounts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Body fields (from `StoreChannelAccountRequest`):
+  - `kind` — required,
+    in:telegram,whatsapp,slack,teams,discord,email,sms,web
+  - `name` — nullable, string, max:255
+  - `credentials` — present, array
+  - `destination` — nullable, string, in:orb,agent
+  - `destination_id` — nullable, string, max:64
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `accountId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/accounts` (route
+  `internal.channels.accounts.store`)
+}

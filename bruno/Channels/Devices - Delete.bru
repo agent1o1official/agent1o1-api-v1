@@ -1,0 +1,27 @@
+meta {
+  name: Devices - Delete
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{baseUrl}}/v1/devices/:device
+  body: none
+  auth: inherit
+}
+
+params:path {
+  device: {{deviceId}}
+}
+
+docs {
+  Remove one, as when signing out on it.
+
+  List, register, change and remove the signed-in member's own devices.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/devices/{device}` (route `internal.devices.destroy`)
+}

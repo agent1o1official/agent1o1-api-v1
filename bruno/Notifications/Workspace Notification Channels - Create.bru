@@ -1,0 +1,50 @@
+meta {
+  name: Workspace Notification Channels - Create
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "config": {},
+    "name": "Example Name",
+    "type": "webhook"
+  }
+}
+
+docs {
+  Add a channel; its webhook signing secret is shown this once.
+
+  Manage a workspace's notification channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Body fields (from `StoreNotificationChannelRequest`):
+  - `type` — required, in:webhook,slack,discord
+  - `name` — required, string, max:100
+  - `config` — required, array
+  - `config.url` — required_with:config, url, max:2000, safe_outbound_url
+  - `config.headers` — sometimes, array, max:10
+  - `config.headers.*` — string, max:500
+  - `is_active` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/notification-channels` (route
+  `internal.workspaces.notification-channels.store`)
+}

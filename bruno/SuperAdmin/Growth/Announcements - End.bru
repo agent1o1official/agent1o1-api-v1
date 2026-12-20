@@ -1,0 +1,36 @@
+meta {
+  name: Announcements - End
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/announcements/:announcement/end
+  body: json
+  auth: bearer
+}
+
+params:path {
+  announcement: {{saAnnouncementId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  End it now.
+
+  Show an announcement in the app, or end it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/announcements/{announcement}/end` (route
+  `super-admin.announcements.end`)
+}

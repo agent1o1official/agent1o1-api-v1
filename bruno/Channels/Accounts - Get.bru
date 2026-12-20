@@ -1,0 +1,31 @@
+meta {
+  name: Accounts - Get
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+docs {
+  Show one.
+
+  List, connect, show, change and disconnect the workspace's channel accounts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/channels/accounts/{account}` (route
+  `internal.channels.accounts.show`)
+}

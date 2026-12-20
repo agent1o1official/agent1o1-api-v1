@@ -1,0 +1,71 @@
+meta {
+  name: Discovery Facets - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/facets
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~provider: 
+  ~brand: 
+  ~kind: 
+  ~status: available
+  ~q: example
+  ~tool_use: true
+  ~vision: true
+  ~reasoning: true
+  ~free: true
+  ~min_context: 1
+  ~max_input_price: 1
+  ~max_output_price: 1
+  ~canonical_key: example
+  ~sort: name
+  ~direction: asc
+  ~per_page: 1
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Counts for the filter sidebar, under the other filters in use.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ListProviderModelsRequest`):
+  - `provider` — sometimes, array, max:50
+  - `provider.*` — string, max:60
+  - `brand` — sometimes, array, max:50
+  - `brand.*` — string, max:60
+  - `kind` — sometimes, array
+  - `kind.*` — in:chat,embedding,image,audio,moderation,other,all
+  - `status` — sometimes, in:available,new,linked,ignored,missing,all
+  - `q` — sometimes, nullable, string, max:120
+  - `tool_use` — sometimes, nullable, boolean
+  - `vision` — sometimes, nullable, boolean
+  - `reasoning` — sometimes, nullable, boolean
+  - `free` — sometimes, nullable, boolean
+  - `min_context` — sometimes, nullable, integer, min:0
+  - `max_input_price` — sometimes, nullable, numeric, min:0
+  - `max_output_price` — sometimes, nullable, numeric, min:0
+  - `canonical_key` — sometimes, nullable, string, max:255
+  - `sort` — sometimes,
+    in:name,newest,context,input_price,output_price,provider
+  - `direction` — sometimes, in:asc,desc
+  - `per_page` — sometimes, integer, min:1, max:200
+  - `page` — sometimes, integer, min:1
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/facets` (route
+  `super-admin.models.discovery.facets`)
+}

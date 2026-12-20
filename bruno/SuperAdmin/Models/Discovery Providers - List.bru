@@ -1,0 +1,27 @@
+meta {
+  name: Discovery Providers - List
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Every provider discovery can list, with its last sync and what it has
+  staged: the strip of cards at the top of the screen.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/discovery/providers` (route
+  `super-admin.models.discovery.providers`)
+}

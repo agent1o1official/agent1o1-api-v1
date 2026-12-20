@@ -1,0 +1,31 @@
+meta {
+  name: Rules - Delete
+  type: http
+  seq: 27
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/rules/:rule
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  rule: {{ruleId}}
+}
+
+docs {
+  Delete one.
+
+  The member's rules for what Orb may do without asking.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/rules/{rule}` (route
+  `internal.orb.rules.destroy`)
+}

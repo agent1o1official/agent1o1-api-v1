@@ -1,0 +1,36 @@
+meta {
+  name: Summary
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/alerts/summary
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it, over the last given days.
+
+  Sum up alerts: how many are open by severity, how fast they get
+  acknowledged, and which rules make the most noise.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `days` — nullable, integer, min:1, max:365
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/alerts/summary` (route
+  `super-admin.alerts.summary`)
+}

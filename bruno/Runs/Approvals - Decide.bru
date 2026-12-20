@@ -1,0 +1,47 @@
+meta {
+  name: Approvals - Decide
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/approvals/:approval/decide
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+  approval: {{approvalId}}
+}
+
+body:json {
+  {
+    "decision": "approve"
+  }
+}
+
+docs {
+  Approve or reject it.
+
+  Decide an approval a run is waiting on, at the run's own address.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `DecideApprovalRequest`):
+  - `decision` — required, in:approve,reject
+  - `message` — nullable, string, max:1000
+  - `inputs` — nullable, array
+  - `arguments` — nullable, array
+  - `remember` — sometimes, boolean
+  - `stop` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/runs/{run}/approvals/{approval}/decide`
+  (route `internal.runs.approvals.decide`)
+}

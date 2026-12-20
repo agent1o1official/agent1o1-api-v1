@@ -1,0 +1,35 @@
+meta {
+  name: Economics Models - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/economics/models
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it, for the last month by default.
+
+  Show AI cost by provider and model.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/economics/models` (route
+  `super-admin.intelligence.economics.models`)
+}

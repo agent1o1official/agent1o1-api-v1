@@ -1,0 +1,33 @@
+meta {
+  name: Referrals Rules - Delete
+  type: http
+  seq: 59
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/referrals/rules/:rule
+  body: none
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Remove one.
+
+  Add, change and remove what a referral programme rewards; rewards already
+  earned keep their values.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/referrals/rules/{rule}` (route
+  `super-admin.referrals.rules.destroy`)
+}

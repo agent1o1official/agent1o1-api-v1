@@ -1,0 +1,52 @@
+meta {
+  name: Rules - Update
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/alerts/rules/:rule
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "config": [
+      1
+    ],
+    "cooldown_minutes": 1,
+    "enabled": true,
+    "severity": "info",
+    "snoozed_until": "2027-01-04T09:00:00Z"
+  }
+}
+
+docs {
+  Change one; thresholds given are merged into its own.
+
+  List alert rules and change one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AlertRuleRequest`):
+  - `enabled` — sometimes, boolean
+  - `severity` — sometimes, in:info,warning,critical
+  - `cooldown_minutes` — sometimes, integer, min:1, max:10080
+  - `config` — sometimes, array
+  - `config.*` — numeric, min:0
+  - `snoozed_until` — sometimes, nullable, date, after:now
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/alerts/rules/{rule}` (route
+  `super-admin.alerts.rules.update`)
+}

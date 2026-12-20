@@ -1,0 +1,31 @@
+meta {
+  name: Eval Cases - Delete
+  type: http
+  seq: 25
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-cases/:case
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  case: {{agentEvalCaseId}}
+}
+
+docs {
+  Remove one.
+
+  The cases of an eval suite.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agent-eval-cases/{case}` (route
+  `internal.agents.eval-cases.destroy`)
+}

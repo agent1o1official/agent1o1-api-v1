@@ -1,0 +1,31 @@
+meta {
+  name: Inbox - Get
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/inbox
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it, with the latest mail handled.
+
+  Show and change how Orb sorts the member's mailbox; switching it on is what
+  lets it label, archive and draft there.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/inbox` (route
+  `internal.orb.inbox.show`)
+}

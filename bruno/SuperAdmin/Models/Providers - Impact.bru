@@ -1,0 +1,34 @@
+meta {
+  name: Providers - Impact
+  type: http
+  seq: 54
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/providers/:provider/impact
+  body: none
+  auth: bearer
+}
+
+params:path {
+  provider: {{saProvider}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  What turning customer keys for the provider off would touch.
+
+  The provider kill switch (stop the platform's own key for a provider
+  everywhere at once, and start again: `SuperAdminProviderPauseService`), and
+  the switches for customers' own keys (`SuperAdminProviderSettingsService`).
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/providers/{provider}/impact` (route
+  `super-admin.models.providers.impact`)
+}

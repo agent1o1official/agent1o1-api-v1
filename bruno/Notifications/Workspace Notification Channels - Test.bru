@@ -1,0 +1,36 @@
+meta {
+  name: Workspace Notification Channels - Test
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels/:notificationChannel/test
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationChannel: {{notificationChannelId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Send a test now and report whether it arrived.
+
+  Send test messages to notification channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/notification-channels/{notificationChannel}/test`
+  (route `internal.workspaces.notification-channels.test`)
+}

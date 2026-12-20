@@ -1,0 +1,45 @@
+meta {
+  name: Events - List
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger/events
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: 
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+docs {
+  List them, newest first.
+
+  List the events a trigger got.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `trigger.view` permission.
+
+  Query fields (from `IndexTriggerEventsRequest`):
+  - `status` — nullable, array
+  - `status.*` —
+    in:queued,running,fired,ignored,skipped,rejected,failed,held,batched
+  - `per_page` — nullable, integer, min:1, max:100
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/triggers/{trigger}/events` (route
+  `internal.triggers.events.index`)
+}

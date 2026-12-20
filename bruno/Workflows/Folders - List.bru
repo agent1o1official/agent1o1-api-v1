@@ -1,0 +1,44 @@
+meta {
+  name: Folders - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/folders
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~type: example
+  ~per_page: 1
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the top-level folders of a kind, with their sub-folders.
+
+  List, create, change and delete a workspace's folders of workflows or
+  agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` or `workflow.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `type`
+  - `per_page` — integer
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/folders` (route
+  `internal.folders.index`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Chat Page - Get
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/chat-page
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Show the agent's page, or a free link to start one with.
+
+  Give an agent a public chat page, change its link and settings, or take it
+  down.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/chat-page` (route
+  `internal.agents.chat-page.show`)
+}

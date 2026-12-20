@@ -1,0 +1,30 @@
+meta {
+  name: Credit Packs - Purchased
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/credit-packs/purchased
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the purchases, pending, active and refunded, newest first.
+
+  Show the credit packs a workspace bought.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/credit-packs/purchased` (route
+  `internal.billing.credit-packs.purchased`)
+}

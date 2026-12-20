@@ -1,0 +1,32 @@
+meta {
+  name: Billing Credit Grants - List
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/credit-grants
+  body: none
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List the workspace's grants, newest first.
+
+  List, give and take back a workspace's credits.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/workspaces/{workspace}/credit-grants`
+  (route `super-admin.billing.credit-grants`)
+}

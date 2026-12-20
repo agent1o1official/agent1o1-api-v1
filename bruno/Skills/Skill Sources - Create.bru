@@ -1,0 +1,48 @@
+meta {
+  name: Skill Sources - Create
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "repo": "example"
+  }
+}
+
+docs {
+  Connect a repository folder and start syncing it.
+
+  List, connect, configure and disconnect the GitHub repositories a workspace
+  syncs skills from.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Body fields (from `SkillSourceRequest`):
+  - `repo` — required, string, max:500
+  - `branch` — nullable, string, max:255
+  - `path` — nullable, string, max:500
+  - `credential_id` — nullable, string
+  - `is_shared` — sometimes, boolean
+  - `two_way` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources` (route
+  `internal.skill-sources.store`)
+}

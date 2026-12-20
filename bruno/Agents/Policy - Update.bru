@@ -1,0 +1,69 @@
+meta {
+  name: Policy - Update
+  type: http
+  seq: 44
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-policy
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "guardrails": [
+      {
+        "conditions": [
+          {
+            "field": "example",
+            "op": "eq"
+          }
+        ],
+        "name": "Example Name",
+        "then": "ask"
+      }
+    ]
+  }
+}
+
+docs {
+  Change them.
+
+  Show and change the limits a workspace puts on all its agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.policy.manage` permission.
+
+  Body fields (from `AgentPolicyRequest`):
+  - `max_autonomy` — sometimes, nullable,
+    in:read_only,ask,plan,smart,autopilot
+  - `allow_destructive_on_autopilot` — sometimes, boolean:strict
+  - `approval_expires_minutes` — sometimes, nullable, integer, min:5,
+    max:43200
+  - `guardrails` — sometimes, nullable, array, max:50
+  - `guardrails.*.name` — required, string, max:255
+  - `guardrails.*.then` — required, in:ask,deny
+  - `guardrails.*.tools` — sometimes, nullable, array, max:50
+  - `guardrails.*.tools.*` — string, max:255
+  - `guardrails.*.effects` — sometimes, nullable, array
+  - `guardrails.*.effects.*` — in:read,write,external,destructive
+  - `guardrails.*.conditions` — sometimes, nullable, array, max:20
+  - `guardrails.*.conditions.*.field` — required, string, max:255
+  - `guardrails.*.conditions.*.op` — required,
+    in:eq,neq,in,not_in,contains,not_contains,gt,gte,lt,lte,domain_in,domain_not_in,count_gt,exists,missing
+  - `guardrails.*.conditions.*.value` — nullable
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/agent-policy` (route
+  `internal.agents.policy.update`)
+}

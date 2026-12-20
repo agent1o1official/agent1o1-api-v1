@@ -1,0 +1,38 @@
+meta {
+  name: Generations - Apply
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/generations/:generation/apply
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  generation: {{pageGenerationId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Apply it.
+
+  Put an AI design into the page's draft, the old draft saved as a version
+  first.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/pages/{page}/generations/{generation}/apply`
+  (route `internal.pages.generations.apply`)
+}

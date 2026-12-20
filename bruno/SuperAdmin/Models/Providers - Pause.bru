@@ -1,0 +1,46 @@
+meta {
+  name: Providers - Pause
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/providers/:provider/pause
+  body: json
+  auth: bearer
+}
+
+params:path {
+  provider: {{saProvider}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Needs a reason and a fresh authenticator code: it changes what every
+  customer can use, straight away.
+
+  The provider kill switch (stop the platform's own key for a provider
+  everywhere at once, and start again: `SuperAdminProviderPauseService`), and
+  the switches for customers' own keys (`SuperAdminProviderSettingsService`).
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/providers/{provider}/pause` (route
+  `super-admin.models.providers.pause`)
+}

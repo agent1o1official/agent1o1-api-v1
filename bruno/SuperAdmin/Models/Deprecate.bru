@@ -1,0 +1,47 @@
+meta {
+  name: Deprecate
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/:model/deprecate
+  body: json
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "replacement_slug": "example",
+    "retires_at": "2027-01-04T09:00:00Z"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `DeprecateModelRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — nullable, string
+  - `replacement_slug` — required, string, max:80
+  - `retires_at` — required, date, after:now
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/{model}/deprecate` (route
+  `super-admin.models.deprecate`)
+}

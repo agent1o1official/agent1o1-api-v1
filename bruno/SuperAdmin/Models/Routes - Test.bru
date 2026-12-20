@@ -1,0 +1,36 @@
+meta {
+  name: Routes - Test
+  type: http
+  seq: 63
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/:model/routes/:route/test
+  body: json
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+  route: {{saModelRouteId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Sends the route one tiny real prompt (a fraction of a cent) on the
+  platform's own key and keeps the outcome on the route.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/{model}/routes/{route}/test` (route
+  `super-admin.models.routes.test`)
+}

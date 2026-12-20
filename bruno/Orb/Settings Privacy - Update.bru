@@ -1,0 +1,42 @@
+meta {
+  name: Settings Privacy - Update
+  type: http
+  seq: 37
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/privacy
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "chat_search_enabled": true,
+    "style_learning": true
+  }
+}
+
+docs {
+  Change them.
+
+  A member's privacy choices for Orb: whether it may search their past chats,
+  and whether it may learn their writing style.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields:
+  - `chat_search_enabled` — sometimes, boolean
+  - `style_learning` — sometimes, nullable, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/settings/privacy` (route
+  `internal.orb.settings.privacy.update`)
+}

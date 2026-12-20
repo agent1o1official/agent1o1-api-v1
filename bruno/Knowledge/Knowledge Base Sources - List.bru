@@ -1,0 +1,31 @@
+meta {
+  name: Knowledge Base Sources - List
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base/sources
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the shared sources and the member's own.
+
+  List, add, change and remove the web pages and apps the knowledge base keeps
+  in sync.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/knowledge-base/sources` (route
+  `internal.knowledge-base.sources.index`)
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Meetings - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/meetings
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, with which were prepared.
+
+  List the member's meetings in the next days, and prepare one now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/meetings` (route
+  `internal.orb.meetings.index`)
+}
