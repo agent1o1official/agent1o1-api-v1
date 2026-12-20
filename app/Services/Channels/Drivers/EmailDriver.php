@@ -120,7 +120,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
     {
         $from = Cast::array($request->input('FromFull', []));
         $email = $this->sender($request);
-        $text = $this->capped(trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody'))));
+        $text = $this->capped(trim($this->subjectLine($request).trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody')))));
 
         $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
 
@@ -147,6 +147,15 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId, 'references' => $this->headerValue($request, 'References') ?? ''],
             files: $files,
         )];
+    }
+
+    /** Get the subject to put before the body of a mail that starts a thread, as it often carries the question; a reply's subject only repeats it. */
+    private function subjectLine(Request $request): string
+    {
+        $subject = trim(Cast::string($request->input('Subject')));
+        $startsThread = blank($this->headerValue($request, 'References')) && blank($this->headerValue($request, 'In-Reply-To'));
+
+        return $startsThread && $subject !== '' ? "Subject: {$subject}\n\n" : '';
     }
 
     /** Cut a long body to the most characters one email may bring in, so a huge mail can't fill the model's context. */

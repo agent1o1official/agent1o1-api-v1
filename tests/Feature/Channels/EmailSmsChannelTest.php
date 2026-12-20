@@ -51,7 +51,7 @@ it('gives an email account its own address, reads replies without the quoted thr
     $this->postJson("{$url}?token=mail-token", [...$mail, 'MessageID' => 'm-3', 'StrippedTextReply' => 'Refund me', 'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=me@evil.test;']]])->assertOk();
 
     $conversation = ChannelConversation::query()->sole();
-    expect(array_column($this->destination->received, 'text'))->toBe(['Where is it?'])
+    expect(array_column($this->destination->received, 'text'))->toBe(["Subject: Order 42\n\nWhere is it?"])
         ->and($conversation->thread_key)->toBe('sam@example.com')
         ->and($conversation->identity->email)->toBe('sam@example.com');
 
@@ -89,11 +89,23 @@ it('takes mail to the shared address from a member\'s account email into their w
     $account = ChannelAccount::query()->sole();
     expect($account->workspace_id)->toBe($this->workspace->id)
         ->and($account->external_id)->toStartWith('orb+')
-        ->and(array_column($this->destination->received, 'text'))->toBe(['Note m-2'])
+        ->and(array_column($this->destination->received, 'text'))->toBe(["Subject: Hello\n\nNote m-2"])
         ->and(ChannelConversation::query()->sole()->identity->user_id)->toBe($owner->id);
 
     $this->postJson($url, $mail('owner@example.com', (string) $account->external_id, 'm-3'))->assertOk();
     expect(ChannelAccount::query()->count())->toBe(1)->and($this->destination->received)->toHaveCount(2);
+});
+
+it('puts the subject before the body of a mail that starts a thread, but not of a reply', function (): void {
+    $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
+    $url = route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token';
+    $spf = ['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=sam@example.com;'];
+    $mail = ['FromFull' => ['Email' => 'sam@example.com'], 'ToFull' => [['Email' => 'support@in.example.test']]];
+
+    $this->postJson($url, [...$mail, 'Subject' => 'Can you send the Q3 numbers?', 'MessageID' => 'm-1', 'Headers' => [$spf]])->assertOk();
+    $this->postJson($url, [...$mail, 'Subject' => 'Re: Can you send the Q3 numbers?', 'StrippedTextReply' => 'And Q2?', 'MessageID' => 'm-2', 'Headers' => [$spf, ['Name' => 'In-Reply-To', 'Value' => '<reply-1@in.example.test>']]])->assertOk();
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['Subject: Can you send the Q3 numbers?', 'And Q2?']);
 });
 
 it('cuts a very long email body to the most characters one email may bring in', function (): void {
