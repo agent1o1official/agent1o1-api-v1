@@ -237,3 +237,16 @@ it('keeps secrets hidden and variables readable', function (): void {
 
     expect($this->workspace->auditLogs()->pluck('metadata')->toJson())->not->toContain('sk_live_1');
 });
+
+it('refuses to reveal a secret by turning it into a variable without a new value', function (): void {
+    $secret = Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_1']);
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/secrets/{$secret->id}", ['is_secret' => false])
+        ->assertJsonValidationErrors('value');
+
+    expect($secret->fresh()?->is_secret)->toBeTrue();
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/secrets/{$secret->id}", ['is_secret' => false, 'value' => 'eu-west'])
+        ->assertOk()
+        ->assertJsonPath('data.secret.value', 'eu-west');
+});

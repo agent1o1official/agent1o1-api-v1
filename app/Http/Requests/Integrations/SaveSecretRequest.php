@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Integrations;
 
+use App\Models\Integrations\Secret;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\Validator;
 
 /** Validate a secret or variable: an uppercase key, unique in the workspace. */
 final class SaveSecretRequest extends FormRequest
@@ -32,6 +34,22 @@ final class SaveSecretRequest extends FormRequest
             'value' => [$creating ? 'required' : 'sometimes', 'string', 'max:10000'],
             'is_secret' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * Refuse turning a secret into a readable variable without a new value, so the stored one is never revealed.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $secret = $this->route('secret');
+
+            if ($secret instanceof Secret && $secret->is_secret && $this->has('is_secret') && ! $this->boolean('is_secret') && ! $this->filled('value')) {
+                $validator->errors()->add('value', 'Give a new value when turning a secret into a readable variable: the stored one is never revealed.');
+            }
+        }];
     }
 
     /**
