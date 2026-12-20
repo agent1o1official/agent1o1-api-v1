@@ -8,6 +8,7 @@ use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\PaymentAttemptFailed;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
+use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PaymentFailed;
 
 /**
@@ -28,6 +29,8 @@ final readonly class RecordPaymentFailure
         $subscription = $this->subscription($failure);
 
         if (! $subscription instanceof Subscription) {
+            $this->notifyWithoutSubscription($failure);
+
             return;
         }
 
@@ -39,6 +42,16 @@ final readonly class RecordPaymentFailure
         ])->save();
 
         $this->sendNotification->handle($subscription->workspace->ownersAndAdmins(), new PaymentFailed($subscription->workspace, $subscription->dunning_attempts, $subscription->id, $failure->invoiceId, $failure->nextAttemptAt));
+    }
+
+    /** Tell the workspace behind the customer about a failed charge that belongs to no subscription, so there is no dunning cycle to record. */
+    private function notifyWithoutSubscription(PaymentAttemptFailed $failure): void
+    {
+        $workspace = $failure->customerId === null ? null : BillingCustomer::query()->where('gateway', $failure->gateway)->where('gateway_customer_id', $failure->customerId)->first()?->workspace;
+
+        if ($workspace instanceof Workspace) {
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentFailed($workspace, $failure->attempts, null, $failure->invoiceId, $failure->nextAttemptAt));
+        }
     }
 
     /** Find the subscription the invoice was for, by its gateway id or else its customer's live one. */

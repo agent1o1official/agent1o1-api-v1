@@ -7,6 +7,7 @@ use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
@@ -179,6 +180,16 @@ it('tracks each failed charge stripe retries, tells admins once per attempt, and
 
     $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_5', 'customer.subscription.updated', $this->workspace));
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing")->assertJsonPath('data.dunning', null);
+});
+
+it('tells admins about a failed charge that belongs to no subscription', function (): void {
+    Notification::fake();
+    BillingCustomer::query()->create(['workspace_id' => $this->workspace->id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_nosub']);
+
+    $this->postJson('/api/stripe/webhook', ['id' => 'evt_1', 'type' => 'invoice.payment_failed', 'data' => ['object' => ['id' => 'in_1', 'customer' => 'cus_nosub', 'attempt_count' => 1]]])->assertOk();
+
+    Notification::assertSentTo($this->workspace->owner, PaymentFailed::class, fn (PaymentFailed $notification): bool => $notification->data['invoice_id'] === 'in_1');
+    expect(Subscription::query()->count())->toBe(0);
 });
 
 it('says a subscription ended after failed payments, and not when the customer simply cancelled', function (): void {
