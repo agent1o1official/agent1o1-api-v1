@@ -41,6 +41,25 @@ it('builds the board with checks and due tasks, and marks one done for this peri
     expect(collect($after)->firstWhere('id', $task->id)['state'])->toBe('done');
 });
 
+it('shows a task overdue past its time, and counts tasks assigned to someone else only for them', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(3));
+    $other = superAdmin();
+    $mine = $this->postJson('/api/super-admin/v1/operations/tasks', ['title' => 'Check the invoices', 'cadence' => 'monthly', 'due_after_hours' => 24, 'assigned_to' => $this->admin->id], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson('/api/super-admin/v1/operations/tasks', ['title' => 'Test a restore', 'cadence' => 'monthly', 'assigned_to' => $other->id], $this->headers)->assertCreated();
+
+    expect(collect($this->getJson('/api/super-admin/v1/operations', $this->headers)->json('data.tasks'))->firstWhere('id', $mine)['state'])->toBe('due');
+
+    $this->travel(25)->hours();
+    $board = collect($this->getJson('/api/super-admin/v1/operations', $this->headers)->json('data.tasks'));
+    $mineSummary = $this->getJson('/api/super-admin/v1/operations/summary', $this->headers)->json('data');
+    $otherSummary = $this->getJson('/api/super-admin/v1/operations/summary', superAdminHeaders($other))->json('data');
+
+    expect($board->firstWhere('id', $mine)['state'])->toBe('overdue')
+        ->and($mineSummary['overdue'])->toBe(1)
+        ->and($otherSummary['overdue'])->toBe(0)
+        ->and($mineSummary['due'] - $otherSummary['due'])->toBe(0);
+});
+
 it('lets operators add their own task and keeps backups from support', function (): void {
     $this->postJson('/api/super-admin/v1/operations/tasks', ['title' => 'Rotate the Stripe key', 'cadence' => 'monthly'], $this->headers)->assertCreated();
 

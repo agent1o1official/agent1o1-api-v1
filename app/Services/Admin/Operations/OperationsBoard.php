@@ -75,11 +75,11 @@ final readonly class OperationsBoard
     public function __construct(private AdminAudit $audit, private FailedJobs $failedJobs, private StuckWork $stuck, private AuditChainVerifier $chain) {}
 
     /**
-     * Build the board.
+     * Build the board; the due count leaves out tasks assigned to another admin than the viewer.
      *
      * @return array{checks: list<array{key: string, title: string, ok: bool, detail: string}>, tasks: list<array<string, mixed>>, due: int}
      */
-    public function board(): array
+    public function board(?SuperAdmin $viewer = null): array
     {
         $this->sync();
         $now = now();
@@ -92,7 +92,9 @@ final readonly class OperationsBoard
             $tasks[] = $this->state($task, $now, $passing);
         }
 
-        return ['checks' => $checks, 'tasks' => $tasks, 'due' => count(array_filter($tasks, fn (array $task): bool => $task['state'] === 'due')) + count(array_filter($checks, fn (array $check): bool => ! $check['ok']))];
+        $mine = array_filter($tasks, fn (array $task): bool => ! $viewer instanceof SuperAdmin || $task['assigned_to'] === null || $task['assigned_to'] === $viewer->id);
+
+        return ['checks' => $checks, 'tasks' => $tasks, 'due' => count(array_filter($mine, fn (array $task): bool => in_array($task['state'], ['due', 'overdue'], true))) + count(array_filter($checks, fn (array $check): bool => ! $check['ok']))];
     }
 
     /** Mark a task done for this period. */
@@ -150,6 +152,7 @@ final readonly class OperationsBoard
         $period = $task->cadence->period($now);
         $done = OperationsTaskEntry::query()->with('admin')->where('operations_task_id', $task->id)->where('type', 'completed')->where('period', $period)->latest()->first();
         $snoozed = OperationsTaskEntry::query()->where('operations_task_id', $task->id)->where('type', 'snoozed')->where('snoozed_until', '>', $now)->exists();
+        $dueAt = $task->dueAt($now);
 
         return [
             'id' => $task->id,
@@ -159,10 +162,13 @@ final readonly class OperationsBoard
             'cadence' => $task->cadence->value,
             'check' => $check,
             'target' => $task->getAttribute('target'),
+            'assigned_to' => $task->assigned_to,
+            'due_at' => $dueAt,
             'state' => match (true) {
                 $done instanceof OperationsTaskEntry => 'done',
                 is_string($check) && in_array($check, $passing, true) => 'done',
                 $snoozed => 'snoozed',
+                $dueAt !== null && $now->gte($dueAt) => 'overdue',
                 default => 'due',
             },
             'done_automatically' => ! $done instanceof OperationsTaskEntry && is_string($check) && in_array($check, $passing, true),
@@ -205,13 +211,14 @@ final readonly class OperationsBoard
     /**
      * Count what needs doing, for the panel's badge.
      *
-     * @return array{due: int, done: int, snoozed: int, failing_checks: int}
+     * @return array{due: int, overdue: int, done: int, snoozed: int, failing_checks: int}
      */
-    public function summary(): array
+    public function summary(?SuperAdmin $viewer = null): array
     {
-        $board = $this->board();
-        $states = array_count_values(array_map(fn (array $task): string => Cast::string($task['state']), $board['tasks']));
+        $board = $this->board($viewer);
+        $mine = array_filter($board['tasks'], fn (array $task): bool => ! $viewer instanceof SuperAdmin || $task['assigned_to'] === null || $task['assigned_to'] === $viewer->id);
+        $states = array_count_values(array_map(fn (array $task): string => Cast::string($task['state']), $mine));
 
-        return ['due' => $states['due'] ?? 0, 'done' => $states['done'] ?? 0, 'snoozed' => $states['snoozed'] ?? 0, 'failing_checks' => count(array_filter($board['checks'], fn (array $check): bool => ! $check['ok']))];
+        return ['due' => ($states['due'] ?? 0) + ($states['overdue'] ?? 0), 'overdue' => $states['overdue'] ?? 0, 'done' => $states['done'] ?? 0, 'snoozed' => $states['snoozed'] ?? 0, 'failing_checks' => count(array_filter($board['checks'], fn (array $check): bool => ! $check['ok']))];
     }
 }

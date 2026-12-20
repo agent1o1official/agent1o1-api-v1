@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\Admin\TaskCadence;
 use App\Models\Admin\OperationsTask;
+use App\Models\Admin\SuperAdmin;
 use App\Services\Admin\Operations\OperationsBoard;
 use Illuminate\Validation\Rule;
 use Override;
@@ -31,6 +32,8 @@ final class OperationsTaskRequest extends AdminRequest
             'enabled' => ['sometimes', 'boolean'],
             'check' => ['sometimes', 'nullable', Rule::in(OperationsBoard::CHECKS)],
             'target' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^[a-z0-9-]+$/'],
+            'assigned_to' => ['sometimes', 'nullable', 'uuid', Rule::exists((new SuperAdmin)->getTable(), 'id')],
+            'due_after_hours' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8760'],
         ];
     }
 
