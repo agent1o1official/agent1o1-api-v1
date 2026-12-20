@@ -37,6 +37,7 @@ final class TemplateController extends Controller
         Gate::authorize('perform', [$workspace, Permission::TemplateView]);
         $request->validate(['type' => ['sometimes'], 'type.*' => [Rule::enum(TemplateType::class)], 'category' => ['sometimes', 'string', 'max:60'], 'search' => ['sometimes', 'string', 'max:120'], 'mine' => ['sometimes', 'boolean'], 'role' => ['sometimes', Rule::enum(JobRole::class)], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE]]);
         $search = $request->string('search')->trim()->toString();
+        $pattern = '%'.addcslashes($search, '\\%_').'%';
         $types = $this->types($request->input('type'));
         $recommended = $request->enum('role', JobRole::class)?->templateCategories() ?? [];
 
@@ -47,7 +48,7 @@ final class TemplateController extends Controller
             ->when($request->boolean('mine'), fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id))
             ->when($types !== [], fn (Builder $query): Builder => $query->whereIn('type', $types))
             ->when($request->filled('category'), fn (Builder $query): Builder => $query->where('category', $request->string('category')->toString()))
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%")->orWhereLike('description', "%{$search}%")->orWhereLike('category', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->whereLike('name', $pattern)->orWhereLike('description', $pattern)->orWhereLike('category', $pattern)))
             ->orderByDesc('is_featured')
             ->orderBy('sort_order')
             ->orderBy('name')

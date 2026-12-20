@@ -144,6 +144,7 @@ it('puts templates for the member\'s role first, takes several types, a page siz
         ->assertJsonPath('data.2.name', 'Weekly report')
         ->assertJsonPath('data.2.is_recommended', false);
     $this->getJson("{$this->api}/templates?search=analytics")->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson("{$this->api}/templates?search=%25")->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("{$this->api}/templates?per_page=2")->assertOk()->assertJsonCount(2, 'data');
 });
 
