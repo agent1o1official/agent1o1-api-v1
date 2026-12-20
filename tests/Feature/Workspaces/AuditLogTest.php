@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
+use App\Services\Http\SafeHttp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -40,4 +42,19 @@ it('shows the audit trail to admins only', function (): void {
     Passport::actingAs($editor);
 
     $this->getJson("/api/v1/workspaces/{$workspace->id}/audit-logs")->assertForbidden();
+});
+
+it('records changes to notification channels and AI settings', function (): void {
+    app()->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => ['93.184.216.34']));
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+
+    $id = $this->postJson("/api/v1/workspaces/{$workspace->id}/notification-channels", ['type' => 'webhook', 'name' => 'Ops', 'config' => ['url' => 'https://hooks.example.com/a']])->assertCreated()->json('data.channel.id');
+    $this->patchJson("/api/v1/workspaces/{$workspace->id}/notification-channels/{$id}", ['name' => 'Ops team'])->assertOk();
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/notification-channels/{$id}")->assertOk();
+    $this->putJson("/api/v1/workspaces/{$workspace->id}/ai-key-policy", ['allow_personal_keys' => false])->assertOk();
+    $this->putJson("/api/v1/workspaces/{$workspace->id}/model-settings", [])->assertOk();
+
+    expect(AuditLog::query()->where('workspace_id', $workspace->id)->oldest('id')->pluck('action')->map->value->all())
+        ->toBe(['notification_channel.created', 'notification_channel.updated', 'notification_channel.deleted', 'ai_key_policy.updated', 'model_settings.updated']);
 });

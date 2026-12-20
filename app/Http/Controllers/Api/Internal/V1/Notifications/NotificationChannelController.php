@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Workspaces\RecordAuditEvent;
+use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notifications\StoreNotificationChannelRequest;
@@ -28,7 +30,7 @@ final class NotificationChannelController extends Controller
     }
 
     /** Add a channel; its webhook signing secret is shown this once. */
-    public function store(StoreNotificationChannelRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
+    public function store(StoreNotificationChannelRequest $request, Workspace $workspace, #[CurrentUser] User $user, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
@@ -38,11 +40,13 @@ final class NotificationChannelController extends Controller
             'created_by' => $user->id,
         ]);
 
+        $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelCreated, $channel, ['type' => $channel->type->value, 'name' => $channel->name]);
+
         return ApiResponse::created(['channel' => NotificationChannelResource::make($channel), 'signing_secret' => $channel->signing_secret], 'Notification channel created.');
     }
 
     /** Change a channel; switching it back on clears its failures. */
-    public function update(StoreNotificationChannelRequest $request, Workspace $workspace, NotificationChannel $notificationChannel): JsonResponse
+    public function update(StoreNotificationChannelRequest $request, Workspace $workspace, NotificationChannel $notificationChannel, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
@@ -52,17 +56,24 @@ final class NotificationChannelController extends Controller
             $notificationChannel->forceFill(['consecutive_failures' => 0, 'disabled_at' => null]);
         }
 
+        $changed = array_keys($notificationChannel->getDirty());
         $notificationChannel->save();
+
+        if ($changed !== []) {
+            $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelUpdated, $notificationChannel, ['type' => $notificationChannel->type->value, 'name' => $notificationChannel->name, 'changed' => array_values(array_diff($changed, ['config', 'signing_secret', 'updated_at']))]);
+        }
 
         return ApiResponse::success(['channel' => NotificationChannelResource::make($notificationChannel)], 'Notification channel updated.');
     }
 
     /** Delete a channel, with its rules and history. */
-    public function destroy(Workspace $workspace, NotificationChannel $notificationChannel): JsonResponse
+    public function destroy(Workspace $workspace, NotificationChannel $notificationChannel, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
         $notificationChannel->delete();
+
+        $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelDeleted, $notificationChannel, ['type' => $notificationChannel->type->value, 'name' => $notificationChannel->name]);
 
         return ApiResponse::success(message: 'Notification channel deleted.');
     }

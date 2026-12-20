@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Ai;
 
+use App\Actions\Workspaces\RecordAuditEvent;
+use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\UpdateModelSettingsRequest;
@@ -27,11 +29,13 @@ final class WorkspaceModelSettingsController extends Controller
     }
 
     /** Change the settings. */
-    public function update(UpdateModelSettingsRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
+    public function update(UpdateModelSettingsRequest $request, Workspace $workspace, #[CurrentUser] User $user, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkspaceUpdate]);
 
         $settings = WorkspaceModelSettings::query()->updateOrCreate(['workspace_id' => $workspace->id], $request->settings());
+
+        $recordAuditEvent->handle($workspace, AuditAction::ModelSettingsUpdated, null, ['default_model_catalog_id' => $settings->default_model_catalog_id, 'allowed_model_catalog_ids' => $settings->allowed_model_catalog_ids]);
 
         return ApiResponse::success(['settings' => $this->present($workspace, $user, $settings)], 'Model settings updated.');
     }
