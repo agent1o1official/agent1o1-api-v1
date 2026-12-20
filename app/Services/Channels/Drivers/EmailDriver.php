@@ -144,7 +144,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             displayName: Cast::string($from['Name'] ?? null) ?: null,
             email: $email,
             externalMessageId: $messageId,
-            context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId],
+            context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId, 'references' => $this->headerValue($request, 'References') ?? ''],
             files: $files,
         )];
     }
@@ -161,16 +161,17 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
         return config('channels.email.require_proven_sender', true) === false || $this->senderProof->isProven($email, $this->headers($request));
     }
 
-    /** Send a reply by mail, in the thread it answers. */
+    /** Send a reply by mail, in the thread it answers, carrying the thread's earlier References on. */
     public function send(ChannelConversation $conversation, OutgoingMessage $message): string
     {
         $context = $conversation->context ?? [];
         $subject = Cast::string($context['subject'] ?? null);
         $inReplyTo = Cast::string($context['in_reply_to'] ?? null);
+        $references = trim(Cast::string($context['references'] ?? null).' '.$inReplyTo);
         $id = Str::uuid7().'@'.Cast::string(config('channels.email.inbound_domain'));
         $body = $message->text.($message->buttons === [] ? '' : "\n\nReply with one of:\n".implode("\n", array_map(fn (Button $button): string => "- {$button->label}", $message->buttons)));
 
-        Mail::raw($body, function (Message $mail) use ($conversation, $context, $subject, $inReplyTo, $id): void {
+        Mail::raw($body, function (Message $mail) use ($conversation, $context, $subject, $inReplyTo, $references, $id): void {
             $mail->from(Cast::string($conversation->account->external_id), $conversation->account->name)
                 ->to(Cast::string($context['to'] ?? null))
                 ->subject($subject === '' ? 'Re: your message' : (str_starts_with(Str::lower($subject), 're:') ? $subject : "Re: {$subject}"));
@@ -179,7 +180,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
 
             if ($inReplyTo !== '') {
                 $headers->addTextHeader('In-Reply-To', $inReplyTo);
-                $headers->addTextHeader('References', $inReplyTo);
+                $headers->addTextHeader('References', $references);
             }
         });
 

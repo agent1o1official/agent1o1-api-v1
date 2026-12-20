@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Contracts\Channels\DownloadsFiles;
 use App\Data\Channels\ChannelFile;
+use App\Data\Channels\OutgoingMessage;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
 use App\Services\Channels\Drivers\EmailDriver;
@@ -72,4 +74,22 @@ it('takes email attachments with their content, leaving out pictures shown in th
     $files = resolve(EmailDriver::class)->parse($request, $account)[0]->files;
 
     expect($files)->toHaveCount(1)->and($files[0]->name)->toBe('bill.pdf')->and($files[0]->content)->toBe('%PDF-1');
+});
+
+it('replies by email in the same thread, carrying the earlier references on', function (): void {
+    config()->set(['mail.default' => 'array', 'channels.email.inbound_domain' => 'in.example.com']);
+    $account = new ChannelAccount(['kind' => 'email', 'external_id' => 'in@x.test', 'name' => 'Helper']);
+    $request = Request::create('/hook', 'POST', ['FromFull' => ['Email' => 'sam@example.com'], 'Subject' => 'Invoice', 'TextBody' => 'Hi', 'MessageID' => 'm', 'Headers' => [
+        ['Name' => 'Received-SPF', 'Value' => 'Pass (sender SPF authorized) identity=mailfrom; envelope-from=sam@example.com;'],
+        ['Name' => 'Message-ID', 'Value' => '<two@example.com>'],
+        ['Name' => 'References', 'Value' => '<one@example.com>'],
+    ]]);
+    $conversation = new ChannelConversation(['context' => resolve(EmailDriver::class)->parse($request, $account)[0]->context]);
+    $conversation->setRelation('account', $account);
+
+    resolve(EmailDriver::class)->send($conversation, new OutgoingMessage('Thanks'));
+
+    $headers = app('mailer')->getSymfonyTransport()->messages()->first()->getOriginalMessage()->getHeaders();
+    expect($headers->get('In-Reply-To')?->getBodyAsString())->toBe('<two@example.com>')
+        ->and($headers->get('References')?->getBodyAsString())->toBe('<one@example.com> <two@example.com>');
 });
