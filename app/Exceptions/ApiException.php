@@ -21,4 +21,14 @@ abstract class ApiException extends Exception
     {
         return null;
     }
+
+    /**
+     * Get headers to answer with, such as Retry-After.
+     *
+     * @return array<string, string>
+     */
+    public function headers(): array
+    {
+        return [];
+    }
 }

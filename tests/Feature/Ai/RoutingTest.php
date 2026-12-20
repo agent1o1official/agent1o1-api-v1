@@ -98,7 +98,7 @@ it('skips paused providers and endpoints at their limit, and says why when none 
         $router->route(['local-llm' => 'llama'], $this->workspace->id, null);
         $this->fail('The second call should have been refused.');
     } catch (ModelUnavailable $busy) {
-        expect($busy->status())->toBe(429)->and($busy->errors()['code'])->toBe('model_busy');
+        expect($busy->status())->toBe(429)->and($busy->errors()['code'])->toBe('model_busy')->and($busy->headers())->toHaveKey('Retry-After');
     }
 });
 

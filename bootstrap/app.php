@@ -85,7 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return match (true) {
-                $e instanceof ApiException => ApiResponse::error($e->getMessage(), $e->status(), $e->errors()),
+                $e instanceof ApiException => ApiResponse::error($e->getMessage(), $e->status(), $e->errors())->withHeaders($e->headers()),
                 $e instanceof ValidationException => ApiResponse::validationError($e->errors(), $e->getMessage()),
                 $e instanceof AuthenticationException => ApiResponse::unauthorized($e->getMessage()),
                 $e instanceof NotFoundHttpException => ApiResponse::notFound($e->getPrevious() instanceof ModelNotFoundException ? 'Resource not found' : 'Endpoint not found'),

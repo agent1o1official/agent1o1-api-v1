@@ -83,6 +83,18 @@ final class ModelUnavailable extends ApiException
     }
 
     /**
+     * Tell a client when a busy model is worth trying again.
+     *
+     * @return array<string, string>
+     */
+    public function headers(): array
+    {
+        $retryAfter = $this->details['retry_after'] ?? null;
+
+        return is_int($retryAfter) ? ['Retry-After' => (string) $retryAfter] : [];
+    }
+
+    /**
      * Get the reason code and details.
      *
      * @return array<string, mixed>
