@@ -134,6 +134,20 @@ it('changes a WhatsApp number\'s reply template without reconnecting, and keeps 
     expect($account->refresh()->credential('template_name'))->toBeNull();
 });
 
+it('answers a reply to the bot in a group, and hands over the message someone replied to', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => '@helper_bot', 'external_id' => '777', 'webhook_secret' => str_repeat('a', 64), 'credentials' => ['token' => 'bot-token'], 'settings' => ['username' => 'helper_bot'], 'destination' => 'fake_destination']);
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    $headers = ['X-Telegram-Bot-Api-Secret-Token' => $account->webhook_secret];
+    $update = fn (int $id, string $text, array $repliedTo): array => ['update_id' => $id, 'message' => ['message_id' => $id, 'from' => ['id' => 9, 'first_name' => 'Sam'], 'chat' => ['id' => -100, 'type' => 'group'], 'text' => $text, 'reply_to_message' => $repliedTo]];
+
+    $this->postJson($url, $update(1, 'and tomorrow?', ['message_id' => 50, 'from' => ['id' => 777, 'is_bot' => true, 'username' => 'helper_bot'], 'text' => 'Sunny today.']), $headers)->assertOk();
+    $this->postJson($url, $update(2, 'thanks', ['message_id' => 51, 'from' => ['id' => 8, 'first_name' => 'Alex'], 'text' => 'Ship it?']), $headers)->assertOk();
+    $this->postJson($url, $update(3, '@helper_bot is this right?', ['message_id' => 52, 'from' => ['id' => 8, 'first_name' => 'Alex'], 'text' => 'Revenue is up 4%.']), $headers)->assertOk();
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['and tomorrow?', "(Replying to Alex: \"Revenue is up 4%.\")\n\nis this right?"]);
+});
+
 it('points every Telegram bot at the current address without dropping waiting messages, and lists accounts to paste again', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     $workspace = Workspace::factory()->create();

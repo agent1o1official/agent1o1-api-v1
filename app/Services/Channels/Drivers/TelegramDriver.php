@@ -156,9 +156,15 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             return [];
         }
 
-        if (! $private && ! str_starts_with($text, '/') && ($username === '' || ! str_contains(mb_strtolower($text), '@'.mb_strtolower($username)))) {
+        $repliedTo = is_array($message['reply_to_message'] ?? null) ? $message['reply_to_message'] : [];
+        $repliedToBot = $username !== '' && mb_strtolower(Cast::string(Cast::array($repliedTo['from'] ?? [])['username'] ?? null)) === mb_strtolower($username);
+
+        if (! $private && ! $repliedToBot && ! str_starts_with($text, '/') && ($username === '' || ! str_contains(mb_strtolower($text), '@'.mb_strtolower($username)))) {
             return [];
         }
+
+        $text = $username === '' ? $text : trim(str_ireplace('@'.$username, '', $text));
+        $quoted = $repliedToBot ? null : $this->quoted($repliedTo);
 
         $chatId = Cast::string($chat['id'] ?? null);
         $topic = isset($message['message_thread_id']) ? Cast::string($message['message_thread_id']) : null;
@@ -167,12 +173,32 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             eventId: $updateId,
             externalUserId: Cast::string($from['id'] ?? null),
             threadKey: $topic === null ? $chatId : "{$chatId}:{$topic}",
-            text: $username === '' ? $text : trim(str_ireplace('@'.$username, '', $text)),
+            text: $quoted === null ? $text : trim("{$quoted}\n\n{$text}"),
             displayName: trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: null,
             externalMessageId: Cast::string($message['message_id'] ?? null),
             context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic, 'private' => $private, 'title' => $private ? null : Cast::string($chat['title'] ?? null)], fn (mixed $value): bool => $value !== null && $value !== ''),
             files: $files,
         )];
+    }
+
+    /**
+     * Get the message someone replied to when they asked, when it wasn't the bot's own: bots can't read a chat's history, but Telegram sends the message a reply answers.
+     *
+     * @param  array<mixed>  $repliedTo
+     */
+    private function quoted(array $repliedTo): ?string
+    {
+        $text = trim(Cast::string($repliedTo['text'] ?? $repliedTo['caption'] ?? null));
+
+        // A forum's messages "reply" to the topic's first message.
+        if ($text === '' || isset($repliedTo['forum_topic_created'])) {
+            return null;
+        }
+
+        $from = Cast::array($repliedTo['from'] ?? []);
+        $author = trim(Cast::string($from['first_name'] ?? null).' '.Cast::string($from['last_name'] ?? null)) ?: (Cast::string($from['username'] ?? null) ?: 'Someone');
+
+        return "(Replying to {$author}: \"".Str::limit($text, 2000).'")';
     }
 
     /** Fetch a file someone sent the bot. */
