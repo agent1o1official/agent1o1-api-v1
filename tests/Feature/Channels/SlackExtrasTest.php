@@ -41,6 +41,7 @@ beforeEach(function (): void {
         'slack.com/api/chat.postMessage' => Http::response(['ok' => true, 'ts' => '1700.1']),
         'slack.com/api/users.info' => fn () => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->email]]]),
         'slack.com/api/canvases.create' => fn () => Http::response($this->canvases ?? ['ok' => false, 'error' => 'team_tier_cannot_create_channel_canvases']),
+        'slack.com/api/chat.startStream' => fn () => Http::response($this->stream ?? ['ok' => true]),
         'slack.com/api/files.info*' => Http::response(['ok' => true, 'file' => ['permalink' => 'https://acme.slack.com/docs/F1']]),
         'slack.com/api/*' => Http::response(['ok' => true]),
     ]);
@@ -84,6 +85,29 @@ it('shows a long reply while it is written, then puts the finished one in its pl
 
     slackEvent($this, ['type' => 'app_mention', 'channel' => 'C2', 'ts' => '2.0', 'text' => '<@UBOT> ok?']);
     expect(slackCalls('chat.postMessage')[1]['text'])->toBe('Short.')->and(slackCalls('chat.update'))->toHaveCount(1);
+});
+
+it('streams a long reply in a thread with Slack\'s own streaming, and edits a message where it can\'t stream', function (): void {
+    $this->stream = ['ok' => true, 'ts' => '1800.1'];
+    $answer = trim(str_repeat('All about shipping. ', 60));
+    RuntimeAgent::fake([$answer, $answer]);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'team' => 'T1', 'text' => '<@UBOT> shipping?']);
+
+    $started = slackCalls('chat.startStream')[0];
+    $ended = slackCalls('chat.stopStream')[0];
+    expect($started)->toMatchArray(['channel' => 'C1', 'thread_ts' => '1.0', 'recipient_user_id' => 'U1', 'recipient_team_id' => 'T1'])
+        ->and($ended)->toMatchArray(['channel' => 'C1', 'ts' => '1800.1'])
+        ->and($started['markdown_text'].($ended['markdown_text'] ?? ''))->toBe($answer)
+        ->and(slackCalls('chat.postMessage'))->toBe([])->and(slackCalls('chat.update'))->toBe([])
+        ->and(ChannelMessage::query()->where('direction', 'out')->sole()->external_message_id)->toBe('1800.1');
+
+    config()->set('channels.slack.native_streaming', false);
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C2', 'ts' => '2.0', 'team' => 'T1', 'text' => '<@UBOT> again?']);
+
+    expect(slackCalls('chat.startStream'))->toHaveCount(1)
+        ->and(slackCalls('chat.postMessage')[0]['text'])->toEndWith(' …')
+        ->and(slackCalls('chat.update')[0]['text'])->toBe($answer);
 });
 
 it('lets a member who manages agents pick who answers in a channel, and takes the words from anyone else as a message', function (): void {

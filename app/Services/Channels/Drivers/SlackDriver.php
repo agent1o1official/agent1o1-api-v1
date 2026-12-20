@@ -12,6 +12,7 @@ use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Contracts\Channels\ShowsActivity;
+use App\Contracts\Channels\StreamsMessages;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -48,7 +49,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload, ShowsActivity
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload, ShowsActivity, StreamsMessages
 {
     private const string API = 'https://slack.com/api/';
 
@@ -188,7 +189,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             threadKey: $direct ? $channel : "{$channel}:{$thread}",
             text: trim((string) preg_replace('/[ \t]{2,}/u', ' ', $text)),
             externalMessageId: Cast::string($event['ts']),
-            context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread],
+            context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread, 'user_id' => Cast::string($event['user']), 'team_id' => Cast::string($payload['team_id'] ?? $event['team'] ?? null)],
             files: array_values(array_map(fn (array $file): ChannelFile => new ChannelFile(Cast::string($file['url_private_download'] ?? $file['url_private'] ?? ''), Cast::string($file['name'] ?? 'file'), isset($file['mimetype']) ? Cast::string($file['mimetype']) : null, isset($file['size']) ? Cast::int($file['size']) : null), array_filter(Cast::rows($event['files'] ?? []), fn (array $file): bool => isset($file['url_private_download']) || isset($file['url_private'])))),
         )];
     }
@@ -255,6 +256,37 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
         $canvas = $finished && mb_strlen($text) >= config()->integer('channels.slack.canvas_min_chars', 4000) ? $this->asCanvas($conversation->account, $channel, $text) : null;
 
         $this->call($conversation->account->credential('bot_token') ?? '', 'chat.update', ['channel' => $channel, 'ts' => $messageId, 'text' => mb_substr($canvas ?? $text, 0, $this->capabilities()->maxTextLength)]);
+    }
+
+    /**
+     * Start a streamed reply in the conversation's thread; null where Slack can't stream: off, outside a thread, or a channel whose asker isn't known.
+     */
+    public function startStream(ChannelConversation $conversation, string $text): ?string
+    {
+        $context = $conversation->context ?? [];
+        $channel = Cast::string($context['channel'] ?? null);
+        $thread = Cast::string($context['thread_ts'] ?? null);
+        $recipient = str_starts_with($channel, 'D') ? [] : array_filter(['recipient_user_id' => Cast::string($context['user_id'] ?? null), 'recipient_team_id' => Cast::string($context['team_id'] ?? null)], fn (string $value): bool => $value !== '');
+
+        if (! config()->boolean('channels.slack.native_streaming', true) || $thread === '' || (! str_starts_with($channel, 'D') && count($recipient) < 2)) {
+            return null;
+        }
+
+        $ts = Cast::string($this->call($conversation->account->credential('bot_token') ?? '', 'chat.startStream', ['channel' => $channel, 'thread_ts' => $thread, 'markdown_text' => $text, ...$recipient])->json('ts'));
+
+        return $ts === '' ? null : $ts;
+    }
+
+    /** Add words to a streamed reply. */
+    public function appendStream(ChannelConversation $conversation, string $streamId, string $text): void
+    {
+        $this->call($conversation->account->credential('bot_token') ?? '', 'chat.appendStream', ['channel' => Cast::string(($conversation->context ?? [])['channel'] ?? null), 'ts' => $streamId, 'markdown_text' => $text]);
+    }
+
+    /** End a streamed reply, adding its last words. */
+    public function stopStream(ChannelConversation $conversation, string $streamId, string $text = ''): void
+    {
+        $this->call($conversation->account->credential('bot_token') ?? '', 'chat.stopStream', array_filter(['channel' => Cast::string(($conversation->context ?? [])['channel'] ?? null), 'ts' => $streamId, 'markdown_text' => $text], fn (string $value): bool => $value !== ''));
     }
 
     /**
@@ -499,7 +531,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             threadKey: $direct || $thread === null ? $channel : "{$channel}:{$thread}",
             text: '',
             buttonId: Cast::string($action['value'] ?? $action['action_id'] ?? null),
-            context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread],
+            context: ['channel' => $channel, 'thread_ts' => $direct ? null : $thread, 'user_id' => Cast::string(Cast::array($payload['user'] ?? [])['id'] ?? null), 'team_id' => Cast::string(Cast::array($payload['team'] ?? [])['id'] ?? null)],
         )];
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels;
 
 use App\Contracts\Channels\EditsMessages;
+use App\Contracts\Channels\StreamsMessages;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Channels\MessageDirection;
@@ -18,6 +19,10 @@ use Throwable;
 /**
  * Show a reply in its channel while it is written: the first words post a message, which is then changed every couple of seconds until the finished reply replaces it.
  *
+ * Where the service streams replies itself (Slack in a thread), the first
+ * words start a stream instead, each change adds what is new, and the
+ * finished reply ends it; when the stream can't start, the message is used.
+ *
  * Text is gathered here as it comes. Changes and the finish share a lock, so a
  * late change can't overwrite the finished reply. Anything that goes wrong
  * leaves the finished reply to be sent the ordinary way.
@@ -30,6 +35,9 @@ final readonly class LiveReplies
 
     /** A shorter reply is done before anyone could watch it being written. */
     private const int MIN_CHARS = 400;
+
+    /** The most a stream's end may add; a longer finished reply replaces the streamed one. */
+    private const int MAX_STREAM_END = 8000;
 
     public function __construct(private ChannelManager $channels) {}
 
@@ -60,9 +68,15 @@ final readonly class LiveReplies
             }
 
             $posted = Cast::string(Cache::get("live-reply:{$key}:message"));
+            $streamed = Cache::get("live-reply:{$key}:streamed");
 
             try {
-                if ($posted === '') {
+                if ($posted !== '' && is_string($streamed)) {
+                    $this->appendStream($conversation, $key, $posted, $streamed, $text);
+                } elseif ($posted === '' && ($stream = $this->startStream($conversation, $text)) !== null) {
+                    Cache::put("live-reply:{$key}:message", $stream, self::KEPT_SECONDS);
+                    Cache::put("live-reply:{$key}:streamed", $text, self::KEPT_SECONDS);
+                } elseif ($posted === '') {
                     Cache::put("live-reply:{$key}:message", $this->channels->for($conversation->account->kind)->send($conversation, new OutgoingMessage("{$text} …")), self::KEPT_SECONDS);
                 } else {
                     $driver->edit($conversation, $posted, "{$text} …");
@@ -79,6 +93,7 @@ final readonly class LiveReplies
         return (bool) Cache::lock("live-reply:{$key}:lock", 30)->block(20, function () use ($conversation, $key, $text): bool {
             Cache::put("live-reply:{$key}:done", true, self::KEPT_SECONDS);
             $posted = Cast::string(Cache::pull("live-reply:{$key}:message"));
+            $streamed = Cache::pull("live-reply:{$key}:streamed");
             $driver = $this->driver($conversation);
 
             if ($posted === '' || ! $driver instanceof EditsMessages) {
@@ -86,7 +101,11 @@ final readonly class LiveReplies
             }
 
             try {
-                $driver->edit($conversation, $posted, $text);
+                if (is_string($streamed) && $driver instanceof StreamsMessages) {
+                    $this->stopStream($driver, $conversation, $posted, $streamed, $text);
+                } else {
+                    $driver->edit($conversation, $posted, $text);
+                }
             } catch (Throwable $exception) {
                 report($exception);
 
@@ -106,6 +125,52 @@ final readonly class LiveReplies
 
             return true;
         });
+    }
+
+    /** Start a stream where the service streams replies itself; null to show the reply as a message instead. */
+    private function startStream(ChannelConversation $conversation, string $text): ?string
+    {
+        $driver = $this->channels->for($conversation->account->kind);
+
+        if (! $driver instanceof StreamsMessages) {
+            return null;
+        }
+
+        try {
+            return $driver->startStream($conversation, $text);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
+    }
+
+    /** Add to a stream what the reply gained since it was last shown. */
+    private function appendStream(ChannelConversation $conversation, string $key, string $stream, string $streamed, string $text): void
+    {
+        $driver = $this->channels->for($conversation->account->kind);
+
+        if (! $driver instanceof StreamsMessages || ! str_starts_with($text, $streamed) || strlen($text) === strlen($streamed)) {
+            return;
+        }
+
+        $driver->appendStream($conversation, $stream, substr($text, strlen($streamed)));
+        Cache::put("live-reply:{$key}:streamed", $text, self::KEPT_SECONDS);
+    }
+
+    /** End a stream with the rest of the finished reply, or put the finished reply in its place when it doesn't carry on from what was streamed. */
+    private function stopStream(StreamsMessages&EditsMessages $driver, ChannelConversation $conversation, string $stream, string $streamed, string $text): void
+    {
+        $rest = str_starts_with($text, $streamed) ? substr($text, strlen($streamed)) : null;
+
+        if ($rest !== null && strlen($rest) <= self::MAX_STREAM_END) {
+            $driver->stopStream($conversation, $stream, $rest);
+
+            return;
+        }
+
+        $driver->stopStream($conversation, $stream);
+        $driver->edit($conversation, $stream, $text);
     }
 
     /** Determine whether replies there can be shown live; not one that opens its own thread, whose replies follow the finished post. */

@@ -195,7 +195,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | The platform's Slack app and the scopes it asks for. Answers of at least
-    | `canvas_min_chars` go into a canvas.
+    | `canvas_min_chars` go into a canvas. With `native_streaming` on, a reply
+    | in a thread is shown with Slack's own streaming as it is written.
     |
     */
 
@@ -205,6 +206,7 @@ return [
         'signing_secret' => env('CHANNELS_SLACK_SIGNING_SECRET'),
         'scopes' => 'commands,chat:write.public,app_mentions:read,channels:history,chat:write,groups:history,im:history,im:read,im:write,mpim:history,users:read,users:read.email,links:read,links:write,canvases:write,files:read,assistant:write',
         'canvas_min_chars' => (int) env('CHANNELS_SLACK_CANVAS_MIN_CHARS', 4000),
+        'native_streaming' => (bool) env('CHANNELS_SLACK_NATIVE_STREAMING', true),
     ],
 
 ];
