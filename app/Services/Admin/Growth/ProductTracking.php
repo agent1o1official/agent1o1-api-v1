@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Growth;
 
+use App\Enums\Auth\AuthEvent;
 use App\Enums\Auth\OnboardingStep;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Runs\RunStatus;
@@ -11,6 +12,7 @@ use App\Events\Auth\OnboardingMoved;
 use App\Events\Runs\RunCompleted;
 use App\Events\Runs\RunFailed;
 use App\Models\Agents\Agent;
+use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Billing\Subscription;
 use App\Models\Integrations\ConnectorCredential;
@@ -32,7 +34,7 @@ final readonly class ProductTracking
     {
         $made = fn (string $model): string => 'eloquent.created: '.$model;
 
-        $events->listen($made(User::class), fn (User $user) => $this->analytics->capture($user->id, 'user_signed_up'));
+        $events->listen($made(AuthEventLog::class), $this->signedUp(...));
         $events->listen($made(Workflow::class), fn (Workflow $workflow) => $this->by($workflow->getAttributes(), 'workflow_created'));
         $events->listen($made(Agent::class), fn (Agent $agent) => $this->by($agent->getAttributes(), 'agent_created'));
         $events->listen($made(ConnectorCredential::class), fn (ConnectorCredential $account) => $this->by($account->getAttributes(), 'connector_connected', ['connector' => $account->connector->key, 'scope' => $account->scope->value]));
@@ -45,6 +47,18 @@ final readonly class ProductTracking
         });
         $events->listen(OnboardingMoved::class, fn (OnboardingMoved $event) => $this->analytics->capture($event->user->id, "onboarding_{$event->what}", $event->step instanceof OnboardingStep ? ['step' => $event->step->value] : [], $event->user->current_workspace_id));
         $events->listen([RunCompleted::class, RunFailed::class], fn (RunCompleted|RunFailed $event) => $this->run($event->run, $event instanceof RunCompleted));
+    }
+
+    /** Send a sign-up with how the person signed up: email, google or github. */
+    private function signedUp(AuthEventLog $log): void
+    {
+        if ($log->event !== AuthEvent::Registered) {
+            return;
+        }
+
+        $provider = $log->context['provider'] ?? null;
+
+        $this->analytics->capture(is_string($log->user_id) ? $log->user_id : null, 'user_signed_up', ['method' => is_string($provider) ? $provider : 'email']);
     }
 
     /**

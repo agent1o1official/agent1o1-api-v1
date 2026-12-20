@@ -10,6 +10,7 @@ use App\Exceptions\Auth\AccountDeletionBlocked;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Services\Auth\AccountDeletion;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /** Delete a user's account, unless it owns workspaces that others use or that will be charged again. */
@@ -39,13 +40,17 @@ final readonly class DeleteAccount
 
         $this->recordAuthEvent->handle(AuthEvent::AccountDeleted, $user);
 
-        foreach (Workspace::query()->where('owner_id', $user->id)->get() as $workspace) {
-            $this->deleteWorkspace->handle($workspace);
-        }
-
         $avatar = $user->avatarPath();
         $exports = "data-exports/{$user->id}";
-        $user->delete();
+
+        DB::transaction(function () use ($user): void {
+            foreach (Workspace::query()->where('owner_id', $user->id)->get() as $workspace) {
+                $this->deleteWorkspace->handle($workspace);
+            }
+
+            $user->delete();
+        });
+
         Storage::deleteDirectory($exports);
 
         if (is_string($avatar)) {

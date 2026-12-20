@@ -270,6 +270,7 @@ it('makes the app read-only for members during a blocking maintenance window', f
     Passport::actingAs($this->member);
     $this->postJson('/api/v1/changelog-reads')->assertStatus(503)->assertHeader('Retry-After');
     $this->getJson('/api/v1/changelog-reads')->assertOk();
+    $this->patchJson('/api/v1/communication-preferences', ['marketing' => false])->assertOk();
 });
 
 it('shows an entry only to its audience, files it under areas and archives it', function (): void {

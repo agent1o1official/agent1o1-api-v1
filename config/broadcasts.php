@@ -11,13 +11,14 @@ return [
     |
     | While a published maintenance notice that blocks writes is open, member
     | requests that change something get a 503. These paths stay open:
-    | sign-in, webhooks from payment gateways, apps and channels, and the
-    | admin panel.
+    | sign-in, webhooks from payment gateways, apps and channels, the admin
+    | panel, one-click unsubscribe, communication preferences and dismissing
+    | announcements.
     |
     */
 
     'maintenance' => [
-        'allow' => ['api/v1/auth/*', 'api/hooks/*', 'api/*/webhook', 'api/broadcasting/auth', 'api/super-admin/*'],
+        'allow' => ['api/v1/auth/*', 'api/hooks/*', 'api/*/webhook', 'api/broadcasting/auth', 'api/super-admin/*', 'api/v1/announcements*', 'api/v1/communication-preferences', 'api/v1/notifications/unsubscribe/*'],
     ],
 
     /*

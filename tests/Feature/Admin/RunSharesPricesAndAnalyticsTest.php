@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Actions\Auth\RecordAuthEvent;
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Auth\AuthEvent;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Ai\ModelCatalog;
@@ -70,9 +72,9 @@ it('tells PostHog what people do by id only, and nothing at all without a token'
     $subscription->touch();
 
     $sent = Http::recorded()->map(fn (array $pair): array => $pair[0]->data());
-    expect($sent->pluck('event')->all())->toBe(['user_signed_up', 'workflow_created', 'run_completed', 'first_run_succeeded', 'run_failed', 'subscription_started'])
+    expect($sent->pluck('event')->all())->toBe(['workflow_created', 'run_completed', 'first_run_succeeded', 'run_failed', 'subscription_started'])
         ->and($sent->pluck('distinct_id')->unique()->all())->toBe([$workspace->owner_id])
-        ->and($sent[1]['properties']['$groups'])->toBe(['workspace' => $workspace->id])
+        ->and($sent[0]['properties']['$groups'])->toBe(['workspace' => $workspace->id])
         ->and($sent->toJson())->not->toContain(User::query()->findOrFail($workspace->owner_id)->email);
     Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://us.i.posthog.com/i/v0/e/' && $request['api_key'] === 'phc_test');
 });
@@ -88,4 +90,17 @@ it('keeps the event names the product funnels already use for connecting an app 
     expect($sent['connector_connected']['properties'])->toMatchArray(['connector' => 'acme', 'scope' => 'team'])
         ->and($sent['team_invite_sent']['properties'])->toMatchArray(['role' => 'member'])
         ->and($sent['team_invite_sent']['distinct_id'])->toBe($workspace->owner_id);
+});
+
+it('tells PostHog how a person signed up', function (): void {
+    Http::fake(['us.i.posthog.com/*' => Http::response(['status' => 1])]);
+    config()->set('services.posthog.token', 'phc_test');
+    resolve(RecordAuthEvent::class)->handle(AuthEvent::Registered, $ada = User::factory()->create());
+    resolve(RecordAuthEvent::class)->handle(AuthEvent::Registered, User::factory()->create(), context: ['provider' => 'google']);
+    resolve(RecordAuthEvent::class)->handle(AuthEvent::LoggedIn, $ada);
+
+    $sent = Http::recorded()->map(fn (array $pair): array => $pair[0]->data());
+    expect($sent->pluck('event')->all())->toBe(['user_signed_up', 'user_signed_up'])
+        ->and($sent->pluck('properties.method')->all())->toBe(['email', 'google'])
+        ->and($sent[0]['distinct_id'])->toBe($ada->id);
 });
