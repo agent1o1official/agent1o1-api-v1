@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Channels\ChannelKind;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelAccountController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelAvailabilityController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelConversationController;
@@ -31,7 +32,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('channels.')->group(function (): void {
     Route::get('availability', [ChannelAvailabilityController::class, 'index'])->name('availability');
-    Route::post('availability/{kind}/interest', [ChannelInterestController::class, 'store'])->where('kind', '[a-z]+')->name('availability.interest');
+    Route::post('availability/{kind}/interest', [ChannelInterestController::class, 'store'])->whereIn('kind', ChannelKind::cases())->middleware('throttle:20,1')->name('availability.interest');
     Route::get('accounts', [ChannelAccountController::class, 'index'])->name('accounts.index');
     Route::post('accounts', [ChannelAccountController::class, 'store'])->name('accounts.store');
     Route::get('accounts/{account}', [ChannelAccountController::class, 'show'])->whereUuid('account')->name('accounts.show');

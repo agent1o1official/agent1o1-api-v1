@@ -123,3 +123,16 @@ it('keeps a channel to the plans it is open to, and lists it with its tagline, p
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/accounts", ['kind' => 'telegram', 'name' => 'Bot', 'credentials' => ['token' => '123456:'.str_repeat('a', 35)]])
         ->assertUnprocessable()->assertJsonPath('message', "Telegram isn't included in your plan. Upgrade to use it.");
 });
+
+it('limits interest requests and refuses a channel that does not exist', function (): void {
+    Passport::actingAs($this->member);
+    $url = "/api/v1/workspaces/{$this->workspace->id}/channels/availability";
+
+    $this->postJson("{$url}/pigeon/interest")->assertNotFound();
+
+    foreach (range(1, 20) as $attempt) {
+        $this->postJson("{$url}/telegram/interest")->assertCreated();
+    }
+
+    $this->postJson("{$url}/telegram/interest")->assertTooManyRequests();
+});
