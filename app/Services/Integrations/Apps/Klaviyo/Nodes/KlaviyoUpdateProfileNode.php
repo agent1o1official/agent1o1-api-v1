@@ -52,6 +52,6 @@ class KlaviyoUpdateProfileNode extends AbstractKlaviyoNode
             throw new InvalidArgumentException('Change at least one thing.');
         }
 
-        return $this->shapeProfile(Cast::array(data_get((array) $this->klaviyo($context, $config, 'PATCH', "/profiles/{$id}", ['data' => ['type' => 'profile', 'id' => $id, 'attributes' => $attributes]]), 'data', [])));
+        return $this->shapeProfile(Cast::array(data_get((array) $this->klaviyo($context, $config, 'PATCH', "/profiles/{$id}", ['data' => ['type' => 'profile', 'id' => $id, 'attributes' => $attributes]]), 'data') ?? []));
     }
 }

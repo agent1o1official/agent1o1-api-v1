@@ -63,8 +63,8 @@ class KlaviyoOptions extends HttpOptionsSource
 
         return new NodeOptionsPage(
             collect(Cast::rows($body['data'] ?? []))
-                ->filter(fn (array $item): bool => isset($item['id']) && $query->matches(Cast::string(data_get($item, $label, ''))))
-                ->map(fn (array $item): NodeOption => new NodeOption(Cast::string($item['id']), Cast::string(data_get($item, $label, $item['id'])), $source === 'klaviyo.flows' ? Cast::string(data_get($item, 'attributes.status')) : null)),
+                ->filter(fn (array $item): bool => isset($item['id']) && $query->matches(Cast::string(data_get($item, $label) ?? '')))
+                ->map(fn (array $item): NodeOption => new NodeOption(Cast::string($item['id']), Cast::string(data_get($item, $label) ?? $item['id']), $source === 'klaviyo.flows' ? Cast::string(data_get($item, 'attributes.status')) : null)),
             $cursor,
         );
     }

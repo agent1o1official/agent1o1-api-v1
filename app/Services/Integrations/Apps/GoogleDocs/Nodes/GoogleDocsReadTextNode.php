@@ -127,7 +127,7 @@ class GoogleDocsReadTextNode extends AbstractGoogleDocsNode implements SupportsT
                     $text .= Cast::string(data_get($part, 'textRun.content'));
                 }
             } elseif (isset($element['table'])) {
-                foreach ((array) (data_get($element, 'table.tableRows', [])) as $row) {
+                foreach ((array) (data_get($element, 'table.tableRows') ?? []) as $row) {
                     $cells = array_map(
                         fn (array $cell): string => trim($this->textOf(Cast::rows($cell['content'] ?? []))),
                         Cast::rows(data_get($row, 'tableCells')),

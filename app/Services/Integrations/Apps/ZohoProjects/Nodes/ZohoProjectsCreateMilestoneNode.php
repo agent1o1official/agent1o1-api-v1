@@ -57,6 +57,6 @@ class ZohoProjectsCreateMilestoneNode extends AbstractZohoProjectsNode
             'owner' => $this->optionalId($config, 'owner_id', 'The owner'),
         ], fn (mixed $value): bool => $value !== null));
 
-        return $this->shapeMilestone(Cast::array(data_get($milestone, 'milestones.0', $milestone)));
+        return $this->shapeMilestone(Cast::array(data_get($milestone, 'milestones.0') ?? $milestone));
     }
 }

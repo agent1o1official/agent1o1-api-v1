@@ -28,10 +28,10 @@ class KitIngress extends AbstractTokenIngress
             return [];
         }
 
-        $subject = Cast::string(data_get($body, 'subscriber.id', data_get($body, 'id', data_get($body, 'purchase.id', hash('sha256', $request->getContent())))));
+        $subject = Cast::string(data_get($body, 'subscriber.id') ?? data_get($body, 'id') ?? data_get($body, 'purchase.id') ?? hash('sha256', $request->getContent()));
 
         return [[
-            'event_id' => hash('sha256', $this->routingKey($request).'|'.$subject.'|'.Cast::string(data_get($body, 'tag.id', data_get($body, 'form.id', ''))).'|'.Cast::string(data_get($body, 'subscriber.updated_at', data_get($body, 'created_at', now()->format('Y-m-d H:i:s'))))),
+            'event_id' => hash('sha256', $this->routingKey($request).'|'.$subject.'|'.Cast::string(data_get($body, 'tag.id') ?? data_get($body, 'form.id') ?? '').'|'.Cast::string(data_get($body, 'subscriber.updated_at') ?? data_get($body, 'created_at') ?? now()->format('Y-m-d H:i:s'))),
             'event_type' => 'kit.event',
             'routing_key' => $this->routingKey($request),
             'payload' => ['subscriber_id' => data_get($body, 'subscriber.id')],

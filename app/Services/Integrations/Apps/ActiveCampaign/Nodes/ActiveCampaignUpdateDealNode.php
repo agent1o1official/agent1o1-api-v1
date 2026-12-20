@@ -60,7 +60,7 @@ class ActiveCampaignUpdateDealNode extends AbstractActiveCampaignNode
             throw new InvalidArgumentException('Change at least one thing.');
         }
 
-        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'PUT', "/deals/{$id}", ['deal' => $body]), 'deal', [])));
+        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'PUT', "/deals/{$id}", ['deal' => $body]), 'deal') ?? []));
     }
 
     /**

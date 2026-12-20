@@ -45,7 +45,7 @@ class ActiveCampaignRemoveTagNode extends AbstractActiveCampaignNode
     {
         $tag = $this->numericId($config, 'tag_id', 'The tag');
         $contact = $this->contactId($context, $config);
-        $links = array_values(array_filter((array) data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/contactTags"), 'contactTags', []), is_array(...)));
+        $links = array_values(array_filter((array) (data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/contactTags"), 'contactTags') ?? []), is_array(...)));
         $link = collect($links)->first(fn (array $item): bool => Cast::int($item['tag'] ?? 0) === $tag);
 
         if ($link === null) {

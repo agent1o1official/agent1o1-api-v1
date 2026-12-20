@@ -57,6 +57,6 @@ class KitUpdateSubscriberNode extends AbstractKitNode
             throw new InvalidArgumentException('Change at least one thing.');
         }
 
-        return $this->shapeSubscriber(Cast::array(data_get((array) $this->kit($context, $config, 'PUT', "/subscribers/{$id}", $body), 'subscriber', [])));
+        return $this->shapeSubscriber(Cast::array(data_get((array) $this->kit($context, $config, 'PUT', "/subscribers/{$id}", $body), 'subscriber') ?? []));
     }
 }

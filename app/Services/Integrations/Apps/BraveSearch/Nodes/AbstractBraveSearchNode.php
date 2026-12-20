@@ -109,7 +109,7 @@ abstract class AbstractBraveSearchNode implements DeclaresEffect, DeclaresOutput
             'url' => Cast::string($item['url']),
             'description' => trim(html_entity_decode(strip_tags(Cast::string($item['description'] ?? '')), ENT_QUOTES | ENT_HTML5)),
             'age' => $item['age'] ?? $item['page_age'] ?? null,
-            'source' => data_get($item, 'meta_url.hostname', data_get($item, 'profile.name', parse_url(Cast::string(data_get($item, 'url')), PHP_URL_HOST))) ?: null,
+            'source' => (data_get($item, 'meta_url.hostname') ?? data_get($item, 'profile.name') ?? parse_url(Cast::string(data_get($item, 'url')), PHP_URL_HOST)) ?: null,
         ] : null, $items)));
 
         return ['results' => $results, 'urls' => array_column($results, 'url'), 'count' => count($results), 'query' => $query];

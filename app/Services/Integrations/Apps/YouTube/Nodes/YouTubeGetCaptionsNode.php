@@ -50,7 +50,7 @@ class YouTubeGetCaptionsNode extends AbstractYouTubeNode
 
         $tracks = Cast::rows($this->get($context, '/captions', $config, ['part' => 'snippet', 'videoId' => $videoId])['items'] ?? []);
 
-        $track = collect($tracks)->first(fn (array $item): bool => $language === '' || strtolower(Cast::string(data_get($item, 'snippet.language', ''))) === $language);
+        $track = collect($tracks)->first(fn (array $item): bool => $language === '' || strtolower(Cast::string(data_get($item, 'snippet.language') ?? '')) === $language);
 
         if (! is_array($track)) {
             throw new RuntimeException("YouTube: no captions found for the video \"{$videoId}\"".($language !== '' ? " in \"{$language}\"" : '').'.');

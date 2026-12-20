@@ -42,6 +42,6 @@ class ZohoProjectsListUsersNode extends AbstractZohoProjectsNode
     {
         $users = $this->listAll($context, $config, '/users', 'users', [], 200);
 
-        return ['users' => array_map(fn (array $user): array => ['id' => isset($user['id']) ? Cast::string($user['id']) : null, 'name' => $user['name'] ?? null, 'email' => $user['email'] ?? null, 'role' => data_get($user, 'role.name', $user['role'] ?? null), 'active' => ($user['status'] ?? 'active') !== 'inactive'], $users), 'count' => count($users)];
+        return ['users' => array_map(fn (array $user): array => ['id' => isset($user['id']) ? Cast::string($user['id']) : null, 'name' => $user['name'] ?? null, 'email' => $user['email'] ?? null, 'role' => data_get($user, 'role.name') ?? $user['role'] ?? null, 'active' => ($user['status'] ?? 'active') !== 'inactive'], $users), 'count' => count($users)];
     }
 }

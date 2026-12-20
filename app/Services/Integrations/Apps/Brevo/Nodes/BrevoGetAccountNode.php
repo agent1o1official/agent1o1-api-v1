@@ -43,7 +43,7 @@ class BrevoGetAccountNode extends AbstractBrevoNode
 
         return [
             'email' => $account['email'] ?? null,
-            'company' => data_get($account, 'companyName', data_get($account, 'organization.name')),
+            'company' => data_get($account, 'companyName') ?? data_get($account, 'organization.name'),
             'first_name' => $account['firstName'] ?? null,
             'last_name' => $account['lastName'] ?? null,
             'plans' => array_values(array_map(fn (array $plan): array => ['type' => $plan['type'] ?? null, 'credits' => $plan['credits'] ?? null], array_filter((array) ($account['plan'] ?? []), is_array(...)))),

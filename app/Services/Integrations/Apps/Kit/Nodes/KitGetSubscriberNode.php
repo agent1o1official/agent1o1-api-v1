@@ -44,6 +44,6 @@ class KitGetSubscriberNode extends AbstractKitNode
     {
         $id = $this->subscriberId($context, $config);
 
-        return $this->shapeSubscriber(Cast::array(data_get((array) $this->kit($context, $config, 'GET', "/subscribers/{$id}"), 'subscriber', [])));
+        return $this->shapeSubscriber(Cast::array(data_get((array) $this->kit($context, $config, 'GET', "/subscribers/{$id}"), 'subscriber') ?? []));
     }
 }

@@ -90,7 +90,7 @@ class KitSource extends AbstractTokenWatchedSource
         $page = $this->ok($this->kitHttp($credential)->get(self::API.'/webhooks', ['per_page' => 1000]))->json('webhooks', []);
         $found = collect((array) $page)->first(fn (mixed $hook): bool => is_array($hook) && Cast::string(($hook['id'] ?? '')) === Cast::string($watch->external_id));
 
-        if ($found === null || (data_get($found, 'active', true)) === false) {
+        if ($found === null || (data_get($found, 'active') ?? true) === false) {
             $this->register($watch);
 
             return;

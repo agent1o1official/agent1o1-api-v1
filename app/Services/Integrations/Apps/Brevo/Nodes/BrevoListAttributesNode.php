@@ -39,7 +39,7 @@ class BrevoListAttributesNode extends AbstractBrevoNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $attributes = array_values(array_filter((array) data_get((array) $this->brevo($context, $config, 'GET', '/contacts/attributes'), 'attributes', []), is_array(...)));
+        $attributes = array_values(array_filter((array) (data_get((array) $this->brevo($context, $config, 'GET', '/contacts/attributes'), 'attributes') ?? []), is_array(...)));
 
         return ['attributes' => array_map(fn (array $attribute): array => ['name' => $attribute['name'] ?? null, 'category' => $attribute['category'] ?? null, 'type' => $attribute['type'] ?? null], $attributes), 'count' => count($attributes)];
     }

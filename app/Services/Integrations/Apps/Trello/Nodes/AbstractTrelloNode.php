@@ -228,7 +228,7 @@ abstract class AbstractTrelloNode implements DeclaresEffect, Node
             'card_id' => data_get($data, 'card.id'),
             'card_name' => data_get($data, 'card.name'),
             'board_id' => data_get($data, 'board.id'),
-            'list' => data_get($data, 'listAfter.name', data_get($data, 'list.name')),
+            'list' => data_get($data, 'listAfter.name') ?? data_get($data, 'list.name'),
             'list_before' => data_get($data, 'listBefore.name'),
             'text' => $data['text'] ?? null,
         ];

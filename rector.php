@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
+use RectorLaravel\Rector\Coalesce\ApplyDefaultInsteadOfNullCoalesceRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -24,4 +25,7 @@ return RectorConfig::configure()
         laravelCollection: true,
         laravelTypeDeclarations: true,
     )
+    ->withSkip([
+        ApplyDefaultInsteadOfNullCoalesceRector::class,
+    ])
     ->withImportNames(removeUnusedImports: true);

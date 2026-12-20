@@ -42,6 +42,6 @@ class ActiveCampaignGetDealNode extends AbstractActiveCampaignNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'GET', '/deals/'.$this->numericId($config, 'deal_id', 'The deal id')), 'deal', [])));
+        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'GET', '/deals/'.$this->numericId($config, 'deal_id', 'The deal id')), 'deal') ?? []));
     }
 }

@@ -152,7 +152,7 @@ abstract class AbstractTwilioNode implements DeclaresEffect, Node
                 ? $this->twilio($context, $config, 'GET', $path, [...$params, 'PageSize' => min(self::PAGE_SIZE, $limit - count($records))])
                 : $this->twilio($context, $config, 'GET', Cast::string(preg_replace('~^/2010-04-01/Accounts/[^/]+~', '', Cast::string($next))));
 
-            foreach (Cast::array(data_get($page, $key, [])) as $record) {
+            foreach (Cast::array(data_get($page, $key) ?? []) as $record) {
                 if (is_array($record)) {
                     $records[] = $record;
                 }

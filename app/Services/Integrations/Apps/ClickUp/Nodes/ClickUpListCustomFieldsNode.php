@@ -44,6 +44,6 @@ class ClickUpListCustomFieldsNode extends AbstractClickUpNode
     {
         $fields = array_values(array_filter((array) ($this->clickup($context, $config, 'GET', '/list/'.$this->numericId($config, 'list_id', 'The list').'/field')['fields'] ?? []), is_array(...)));
 
-        return ['fields' => array_map(fn (array $field): array => ['id' => $field['id'] ?? null, 'name' => $field['name'] ?? null, 'type' => $field['type'] ?? null, 'options' => array_values(array_map(fn (array $option): array => ['id' => $option['id'] ?? null, 'name' => $option['name'] ?? $option['label'] ?? null], array_filter(Cast::rows(data_get($field, 'type_config.options', [])), is_array(...))))], $fields), 'count' => count($fields)];
+        return ['fields' => array_map(fn (array $field): array => ['id' => $field['id'] ?? null, 'name' => $field['name'] ?? null, 'type' => $field['type'] ?? null, 'options' => array_values(array_map(fn (array $option): array => ['id' => $option['id'] ?? null, 'name' => $option['name'] ?? $option['label'] ?? null], array_filter(Cast::rows(data_get($field, 'type_config.options') ?? []), is_array(...))))], $fields), 'count' => count($fields)];
     }
 }

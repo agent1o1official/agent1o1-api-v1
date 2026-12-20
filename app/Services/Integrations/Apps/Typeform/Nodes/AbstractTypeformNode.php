@@ -212,7 +212,7 @@ abstract class AbstractTypeformNode implements DeclaresEffect, Node
                     $questions[Cast::string($field['id'])] = ['title' => $title, 'ref' => Cast::string($field['ref'] ?? '') ?: null, 'type' => Cast::string($field['type'] ?? '') ?: null];
                 }
 
-                $collect(Cast::array(data_get($field, 'properties.fields', [])));
+                $collect(Cast::array(data_get($field, 'properties.fields') ?? []));
             }
         };
 
@@ -230,8 +230,8 @@ abstract class AbstractTypeformNode implements DeclaresEffect, Node
     protected function answerValue(array $answer): mixed
     {
         return match ($answer['type'] ?? null) {
-            'choice' => data_get($answer, 'choice.label', data_get($answer, 'choice.other')),
-            'choices' => array_values(array_filter([...(array) (data_get($answer, 'choices.labels', [])), ...(data_get($answer, 'choices.other') !== null ? [data_get($answer, 'choices.other')] : [])])),
+            'choice' => data_get($answer, 'choice.label') ?? data_get($answer, 'choice.other'),
+            'choices' => array_values(array_filter([...(array) (data_get($answer, 'choices.labels') ?? []), ...(data_get($answer, 'choices.other') !== null ? [data_get($answer, 'choices.other')] : [])])),
             'payment' => ['amount' => data_get($answer, 'payment.amount'), 'success' => data_get($answer, 'payment.success'), 'name' => data_get($answer, 'payment.name')],
             'text', 'email', 'url', 'file_url', 'number', 'boolean', 'date', 'phone_number' => $answer[$answer['type']] ?? null,
             default => $answer[Cast::string($answer['type'] ?? '')] ?? null,
@@ -254,7 +254,7 @@ abstract class AbstractTypeformNode implements DeclaresEffect, Node
 
         foreach (Cast::rows($response['answers'] ?? []) as $answer) {
             $id = Cast::string(data_get($answer, 'field.id'));
-            $ref = Cast::string(data_get($answer, 'field.ref', $questions[$id]['ref'] ?? '')) ?: null;
+            $ref = Cast::string(data_get($answer, 'field.ref') ?? $questions[$id]['ref'] ?? '') ?: null;
             $title = Cast::string($questions[$id]['title'] ?? $ref ?? $id);
             $value = $this->answerValue(Cast::array($answer));
 

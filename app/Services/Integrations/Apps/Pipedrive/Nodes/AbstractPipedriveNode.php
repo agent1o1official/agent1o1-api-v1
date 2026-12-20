@@ -105,8 +105,8 @@ abstract class AbstractPipedriveNode implements DeclaresEffect, Node
         do {
             $page = $this->pipedrive($context, $config, 'GET', $path, [...$query, 'start' => $start, 'limit' => min(500, $limit - count($records))]);
             array_push($records, ...array_values(array_filter((array) ($page['data'] ?? []), is_array(...))));
-            $more = (bool) data_get($page, 'additional_data.pagination.more_items_in_collection', false);
-            $start = Cast::int(data_get($page, 'additional_data.pagination.next_start', 0));
+            $more = (bool) (data_get($page, 'additional_data.pagination.more_items_in_collection') ?? false);
+            $start = Cast::int(data_get($page, 'additional_data.pagination.next_start') ?? 0);
         } while ($more && count($records) < $limit);
 
         return Cast::rows(array_slice($records, 0, $limit));

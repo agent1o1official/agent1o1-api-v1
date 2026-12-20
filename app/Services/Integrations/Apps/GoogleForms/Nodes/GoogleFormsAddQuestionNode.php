@@ -79,7 +79,7 @@ class GoogleFormsAddQuestionNode extends AbstractGoogleFormsNode
             'location' => ['index' => $position],
         ]]]]);
 
-        $created = (array) (data_get($reply, 'replies.0.createItem', []));
+        $created = (array) (data_get($reply, 'replies.0.createItem') ?? []);
 
         return [
             'added' => true,

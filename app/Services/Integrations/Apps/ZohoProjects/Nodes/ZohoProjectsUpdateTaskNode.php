@@ -68,6 +68,6 @@ class ZohoProjectsUpdateTaskNode extends AbstractZohoProjectsNode
 
         $task = $this->projects($context, $config, 'PATCH', "/projects/{$project}/tasks/{$id}", [], $body);
 
-        return $this->shapeTask(Cast::array(data_get($task, 'tasks.0', ['id' => $id])));
+        return $this->shapeTask(Cast::array(data_get($task, 'tasks.0') ?? ['id' => $id]));
     }
 }

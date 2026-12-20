@@ -73,7 +73,7 @@ class GitHubCreateOrUpdateFileNode extends AbstractGitHubNode
         ]);
 
         return [
-            'path' => data_get($result, 'content.path', data_get($config, 'path')),
+            'path' => data_get($result, 'content.path') ?? data_get($config, 'path'),
             'sha' => data_get($result, 'content.sha'),
             'url' => data_get($result, 'content.html_url'),
             'commit_sha' => data_get($result, 'commit.sha'),

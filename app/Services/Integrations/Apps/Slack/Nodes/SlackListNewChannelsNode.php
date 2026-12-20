@@ -75,7 +75,7 @@ class SlackListNewChannelsNode extends AbstractSlackNode implements SupportsTrig
                 }
             }
 
-            $cursor = Cast::string(data_get($response, 'response_metadata.next_cursor', ''));
+            $cursor = Cast::string(data_get($response, 'response_metadata.next_cursor') ?? '');
 
             if ($cursor === '') {
                 break;

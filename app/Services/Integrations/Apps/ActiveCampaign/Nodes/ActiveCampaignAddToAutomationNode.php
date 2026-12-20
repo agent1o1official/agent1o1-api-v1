@@ -46,7 +46,7 @@ class ActiveCampaignAddToAutomationNode extends AbstractActiveCampaignNode
         $automation = $this->numericId($config, 'automation_id', 'The automation');
         $contact = $this->contactId($context, $config);
 
-        $entry = (array) data_get((array) $this->ac($context, $config, 'POST', '/contactAutomations', ['contactAutomation' => ['contact' => $contact, 'automation' => $automation]]), 'contactAutomation', []);
+        $entry = (array) (data_get((array) $this->ac($context, $config, 'POST', '/contactAutomations', ['contactAutomation' => ['contact' => $contact, 'automation' => $automation]]), 'contactAutomation') ?? []);
 
         return ['added' => true, 'automation_id' => $automation, 'contact_id' => $contact, 'entry_id' => isset($entry['id']) ? Cast::int($entry['id']) : null];
     }

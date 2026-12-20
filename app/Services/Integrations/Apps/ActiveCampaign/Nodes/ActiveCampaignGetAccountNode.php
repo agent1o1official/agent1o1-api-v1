@@ -40,7 +40,7 @@ class ActiveCampaignGetAccountNode extends AbstractActiveCampaignNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $user = (array) data_get((array) $this->ac($context, $config, 'GET', '/users/me'), 'user', []);
+        $user = (array) (data_get((array) $this->ac($context, $config, 'GET', '/users/me'), 'user') ?? []);
 
         return ['id' => isset($user['id']) ? Cast::int($user['id']) : null, 'email' => $user['email'] ?? null, 'first_name' => $user['firstName'] ?? null, 'last_name' => $user['lastName'] ?? null, 'username' => $user['username'] ?? null];
     }

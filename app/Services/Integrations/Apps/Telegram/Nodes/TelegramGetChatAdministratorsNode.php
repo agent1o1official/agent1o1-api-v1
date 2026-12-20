@@ -48,7 +48,7 @@ class TelegramGetChatAdministratorsNode extends AbstractTelegramNode
             'user_id' => data_get($admin, 'user.id'),
             'username' => data_get($admin, 'user.username'),
             'name' => trim(Cast::string(data_get($admin, 'user.first_name')).' '.Cast::string(data_get($admin, 'user.last_name'))) ?: null,
-            'is_bot' => data_get($admin, 'user.is_bot', false),
+            'is_bot' => data_get($admin, 'user.is_bot') ?? false,
             'status' => data_get($admin, 'status'),
             'custom_title' => data_get($admin, 'custom_title'),
         ], $admins), fn (array $admin): bool => $admin['is_bot'] !== true));

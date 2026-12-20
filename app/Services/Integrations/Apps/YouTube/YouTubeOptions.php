@@ -37,7 +37,7 @@ class YouTubeOptions extends HttpOptionsSource
         ]);
 
         $options = collect(Cast::rows($body['items'] ?? []))
-            ->filter(fn (array $playlist): bool => isset($playlist['id']) && $query->matches(Cast::string(data_get($playlist, 'snippet.title', ''))))
+            ->filter(fn (array $playlist): bool => isset($playlist['id']) && $query->matches(Cast::string(data_get($playlist, 'snippet.title') ?? '')))
             ->map(fn (array $playlist): NodeOption => new NodeOption(
                 Cast::string($playlist['id']),
                 data_get($playlist, 'snippet.title'),

@@ -118,7 +118,7 @@ class GoogleCalendarListUpcomingEventsNode extends AbstractGoogleCalendarNode im
      */
     public function triggerItemId(array $item): string
     {
-        return isset($item['id']) ? Cast::string($item['id']).':'.Cast::string(data_get($item, 'start.dateTime', data_get($item, 'start.date', ''))) : '';
+        return isset($item['id']) ? Cast::string($item['id']).':'.Cast::string(data_get($item, 'start.dateTime') ?? data_get($item, 'start.date') ?? '') : '';
     }
 
     /**
@@ -214,13 +214,13 @@ class GoogleCalendarListUpcomingEventsNode extends AbstractGoogleCalendarNode im
                 return false;
             }
 
-            if ((data_get($config, 'skip_all_day', true)) && data_get($event, 'start.dateTime') === null) {
+            if ((data_get($config, 'skip_all_day') ?? true) && data_get($event, 'start.dateTime') === null) {
                 return false;
             }
 
             if ($config['skip_declined'] ?? true) {
                 foreach ((array) ($event['attendees'] ?? []) as $attendee) {
-                    if ((data_get($attendee, 'self', false)) && (data_get($attendee, 'responseStatus')) === 'declined') {
+                    if ((data_get($attendee, 'self') ?? false) && (data_get($attendee, 'responseStatus')) === 'declined') {
                         return false;
                     }
                 }

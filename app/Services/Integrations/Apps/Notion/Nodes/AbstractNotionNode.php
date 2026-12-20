@@ -563,7 +563,7 @@ abstract class AbstractNotionNode implements DeclaresEffect, Node
     {
         foreach ($properties as $property) {
             if ((data_get($property, 'type')) === 'title') {
-                return $this->plain((array) (data_get($property, 'title', [])));
+                return $this->plain((array) (data_get($property, 'title') ?? []));
             }
         }
 
@@ -598,9 +598,9 @@ abstract class AbstractNotionNode implements DeclaresEffect, Node
             'title', 'rich_text' => $this->plain((array) $value),
             'select', 'status' => is_array($value) ? ($value['name'] ?? null) : null,
             'multi_select' => array_values(array_map(fn (mixed $option): mixed => data_get($option, 'name'), (array) $value)),
-            'people' => array_values(array_map(fn (mixed $person): mixed => data_get($person, 'name', data_get($person, 'id')), (array) $value)),
+            'people' => array_values(array_map(fn (mixed $person): mixed => data_get($person, 'name') ?? data_get($person, 'id'), (array) $value)),
             'relation' => array_values(array_map(fn (mixed $related): mixed => data_get($related, 'id'), (array) $value)),
-            'files' => array_values(array_map(fn (mixed $file): mixed => data_get($file, 'file.url', data_get($file, 'external.url', data_get($file, 'name'))), (array) $value)),
+            'files' => array_values(array_map(fn (mixed $file): mixed => data_get($file, 'file.url') ?? data_get($file, 'external.url') ?? data_get($file, 'name'), (array) $value)),
             'date' => is_array($value) ? array_filter(['start' => $value['start'] ?? null, 'end' => $value['end'] ?? null], fn (mixed $part): bool => $part !== null) : null,
             'formula' => is_array($value) ? $this->flattenValue(Cast::string($value['type'] ?? ''), $value[Cast::string($value['type'] ?? '')] ?? null) : null,
             'rollup' => is_array($value) ? $this->flattenRollup(Cast::array($value)) : null,
@@ -643,7 +643,7 @@ abstract class AbstractNotionNode implements DeclaresEffect, Node
             return null;
         }
 
-        $icon = data_get($icon, 'emoji', data_get($icon, 'external.url', data_get($icon, 'file.url')));
+        $icon = data_get($icon, 'emoji') ?? data_get($icon, 'external.url') ?? data_get($icon, 'file.url');
 
         return is_string($icon) ? $icon : null;
     }

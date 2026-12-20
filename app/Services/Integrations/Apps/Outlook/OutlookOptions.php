@@ -94,7 +94,7 @@ class OutlookOptions extends HttpOptionsSource
         $options = collect($messages)->map(fn (array $message): NodeOption => new NodeOption(
             Cast::string($message['id']),
             ($message['subject'] ?? '') ?: '(no subject)',
-            data_get($message, 'from.emailAddress.name', data_get($message, 'from.emailAddress.address')),
+            data_get($message, 'from.emailAddress.name') ?? data_get($message, 'from.emailAddress.address'),
         ));
 
         return new NodeOptionsPage($options, ! $searching && count($messages) === self::PAGE_SIZE ? $skip + self::PAGE_SIZE : null);
@@ -114,7 +114,7 @@ class OutlookOptions extends HttpOptionsSource
             ->map(fn (array $calendar): NodeOption => new NodeOption(
                 Cast::string($calendar['id']),
                 ($calendar['name'] ?? '') ?: '(no name)',
-                (data_get($calendar, 'isDefaultCalendar', false)) ? 'Main calendar' : (data_get($calendar, 'owner.address')),
+                (data_get($calendar, 'isDefaultCalendar') ?? false) ? 'Main calendar' : (data_get($calendar, 'owner.address')),
             ));
 
         return new NodeOptionsPage($options, count($calendars) === self::FOLDERS_PAGE_SIZE ? $skip + self::FOLDERS_PAGE_SIZE : null);

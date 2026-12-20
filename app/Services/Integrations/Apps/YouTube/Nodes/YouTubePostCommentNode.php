@@ -52,7 +52,7 @@ class YouTubePostCommentNode extends AbstractYouTubeNode
             ],
         ]);
 
-        $comment = (array) (data_get($response, 'snippet.topLevelComment.snippet', []));
+        $comment = (array) (data_get($response, 'snippet.topLevelComment.snippet') ?? []);
 
         return [
             'comment_id' => $response['id'] ?? null,

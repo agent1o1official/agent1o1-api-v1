@@ -98,11 +98,11 @@ abstract class AbstractCalendlyNode implements DeclaresEffect, DeclaresOutputSch
             'start_time' => $event['start_time'] ?? null,
             'end_time' => $event['end_time'] ?? null,
             'event_type' => isset($event['event_type']) ? basename(Cast::string($event['event_type'])) : null,
-            'location' => data_get($event, 'location.location', data_get($event, 'location.join_url')),
+            'location' => data_get($event, 'location.location') ?? data_get($event, 'location.join_url'),
             'join_url' => data_get($event, 'location.join_url'),
             'location_type' => data_get($event, 'location.type'),
             'invitees' => data_get($event, 'invitees_counter.active'),
-            'hosts' => array_values(array_filter(array_map(fn (mixed $member): string => Cast::string(data_get($member, 'user_email')), (array) (data_get($event, 'event_memberships', []))))),
+            'hosts' => array_values(array_filter(array_map(fn (mixed $member): string => Cast::string(data_get($member, 'user_email')), (array) (data_get($event, 'event_memberships') ?? [])))),
             'created_at' => $event['created_at'] ?? null,
             'cancel_reason' => data_get($event, 'cancellation.reason'),
         ];

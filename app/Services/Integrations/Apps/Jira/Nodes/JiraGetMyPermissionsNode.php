@@ -57,7 +57,7 @@ class JiraGetMyPermissionsNode extends AbstractJiraNode
         $permissions = [];
 
         foreach ((array) ($answer['permissions'] ?? []) as $key => $permission) {
-            $permissions[Cast::string($key)] = (bool) (data_get($permission, 'havePermission', false));
+            $permissions[Cast::string($key)] = (bool) (data_get($permission, 'havePermission') ?? false);
         }
 
         return ['permissions' => $permissions, 'granted' => array_keys(array_filter($permissions))];

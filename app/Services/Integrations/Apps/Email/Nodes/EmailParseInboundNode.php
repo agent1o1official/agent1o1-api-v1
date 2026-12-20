@@ -88,8 +88,8 @@ class EmailParseInboundNode implements DeclaresEffect, Node
     private function postmark(array $payload): array
     {
         return $this->shape('postmark', [
-            'from' => data_get($payload, 'FromFull.Email', data_get($payload, 'From')),
-            'from_name' => data_get($payload, 'FromFull.Name', data_get($payload, 'FromName')),
+            'from' => data_get($payload, 'FromFull.Email') ?? data_get($payload, 'From'),
+            'from_name' => data_get($payload, 'FromFull.Name') ?? data_get($payload, 'FromName'),
             'to' => array_column((array) ($payload['ToFull'] ?? []), 'Email') ?: ($payload['To'] ?? null),
             'cc' => array_column((array) ($payload['CcFull'] ?? []), 'Email') ?: ($payload['Cc'] ?? null),
             'subject' => $payload['Subject'] ?? null,

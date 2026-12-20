@@ -33,9 +33,9 @@ class CalComListEventTypesNode extends AbstractCalComNode
             'event_type_id' => data_get($type, 'id'),
             'title' => data_get($type, 'title'),
             'slug' => data_get($type, 'slug'),
-            'duration' => data_get($type, 'lengthInMinutes', data_get($type, 'length')),
+            'duration' => data_get($type, 'lengthInMinutes') ?? data_get($type, 'length'),
             'description' => data_get($type, 'description'),
-            'hidden' => (bool) (data_get($type, 'hidden', false)),
+            'hidden' => (bool) (data_get($type, 'hidden') ?? false),
         ], (array) ($body['data'] ?? []));
 
         return ['event_types' => $types, 'count' => count($types)];

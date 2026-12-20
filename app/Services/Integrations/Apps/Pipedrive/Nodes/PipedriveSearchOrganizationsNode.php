@@ -52,7 +52,7 @@ class PipedriveSearchOrganizationsNode extends AbstractPipedriveNode
         }
 
         $found = $this->pipedrive($context, $config, 'GET', '/organizations/search', ['term' => $term, 'exact_match' => (bool) ($config['exact'] ?? false), 'limit' => $this->limit($config, 25, 500)]);
-        $items = array_values(array_filter(array_map(fn (mixed $row): ?array => is_array($row) && is_array($row['item'] ?? null) ? $row['item'] : null, Cast::array(data_get($found, 'data.items', [])))));
+        $items = array_values(array_filter(array_map(fn (mixed $row): ?array => is_array($row) && is_array($row['item'] ?? null) ? $row['item'] : null, Cast::array(data_get($found, 'data.items') ?? []))));
 
         return ['organizations' => array_map($this->shapeRecord(...), Cast::rows($items)), 'count' => count($items)];
     }

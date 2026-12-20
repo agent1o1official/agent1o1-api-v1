@@ -41,7 +41,7 @@ class KitCreateTagNode extends AbstractKitNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $tag = (array) data_get((array) $this->kit($context, $config, 'POST', '/tags', ['name' => $this->requiredString($config, 'name', 'The name')]), 'tag', []);
+        $tag = (array) (data_get((array) $this->kit($context, $config, 'POST', '/tags', ['name' => $this->requiredString($config, 'name', 'The name')]), 'tag') ?? []);
 
         return ['id' => $tag['id'] ?? null, 'name' => $tag['name'] ?? null, 'created_at' => $tag['created_at'] ?? null];
     }

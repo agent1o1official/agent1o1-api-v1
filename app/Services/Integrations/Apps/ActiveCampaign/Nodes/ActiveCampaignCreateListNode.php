@@ -46,12 +46,12 @@ class ActiveCampaignCreateListNode extends AbstractActiveCampaignNode
     public function execute(NodeContext $context, array $config): array
     {
         $name = $this->requiredString($config, 'name', 'The name');
-        $list = (array) data_get((array) $this->ac($context, $config, 'POST', '/lists', ['list' => [
+        $list = (array) (data_get((array) $this->ac($context, $config, 'POST', '/lists', ['list' => [
             'name' => $name,
             'stringid' => Str::slug($name),
             'sender_url' => $this->requiredString($config, 'sender_url', 'The website'),
             'sender_reminder' => $this->requiredString($config, 'sender_reminder', 'The permission reminder'),
-        ]]), 'list', []);
+        ]]), 'list') ?? []);
 
         return ['id' => isset($list['id']) ? Cast::int($list['id']) : null, 'name' => $list['name'] ?? $name];
     }

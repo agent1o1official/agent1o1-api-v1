@@ -61,7 +61,7 @@ class ZohoBooksOptions extends HttpOptionsSource
 
         return new NodeOptionsPage(
             $contacts->map(fn (array $contact): NodeOption => new NodeOption(Cast::string($contact['contact_id']), Cast::string($contact['contact_name'] ?? $contact['contact_id']), $contact['email'] ?? null)),
-            (data_get($body, 'page_context.has_more_page', false)) ? Cast::string($page + 1) : null,
+            (data_get($body, 'page_context.has_more_page') ?? false) ? Cast::string($page + 1) : null,
         );
     }
 

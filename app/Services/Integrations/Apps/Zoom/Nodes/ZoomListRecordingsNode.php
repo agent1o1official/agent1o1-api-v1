@@ -58,8 +58,8 @@ class ZoomListRecordingsNode extends AbstractZoomNode implements SupportsTrigger
             'started_at' => data_get($meeting, 'start_time'),
             'duration' => data_get($meeting, 'duration'),
             'share_url' => data_get($meeting, 'share_url'),
-            'has_transcript' => collect((array) (data_get($meeting, 'recording_files', [])))->contains(fn (mixed $file): bool => (data_get($file, 'file_type', '')) === 'TRANSCRIPT'),
-            'files' => array_map(fn (mixed $file): array => ['type' => data_get($file, 'file_type'), 'kind' => data_get($file, 'recording_type'), 'size' => data_get($file, 'file_size'), 'status' => data_get($file, 'status')], (array) (data_get($meeting, 'recording_files', []))),
+            'has_transcript' => collect((array) (data_get($meeting, 'recording_files') ?? []))->contains(fn (mixed $file): bool => (data_get($file, 'file_type') ?? '') === 'TRANSCRIPT'),
+            'files' => array_map(fn (mixed $file): array => ['type' => data_get($file, 'file_type'), 'kind' => data_get($file, 'recording_type'), 'size' => data_get($file, 'file_size'), 'status' => data_get($file, 'status')], (array) (data_get($meeting, 'recording_files') ?? [])),
         ], Cast::rows($body['meetings'] ?? []));
 
         return ['recordings' => $recordings, 'count' => count($recordings)];

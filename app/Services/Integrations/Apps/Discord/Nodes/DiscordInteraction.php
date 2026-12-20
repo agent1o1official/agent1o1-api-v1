@@ -38,7 +38,7 @@ final class DiscordInteraction
             return null;
         }
 
-        $user = (array) (data_get($interaction, 'member.user', data_get($interaction, 'user', [])));
+        $user = (array) (data_get($interaction, 'member.user') ?? data_get($interaction, 'user') ?? []);
         $data = (array) ($interaction['data'] ?? []);
         $id = Cast::string($interaction['id'] ?? '');
 
@@ -51,7 +51,7 @@ final class DiscordInteraction
             'channel_id' => $interaction['channel_id'] ?? data_get($interaction, 'channel.id'),
             'user_id' => $user['id'] ?? null,
             'username' => $user['username'] ?? null,
-            'display_name' => data_get($interaction, 'member.nick', data_get($user, 'global_name', data_get($user, 'username'))),
+            'display_name' => data_get($interaction, 'member.nick') ?? data_get($user, 'global_name') ?? data_get($user, 'username'),
             'role_ids' => Cast::strings(data_get($interaction, 'member.roles')),
             'locale' => $interaction['locale'] ?? null,
             'created_at' => is_numeric($id) ? Date::createFromTimestampMsUTC((Cast::int($id) >> 22) + 1420070400000)->toIso8601String() : null,
@@ -89,7 +89,7 @@ final class DiscordInteraction
         // A subcommand (type 1) or a group of them (type 2) wraps the real options.
         while ($options !== [] && in_array(data_get($options, '0.type'), [1, 2], true)) {
             $subcommand = trim($subcommand.' '.Cast::string(data_get($options, '0.name')));
-            $options = (array) (data_get($options, '0.options', []));
+            $options = (array) (data_get($options, '0.options') ?? []);
         }
 
         $values = [];

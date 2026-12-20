@@ -42,7 +42,7 @@ class MailchimpListNotesNode extends AbstractMailchimpNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $notes = array_values(array_filter((array) data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/notes', query: ['count' => 1000]), 'notes', []), is_array(...)));
+        $notes = array_values(array_filter((array) (data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/notes', query: ['count' => 1000]), 'notes') ?? []), is_array(...)));
 
         return ['notes' => array_map(fn (array $note): array => ['id' => $note['id'] ?? null, 'note' => $note['note'] ?? null, 'created_at' => $note['created_at'] ?? null, 'created_by' => $note['created_by'] ?? null], $notes), 'count' => count($notes)];
     }

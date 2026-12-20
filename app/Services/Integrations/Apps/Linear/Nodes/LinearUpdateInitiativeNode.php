@@ -77,7 +77,7 @@ class LinearUpdateInitiativeNode extends AbstractLinearNode
 
         foreach ($unlink as $project) {
             $projectId = $this->resolveId($context, $config, 'project', $project);
-            $links = (array) data_get($this->graphql($context, $config, 'query($filter: InitiativeToProjectFilter) { initiativeToProjects(filter: $filter, first: 5) { nodes { id } } }', ['filter' => ['initiative' => ['id' => ['eq' => $id]], 'project' => ['id' => ['eq' => $projectId]]]]), 'initiativeToProjects.nodes', []);
+            $links = (array) (data_get($this->graphql($context, $config, 'query($filter: InitiativeToProjectFilter) { initiativeToProjects(filter: $filter, first: 5) { nodes { id } } }', ['filter' => ['initiative' => ['id' => ['eq' => $id]], 'project' => ['id' => ['eq' => $projectId]]]]), 'initiativeToProjects.nodes') ?? []);
 
             foreach ($links as $link) {
                 $this->assertSucceeded($this->graphql($context, $config, 'mutation($id: String!) { initiativeToProjectDelete(id: $id) { success } }', ['id' => data_get($link, 'id')]), 'initiativeToProjectDelete', 'unlink the project');

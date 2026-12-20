@@ -90,7 +90,7 @@ class TwilioSource extends AbstractWatchedSource implements ItemPushSource
         $number = $watch->resource_key;
 
         $found = $this->api($sid, $token, 'GET', "/{$sid}/IncomingPhoneNumbers.json", ['PhoneNumber' => $number]);
-        $record = (array) data_get($found, 'incoming_phone_numbers.0', []);
+        $record = (array) (data_get($found, 'incoming_phone_numbers.0') ?? []);
 
         if (($record['sid'] ?? null) === null) {
             throw new WatchRefused("This Twilio account has no phone number {$number}. Pick one of its numbers.");

@@ -50,6 +50,6 @@ class MailgunCreateMailingListNode extends AbstractMailgunNode
 
         $created = (array) $this->mailgun($context, $config, 'POST', '/v3/lists', ['address' => $address, 'name' => filled($config['name'] ?? null) ? $this->oneLine($config['name']) : null, 'description' => filled($config['description'] ?? null) ? trim(Cast::string($config['description'])) : null, 'access_level' => $level]);
 
-        return ['address' => data_get($created, 'list.address', $address), 'name' => data_get($created, 'list.name'), 'access_level' => data_get($created, 'list.access_level', $level)];
+        return ['address' => data_get($created, 'list.address') ?? $address, 'name' => data_get($created, 'list.name'), 'access_level' => data_get($created, 'list.access_level') ?? $level];
     }
 }

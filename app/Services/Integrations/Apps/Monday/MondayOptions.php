@@ -58,7 +58,7 @@ class MondayOptions extends HttpOptionsSource
 
         $columns = $source === 'monday.columns';
         $found = $this->run($query, 'query ($ids: [ID!]) { boards(ids: $ids) { groups { id title } columns { id title type } } }', ['ids' => [$board]]);
-        $items = collect(Cast::rows(data_get($found, ['boards', 0, $columns ? 'columns' : 'groups'])))->filter(fn (array $item): bool => isset($item['id']) && $query->matches(Cast::string(data_get($item, 'title', ''))));
+        $items = collect(Cast::rows(data_get($found, ['boards', 0, $columns ? 'columns' : 'groups'])))->filter(fn (array $item): bool => isset($item['id']) && $query->matches(Cast::string(data_get($item, 'title') ?? '')));
 
         return new NodeOptionsPage($items->map(fn (array $item): NodeOption => new NodeOption(Cast::string($item['id']), Cast::string($item['title'] ?? $item['id']), $columns ? ($item['type'] ?? null) : null)));
     }

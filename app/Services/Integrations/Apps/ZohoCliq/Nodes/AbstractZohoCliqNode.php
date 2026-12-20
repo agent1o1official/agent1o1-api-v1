@@ -151,7 +151,7 @@ abstract class AbstractZohoCliqNode implements DeclaresEffect, Node
     protected function chatOfChannel(NodeContext $context, array $config, string $name): string
     {
         $channel = $this->cliq($context, $config, 'GET', "/channelsbyname/{$name}");
-        $chat = data_get($channel, 'chat_id', data_get($channel, 'channel.chat_id', data_get($channel, 'data.chat_id')));
+        $chat = data_get($channel, 'chat_id') ?? data_get($channel, 'channel.chat_id') ?? data_get($channel, 'data.chat_id');
 
         return filled($chat) ? Cast::string($chat) : throw new RuntimeException("Zoho Cliq did not show the chat of channel \"{$name}\".");
     }
@@ -181,7 +181,7 @@ abstract class AbstractZohoCliqNode implements DeclaresEffect, Node
     protected function shapeMessage(array $message): array
     {
         $time = $message['time'] ?? null;
-        $text = data_get($message, 'content.text', data_get($message, 'text'));
+        $text = data_get($message, 'content.text') ?? data_get($message, 'text');
 
         return ['id' => isset($message['id']) ? Cast::string($message['id']) : null, 'text' => is_string($text) ? $text : null, 'type' => $message['type'] ?? null, 'sender_id' => data_get($message, 'sender.id'), 'sender' => data_get($message, 'sender.name'), 'sent_at' => is_numeric($time) ? gmdate('c', intdiv(Cast::int($time), 1000)) : null];
     }

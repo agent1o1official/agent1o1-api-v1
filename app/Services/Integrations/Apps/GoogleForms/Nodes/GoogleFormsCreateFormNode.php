@@ -76,7 +76,7 @@ class GoogleFormsCreateFormNode extends AbstractGoogleFormsNode
 
         return [
             'form_id' => $form['formId'],
-            'title' => data_get($form, 'info.title', $title),
+            'title' => data_get($form, 'info.title') ?? $title,
             'responder_url' => $form['responderUri'] ?? null,
             'edit_url' => 'https://docs.google.com/forms/d/'.Cast::string($form['formId']).'/edit',
             'question_count' => count($questions),

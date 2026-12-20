@@ -63,6 +63,6 @@ class ZohoProjectsCreateTaskNode extends AbstractZohoProjectsNode
             'tasklist' => $list === null ? null : ['id' => $list],
         ], fn (mixed $value): bool => $value !== null));
 
-        return $this->shapeTask(Cast::array(data_get($task, 'tasks.0', $task)));
+        return $this->shapeTask(Cast::array(data_get($task, 'tasks.0') ?? $task));
     }
 }

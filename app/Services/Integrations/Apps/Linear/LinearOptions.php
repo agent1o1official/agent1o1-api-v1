@@ -61,7 +61,7 @@ class LinearOptions extends HttpOptionsSource
             $filter = $filter === [] ? $scope : ['and' => [$filter, $scope]];
         }
 
-        return $this->page($query, 'issueLabels', 'IssueLabelFilter', $filter, 'id name team { name }', fn (array $label): NodeOption => new NodeOption(Cast::string(data_get($label, 'id')), Cast::string(data_get($label, 'name')), data_get($label, 'team.name', 'Workspace')));
+        return $this->page($query, 'issueLabels', 'IssueLabelFilter', $filter, 'id name team { name }', fn (array $label): NodeOption => new NodeOption(Cast::string(data_get($label, 'id')), Cast::string(data_get($label, 'name')), data_get($label, 'team.name') ?? 'Workspace'));
     }
 
     /**
@@ -81,7 +81,7 @@ class LinearOptions extends HttpOptionsSource
             ->map(fn (array $node): NodeOption => $option($node))
             ->values();
 
-        return new NodeOptionsPage($options, (data_get($connection, 'pageInfo.hasNextPage', false)) === true ? (data_get($connection, 'pageInfo.endCursor')) : null);
+        return new NodeOptionsPage($options, (data_get($connection, 'pageInfo.hasNextPage') ?? false) === true ? (data_get($connection, 'pageInfo.endCursor')) : null);
     }
 
     /**

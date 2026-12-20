@@ -111,7 +111,7 @@ abstract class AbstractGoogleCalendarNode implements DeclaresEffect, Node
      */
     protected function eventStart(array $event): ?CarbonImmutable
     {
-        $start = data_get($event, 'start.dateTime', data_get($event, 'start.date'));
+        $start = data_get($event, 'start.dateTime') ?? data_get($event, 'start.date');
 
         return is_string($start) && $start !== '' ? CarbonImmutable::parse($start) : null;
     }

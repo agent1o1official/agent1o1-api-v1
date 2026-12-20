@@ -52,7 +52,7 @@ class MicrosoftTeamsListMeetingsNode extends AbstractMicrosoftTeamsNode implemen
         ]);
 
         $meetings = collect((array) ($body['value'] ?? []))
-            ->filter(fn (mixed $event): bool => (bool) (data_get($event, 'isOnlineMeeting', false)) && (data_get($event, 'onlineMeetingProvider', '')) === 'teamsForBusiness' && ! (data_get($event, 'isCancelled', false)))
+            ->filter(fn (mixed $event): bool => (bool) (data_get($event, 'isOnlineMeeting') ?? false) && (data_get($event, 'onlineMeetingProvider') ?? '') === 'teamsForBusiness' && ! (data_get($event, 'isCancelled') ?? false))
             ->take(max(1, min(200, Cast::int($config['limit'] ?? 50))))
             ->map(fn (mixed $event): array => $this->shapeMeeting(Cast::array($event)))
             ->values()

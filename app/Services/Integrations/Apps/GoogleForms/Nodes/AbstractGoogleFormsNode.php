@@ -59,7 +59,7 @@ abstract class AbstractGoogleFormsNode implements DeclaresEffect, Node
         $titles = [];
 
         foreach ((array) ($form['items'] ?? []) as $item) {
-            $title = Cast::string(data_get($item, 'title', ''));
+            $title = Cast::string(data_get($item, 'title') ?? '');
 
             if (data_get($item, 'questionItem.question.questionId') !== null) {
                 $titles[Cast::string(data_get($item, 'questionItem.question.questionId'))] = $title;
@@ -67,7 +67,7 @@ abstract class AbstractGoogleFormsNode implements DeclaresEffect, Node
 
             foreach (Cast::rows(data_get($item, 'questionGroupItem.questions')) as $question) {
                 if (isset($question['questionId'])) {
-                    $titles[Cast::string(data_get($question, 'questionId'))] = trim($title.' '.Cast::string(data_get($question, 'rowQuestion.title', '')));
+                    $titles[Cast::string(data_get($question, 'questionId'))] = trim($title.' '.Cast::string(data_get($question, 'rowQuestion.title') ?? ''));
                 }
             }
         }
@@ -90,8 +90,8 @@ abstract class AbstractGoogleFormsNode implements DeclaresEffect, Node
         $byQuestion = [];
 
         foreach ((array) ($response['answers'] ?? []) as $questionId => $answer) {
-            $values = array_map(fn (array $value): string => Cast::string(data_get($value, 'value', '')), Cast::rows(data_get($answer, 'textAnswers.answers', [])));
-            $files = array_map(fn (array $file): string => Cast::string(data_get($file, 'fileId', '')), Cast::rows(data_get($answer, 'fileUploadAnswers.answers', [])));
+            $values = array_map(fn (array $value): string => Cast::string(data_get($value, 'value') ?? ''), Cast::rows(data_get($answer, 'textAnswers.answers') ?? []));
+            $files = array_map(fn (array $file): string => Cast::string(data_get($file, 'fileId') ?? ''), Cast::rows(data_get($answer, 'fileUploadAnswers.answers') ?? []));
             $value = implode(', ', array_filter([...$values, ...$files], fn (string $part): bool => $part !== ''));
             $question = $titles[$questionId] ?? Cast::string($questionId);
 

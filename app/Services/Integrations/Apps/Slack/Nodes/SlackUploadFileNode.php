@@ -78,6 +78,6 @@ class SlackUploadFileNode extends AbstractSlackNode
             'initial_comment' => $comment !== '' ? $comment : null,
         ], fn (array|string|null $value): bool => $value !== null && $value !== ''));
 
-        return ['ok' => true, 'file' => data_get($completed, 'files.0', ['id' => data_get($slot, 'file_id')]), 'files' => data_get($completed, 'files', [])];
+        return ['ok' => true, 'file' => data_get($completed, 'files.0') ?? ['id' => data_get($slot, 'file_id')], 'files' => data_get($completed, 'files') ?? []];
     }
 }

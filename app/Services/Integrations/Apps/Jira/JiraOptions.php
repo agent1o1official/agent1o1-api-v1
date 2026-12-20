@@ -96,7 +96,7 @@ class JiraOptions extends HttpOptionsSource
 
         $statuses = $project === null || str_contains($project, '{{')
             ? $this->getJson($query, $this->base($query).'/status')
-            : collect($this->getJson($query, $this->base($query).'/project/'.rawurlencode($project).'/statuses'))->flatMap(fn (mixed $type): array => (array) (data_get($type, 'statuses', [])))->all();
+            : collect($this->getJson($query, $this->base($query).'/project/'.rawurlencode($project).'/statuses'))->flatMap(fn (mixed $type): array => (array) (data_get($type, 'statuses') ?? []))->all();
 
         $options = collect($statuses)
             ->filter(fn (mixed $status): bool => is_array($status) && isset($status['name']) && $query->matches(Cast::string($status['name'])))
@@ -160,7 +160,7 @@ class JiraOptions extends HttpOptionsSource
         }
 
         $options = collect((array) ($this->getJson($query, $this->base($query).'/issue/'.rawurlencode($issue).'/transitions')['transitions'] ?? []))
-            ->filter(fn (mixed $transition): bool => is_array($transition) && isset($transition['name']) && $query->matches(Cast::string(data_get($transition, 'name')), Cast::string(data_get($transition, 'to.name', ''))))
+            ->filter(fn (mixed $transition): bool => is_array($transition) && isset($transition['name']) && $query->matches(Cast::string(data_get($transition, 'name')), Cast::string(data_get($transition, 'to.name') ?? '')))
             ->map(fn (array $transition): NodeOption => new NodeOption(Cast::string(data_get($transition, 'name')), Cast::string(data_get($transition, 'name')), data_get($transition, 'to.name') !== null ? 'To '.Cast::string(data_get($transition, 'to.name')) : null))
             ->values();
 
@@ -284,7 +284,7 @@ class JiraOptions extends HttpOptionsSource
             $resources = $this->getJson($query, self::GATEWAY.'/oauth/token/accessible-resources');
 
             return array_values(array_filter(
-                array_map(fn (mixed $site): array => ['id' => Cast::string(data_get($site, 'id', '')), 'url' => rtrim(Cast::string(data_get($site, 'url', '')), '/'), 'name' => Cast::string(data_get($site, 'name', ''))], $resources),
+                array_map(fn (mixed $site): array => ['id' => Cast::string(data_get($site, 'id') ?? ''), 'url' => rtrim(Cast::string(data_get($site, 'url') ?? ''), '/'), 'name' => Cast::string(data_get($site, 'name') ?? '')], $resources),
                 fn (array $site): bool => $site['id'] !== '',
             ));
         });

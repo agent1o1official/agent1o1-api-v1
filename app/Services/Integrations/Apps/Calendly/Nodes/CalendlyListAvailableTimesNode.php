@@ -58,7 +58,7 @@ class CalendlyListAvailableTimesNode extends AbstractCalendlyNode
             'end_time' => $end->format('Y-m-d\TH:i:s\Z'),
         ]);
 
-        $slots = array_values(array_map(fn (mixed $slot): array => ['start_time' => data_get($slot, 'start_time'), 'booking_url' => data_get($slot, 'scheduling_url'), 'spots_left' => data_get($slot, 'invitees_remaining')], array_filter((array) (data_get($body, 'collection', [])), fn (mixed $slot): bool => (data_get($slot, 'status', 'available')) === 'available')));
+        $slots = array_values(array_map(fn (mixed $slot): array => ['start_time' => data_get($slot, 'start_time'), 'booking_url' => data_get($slot, 'scheduling_url'), 'spots_left' => data_get($slot, 'invitees_remaining')], array_filter((array) (data_get($body, 'collection') ?? []), fn (mixed $slot): bool => (data_get($slot, 'status') ?? 'available') === 'available')));
 
         return ['times' => $slots, 'count' => count($slots), 'next' => $slots[0] ?? null];
     }

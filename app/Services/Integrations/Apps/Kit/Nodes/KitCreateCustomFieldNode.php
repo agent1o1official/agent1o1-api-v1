@@ -41,7 +41,7 @@ class KitCreateCustomFieldNode extends AbstractKitNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $field = (array) data_get((array) $this->kit($context, $config, 'POST', '/custom_fields', ['label' => $this->requiredString($config, 'label', 'The label')]), 'custom_field', []);
+        $field = (array) (data_get((array) $this->kit($context, $config, 'POST', '/custom_fields', ['label' => $this->requiredString($config, 'label', 'The label')]), 'custom_field') ?? []);
 
         return ['id' => $field['id'] ?? null, 'key' => $field['key'] ?? null, 'label' => $field['label'] ?? null];
     }

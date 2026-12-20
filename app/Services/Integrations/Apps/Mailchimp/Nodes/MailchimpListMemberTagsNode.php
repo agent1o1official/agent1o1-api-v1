@@ -43,7 +43,7 @@ class MailchimpListMemberTagsNode extends AbstractMailchimpNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $tags = array_values(array_filter((array) data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/tags', query: ['count' => 1000]), 'tags', []), is_array(...)));
+        $tags = array_values(array_filter((array) (data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/tags', query: ['count' => 1000]), 'tags') ?? []), is_array(...)));
 
         return ['tags' => array_map(fn (array $tag): string => Cast::string($tag['name']), $tags), 'count' => count($tags)];
     }

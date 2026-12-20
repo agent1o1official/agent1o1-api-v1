@@ -39,7 +39,7 @@ class BrevoListSendersNode extends AbstractBrevoNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $senders = array_values(array_filter((array) data_get((array) $this->brevo($context, $config, 'GET', '/senders'), 'senders', []), is_array(...)));
+        $senders = array_values(array_filter((array) (data_get((array) $this->brevo($context, $config, 'GET', '/senders'), 'senders') ?? []), is_array(...)));
 
         return ['senders' => array_map(fn (array $sender): array => ['id' => $sender['id'] ?? null, 'name' => $sender['name'] ?? null, 'email' => $sender['email'] ?? null, 'active' => $sender['active'] ?? null], $senders), 'count' => count($senders)];
     }

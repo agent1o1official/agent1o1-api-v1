@@ -55,13 +55,13 @@ class KitCreatePurchaseNode extends AbstractKitNode
             throw new InvalidArgumentException('The price must be a number, e.g. 49.00.');
         }
 
-        $purchase = (array) data_get((array) $this->kit($context, $config, 'POST', '/purchases', ['purchase' => [
+        $purchase = (array) (data_get((array) $this->kit($context, $config, 'POST', '/purchases', ['purchase' => [
             'email_address' => $this->email($config),
             'transaction_id' => $this->requiredString($config, 'transaction_id', 'The transaction id'),
             'status' => Cast::string($config['status'] ?? 'paid'),
             'currency' => strtoupper(Cast::string($config['currency'] ?? 'USD')),
             'products' => [['name' => $this->requiredString($config, 'product_name', 'The product name'), 'quantity' => max(1, Cast::int($config['quantity'] ?? 1)), 'unit_price' => Cast::float($price), 'lid' => Cast::string($config['transaction_id'] ?? ''), 'pid' => Cast::string(crc32($this->requiredString($config, 'product_name', 'The product name')))]],
-        ]]), 'purchase', []);
+        ]]), 'purchase') ?? []);
 
         return ['id' => $purchase['id'] ?? null, 'transaction_id' => $purchase['transaction_id'] ?? null, 'status' => $purchase['status'] ?? null, 'total' => $purchase['total'] ?? null, 'email' => $purchase['email_address'] ?? null];
     }

@@ -44,7 +44,7 @@ class MondayListUpdatesNode extends AbstractMondayNode
     public function execute(NodeContext $context, array $config): array
     {
         $found = $this->monday($context, $config, 'query ($ids: [ID!], $limit: Int) { items(ids: $ids) { updates(limit: $limit) { id text_body created_at creator { name } } } }', ['ids' => [$this->numericId($config, 'item_id', 'The item')], 'limit' => $this->limit($config, 25, 100)]);
-        $updates = array_values(array_filter(Cast::array(data_get($found, 'items.0.updates', [])), is_array(...)));
+        $updates = array_values(array_filter(Cast::array(data_get($found, 'items.0.updates') ?? []), is_array(...)));
 
         return ['updates' => array_map(fn (array $update): array => ['id' => isset($update['id']) ? Cast::string($update['id']) : null, 'text' => $update['text_body'] ?? null, 'created_at' => $update['created_at'] ?? null, 'author' => data_get($update, 'creator.name')], $updates), 'count' => count($updates)];
     }

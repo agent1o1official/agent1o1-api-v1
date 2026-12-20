@@ -66,7 +66,7 @@ class GoogleSheetsCreateSpreadsheetNode extends AbstractGoogleSheetsNode
         return [
             'spreadsheet_id' => $created['spreadsheetId'] ?? null,
             'url' => $created['spreadsheetUrl'] ?? null,
-            'title' => data_get($created, 'properties.title', data_get($config, 'title')),
+            'title' => data_get($created, 'properties.title') ?? data_get($config, 'title'),
         ];
     }
 }

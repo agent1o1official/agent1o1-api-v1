@@ -54,6 +54,6 @@ class ZohoProjectsCreateProjectNode extends AbstractZohoProjectsNode
             'end_date' => $this->date($config, 'end_date'),
         ], fn (mixed $value): bool => $value !== null));
 
-        return $this->shapeProject(Cast::array(data_get($project, 'projects.0', $project)));
+        return $this->shapeProject(Cast::array(data_get($project, 'projects.0') ?? $project));
     }
 }

@@ -43,6 +43,6 @@ class KlaviyoGetProfileNode extends AbstractKlaviyoNode
     {
         $id = $this->profileId($context, $config);
 
-        return $this->shapeProfile(Cast::array(data_get((array) $this->klaviyo($context, $config, 'GET', "/profiles/{$id}", query: ['additional-fields[profile]' => 'subscriptions']), 'data', [])));
+        return $this->shapeProfile(Cast::array(data_get((array) $this->klaviyo($context, $config, 'GET', "/profiles/{$id}", query: ['additional-fields[profile]' => 'subscriptions']), 'data') ?? []));
     }
 }

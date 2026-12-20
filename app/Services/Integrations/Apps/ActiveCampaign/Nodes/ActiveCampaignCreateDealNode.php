@@ -51,7 +51,7 @@ class ActiveCampaignCreateDealNode extends AbstractActiveCampaignNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'POST', '/deals', ['deal' => $this->dealBody($context, $config, true)]), 'deal', [])));
+        return $this->shapeDeal(Cast::array(data_get((array) $this->ac($context, $config, 'POST', '/deals', ['deal' => $this->dealBody($context, $config, true)]), 'deal') ?? []));
     }
 
     /**

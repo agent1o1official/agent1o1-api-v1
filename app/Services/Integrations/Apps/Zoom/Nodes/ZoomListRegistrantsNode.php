@@ -48,7 +48,7 @@ class ZoomListRegistrantsNode extends AbstractZoomNode
             'first_name' => data_get($person, 'first_name'),
             'last_name' => data_get($person, 'last_name'),
             'company' => data_get($person, 'org'),
-            'status' => data_get($person, 'status', $status),
+            'status' => data_get($person, 'status') ?? $status,
             'registered_at' => data_get($person, 'create_time'),
             'join_url' => data_get($person, 'join_url'),
         ], (array) ($body['registrants'] ?? []));

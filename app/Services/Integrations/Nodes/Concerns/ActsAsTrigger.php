@@ -28,7 +28,7 @@ trait ActsAsTrigger
      */
     public function triggerItems(array $output, array $config): array
     {
-        $items = $this->triggerItemsPath() === null ? $output : data_get($output, $this->triggerItemsPath(), []);
+        $items = $this->triggerItemsPath() === null ? $output : (data_get($output, $this->triggerItemsPath()) ?? []);
 
         return Cast::rows($items);
     }

@@ -79,7 +79,7 @@ class ClickUpSource extends AbstractTokenWatchedSource
         $webhooks = (array) $this->ok($this->clickupHttp($this->credentialOf($watch))->get(self::API."/team/{$workspace}/webhook"))->json('webhooks', []);
         $found = collect($webhooks)->first(fn (mixed $hook): bool => is_array($hook) && Cast::string(($hook['id'] ?? '')) === Cast::string($watch->external_id));
 
-        if ($found === null || (data_get($found, 'health.status', 'active')) !== 'active') {
+        if ($found === null || (data_get($found, 'health.status') ?? 'active') !== 'active') {
             $this->register($watch);
 
             return;

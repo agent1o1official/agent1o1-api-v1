@@ -58,7 +58,7 @@ class SendGridGetStatsNode extends AbstractSendGridNode
         $periods = [];
 
         foreach (array_filter($days, is_array(...)) as $day) {
-            $metrics = Cast::array(data_get($day, 'stats.0.metrics', []));
+            $metrics = Cast::array(data_get($day, 'stats.0.metrics') ?? []);
             $periods[] = ['date' => $day['date'] ?? null, ...$metrics];
 
             foreach ($metrics as $name => $value) {

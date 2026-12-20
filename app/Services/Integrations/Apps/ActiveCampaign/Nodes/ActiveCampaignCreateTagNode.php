@@ -44,7 +44,7 @@ class ActiveCampaignCreateTagNode extends AbstractActiveCampaignNode
     public function execute(NodeContext $context, array $config): array
     {
         $name = $this->requiredString($config, 'name', 'The name');
-        $tag = (array) data_get((array) $this->ac($context, $config, 'POST', '/tags', ['tag' => ['tag' => $name, 'tagType' => 'contact', 'description' => Cast::string($config['description'] ?? '')]]), 'tag', []);
+        $tag = (array) (data_get((array) $this->ac($context, $config, 'POST', '/tags', ['tag' => ['tag' => $name, 'tagType' => 'contact', 'description' => Cast::string($config['description'] ?? '')]]), 'tag') ?? []);
 
         return ['id' => isset($tag['id']) ? Cast::int($tag['id']) : null, 'name' => $tag['tag'] ?? $name];
     }

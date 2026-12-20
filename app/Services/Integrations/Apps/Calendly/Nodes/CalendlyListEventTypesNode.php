@@ -43,11 +43,11 @@ class CalendlyListEventTypesNode extends AbstractCalendlyNode
         ]);
 
         $types = array_map(fn (mixed $type): array => [
-            'event_type_id' => basename(Cast::string(data_get($type, 'uri', ''))) ?: null,
+            'event_type_id' => basename(Cast::string(data_get($type, 'uri') ?? '')) ?: null,
             'uri' => data_get($type, 'uri'),
             'name' => data_get($type, 'name'),
             'duration' => data_get($type, 'duration'),
-            'active' => (bool) (data_get($type, 'active', false)),
+            'active' => (bool) (data_get($type, 'active') ?? false),
             'booking_url' => data_get($type, 'scheduling_url'),
             'description' => data_get($type, 'description_plain'),
         ], (array) ($body['collection'] ?? []));

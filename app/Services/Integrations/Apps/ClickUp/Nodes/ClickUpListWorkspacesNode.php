@@ -41,6 +41,6 @@ class ClickUpListWorkspacesNode extends AbstractClickUpNode
     {
         $teams = array_values(array_filter((array) ($this->clickup($context, $config, 'GET', '/team')['teams'] ?? []), is_array(...)));
 
-        return ['workspaces' => array_map(fn (array $team): array => ['id' => data_get($team, 'id'), 'name' => data_get($team, 'name'), 'members' => array_values(array_filter(array_map(fn (mixed $member): ?array => is_array($member) && isset($member['user']) ? ['id' => data_get($member, 'user.id'), 'name' => data_get($member, 'user.username'), 'email' => data_get($member, 'user.email')] : null, (array) (data_get($team, 'members', [])))))], $teams), 'count' => count($teams)];
+        return ['workspaces' => array_map(fn (array $team): array => ['id' => data_get($team, 'id'), 'name' => data_get($team, 'name'), 'members' => array_values(array_filter(array_map(fn (mixed $member): ?array => is_array($member) && isset($member['user']) ? ['id' => data_get($member, 'user.id'), 'name' => data_get($member, 'user.username'), 'email' => data_get($member, 'user.email')] : null, (array) (data_get($team, 'members') ?? []))))], $teams), 'count' => count($teams)];
     }
 }

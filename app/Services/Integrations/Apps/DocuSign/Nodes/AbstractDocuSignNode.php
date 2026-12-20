@@ -78,10 +78,10 @@ abstract class AbstractDocuSignNode implements DeclaresEffect, DeclaresOutputSch
             $this->assertSuccessful($response);
 
             return array_values(array_filter(array_map(fn (mixed $account): array => [
-                'id' => Cast::string(data_get($account, 'account_id', '')),
-                'name' => Cast::string(data_get($account, 'account_name', '')),
-                'default' => (bool) (data_get($account, 'is_default', false)),
-                'base_uri' => rtrim(Cast::string(data_get($account, 'base_uri', '')), '/'),
+                'id' => Cast::string(data_get($account, 'account_id') ?? ''),
+                'name' => Cast::string(data_get($account, 'account_name') ?? ''),
+                'default' => (bool) (data_get($account, 'is_default') ?? false),
+                'base_uri' => rtrim(Cast::string(data_get($account, 'base_uri') ?? ''), '/'),
             ], (array) $response->json('accounts')), fn (array $account): bool => $account['id'] !== '' && str_starts_with($account['base_uri'], 'https://')));
         });
 
@@ -130,8 +130,8 @@ abstract class AbstractDocuSignNode implements DeclaresEffect, DeclaresOutputSch
 
         foreach ($given as $index => $signer) {
             $position = $index + 1;
-            $name = trim(Cast::string(data_get($signer, 'name', '')));
-            $email = strtolower(trim(Cast::string(data_get($signer, 'email', ''))));
+            $name = trim(Cast::string(data_get($signer, 'name') ?? ''));
+            $email = strtolower(trim(Cast::string(data_get($signer, 'email') ?? '')));
 
             if ($name === '') {
                 throw new InvalidArgumentException("Signer {$position} needs a name.");
@@ -141,7 +141,7 @@ abstract class AbstractDocuSignNode implements DeclaresEffect, DeclaresOutputSch
                 throw new InvalidArgumentException("Signer {$position}’s email “{$email}” is not an email address.");
             }
 
-            $signers[] = ['name' => $name, 'email' => $email, 'role' => trim(Cast::string(data_get($signer, 'role', ''))), 'order' => max(1, Cast::int(data_get($signer, 'order', $position)))];
+            $signers[] = ['name' => $name, 'email' => $email, 'role' => trim(Cast::string(data_get($signer, 'role') ?? '')), 'order' => max(1, Cast::int(data_get($signer, 'order') ?? $position))];
         }
 
         return $signers;
@@ -162,7 +162,7 @@ abstract class AbstractDocuSignNode implements DeclaresEffect, DeclaresOutputSch
             'status' => data_get($signer, 'status'),
             'signed_at' => data_get($signer, 'signedDateTime'),
             'role' => data_get($signer, 'roleName'),
-        ], (array) (data_get($envelope, 'recipients.signers', [])));
+        ], (array) (data_get($envelope, 'recipients.signers') ?? []));
 
         return [
             'envelope_id' => $envelope['envelopeId'] ?? null,

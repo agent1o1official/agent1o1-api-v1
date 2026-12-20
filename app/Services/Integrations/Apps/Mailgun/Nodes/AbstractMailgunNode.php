@@ -181,7 +181,7 @@ abstract class AbstractMailgunNode implements DeclaresEffect, Node
         while (true) {
             $items = array_values(array_filter((array) ($page[$key] ?? []), is_array(...)));
             array_push($records, ...$items);
-            $next = Cast::string(data_get($page, 'paging.next', ''));
+            $next = Cast::string(data_get($page, 'paging.next') ?? '');
 
             if ($items === [] || $next === '' || count($records) >= $limit) {
                 break;
@@ -298,7 +298,7 @@ abstract class AbstractMailgunNode implements DeclaresEffect, Node
      */
     protected function shapeEvent(array $event): array
     {
-        $headers = Cast::array(data_get($event, 'message.headers', []));
+        $headers = Cast::array(data_get($event, 'message.headers') ?? []);
 
         return [
             'id' => $event['id'] ?? null,
@@ -311,7 +311,7 @@ abstract class AbstractMailgunNode implements DeclaresEffect, Node
             'message_id' => $headers['message-id'] ?? null,
             'reason' => $event['reason'] ?? null,
             'status_code' => data_get($event, 'delivery-status.code'),
-            'status_message' => data_get($event, 'delivery-status.message', data_get($event, 'delivery-status.description')),
+            'status_message' => data_get($event, 'delivery-status.message') ?? data_get($event, 'delivery-status.description'),
             'tags' => array_values((array) ($event['tags'] ?? [])),
             'variables' => (object) ($event['user-variables'] ?? []),
             'url' => $event['url'] ?? null,

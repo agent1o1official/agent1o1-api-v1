@@ -52,7 +52,7 @@ class GoogleSearchConsoleInspectUrlNode extends AbstractGoogleSearchConsoleNode
             'siteUrl' => $config['site_url'],
         ]);
 
-        $index = (array) (data_get($response, 'inspectionResult.indexStatusResult', []));
+        $index = (array) (data_get($response, 'inspectionResult.indexStatusResult') ?? []);
 
         return [
             'verdict' => $index['verdict'] ?? null,

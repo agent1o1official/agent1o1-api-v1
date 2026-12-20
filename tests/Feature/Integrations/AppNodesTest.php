@@ -121,6 +121,21 @@ it('sends a discord message as the bot', function (): void {
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bot bot_token') && $request['content'] === 'Hi');
 });
 
+it('falls back past a field the app sends as null, such as a discord nickname', function (): void {
+    connectApp($this->workspace, 'discord', ['api_key' => 'bot_token']);
+    Http::fake(['discord.com/api/v10/channels/123456789012345678/messages/987654321098765432' => Http::response([
+        'id' => '987',
+        'channel_id' => '123456789012345678',
+        'content' => 'Hi',
+        'member' => ['nick' => null],
+        'author' => ['id' => '42', 'username' => 'ana_b', 'global_name' => null],
+    ])]);
+
+    $message = resolve(NodeRegistry::class)->resolve('discord_get_message')->execute(new NodeContext($this->workspace->id), ['channel_id' => '123456789012345678', 'message_id' => '987654321098765432']);
+
+    expect($message['author_name'])->toBe('ana_b');
+});
+
 it('sends a telegram message with the bot token in the address', function (): void {
     connectApp($this->workspace, 'telegram', ['api_key' => '123:abc']);
     Http::fake(['api.telegram.org/bot123:abc/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 5, 'chat' => ['id' => 42]]])]);

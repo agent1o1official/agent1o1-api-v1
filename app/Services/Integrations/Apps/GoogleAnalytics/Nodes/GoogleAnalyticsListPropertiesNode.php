@@ -49,9 +49,9 @@ class GoogleAnalyticsListPropertiesNode extends AbstractGoogleAnalyticsNode
         $properties = [];
 
         foreach ((array) ($response['accountSummaries'] ?? []) as $account) {
-            foreach ((array) (data_get($account, 'propertySummaries', [])) as $property) {
+            foreach ((array) (data_get($account, 'propertySummaries') ?? []) as $property) {
                 $properties[] = [
-                    'property_id' => preg_replace('#^properties/#', '', Cast::string(data_get($property, 'property', ''))),
+                    'property_id' => preg_replace('#^properties/#', '', Cast::string(data_get($property, 'property') ?? '')),
                     'name' => data_get($property, 'displayName'),
                     'account' => data_get($account, 'displayName'),
                 ];

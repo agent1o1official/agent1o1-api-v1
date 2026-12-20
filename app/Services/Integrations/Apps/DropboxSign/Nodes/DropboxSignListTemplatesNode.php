@@ -46,8 +46,8 @@ class DropboxSignListTemplatesNode extends AbstractDropboxSignNode
             'template_id' => data_get($template, 'template_id'),
             'title' => data_get($template, 'title'),
             'message' => data_get($template, 'message'),
-            'roles' => array_values(array_filter(array_map(fn (mixed $role): string => Cast::string(data_get($role, 'name')), (array) (data_get($template, 'signer_roles', []))))),
-            'is_creator' => (bool) (data_get($template, 'is_creator', false)),
+            'roles' => array_values(array_filter(array_map(fn (mixed $role): string => Cast::string(data_get($role, 'name')), (array) (data_get($template, 'signer_roles') ?? [])))),
+            'is_creator' => (bool) (data_get($template, 'is_creator') ?? false),
         ], (array) ($body['templates'] ?? []));
 
         return ['templates' => $templates, 'count' => count($templates)];

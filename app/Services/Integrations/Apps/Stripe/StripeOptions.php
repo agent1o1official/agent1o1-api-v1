@@ -123,10 +123,10 @@ class StripeOptions extends HttpOptionsSource
         return match ($resource) {
             'customers' => new NodeOption($id, Cast::string($record['name'] ?? $record['email'] ?? $id), $record['email'] ?? $id),
             'products' => new NodeOption($id, Cast::string($record['name'] ?? $id), $id),
-            'prices' => new NodeOption($id, trim(Cast::string(data_get($record, 'product.name', $record['nickname'] ?? $id)).' · '.$this->priceText($record)), $id),
+            'prices' => new NodeOption($id, trim(Cast::string(data_get($record, 'product.name') ?? $record['nickname'] ?? $id).' · '.$this->priceText($record)), $id),
             'subscriptions' => new NodeOption(
                 $id,
-                Cast::string(data_get($record, 'customer.name', data_get($record, 'customer.email', is_string($record['customer'] ?? null) ? $record['customer'] : $id))),
+                Cast::string(data_get($record, 'customer.name') ?? data_get($record, 'customer.email') ?? (is_string($record['customer'] ?? null) ? $record['customer'] : $id)),
                 trim(Cast::string($record['status'] ?? '').' · '.$id, ' ·'),
             ),
             default => new NodeOption($id, Cast::string($record['name'] ?? $id), $this->couponText($record)),

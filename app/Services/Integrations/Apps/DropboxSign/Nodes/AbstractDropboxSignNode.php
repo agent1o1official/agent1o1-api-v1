@@ -146,9 +146,9 @@ abstract class AbstractDropboxSignNode implements DeclaresEffect, DeclaresOutput
 
         foreach ($given as $index => $signer) {
             $position = $index + 1;
-            $name = trim(Cast::string(data_get($signer, 'name', '')));
-            $email = strtolower(trim(Cast::string(data_get($signer, 'email', data_get($signer, 'email_address', '')))));
-            $role = trim(Cast::string(data_get($signer, 'role', '')));
+            $name = trim(Cast::string(data_get($signer, 'name') ?? ''));
+            $email = strtolower(trim(Cast::string(data_get($signer, 'email') ?? data_get($signer, 'email_address') ?? '')));
+            $role = trim(Cast::string(data_get($signer, 'role') ?? ''));
 
             if ($name === '') {
                 throw new InvalidArgumentException("Signer {$position} needs a name.");

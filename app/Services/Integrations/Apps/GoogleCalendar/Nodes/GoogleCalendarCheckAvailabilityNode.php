@@ -56,8 +56,8 @@ class GoogleCalendarCheckAvailabilityNode extends AbstractGoogleCalendarNode
 
         foreach ((array) ($response['calendars'] ?? []) as $id => $calendar) {
             $calendars[$id] = [
-                'busy' => array_values((array) (data_get($calendar, 'busy', []))),
-                'errors' => array_values((array) (data_get($calendar, 'errors', []))),
+                'busy' => array_values((array) (data_get($calendar, 'busy') ?? [])),
+                'errors' => array_values((array) (data_get($calendar, 'errors') ?? [])),
             ];
         }
 

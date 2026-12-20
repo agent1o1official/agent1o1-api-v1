@@ -39,7 +39,7 @@ abstract class AbstractYouTubeNode implements DeclaresEffect, Node
     {
         $id = $item['id'] ?? null;
 
-        $videoId = data_get($item, 'contentDetails.videoId', data_get($item, 'snippet.resourceId.videoId', is_array($id) ? ($id['videoId'] ?? null) : $id));
+        $videoId = data_get($item, 'contentDetails.videoId') ?? data_get($item, 'snippet.resourceId.videoId') ?? (is_array($id) ? ($id['videoId'] ?? null) : $id);
 
         return is_scalar($videoId) && (string) $videoId !== '' ? (string) $videoId : null;
     }
@@ -62,8 +62,8 @@ abstract class AbstractYouTubeNode implements DeclaresEffect, Node
             'description' => $snippet['description'] ?? null,
             'channel_id' => $snippet['channelId'] ?? $snippet['videoOwnerChannelId'] ?? null,
             'channel_title' => $snippet['channelTitle'] ?? null,
-            'published_at' => data_get($item, 'contentDetails.videoPublishedAt', data_get($snippet, 'publishedAt')),
-            'thumbnail' => data_get($snippet, 'thumbnails.high.url', data_get($snippet, 'thumbnails.default.url')),
+            'published_at' => data_get($item, 'contentDetails.videoPublishedAt') ?? data_get($snippet, 'publishedAt'),
+            'thumbnail' => data_get($snippet, 'thumbnails.high.url') ?? data_get($snippet, 'thumbnails.default.url'),
             'url' => $id !== null ? "https://www.youtube.com/watch?v={$id}" : null,
             'duration' => data_get($item, 'contentDetails.duration'),
             'views' => data_get($item, 'statistics.viewCount') !== null ? Cast::int(data_get($item, 'statistics.viewCount')) : null,

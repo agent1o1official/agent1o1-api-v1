@@ -42,11 +42,11 @@ class ActiveCampaignListContactTagsNode extends AbstractActiveCampaignNode
     public function execute(NodeContext $context, array $config): array
     {
         $contact = $this->contactId($context, $config);
-        $links = array_values(array_filter((array) data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/contactTags"), 'contactTags', []), is_array(...)));
+        $links = array_values(array_filter((array) (data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/contactTags"), 'contactTags') ?? []), is_array(...)));
         $tags = [];
 
         foreach ($links as $link) {
-            $tag = (array) data_get((array) $this->ac($context, $config, 'GET', '/tags/'.Cast::int($link['tag'])), 'tag', []);
+            $tag = (array) (data_get((array) $this->ac($context, $config, 'GET', '/tags/'.Cast::int($link['tag'])), 'tag') ?? []);
             $tags[] = ['id' => Cast::int($link['tag']), 'name' => $tag['tag'] ?? null];
         }
 

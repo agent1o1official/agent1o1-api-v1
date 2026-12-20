@@ -66,7 +66,7 @@ class KlaviyoListEventsNode extends AbstractKlaviyoNode implements SupportsTrigg
             'occurred_at' => data_get($event, 'attributes.datetime'),
             'profile_id' => data_get($event, 'relationships.profile.data.id'),
             'value' => data_get($event, 'attributes.event_properties.$value'),
-            'properties' => (object) Cast::array(data_get($event, 'attributes.event_properties', [])),
+            'properties' => (object) Cast::array(data_get($event, 'attributes.event_properties') ?? []),
         ], $events), 'count' => count($events)];
     }
 

@@ -47,7 +47,7 @@ class JiraGetIssueLinksNode extends AbstractJiraNode
 
         $links = [];
 
-        foreach (Cast::rows(data_get($answer, 'fields.issuelinks', [])) as $link) {
+        foreach (Cast::rows(data_get($answer, 'fields.issuelinks') ?? []) as $link) {
             $outward = isset($link['outwardIssue']);
             $other = (array) ($link[$outward ? 'outwardIssue' : 'inwardIssue'] ?? []);
 

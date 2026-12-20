@@ -49,7 +49,7 @@ class YouTubeReplyToCommentNode extends AbstractYouTubeNode
         return [
             'reply_id' => $response['id'] ?? null,
             'comment_id' => $config['comment_id'],
-            'text' => data_get($response, 'snippet.textDisplay', data_get($config, 'text')),
+            'text' => data_get($response, 'snippet.textDisplay') ?? data_get($config, 'text'),
             'published_at' => data_get($response, 'snippet.publishedAt'),
         ];
     }

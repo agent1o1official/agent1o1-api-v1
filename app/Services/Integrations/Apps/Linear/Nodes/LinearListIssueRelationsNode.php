@@ -47,13 +47,13 @@ class LinearListIssueRelationsNode extends AbstractLinearNode
 
         $relations = [];
 
-        foreach (Cast::rows(data_get($data, 'issue.relations.nodes', [])) as $relation) {
-            $relations[] = $this->shapeRelation(data_get($relation, 'id'), Cast::string(data_get($relation, 'type')), Cast::string(data_get($relation, 'type')), Cast::array(data_get($relation, 'relatedIssue', [])));
+        foreach (Cast::rows(data_get($data, 'issue.relations.nodes') ?? []) as $relation) {
+            $relations[] = $this->shapeRelation(data_get($relation, 'id'), Cast::string(data_get($relation, 'type')), Cast::string(data_get($relation, 'type')), Cast::array(data_get($relation, 'relatedIssue') ?? []));
         }
 
-        foreach (Cast::rows(data_get($data, 'issue.inverseRelations.nodes', [])) as $relation) {
-            $type = Cast::string(data_get($relation, 'type', ''));
-            $relations[] = $this->shapeRelation(data_get($relation, 'id'), $type, $type === 'blocks' ? 'blocked_by' : $type, Cast::array(data_get($relation, 'issue', [])));
+        foreach (Cast::rows(data_get($data, 'issue.inverseRelations.nodes') ?? []) as $relation) {
+            $type = Cast::string(data_get($relation, 'type') ?? '');
+            $relations[] = $this->shapeRelation(data_get($relation, 'id'), $type, $type === 'blocks' ? 'blocked_by' : $type, Cast::array(data_get($relation, 'issue') ?? []));
         }
 
         $direction = Cast::string($config['direction'] ?? 'all');

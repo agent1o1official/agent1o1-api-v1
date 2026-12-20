@@ -61,10 +61,10 @@ class YouTubeUpdatePlaylistNode extends AbstractYouTubeNode
         $response = $this->put($context, '/playlists?part=snippet,status', $config, [
             'id' => $id,
             'snippet' => [
-                'title' => $title !== '' ? $title : (data_get($existing, 'snippet.title', '')),
-                'description' => $description !== '' ? $description : (data_get($existing, 'snippet.description', '')),
+                'title' => $title !== '' ? $title : (data_get($existing, 'snippet.title') ?? ''),
+                'description' => $description !== '' ? $description : (data_get($existing, 'snippet.description') ?? ''),
             ],
-            'status' => ['privacyStatus' => $privacy !== '' ? $privacy : (data_get($existing, 'status.privacyStatus', 'private'))],
+            'status' => ['privacyStatus' => $privacy !== '' ? $privacy : (data_get($existing, 'status.privacyStatus') ?? 'private')],
         ]);
 
         return $this->playlist($response);

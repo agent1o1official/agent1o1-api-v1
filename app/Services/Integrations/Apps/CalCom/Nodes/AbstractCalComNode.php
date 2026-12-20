@@ -86,9 +86,9 @@ abstract class AbstractCalComNode implements DeclaresEffect, DeclaresOutputSchem
             'end_time' => $booking['end'] ?? null,
             'duration' => $booking['duration'] ?? null,
             'meeting_url' => $booking['meetingUrl'] ?? $booking['location'] ?? null,
-            'event_type_id' => data_get($booking, 'eventTypeId', data_get($booking, 'eventType.id')),
-            'attendees' => array_map(fn (mixed $attendee): array => ['name' => data_get($attendee, 'name'), 'email' => data_get($attendee, 'email'), 'timezone' => data_get($attendee, 'timeZone')], (array) (data_get($booking, 'attendees', []))),
-            'hosts' => array_values(array_filter(array_map(fn (mixed $host): string => Cast::string(data_get($host, 'email', data_get($host, 'name'))), (array) (data_get($booking, 'hosts', []))))),
+            'event_type_id' => data_get($booking, 'eventTypeId') ?? data_get($booking, 'eventType.id'),
+            'attendees' => array_map(fn (mixed $attendee): array => ['name' => data_get($attendee, 'name'), 'email' => data_get($attendee, 'email'), 'timezone' => data_get($attendee, 'timeZone')], (array) (data_get($booking, 'attendees') ?? [])),
+            'hosts' => array_values(array_filter(array_map(fn (mixed $host): string => Cast::string(data_get($host, 'email') ?? data_get($host, 'name')), (array) (data_get($booking, 'hosts') ?? [])))),
             'created_at' => $booking['createdAt'] ?? null,
             'cancel_reason' => $booking['cancellationReason'] ?? null,
         ];

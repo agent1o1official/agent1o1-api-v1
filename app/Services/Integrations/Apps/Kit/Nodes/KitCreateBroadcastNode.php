@@ -49,6 +49,6 @@ class KitCreateBroadcastNode extends AbstractKitNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        return $this->shapeBroadcast(Cast::array(data_get((array) $this->kit($context, $config, 'POST', '/broadcasts', $this->broadcastBody($config)), 'broadcast', [])));
+        return $this->shapeBroadcast(Cast::array(data_get((array) $this->kit($context, $config, 'POST', '/broadcasts', $this->broadcastBody($config)), 'broadcast') ?? []));
     }
 }

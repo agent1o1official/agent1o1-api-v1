@@ -54,6 +54,6 @@ class GitHubCreateBranchNode extends AbstractGitHubNode
             'sha' => data_get($base, 'object.sha'),
         ]);
 
-        return ['name' => trim(Cast::string(data_get($config, 'name'))), 'sha' => data_get($ref, 'object.sha', data_get($base, 'object.sha')), 'from' => $from];
+        return ['name' => trim(Cast::string(data_get($config, 'name'))), 'sha' => data_get($ref, 'object.sha') ?? data_get($base, 'object.sha'), 'from' => $from];
     }
 }

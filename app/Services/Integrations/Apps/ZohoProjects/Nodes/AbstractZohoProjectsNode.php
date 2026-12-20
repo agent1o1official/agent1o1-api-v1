@@ -256,7 +256,7 @@ abstract class AbstractZohoProjectsNode implements DeclaresEffect, Node
      */
     protected function shapeProject(array $project): array
     {
-        return ['id' => isset($project['id']) ? Cast::string($project['id']) : null, 'name' => $project['name'] ?? null, 'description' => $project['description'] ?? null, 'status' => data_get($project, 'status.name', $project['status'] ?? null), 'owner' => data_get($project, 'owner.name', $project['owner_name'] ?? null), 'start_date' => $project['start_date'] ?? null, 'end_date' => $project['end_date'] ?? null, 'percent_complete' => $project['percent_complete'] ?? null, 'created_at' => $project['created_time'] ?? null, 'updated_at' => $project['last_updated_time'] ?? null];
+        return ['id' => isset($project['id']) ? Cast::string($project['id']) : null, 'name' => $project['name'] ?? null, 'description' => $project['description'] ?? null, 'status' => data_get($project, 'status.name') ?? $project['status'] ?? null, 'owner' => data_get($project, 'owner.name') ?? $project['owner_name'] ?? null, 'start_date' => $project['start_date'] ?? null, 'end_date' => $project['end_date'] ?? null, 'percent_complete' => $project['percent_complete'] ?? null, 'created_at' => $project['created_time'] ?? null, 'updated_at' => $project['last_updated_time'] ?? null];
     }
 
     /**
@@ -266,7 +266,7 @@ abstract class AbstractZohoProjectsNode implements DeclaresEffect, Node
      */
     protected function shapeTask(array $task): array
     {
-        return ['id' => isset($task['id']) ? Cast::string($task['id']) : null, 'name' => $task['name'] ?? null, 'description' => $task['description'] ?? null, 'status' => data_get($task, 'status.name', $task['status'] ?? null), 'priority' => $task['priority'] ?? null, 'project_id' => data_get($task, 'project.id', $task['project_id'] ?? null), 'project' => data_get($task, 'project.name'), 'task_list' => data_get($task, 'tasklist.name'), 'owners' => array_values(array_filter(array_map(fn (mixed $owner): string => is_array($owner) ? Cast::string(($owner['name'] ?? null)) : '', (array) ($task['owners_and_work'] ?? $task['owners'] ?? [])))), 'start_date' => $task['start_date'] ?? null, 'due_date' => $task['end_date'] ?? $task['due_date'] ?? null, 'percent_complete' => $task['percent_complete'] ?? null, 'created_at' => $task['created_time'] ?? null, 'updated_at' => $task['last_updated_time'] ?? null];
+        return ['id' => isset($task['id']) ? Cast::string($task['id']) : null, 'name' => $task['name'] ?? null, 'description' => $task['description'] ?? null, 'status' => data_get($task, 'status.name') ?? $task['status'] ?? null, 'priority' => $task['priority'] ?? null, 'project_id' => data_get($task, 'project.id') ?? $task['project_id'] ?? null, 'project' => data_get($task, 'project.name'), 'task_list' => data_get($task, 'tasklist.name'), 'owners' => array_values(array_filter(array_map(fn (mixed $owner): string => is_array($owner) ? Cast::string(($owner['name'] ?? null)) : '', (array) ($task['owners_and_work'] ?? $task['owners'] ?? [])))), 'start_date' => $task['start_date'] ?? null, 'due_date' => $task['end_date'] ?? $task['due_date'] ?? null, 'percent_complete' => $task['percent_complete'] ?? null, 'created_at' => $task['created_time'] ?? null, 'updated_at' => $task['last_updated_time'] ?? null];
     }
 
     /**
@@ -276,7 +276,7 @@ abstract class AbstractZohoProjectsNode implements DeclaresEffect, Node
      */
     protected function shapeMilestone(array $milestone): array
     {
-        return ['id' => isset($milestone['id']) ? Cast::string($milestone['id']) : null, 'name' => $milestone['name'] ?? null, 'status' => data_get($milestone, 'status.name', $milestone['status'] ?? null), 'start_date' => $milestone['start_date'] ?? null, 'end_date' => $milestone['end_date'] ?? null, 'owner' => data_get($milestone, 'owner.name', $milestone['owner_name'] ?? null)];
+        return ['id' => isset($milestone['id']) ? Cast::string($milestone['id']) : null, 'name' => $milestone['name'] ?? null, 'status' => data_get($milestone, 'status.name') ?? $milestone['status'] ?? null, 'start_date' => $milestone['start_date'] ?? null, 'end_date' => $milestone['end_date'] ?? null, 'owner' => data_get($milestone, 'owner.name') ?? $milestone['owner_name'] ?? null];
     }
 
     /**
@@ -286,7 +286,7 @@ abstract class AbstractZohoProjectsNode implements DeclaresEffect, Node
      */
     protected function shapeBug(array $bug): array
     {
-        return ['id' => isset($bug['id']) ? Cast::string($bug['id']) : null, 'title' => $bug['title'] ?? $bug['name'] ?? null, 'description' => $bug['description'] ?? null, 'status' => data_get($bug, 'status.type', data_get($bug, 'status.name', $bug['status'] ?? null)), 'severity' => data_get($bug, 'severity.type', data_get($bug, 'severity.name', $bug['severity'] ?? null)), 'project_id' => data_get($bug, 'project.id', $bug['project_id'] ?? null), 'reporter' => data_get($bug, 'reporter.name', $bug['reporter_name'] ?? null), 'assignee' => data_get($bug, 'assignee.name', $bug['assignee_name'] ?? null), 'due_date' => $bug['due_date'] ?? null, 'created_at' => $bug['created_time'] ?? null, 'updated_at' => $bug['last_updated_time'] ?? null];
+        return ['id' => isset($bug['id']) ? Cast::string($bug['id']) : null, 'title' => $bug['title'] ?? $bug['name'] ?? null, 'description' => $bug['description'] ?? null, 'status' => data_get($bug, 'status.type') ?? data_get($bug, 'status.name') ?? $bug['status'] ?? null, 'severity' => data_get($bug, 'severity.type') ?? data_get($bug, 'severity.name') ?? $bug['severity'] ?? null, 'project_id' => data_get($bug, 'project.id') ?? $bug['project_id'] ?? null, 'reporter' => data_get($bug, 'reporter.name') ?? $bug['reporter_name'] ?? null, 'assignee' => data_get($bug, 'assignee.name') ?? $bug['assignee_name'] ?? null, 'due_date' => $bug['due_date'] ?? null, 'created_at' => $bug['created_time'] ?? null, 'updated_at' => $bug['last_updated_time'] ?? null];
     }
 
     /**

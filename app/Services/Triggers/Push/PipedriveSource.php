@@ -70,7 +70,7 @@ class PipedriveSource extends AbstractTokenWatchedSource
         $hooks = (array) $this->ok($this->pipedriveHttp($this->credentialOf($watch))->get(self::API.'/webhooks'))->json('data', []);
         $found = collect($hooks)->first(fn (mixed $hook): bool => is_array($hook) && Cast::string(($hook['id'] ?? '')) === Cast::string($watch->external_id));
 
-        if ($found === null || (data_get($found, 'is_active', true)) === false) {
+        if ($found === null || (data_get($found, 'is_active') ?? true) === false) {
             $this->register($watch);
 
             return;

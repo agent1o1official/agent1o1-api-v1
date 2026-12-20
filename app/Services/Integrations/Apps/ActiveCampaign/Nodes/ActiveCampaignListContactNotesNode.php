@@ -42,7 +42,7 @@ class ActiveCampaignListContactNotesNode extends AbstractActiveCampaignNode
     public function execute(NodeContext $context, array $config): array
     {
         $contact = $this->contactId($context, $config);
-        $notes = array_values(array_filter((array) data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/notes"), 'notes', []), is_array(...)));
+        $notes = array_values(array_filter((array) (data_get((array) $this->ac($context, $config, 'GET', "/contacts/{$contact}/notes"), 'notes') ?? []), is_array(...)));
 
         return ['notes' => array_map(fn (array $note): array => ['id' => Cast::int($note['id']), 'note' => $note['note'] ?? null, 'created_at' => $this->iso($note['cdate'] ?? null)], $notes), 'count' => count($notes)];
     }

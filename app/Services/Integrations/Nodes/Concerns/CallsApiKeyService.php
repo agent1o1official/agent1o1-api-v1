@@ -125,7 +125,7 @@ trait CallsApiKeyService
         $body = $response->json();
 
         $message = is_array($body)
-            ? ($body['message'] ?? data_get($body, 'error.message', $body['error_message'] ?? $body['detail'] ?? (is_string($body['error'] ?? null) ? $body['error'] : null) ?? data_get($body, 'errors.0.details', data_get($body, 'errors.0.message'))))
+            ? ($body['message'] ?? data_get($body, 'error.message') ?? $body['error_message'] ?? $body['detail'] ?? (is_string($body['error'] ?? null) ? $body['error'] : null) ?? data_get($body, 'errors.0.details') ?? data_get($body, 'errors.0.message'))
             : null;
 
         return is_string($message) && $message !== '' ? ': '.mb_substr($message, 0, 200) : '';

@@ -67,7 +67,7 @@ class GoogleSlidesReplaceTextNode extends AbstractGoogleSlidesNode
         return [
             'presentation_id' => $response['presentationId'] ?? $config['presentation_id'],
             'occurrences_changed' => array_sum(array_map(
-                fn (array $reply): int => Cast::int(data_get($reply, 'replaceAllText.occurrencesChanged', 0)),
+                fn (array $reply): int => Cast::int(data_get($reply, 'replaceAllText.occurrencesChanged') ?? 0),
                 Cast::rows($response['replies'] ?? []),
             )),
         ];

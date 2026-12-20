@@ -46,11 +46,11 @@ class GoogleSheetsAddSheetNode extends AbstractGoogleSheetsNode
             'requests' => [['addSheet' => ['properties' => ['title' => $config['title']]]]],
         ]);
 
-        $properties = data_get($response, 'replies.0.addSheet.properties', []);
+        $properties = data_get($response, 'replies.0.addSheet.properties') ?? [];
 
         return [
             'sheet_id' => data_get($properties, 'sheetId'),
-            'title' => data_get($properties, 'title', data_get($config, 'title')),
+            'title' => data_get($properties, 'title') ?? data_get($config, 'title'),
             'index' => data_get($properties, 'index'),
         ];
     }

@@ -93,7 +93,7 @@ class SlackGetChannelHistoryNode extends AbstractSlackNode implements SupportsTr
         $ignoreReplies = ($config['ignore_replies'] ?? false) === true;
 
         return Cast::rows(array_filter(
-            (array) data_get($output, 'messages', []),
+            (array) (data_get($output, 'messages') ?? []),
             fn (mixed $message): bool => is_array($message)
                 && ! in_array($message['subtype'] ?? null, self::CHANNEL_EVENT_SUBTYPES, true)
                 && (! $ignoreBots || ! isset($message['bot_id']) && ($message['subtype'] ?? null) !== 'bot_message')

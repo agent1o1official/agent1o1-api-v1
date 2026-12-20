@@ -55,7 +55,7 @@ class DiscordListMessagesNode extends AbstractDiscordNode
         ]), is_array(...)));
 
         $includeBots = filter_var($config['include_bots'] ?? true, FILTER_VALIDATE_BOOLEAN);
-        $messages = array_values(array_filter($messages, fn (array $message): bool => $includeBots || ! data_get($message, 'author.bot', false)));
+        $messages = array_values(array_filter($messages, fn (array $message): bool => $includeBots || ! (data_get($message, 'author.bot') ?? false)));
 
         return ['messages' => array_map(fn (array $message): array => $this->shapeMessage(Cast::array($message)), $messages), 'count' => count($messages), 'channel_id' => $channel];
     }

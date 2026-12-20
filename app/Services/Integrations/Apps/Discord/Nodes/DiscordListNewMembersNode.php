@@ -64,7 +64,7 @@ class DiscordListNewMembersNode extends DiscordListMembersNode implements Suppor
             $after = data_get(end($page) ?: [], 'user.id');
         } while (count($page) === 1000 && count($members) < self::MAX_MEMBERS);
 
-        $members = array_values(array_filter($members, fn (array $member): bool => $includeBots || ! data_get($member, 'user.bot', false)));
+        $members = array_values(array_filter($members, fn (array $member): bool => $includeBots || ! (data_get($member, 'user.bot') ?? false)));
         usort($members, fn (array $a, array $b): int => strcmp(Cast::string($a['joined_at'] ?? ''), Cast::string($b['joined_at'] ?? '')));
 
         return ['members' => array_map(fn (array $member): array => $this->shapeMember(Cast::array($member)), $members), 'count' => count($members)];

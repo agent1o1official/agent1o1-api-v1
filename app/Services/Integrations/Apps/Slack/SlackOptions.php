@@ -68,7 +68,7 @@ class SlackOptions extends HttpOptionsSource
             ->filter(fn (array $member): bool => $query->matches(
                 Cast::string($member['real_name'] ?? ''),
                 Cast::string($member['name'] ?? ''),
-                Cast::string(data_get($member, 'profile.email', '')),
+                Cast::string(data_get($member, 'profile.email') ?? ''),
             ))
             ->map(fn (array $member): NodeOption => new NodeOption(
                 Cast::string($member['id']),

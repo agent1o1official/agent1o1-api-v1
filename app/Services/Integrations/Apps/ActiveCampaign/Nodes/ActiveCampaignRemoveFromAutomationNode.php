@@ -45,7 +45,7 @@ class ActiveCampaignRemoveFromAutomationNode extends AbstractActiveCampaignNode
     {
         $automation = $this->numericId($config, 'automation_id', 'The automation');
         $contact = $this->contactId($context, $config);
-        $entries = array_values(array_filter((array) data_get((array) $this->ac($context, $config, 'GET', '/contactAutomations', query: ['filters[contact]' => $contact, 'filters[seriesid]' => $automation]), 'contactAutomations', []), is_array(...)));
+        $entries = array_values(array_filter((array) (data_get((array) $this->ac($context, $config, 'GET', '/contactAutomations', query: ['filters[contact]' => $contact, 'filters[seriesid]' => $automation]), 'contactAutomations') ?? []), is_array(...)));
 
         if ($entries === []) {
             return ['removed' => false, 'automation_id' => $automation, 'contact_id' => $contact, 'reason' => 'The contact is not in this automation.'];

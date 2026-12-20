@@ -40,7 +40,7 @@ class MailgunListDomainsNode extends AbstractMailgunNode
     public function execute(NodeContext $context, array $config): array
     {
         $found = (array) $this->mailgun($context, $config, 'GET', '/v4/domains', query: ['limit' => 1000]);
-        $domains = array_map(fn (array $domain): array => ['name' => $domain['name'] ?? null, 'state' => $domain['state'] ?? null, 'type' => $domain['type'] ?? null, 'disabled' => (bool) data_get($domain, 'is_disabled', false), 'created_at' => $domain['created_at'] ?? null], array_values(array_filter((array) ($found['items'] ?? []), is_array(...))));
+        $domains = array_map(fn (array $domain): array => ['name' => $domain['name'] ?? null, 'state' => $domain['state'] ?? null, 'type' => $domain['type'] ?? null, 'disabled' => (bool) (data_get($domain, 'is_disabled') ?? false), 'created_at' => $domain['created_at'] ?? null], array_values(array_filter((array) ($found['items'] ?? []), is_array(...))));
 
         return ['domains' => $domains, 'count' => count($domains)];
     }

@@ -47,8 +47,8 @@ class MailchimpSearchMembersNode extends AbstractMailchimpNode
             'query' => $this->requiredString($config, 'query', 'The search text'),
             'list_id' => filled($config['list_id'] ?? null) ? $this->listId($config) : null,
         ]);
-        $members = array_values(array_filter(Cast::rows(data_get($result, 'exact_matches.members', [])), is_array(...)));
-        $members = [...$members, ...array_values(array_filter(Cast::rows(data_get($result, 'full_search.members', [])), is_array(...)))];
+        $members = array_values(array_filter(Cast::rows(data_get($result, 'exact_matches.members') ?? []), is_array(...)));
+        $members = [...$members, ...array_values(array_filter(Cast::rows(data_get($result, 'full_search.members') ?? []), is_array(...)))];
 
         return ['members' => array_map($this->shapeMember(...), $members), 'count' => count($members)];
     }

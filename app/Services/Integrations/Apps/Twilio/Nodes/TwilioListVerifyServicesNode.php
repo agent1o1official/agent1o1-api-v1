@@ -39,7 +39,7 @@ class TwilioListVerifyServicesNode extends AbstractTwilioNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $services = array_values(array_filter((array) data_get((array) $this->twilio($context, $config, 'GET', '/v2/Services', ['PageSize' => 100], 'verify'), 'services', []), is_array(...)));
+        $services = array_values(array_filter((array) (data_get((array) $this->twilio($context, $config, 'GET', '/v2/Services', ['PageSize' => 100], 'verify'), 'services') ?? []), is_array(...)));
 
         return ['services' => array_map(fn (array $service): array => ['sid' => $service['sid'] ?? null, 'friendly_name' => $service['friendly_name'] ?? null, 'code_length' => $service['code_length'] ?? null], $services), 'count' => count($services)];
     }

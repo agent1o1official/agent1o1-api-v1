@@ -67,7 +67,7 @@ class StripeCheckoutPaidNode extends StripeListEventsNode
     {
         $session = (array) ($item['object'] ?? []);
         $item['session'] = $session;
-        $item['customer_email'] = data_get($session, 'customer_details.email', $session['customer_email'] ?? null);
+        $item['customer_email'] = data_get($session, 'customer_details.email') ?? $session['customer_email'] ?? null;
         $item['line_items'] = [];
 
         if (! is_string($session['id'] ?? null) || preg_match('/^cs_[A-Za-z0-9_]+$/', $session['id']) !== 1) {

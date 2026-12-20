@@ -170,9 +170,9 @@ abstract class AbstractMondayNode implements DeclaresEffect, Node
         $cursor = null;
 
         do {
-            $page = (array) data_get($cursor === null
+            $page = (array) (data_get($cursor === null
                 ? $this->monday($context, $config, 'query ($ids: [ID!], $limit: Int, $params: ItemsQuery) { boards(ids: $ids) { items_page(limit: $limit, query_params: $params) { cursor items { '.self::ITEM_FIELDS.' } } } }', ['ids' => [$board], 'limit' => min(100, $limit), 'params' => $params])
-                : $this->monday($context, $config, 'query ($limit: Int, $cursor: String!) { next_items_page(limit: $limit, cursor: $cursor) { cursor items { '.self::ITEM_FIELDS.' } } }', ['limit' => min(100, $limit - count($items)), 'cursor' => $cursor]), $cursor === null ? 'boards.0.items_page' : 'next_items_page', []);
+                : $this->monday($context, $config, 'query ($limit: Int, $cursor: String!) { next_items_page(limit: $limit, cursor: $cursor) { cursor items { '.self::ITEM_FIELDS.' } } }', ['limit' => min(100, $limit - count($items)), 'cursor' => $cursor]), $cursor === null ? 'boards.0.items_page' : 'next_items_page') ?? []);
             array_push($items, ...array_values(array_filter((array) ($page['items'] ?? []), is_array(...))));
             $cursor = $page['cursor'] ?? null;
         } while ($cursor !== null && count($items) < $limit);
@@ -191,7 +191,7 @@ abstract class AbstractMondayNode implements DeclaresEffect, Node
         $byId = [];
 
         foreach (array_filter((array) ($item['column_values'] ?? []), is_array(...)) as $column) {
-            $title = Cast::string(data_get($column, 'column.title', $column['id'] ?? ''));
+            $title = Cast::string(data_get($column, 'column.title') ?? $column['id'] ?? '');
             $text = $column['text'] ?? null;
             $byId[Cast::string($column['id'] ?? '')] = $text;
             // Two columns can share a title: keep both rather than overwrite.

@@ -194,8 +194,8 @@ class LinearSource extends AbstractWatchedSource
         $errors = Cast::array($response->json('errors'));
 
         if ($errors !== [] && ! $tolerateErrors) {
-            $code = Cast::string(data_get($errors, '0.extensions.code', ''));
-            $message = Cast::string(data_get($errors, '0.message', 'Unknown error'));
+            $code = Cast::string(data_get($errors, '0.extensions.code') ?? '');
+            $message = Cast::string(data_get($errors, '0.message') ?? 'Unknown error');
 
             if (in_array($code, ['AUTHENTICATION_ERROR', 'FORBIDDEN'], true) || ($permissionHint && stripos($message, 'admin') !== false)) {
                 throw new ConnectorFailed('Linear refused to register a webhook: the account needs to be connected with admin access. Reconnect it to get instant delivery.');

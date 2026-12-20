@@ -53,6 +53,6 @@ class KitUpdateBroadcastNode extends AbstractKitNode
     {
         $id = $this->numericId($config, 'broadcast_id', 'The broadcast id');
 
-        return $this->shapeBroadcast(Cast::array(data_get((array) $this->kit($context, $config, 'PUT', "/broadcasts/{$id}", $this->broadcastBody($config)), 'broadcast', [])));
+        return $this->shapeBroadcast(Cast::array(data_get((array) $this->kit($context, $config, 'PUT', "/broadcasts/{$id}", $this->broadcastBody($config)), 'broadcast') ?? []));
     }
 }

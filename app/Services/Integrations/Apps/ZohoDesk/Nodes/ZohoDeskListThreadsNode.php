@@ -45,6 +45,6 @@ class ZohoDeskListThreadsNode extends AbstractZohoDeskNode
     {
         $threads = $this->listAll($context, $config, '/tickets/'.$this->numericId($config, 'ticket_id', 'The ticket').'/threads', [], $this->limit($config, 50, 200));
 
-        return ['threads' => array_map(fn (array $thread): array => ['id' => isset($thread['id']) ? Cast::string($thread['id']) : null, 'direction' => $thread['direction'] ?? null, 'channel' => $thread['channel'] ?? null, 'summary' => $thread['summary'] ?? null, 'from' => data_get($thread, 'author.email', $thread['fromEmailAddress'] ?? null), 'author' => data_get($thread, 'author.name'), 'created_at' => $thread['createdTime'] ?? null], $threads), 'count' => count($threads)];
+        return ['threads' => array_map(fn (array $thread): array => ['id' => isset($thread['id']) ? Cast::string($thread['id']) : null, 'direction' => $thread['direction'] ?? null, 'channel' => $thread['channel'] ?? null, 'summary' => $thread['summary'] ?? null, 'from' => data_get($thread, 'author.email') ?? $thread['fromEmailAddress'] ?? null, 'author' => data_get($thread, 'author.name'), 'created_at' => $thread['createdTime'] ?? null], $threads), 'count' => count($threads)];
     }
 }

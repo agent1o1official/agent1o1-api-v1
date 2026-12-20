@@ -47,6 +47,6 @@ class BrevoAddContactsToListNode extends AbstractBrevoNode
 
         $result = (array) $this->brevo($context, $config, 'POST', "/contacts/lists/{$list}/contacts/add", ['emails' => $emails]);
 
-        return ['added' => count((array) (data_get($result, 'contacts.success', $emails))), 'failed' => array_values((array) (data_get($result, 'contacts.failure', []))), 'list_id' => $list];
+        return ['added' => count((array) (data_get($result, 'contacts.success') ?? $emails)), 'failed' => array_values((array) (data_get($result, 'contacts.failure') ?? [])), 'list_id' => $list];
     }
 }

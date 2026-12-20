@@ -45,7 +45,7 @@ class DiscordListActiveThreadsNode extends AbstractDiscordNode
     {
         $guild = $this->id($config, 'guild', 'The server');
         $parent = $this->id($config, 'channel_id', 'The channel', required: false);
-        $threads = array_values(array_filter((array) data_get((array) $this->discord($context, $config, 'GET', "/guilds/{$guild}/threads/active"), 'threads', []), is_array(...)));
+        $threads = array_values(array_filter((array) (data_get((array) $this->discord($context, $config, 'GET', "/guilds/{$guild}/threads/active"), 'threads') ?? []), is_array(...)));
 
         $threads = array_values(array_filter($threads, fn (array $thread): bool => $parent === null || ($thread['parent_id'] ?? null) === $parent));
         usort($threads, fn (array $a, array $b): int => Cast::int($b['id']) <=> Cast::int($a['id']));

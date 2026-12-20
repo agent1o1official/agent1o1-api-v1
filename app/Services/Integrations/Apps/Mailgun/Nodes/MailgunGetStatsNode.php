@@ -65,8 +65,8 @@ class MailgunGetStatsNode extends AbstractMailgunNode
 
             foreach (array_keys($totals) as $event) {
                 $count = $event === 'failed'
-                    ? Cast::int(data_get($row, 'failed.permanent.total', 0)) + Cast::int(data_get($row, 'failed.temporary.total', 0))
-                    : Cast::int(data_get($row, "{$event}.total", 0));
+                    ? Cast::int(data_get($row, 'failed.permanent.total') ?? 0) + Cast::int(data_get($row, 'failed.temporary.total') ?? 0)
+                    : Cast::int(data_get($row, "{$event}.total") ?? 0);
                 $period[$event] = $count;
                 $totals[$event] += $count;
             }

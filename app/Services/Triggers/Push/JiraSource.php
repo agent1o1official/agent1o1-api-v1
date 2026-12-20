@@ -168,7 +168,7 @@ class JiraSource extends AbstractWatchedSource
             ])],
         ]))->json();
 
-        $result = (array) data_get($answer, 'webhookRegistrationResult.0', []);
+        $result = (array) (data_get($answer, 'webhookRegistrationResult.0') ?? []);
 
         if (! isset($result['createdWebhookId'])) {
             throw new WatchRefused('Jira did not register the webhook: '.implode('; ', Cast::strings($result['errors'] ?? ['no reason given'])).'.');
@@ -192,9 +192,9 @@ class JiraSource extends AbstractWatchedSource
 
         foreach ($sites as $candidate) {
             $names = array_map(strtolower(...), array_filter([
-                Cast::string((data_get($candidate, 'id', ''))),
-                rtrim(Cast::string((data_get($candidate, 'url', ''))), '/'),
-                Cast::string((data_get($candidate, 'name', ''))),
+                Cast::string((data_get($candidate, 'id') ?? '')),
+                rtrim(Cast::string((data_get($candidate, 'url') ?? '')), '/'),
+                Cast::string((data_get($candidate, 'name') ?? '')),
                 Cast::string(preg_replace('~^https?://~', '', rtrim(Cast::string(data_get($candidate, 'url')), '/'))),
             ]));
 

@@ -52,7 +52,7 @@ class TelegramGetChatMemberNode extends AbstractTelegramNode
             'user_id' => data_get($member, 'user.id'),
             'username' => data_get($member, 'user.username'),
             'name' => trim(Cast::string(data_get($member, 'user.first_name')).' '.Cast::string(data_get($member, 'user.last_name'))) ?: null,
-            'is_bot' => data_get($member, 'user.is_bot', false),
+            'is_bot' => data_get($member, 'user.is_bot') ?? false,
             'status' => $member['status'] ?? null,
             'is_member' => in_array($member['status'] ?? null, ['creator', 'administrator', 'member'], true) || (($member['status'] ?? null) === 'restricted' && ($member['is_member'] ?? false) === true),
             'is_admin' => in_array($member['status'] ?? null, ['creator', 'administrator'], true),

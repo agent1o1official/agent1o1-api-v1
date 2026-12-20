@@ -88,7 +88,7 @@ class TwilioListNewIncomingMessagesNode extends TwilioListMessagesNode implement
         }
 
         [$account] = $this->account($context, $config);
-        $media = (array) data_get((array) $this->twilio($context, $config, 'GET', '/Messages/'.Cast::string($item['sid']).'/Media.json'), 'media_list', []);
+        $media = (array) (data_get((array) $this->twilio($context, $config, 'GET', '/Messages/'.Cast::string($item['sid']).'/Media.json'), 'media_list') ?? []);
 
         return [...$item, 'media_urls' => array_slice(array_values(array_map(
             fn (array $file): string => 'https://api.twilio.com'.preg_replace('/\.json$/', '', Cast::string($file['uri'] ?? "/2010-04-01/Accounts/{$account}/Messages/".Cast::string($item['sid']).'/Media/'.Cast::string($file['sid']).'.json')),

@@ -39,7 +39,7 @@ class KlaviyoGetAccountNode extends AbstractKlaviyoNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $account = (array) data_get((array) $this->klaviyo($context, $config, 'GET', '/accounts/'), 'data.0', []);
+        $account = (array) (data_get((array) $this->klaviyo($context, $config, 'GET', '/accounts/'), 'data.0') ?? []);
 
         return [
             'id' => $account['id'] ?? null,

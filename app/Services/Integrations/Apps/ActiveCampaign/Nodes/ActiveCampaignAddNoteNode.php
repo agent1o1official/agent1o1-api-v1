@@ -46,11 +46,11 @@ class ActiveCampaignAddNoteNode extends AbstractActiveCampaignNode
     public function execute(NodeContext $context, array $config): array
     {
         $onDeal = ($config['on'] ?? 'contact') === 'deal';
-        $note = (array) data_get((array) $this->ac($context, $config, 'POST', '/notes', ['note' => [
+        $note = (array) (data_get((array) $this->ac($context, $config, 'POST', '/notes', ['note' => [
             'note' => $this->requiredString($config, 'note', 'The note'),
             'relid' => $onDeal ? $this->numericId($config, 'deal_id', 'The deal id') : $this->contactId($context, $config),
             'reltype' => $onDeal ? 'Deal' : 'Subscriber',
-        ]]), 'note', []);
+        ]]), 'note') ?? []);
 
         return ['id' => isset($note['id']) ? Cast::int($note['id']) : null, 'note' => $note['note'] ?? null, 'created_at' => $this->iso($note['cdate'] ?? null)];
     }

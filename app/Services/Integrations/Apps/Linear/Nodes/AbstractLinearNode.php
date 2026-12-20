@@ -91,7 +91,7 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
         $errors = (array) ($response->json('errors') ?? []);
 
         if ($errors !== []) {
-            $messages = collect($errors)->map(fn (mixed $error): string => Cast::string(data_get($error, 'extensions.userPresentableMessage', data_get($error, 'message', 'Unknown error'))))->unique()->implode('; ');
+            $messages = collect($errors)->map(fn (mixed $error): string => Cast::string(data_get($error, 'extensions.userPresentableMessage') ?? data_get($error, 'message') ?? 'Unknown error'))->unique()->implode('; ');
 
             throw new RuntimeException("Linear API error: {$messages}");
         }
@@ -121,7 +121,7 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
         do {
             $data = $this->graphql($context, $config, $query, [...$variables, 'first' => min(self::PAGE_SIZE, $limit - count($results)), 'after' => $cursor]);
 
-            foreach (Cast::rows(data_get($data, "{$path}.nodes", [])) as $node) {
+            foreach (Cast::rows(data_get($data, "{$path}.nodes") ?? []) as $node) {
                 $results[] = $node;
             }
 
@@ -240,7 +240,7 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
         };
 
         $data = $this->graphql($context, $config, "query(\$filter: {$filterType}) { {$collection}(filter: \$filter, first: 25) { nodes { id ".($kind === 'label' ? 'team { id }' : '').' } } }', ['filter' => $filter]);
-        $nodes = Cast::rows(data_get($data, "{$collection}.nodes", []));
+        $nodes = Cast::rows(data_get($data, "{$collection}.nodes") ?? []);
 
         // A label of the issue's own team beats a workspace label of the same name.
         $match = collect($nodes)->first(fn (array $node): bool => $teamId !== null && data_get($node, 'team.id') === $teamId) ?? ($nodes[0] ?? null);
@@ -412,8 +412,8 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
             'assignee_id' => data_get($issue, 'assignee.id'),
             'assignee_email' => data_get($issue, 'assignee.email'),
             'creator' => data_get($issue, 'creator.name'),
-            'labels' => array_map(fn (array $label): string => Cast::string($label['name']), Cast::rows(data_get($issue, 'labels.nodes', []))),
-            'label_ids' => array_map(fn (array $label): string => Cast::string($label['id']), Cast::rows(data_get($issue, 'labels.nodes', []))),
+            'labels' => array_map(fn (array $label): string => Cast::string($label['name']), Cast::rows(data_get($issue, 'labels.nodes') ?? [])),
+            'label_ids' => array_map(fn (array $label): string => Cast::string($label['id']), Cast::rows(data_get($issue, 'labels.nodes') ?? [])),
             'parent_identifier' => data_get($issue, 'parent.identifier'),
             'cycle' => data_get($issue, 'cycle.number'),
             'due_date' => $issue['dueDate'] ?? null,
@@ -446,8 +446,8 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
             'target_date' => $project['targetDate'] ?? null,
             'lead' => data_get($project, 'lead.name'),
             'lead_id' => data_get($project, 'lead.id'),
-            'teams' => array_map(fn (array $team): string => Cast::string($team['name'] ?? ''), Cast::rows(data_get($project, 'teams.nodes', []))),
-            'team_ids' => array_map(fn (array $team): string => Cast::string($team['id'] ?? ''), Cast::rows(data_get($project, 'teams.nodes', []))),
+            'teams' => array_map(fn (array $team): string => Cast::string($team['name'] ?? ''), Cast::rows(data_get($project, 'teams.nodes') ?? [])),
+            'team_ids' => array_map(fn (array $team): string => Cast::string($team['id'] ?? ''), Cast::rows(data_get($project, 'teams.nodes') ?? [])),
             'created_at' => $project['createdAt'] ?? null,
             'updated_at' => $project['updatedAt'] ?? null,
             'completed_at' => $project['completedAt'] ?? null,
@@ -471,8 +471,8 @@ abstract class AbstractLinearNode implements DeclaresEffect, Node
             'target_date' => $initiative['targetDate'] ?? null,
             'owner' => data_get($initiative, 'owner.name'),
             'owner_id' => data_get($initiative, 'owner.id'),
-            'projects' => array_map(fn (array $project): string => Cast::string($project['name'] ?? ''), Cast::rows(data_get($initiative, 'projects.nodes', []))),
-            'project_ids' => array_map(fn (array $project): string => Cast::string($project['id'] ?? ''), Cast::rows(data_get($initiative, 'projects.nodes', []))),
+            'projects' => array_map(fn (array $project): string => Cast::string($project['name'] ?? ''), Cast::rows(data_get($initiative, 'projects.nodes') ?? [])),
+            'project_ids' => array_map(fn (array $project): string => Cast::string($project['id'] ?? ''), Cast::rows(data_get($initiative, 'projects.nodes') ?? [])),
             'created_at' => $initiative['createdAt'] ?? null,
             'updated_at' => $initiative['updatedAt'] ?? null,
             'completed_at' => $initiative['completedAt'] ?? null,

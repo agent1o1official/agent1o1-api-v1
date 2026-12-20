@@ -47,7 +47,7 @@ class ZoomGetTranscriptNode extends AbstractZoomNode
         $id = $this->meetingId($config);
         $recording = $this->call($context, $config, 'GET', self::API_URL."/meetings/{$id}/recordings");
 
-        $file = collect((array) (data_get($recording, 'recording_files', [])))->first(fn (mixed $candidate): bool => (data_get($candidate, 'file_type', '')) === 'TRANSCRIPT' && filled(data_get($candidate, 'download_url')));
+        $file = collect((array) (data_get($recording, 'recording_files') ?? []))->first(fn (mixed $candidate): bool => (data_get($candidate, 'file_type') ?? '') === 'TRANSCRIPT' && filled(data_get($candidate, 'download_url')));
 
         if ($file === null) {
             throw new RuntimeException('This meeting has no transcript yet. Turn on cloud recording with audio transcript in Zoom, and wait for the recording to finish processing.');

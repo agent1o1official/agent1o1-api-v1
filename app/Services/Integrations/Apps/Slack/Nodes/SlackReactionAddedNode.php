@@ -67,8 +67,8 @@ class SlackReactionAddedNode extends AbstractSlackNode implements SupportsTrigge
         $reactions = [];
 
         foreach ((array) ($history['messages'] ?? []) as $message) {
-            foreach ((array) (data_get($message, 'reactions', [])) as $reaction) {
-                foreach ((array) (data_get($reaction, 'users', [])) as $user) {
+            foreach ((array) (data_get($message, 'reactions') ?? []) as $reaction) {
+                foreach ((array) (data_get($reaction, 'users') ?? []) as $user) {
                     $reactions[] = array_filter([
                         'ts' => data_get($message, 'ts'),
                         'channel' => $config['channel'],

@@ -271,7 +271,7 @@ abstract class AbstractBrevoNode implements DeclaresEffect, Node
      */
     protected function shapeCampaign(array $campaign): array
     {
-        $stats = Cast::array(data_get($campaign, 'statistics.globalStats', []));
+        $stats = Cast::array(data_get($campaign, 'statistics.globalStats') ?? []);
 
         return [
             'id' => $campaign['id'] ?? null,

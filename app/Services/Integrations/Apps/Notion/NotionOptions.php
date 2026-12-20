@@ -69,7 +69,7 @@ class NotionOptions extends HttpOptionsSource
             ->filter(fn (array $result): bool => isset($result['id']))
             ->map(function (array $result) use ($object): NodeOption {
                 $title = $object === 'database'
-                    ? implode('', array_map(fn (mixed $piece): string => Cast::string(data_get($piece, 'plain_text', '')), (array) (data_get($result, 'title', []))))
+                    ? implode('', array_map(fn (mixed $piece): string => Cast::string(data_get($piece, 'plain_text') ?? ''), (array) (data_get($result, 'title') ?? [])))
                     : $this->pageTitle(Cast::array($result['properties'] ?? []));
                 $icon = data_get($result, 'icon.emoji');
 
@@ -89,7 +89,7 @@ class NotionOptions extends HttpOptionsSource
 
         $options = collect(Cast::rows($body['results'] ?? []))
             ->filter(fn (array $user): bool => isset($user['id']) && ($user['type'] ?? '') === 'person' && $query->matches(Cast::string($user['name'] ?? '')))
-            ->map(fn (array $user): NodeOption => new NodeOption(Cast::string(data_get($user, 'id')), Cast::string(data_get($user, 'name', data_get($user, 'id'))), data_get($user, 'person.email')));
+            ->map(fn (array $user): NodeOption => new NodeOption(Cast::string(data_get($user, 'id')), Cast::string(data_get($user, 'name') ?? data_get($user, 'id')), data_get($user, 'person.email')));
 
         return new NodeOptionsPage($options, ($body['has_more'] ?? false) === true ? ($body['next_cursor'] ?? null) : null);
     }
@@ -126,7 +126,7 @@ class NotionOptions extends HttpOptionsSource
     {
         foreach ($properties as $property) {
             if ((data_get($property, 'type')) === 'title') {
-                return implode('', array_map(fn (mixed $piece): string => Cast::string(data_get($piece, 'plain_text', '')), (array) (data_get($property, 'title', []))));
+                return implode('', array_map(fn (mixed $piece): string => Cast::string(data_get($piece, 'plain_text') ?? ''), (array) (data_get($property, 'title') ?? [])));
             }
         }
 

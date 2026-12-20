@@ -55,6 +55,6 @@ class ZohoProjectsCreateBugNode extends AbstractZohoProjectsNode
             'due_date' => $this->date($config, 'due_date'),
         ], fn (mixed $value): bool => $value !== null));
 
-        return $this->shapeBug(Cast::array(data_get($bug, 'issues.0', $bug)));
+        return $this->shapeBug(Cast::array(data_get($bug, 'issues.0') ?? $bug));
     }
 }

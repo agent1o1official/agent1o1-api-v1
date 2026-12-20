@@ -35,7 +35,7 @@ class ZohoDeskIngress extends AbstractTokenIngress
                 'event_id' => hash('sha256', $this->routingKey($request).'|'.json_encode($event)),
                 'event_type' => 'zoho_desk.'.strtolower(Cast::string($event['eventType'])),
                 'routing_key' => $this->routingKey($request),
-                'payload' => ['event' => $event['eventType'], 'ticket_id' => data_get($event, 'payload.id', data_get($event, 'payload.ticketId'))],
+                'payload' => ['event' => $event['eventType'], 'ticket_id' => data_get($event, 'payload.id') ?? data_get($event, 'payload.ticketId')],
             ];
         }
 

@@ -61,6 +61,6 @@ class GmailUpdateDraftNode extends AbstractGmailNode
 
         $draft = $this->put($context, '/users/me/drafts/'.$this->pathId($config, 'draft_id', 'The draft'), $config, ['message' => ['raw' => $raw]]);
 
-        return ['updated' => true, 'draft_id' => data_get($draft, 'id', data_get($config, 'draft_id')), 'message_id' => data_get($draft, 'message.id')];
+        return ['updated' => true, 'draft_id' => data_get($draft, 'id') ?? data_get($config, 'draft_id'), 'message_id' => data_get($draft, 'message.id')];
     }
 }

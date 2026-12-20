@@ -56,7 +56,7 @@ class YouTubeListCommentsNode extends AbstractYouTubeNode implements SupportsTri
         ]);
 
         return ['comments' => array_map(function (array $thread): array {
-            $comment = (array) (data_get($thread, 'snippet.topLevelComment.snippet', []));
+            $comment = (array) (data_get($thread, 'snippet.topLevelComment.snippet') ?? []);
 
             return [
                 'comment_id' => $thread['id'] ?? null,
@@ -64,7 +64,7 @@ class YouTubeListCommentsNode extends AbstractYouTubeNode implements SupportsTri
                 'author_channel_id' => data_get($comment, 'authorChannelId.value'),
                 'text' => $comment['textDisplay'] ?? null,
                 'likes' => Cast::int($comment['likeCount'] ?? 0),
-                'reply_count' => Cast::int(data_get($thread, 'snippet.totalReplyCount', 0)),
+                'reply_count' => Cast::int(data_get($thread, 'snippet.totalReplyCount') ?? 0),
                 'published_at' => $comment['publishedAt'] ?? null,
                 'video_id' => $comment['videoId'] ?? null,
             ];

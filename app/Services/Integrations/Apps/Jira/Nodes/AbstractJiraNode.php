@@ -219,7 +219,7 @@ abstract class AbstractJiraNode implements DeclaresEffect, Node
             $this->assertOk($response, 'accessible-resources');
 
             return array_values(array_filter(
-                array_map(fn (mixed $site): array => ['id' => Cast::string(data_get($site, 'id', '')), 'url' => rtrim(Cast::string(data_get($site, 'url', '')), '/'), 'name' => Cast::string(data_get($site, 'name', ''))], (array) $response->json()),
+                array_map(fn (mixed $site): array => ['id' => Cast::string(data_get($site, 'id') ?? ''), 'url' => rtrim(Cast::string(data_get($site, 'url') ?? ''), '/'), 'name' => Cast::string(data_get($site, 'name') ?? '')], (array) $response->json()),
                 fn (array $site): bool => $site['id'] !== '',
             ));
         });
@@ -704,7 +704,7 @@ abstract class AbstractJiraNode implements DeclaresEffect, Node
             'status_category' => data_get($fields, 'status.statusCategory.name'),
             'priority' => data_get($fields, 'priority.name'),
             'issue_type' => data_get($fields, 'issuetype.name'),
-            'is_subtask' => (bool) data_get($fields, 'issuetype.subtask', false),
+            'is_subtask' => (bool) (data_get($fields, 'issuetype.subtask') ?? false),
             'project' => data_get($fields, 'project.key'),
             'project_name' => data_get($fields, 'project.name'),
             'assignee' => data_get($fields, 'assignee.displayName'),
@@ -754,7 +754,7 @@ abstract class AbstractJiraNode implements DeclaresEffect, Node
             'body' => JiraAdf::toText($comment['body'] ?? ''),
             'author' => data_get($comment, 'author.displayName'),
             'author_id' => data_get($comment, 'author.accountId'),
-            'internal' => collect((array) (data_get($comment, 'properties', [])))->contains(fn (mixed $property): bool => (data_get($property, 'key')) === 'sd.public.comment' && (bool) data_get($property, 'value.internal', false)) || (data_get($comment, 'jsdPublic', true)) === false,
+            'internal' => collect((array) (data_get($comment, 'properties') ?? []))->contains(fn (mixed $property): bool => (data_get($property, 'key')) === 'sd.public.comment' && (bool) (data_get($property, 'value.internal') ?? false)) || (data_get($comment, 'jsdPublic') ?? true) === false,
             'created_at' => $comment['created'] ?? null,
             'updated_at' => $comment['updated'] ?? null,
         ];

@@ -68,8 +68,8 @@ abstract class AbstractSlackNode implements DeclaresEffect, Node
 
         $body = $response->json() ?? [];
 
-        if ((data_get($body, 'ok', false)) !== true) {
-            throw new RuntimeException('Slack API error ['.$endpoint.']: '.Cast::string(data_get($body, 'error', 'unknown_error')));
+        if ((data_get($body, 'ok') ?? false) !== true) {
+            throw new RuntimeException('Slack API error ['.$endpoint.']: '.Cast::string(data_get($body, 'error') ?? 'unknown_error'));
         }
 
         return Cast::array($body);

@@ -84,7 +84,7 @@ class MailchimpOptions extends HttpOptionsSource
         $more = $offset + count($items) < Cast::int($body['total_items'] ?? 0);
 
         return new NodeOptionsPage(
-            collect($items)->filter(fn (array $item): bool => $query->matches(Cast::string($item['name'] ?? ''), Cast::string(data_get($item, 'settings.title', '')), Cast::string(data_get($item, 'settings.subject_line', ''))))->map($option),
+            collect($items)->filter(fn (array $item): bool => $query->matches(Cast::string($item['name'] ?? ''), Cast::string(data_get($item, 'settings.title') ?? ''), Cast::string(data_get($item, 'settings.subject_line') ?? '')))->map($option),
             $more ? Cast::string($offset + self::PAGE_SIZE) : null,
         );
     }

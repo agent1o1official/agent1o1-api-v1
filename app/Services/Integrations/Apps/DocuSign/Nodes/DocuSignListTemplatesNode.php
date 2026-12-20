@@ -47,7 +47,7 @@ class DocuSignListTemplatesNode extends AbstractDocuSignNode
             'template_id' => data_get($template, 'templateId'),
             'name' => data_get($template, 'name'),
             'description' => data_get($template, 'description'),
-            'roles' => array_values(array_filter(array_map(fn (mixed $signer): string => Cast::string(data_get($signer, 'roleName')), (array) (data_get($template, 'recipients.signers', []))))),
+            'roles' => array_values(array_filter(array_map(fn (mixed $signer): string => Cast::string(data_get($signer, 'roleName')), (array) (data_get($template, 'recipients.signers') ?? [])))),
             'updated_at' => data_get($template, 'lastModified'),
         ], (array) ($body['envelopeTemplates'] ?? []));
 

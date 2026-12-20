@@ -44,7 +44,7 @@ class GmailListDraftsNode extends AbstractGmailNode
     public function execute(NodeContext $context, array $config): array
     {
         $found = $this->get($context, '/users/me/drafts', $config, array_filter(['maxResults' => max(1, min(100, Cast::int($config['limit'] ?? 25))), 'q' => filled($config['query'] ?? null) ? trim(Cast::string($config['query'])) : null], fn (mixed $value): bool => $value !== null));
-        $drafts = array_map(fn (array $draft): array => ['draft_id' => data_get($draft, 'id'), 'message_id' => data_get($draft, 'message.id'), 'thread_id' => data_get($draft, 'message.threadId')], array_values(array_filter((array) (data_get($found, 'drafts', [])), is_array(...))));
+        $drafts = array_map(fn (array $draft): array => ['draft_id' => data_get($draft, 'id'), 'message_id' => data_get($draft, 'message.id'), 'thread_id' => data_get($draft, 'message.threadId')], array_values(array_filter((array) (data_get($found, 'drafts') ?? []), is_array(...))));
 
         return ['drafts' => $drafts, 'count' => count($drafts)];
     }

@@ -42,7 +42,7 @@ class KitGetBroadcastStatsNode extends AbstractKitNode
     public function execute(NodeContext $context, array $config): array
     {
         $id = $this->numericId($config, 'broadcast_id', 'The broadcast id');
-        $stats = (array) data_get((array) $this->kit($context, $config, 'GET', "/broadcasts/{$id}/stats"), 'broadcast.stats', []);
+        $stats = (array) (data_get((array) $this->kit($context, $config, 'GET', "/broadcasts/{$id}/stats"), 'broadcast.stats') ?? []);
 
         return ['broadcast_id' => $id, 'recipients' => $stats['recipients'] ?? null, 'open_rate' => $stats['open_rate'] ?? null, 'click_rate' => $stats['click_rate'] ?? null, 'unsubscribes' => $stats['unsubscribes'] ?? null, 'total_clicks' => $stats['total_clicks'] ?? null, 'emails_opened' => $stats['emails_opened'] ?? null];
     }

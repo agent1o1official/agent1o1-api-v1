@@ -43,7 +43,7 @@ class KitGetBroadcastNode extends AbstractKitNode
     public function execute(NodeContext $context, array $config): array
     {
         $id = $this->numericId($config, 'broadcast_id', 'The broadcast id');
-        $broadcast = (array) data_get((array) $this->kit($context, $config, 'GET', "/broadcasts/{$id}"), 'broadcast', []);
+        $broadcast = (array) (data_get((array) $this->kit($context, $config, 'GET', "/broadcasts/{$id}"), 'broadcast') ?? []);
 
         return [...$this->shapeBroadcast(Cast::array($broadcast)), 'content' => $broadcast['content'] ?? null];
     }

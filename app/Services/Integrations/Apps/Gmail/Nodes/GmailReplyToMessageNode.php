@@ -85,9 +85,9 @@ class GmailReplyToMessageNode extends AbstractGmailNode
      */
     private function originalHeader(array $message, string $name): string
     {
-        foreach ((array) (data_get($message, 'payload.headers', [])) as $header) {
-            if (strcasecmp(Cast::string(data_get($header, 'name', '')), $name) === 0) {
-                return trim(Cast::string(data_get($header, 'value', '')));
+        foreach ((array) (data_get($message, 'payload.headers') ?? []) as $header) {
+            if (strcasecmp(Cast::string(data_get($header, 'name') ?? ''), $name) === 0) {
+                return trim(Cast::string(data_get($header, 'value') ?? ''));
             }
         }
 

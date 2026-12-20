@@ -101,7 +101,7 @@ class OutlookListUpcomingEventsNode extends AbstractOutlookNode implements Sched
      */
     public function triggerItemId(array $item): string
     {
-        return isset($item['id']) ? Cast::string($item['id']).':'.Cast::string(data_get($item, 'start.dateTime', '')) : '';
+        return isset($item['id']) ? Cast::string($item['id']).':'.Cast::string(data_get($item, 'start.dateTime') ?? '') : '';
     }
 
     /**

@@ -47,7 +47,7 @@ class CalendlyListInviteesNode extends AbstractCalendlyNode
             'timezone' => data_get($invitee, 'timezone'),
             'booked_at' => data_get($invitee, 'created_at'),
             'phone' => data_get($invitee, 'text_reminder_number'),
-            'answers' => collect((array) (data_get($invitee, 'questions_and_answers', [])))->mapWithKeys(fn (mixed $qa): array => [Cast::string(data_get($qa, 'question', '')) => data_get($qa, 'answer')])->all(),
+            'answers' => collect((array) (data_get($invitee, 'questions_and_answers') ?? []))->mapWithKeys(fn (mixed $qa): array => [Cast::string(data_get($qa, 'question') ?? '') => data_get($qa, 'answer')])->all(),
             'cancel_url' => data_get($invitee, 'cancel_url'),
             'reschedule_url' => data_get($invitee, 'reschedule_url'),
             'source' => data_get($invitee, 'tracking.utm_source'),

@@ -42,6 +42,6 @@ class KlaviyoCreateListNode extends AbstractKlaviyoNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        return $this->shapeList(Cast::array(data_get((array) $this->klaviyo($context, $config, 'POST', '/lists/', ['data' => ['type' => 'list', 'attributes' => ['name' => $this->requiredString($config, 'name', 'The name')]]]), 'data', [])));
+        return $this->shapeList(Cast::array(data_get((array) $this->klaviyo($context, $config, 'POST', '/lists/', ['data' => ['type' => 'list', 'attributes' => ['name' => $this->requiredString($config, 'name', 'The name')]]]), 'data') ?? []));
     }
 }

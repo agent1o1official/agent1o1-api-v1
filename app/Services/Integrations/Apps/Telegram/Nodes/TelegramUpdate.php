@@ -83,15 +83,15 @@ final class TelegramUpdate
 
         if (is_array($update['my_chat_member'] ?? null)) {
             $change = $update['my_chat_member'];
-            $was = Cast::string(data_get($change, 'old_chat_member.status', ''));
-            $now = Cast::string(data_get($change, 'new_chat_member.status', ''));
+            $was = Cast::string(data_get($change, 'old_chat_member.status') ?? '');
+            $now = Cast::string(data_get($change, 'new_chat_member.status') ?? '');
 
             return [
                 ...$base,
                 'kind' => 'my_chat_member',
                 'chat_id' => data_get($change, 'chat.id'),
                 'chat_type' => data_get($change, 'chat.type'),
-                'chat_title' => data_get($change, 'chat.title', data_get($change, 'chat.username')),
+                'chat_title' => data_get($change, 'chat.title') ?? data_get($change, 'chat.username'),
                 'old_status' => $was,
                 'new_status' => $now,
                 'added' => ! in_array($now, ['left', 'kicked'], true) && in_array($was, ['left', 'kicked', ''], true),
@@ -109,7 +109,7 @@ final class TelegramUpdate
                 'kind' => 'chat_join_request',
                 'chat_id' => data_get($request, 'chat.id'),
                 'chat_type' => data_get($request, 'chat.type'),
-                'chat_title' => data_get($request, 'chat.title', data_get($request, 'chat.username')),
+                'chat_title' => data_get($request, 'chat.title') ?? data_get($request, 'chat.username'),
                 'bio' => $request['bio'] ?? null,
                 'invite_link' => data_get($request, 'invite_link.invite_link'),
                 'date' => self::iso($request['date'] ?? null),

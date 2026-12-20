@@ -46,12 +46,12 @@ class KitCreateOrUpdateSubscriberNode extends AbstractKitNode
     public function execute(NodeContext $context, array $config): array
     {
         $state = Cast::string($config['state'] ?? 'inactive');
-        $subscriber = (array) data_get((array) $this->kit($context, $config, 'POST', '/subscribers', [
+        $subscriber = (array) (data_get((array) $this->kit($context, $config, 'POST', '/subscribers', [
             'email_address' => $this->email($config),
             'first_name' => filled($config['first_name'] ?? null) ? Cast::string($config['first_name']) : null,
             'state' => in_array($state, ['active', 'inactive'], true) ? $state : null,
             'fields' => $this->decoded($config['fields'] ?? null, 'The custom fields'),
-        ]), 'subscriber', []);
+        ]), 'subscriber') ?? []);
 
         return $this->shapeSubscriber(Cast::array($subscriber));
     }

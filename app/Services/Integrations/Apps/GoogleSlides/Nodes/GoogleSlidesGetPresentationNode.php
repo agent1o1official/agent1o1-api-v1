@@ -79,7 +79,7 @@ class GoogleSlidesGetPresentationNode extends AbstractGoogleSlidesNode
                 }
             }
 
-            $text = trim(implode('', array_map(fn (array $context): string => Cast::string(data_get($context, 'textRun.content', '')), $runs)));
+            $text = trim(implode('', array_map(fn (array $context): string => Cast::string(data_get($context, 'textRun.content') ?? ''), $runs)));
 
             if ($text !== '') {
                 $lines[] = $text;

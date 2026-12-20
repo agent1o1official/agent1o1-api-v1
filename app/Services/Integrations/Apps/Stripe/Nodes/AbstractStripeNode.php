@@ -382,7 +382,7 @@ abstract class AbstractStripeNode implements DeclaresEffect, Node
      */
     protected function shapeEvent(array $event): array
     {
-        $object = Cast::array(data_get($event, 'data.object', []));
+        $object = Cast::array(data_get($event, 'data.object') ?? []);
 
         return [
             'id' => $event['id'] ?? null,
@@ -395,7 +395,7 @@ abstract class AbstractStripeNode implements DeclaresEffect, Node
             'object_type' => $object['object'] ?? null,
             'object_id' => $object['id'] ?? null,
             'object' => $object,
-            'previous_attributes' => Cast::array(data_get($event, 'data.previous_attributes', [])),
+            'previous_attributes' => Cast::array(data_get($event, 'data.previous_attributes') ?? []),
         ];
     }
 

@@ -55,7 +55,7 @@ class ZohoMailSendEmailNode extends AbstractZohoMailNode
         if ($from === null) {
             $id = $this->accountId($context, $config);
             $mine = collect((array) ($this->mail($context, $config, 'GET', 'accounts')['data'] ?? []))->first(fn (mixed $account): bool => is_array($account) && Cast::string($account['accountId'] ?? '') === $id);
-            $from = data_get($mine, 'primaryEmailAddress', data_get($mine, 'mailboxAddress') ?? throw new RuntimeException('Zoho Mail did not show the address to send from. Fill in From.'));
+            $from = data_get($mine, 'primaryEmailAddress') ?? data_get($mine, 'mailboxAddress') ?? throw new RuntimeException('Zoho Mail did not show the address to send from. Fill in From.');
         }
 
         $sent = $this->account($context, $config, 'POST', '/messages', [], array_filter([

@@ -96,7 +96,7 @@ class BrevoSendEmailNode extends AbstractBrevoNode
             'attachment' => array_map(fn (string $url): array => ['url' => $url], array_values(array_filter(array_map(fn (mixed $value): string => trim(Cast::string($value)), is_array($config['attachments'] ?? null) ? $config['attachments'] : explode(',', Cast::string($config['attachments'] ?? '')))))) ?: null,
         ]);
 
-        return ['sent' => true, 'message_id' => data_get($result, 'messageId', data_get($result, 'messageIds.0')), 'to' => array_column($to, 'email'), 'scheduled' => $at instanceof CarbonInterface];
+        return ['sent' => true, 'message_id' => data_get($result, 'messageId') ?? data_get($result, 'messageIds.0'), 'to' => array_column($to, 'email'), 'scheduled' => $at instanceof CarbonInterface];
     }
 
     /**

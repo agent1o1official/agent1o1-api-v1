@@ -78,7 +78,7 @@ class GoogleCalendarOptions extends HttpOptionsSource
             ->map(fn (array $event): NodeOption => new NodeOption(
                 Cast::string($event['id']),
                 ($event['summary'] ?? '') ?: '(no title)',
-                data_get($event, 'start.dateTime', data_get($event, 'start.date')),
+                data_get($event, 'start.dateTime') ?? data_get($event, 'start.date'),
             ));
 
         return new NodeOptionsPage($options, $body['nextPageToken'] ?? null);

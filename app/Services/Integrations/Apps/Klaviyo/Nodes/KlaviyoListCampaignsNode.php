@@ -49,6 +49,6 @@ class KlaviyoListCampaignsNode extends AbstractKlaviyoNode
 
         [$campaigns] = $this->listAll($context, $config, '/campaigns', ['filter' => count($filters) === 1 ? $filters[0] : 'and('.implode(',', $filters).')', 'sort' => '-created_at'], 1000, 10);
 
-        return ['campaigns' => array_map(fn (array $campaign): array => ['id' => $campaign['id'] ?? null, 'name' => data_get($campaign, 'attributes.name'), 'status' => data_get($campaign, 'attributes.status'), 'channel' => $channel, 'send_at' => data_get($campaign, 'attributes.send_time', data_get($campaign, 'attributes.scheduled_at')), 'created_at' => data_get($campaign, 'attributes.created_at')], $campaigns), 'count' => count($campaigns)];
+        return ['campaigns' => array_map(fn (array $campaign): array => ['id' => $campaign['id'] ?? null, 'name' => data_get($campaign, 'attributes.name'), 'status' => data_get($campaign, 'attributes.status'), 'channel' => $channel, 'send_at' => data_get($campaign, 'attributes.send_time') ?? data_get($campaign, 'attributes.scheduled_at'), 'created_at' => data_get($campaign, 'attributes.created_at')], $campaigns), 'count' => count($campaigns)];
     }
 }

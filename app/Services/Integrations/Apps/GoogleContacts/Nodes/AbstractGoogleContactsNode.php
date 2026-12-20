@@ -72,8 +72,8 @@ abstract class AbstractGoogleContactsNode implements DeclaresEffect, Node
     {
         $emails = array_values(array_filter(array_map(fn (array $email): string => Cast::string($email['value'] ?? ''), Cast::rows($person['emailAddresses'] ?? []))));
         $phones = array_values(array_filter(array_map(fn (array $phone): string => Cast::string($phone['value'] ?? ''), Cast::rows($person['phoneNumbers'] ?? []))));
-        $name = (array) (data_get($person, 'names.0', []));
-        $organization = (array) (data_get($person, 'organizations.0', []));
+        $name = (array) (data_get($person, 'names.0') ?? []);
+        $organization = (array) (data_get($person, 'organizations.0') ?? []);
 
         return [
             'resource_name' => $person['resourceName'] ?? null,

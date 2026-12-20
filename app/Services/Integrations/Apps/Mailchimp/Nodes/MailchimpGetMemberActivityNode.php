@@ -43,7 +43,7 @@ class MailchimpGetMemberActivityNode extends AbstractMailchimpNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $activity = array_values(array_filter((array) data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/activity-feed', query: ['count' => $this->limit($config, 50, 500)]), 'activity', []), is_array(...)));
+        $activity = array_values(array_filter((array) (data_get((array) $this->mailchimp($context, $config, 'GET', $this->memberPath($config).'/activity-feed', query: ['count' => $this->limit($config, 50, 500)]), 'activity') ?? []), is_array(...)));
 
         return ['activity' => array_map(fn (array $item): array => ['type' => $item['activity_type'] ?? null, 'created_at' => $item['created_at_timestamp'] ?? null, 'title' => $item['title'] ?? null, 'campaign_id' => $item['campaign_id'] ?? null, 'link_url' => $item['link_url'] ?? null], $activity), 'count' => count($activity)];
     }

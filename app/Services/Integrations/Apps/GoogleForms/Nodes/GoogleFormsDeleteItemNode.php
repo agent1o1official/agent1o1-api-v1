@@ -51,7 +51,7 @@ class GoogleFormsDeleteItemNode extends AbstractGoogleFormsNode
         }
 
         $items = Cast::rows($this->fetchForm($context, $config)['items'] ?? []);
-        $matches = array_keys(array_filter($items, fn (array $item): bool => in_array($wanted, [Cast::string(data_get($item, 'itemId', '')), Cast::string(data_get($item, 'title', '')), Cast::string(data_get($item, 'questionItem.question.questionId', ''))], true)));
+        $matches = array_keys(array_filter($items, fn (array $item): bool => in_array($wanted, [Cast::string(data_get($item, 'itemId') ?? ''), Cast::string(data_get($item, 'title') ?? ''), Cast::string(data_get($item, 'questionItem.question.questionId') ?? '')], true)));
 
         if ($matches === []) {
             throw new InvalidArgumentException("No question matches \"{$wanted}\" in this form.");
