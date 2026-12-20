@@ -19,10 +19,10 @@ use Illuminate\Support\Facades\Gate;
 /** List, add, change and remove a skill's helper scripts. */
 final class SkillScriptController extends Controller
 {
-    /** List the scripts. */
+    /** List the scripts, for those who manage skills: their source isn't something a viewer needs. */
     public function index(Workspace $workspace, Skill $skill): JsonResponse
     {
-        Gate::authorize('perform', [$workspace, Permission::AgentView]);
+        Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
         abort_if($skill->workspace_id !== $workspace->id, 404);
 
         return ApiResponse::success(['scripts' => SkillScriptResource::collection($skill->scripts)]);

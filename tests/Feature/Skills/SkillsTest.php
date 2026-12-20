@@ -70,6 +70,18 @@ it('lets members read skills but only editors change them', function (): void {
     $this->postJson($this->base, ['name' => 'Mine', 'instructions' => 'x'])->assertForbidden();
 });
 
+it('keeps a skill\'s script source to those who manage skills', function (): void {
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Report', 'slug' => 'report', 'instructions' => 'x']);
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
+
+    $this->getJson("{$this->base}/{$skill->id}/scripts")->assertOk();
+
+    Passport::actingAs($member);
+
+    $this->getJson("{$this->base}/{$skill->id}/scripts")->assertForbidden();
+});
+
 it('drafts a skill on the chosen model, keeping only allowed values, and charges it', function (): void {
     config()->set('ai.providers.anthropic', ['driver' => 'anthropic', 'key' => 'platform-anthropic']);
     config()->set('ai.pricing.price_enforcement', 'off');
