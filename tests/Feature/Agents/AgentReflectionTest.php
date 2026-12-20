@@ -15,11 +15,13 @@ use App\Models\Agents\AgentReflection;
 use App\Models\Agents\AgentReflectionRun;
 use App\Models\Agents\AgentReflectionSettings;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Billing\CreditGrant;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillSource;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Agents\AgentReflectionsReady;
 use App\Notifications\Agents\AgentReviewSkipped;
+use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Notification;
@@ -67,6 +69,21 @@ it('skips a review until enough new conversations came in', function (): void {
 
     $run = AgentReflectionRun::query()->sole();
     expect($run->status)->toBe(ReflectionRunStatus::Skipped)->and($run->skip_reason)->toContain('waits for 5');
+    ReflectionReviewerAgent::assertNeverPrompted();
+});
+
+it('skips a review while the workspace is out of credits, leaving its conversations for the next', function (): void {
+    AgentReflectionSettings::query()->create(['agent_id' => $this->agent->id, 'min_conversations' => 2]);
+    pastChat($this, 'Can I return shoes?', 'I am not sure.');
+    pastChat($this, 'What is the return window?', 'I do not know.');
+    resolve(UsagePeriods::class)->current($this->workspace)->forceFill(['credits_limit' => 0])->save();
+    CreditGrant::query()->where('workspace_id', $this->workspace->id)->delete();
+
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/reflection-runs")->assertStatus(202);
+
+    $run = AgentReflectionRun::query()->sole();
+    expect($run->status)->toBe(ReflectionRunStatus::Skipped)->and($run->skip_reason)->toContain('out of credits')
+        ->and(AgentReflectionSettings::query()->sole()->reviewed_until)->toBeNull();
     ReflectionReviewerAgent::assertNeverPrompted();
 });
 

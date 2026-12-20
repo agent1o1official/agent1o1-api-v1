@@ -16,6 +16,7 @@ use App\Enums\Agents\ReflectionType;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Agents\ReflectionNotApplicable;
+use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentReflection;
@@ -30,6 +31,7 @@ use App\Services\Agents\AgentHost;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Ai\UntrustedContent;
+use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,7 +47,8 @@ use Throwable;
  * and earlier proposals. Support is counted in code from the conversations a
  * proposal cites, so a model can't claim more than it read; a proposal needs
  * two. Eval cases aren't reviewed. Only a completed review moves the window,
- * so a skipped or failed one leaves its conversations for the next.
+ * so a skipped or failed one leaves its conversations for the next. A review
+ * is skipped while the workspace is out of credits.
  *
  * With auto-apply on, a confident proposal backed by at least three
  * conversations is applied at once, but only when every one of them was a
@@ -75,6 +78,7 @@ final readonly class ReflectionReviews
         private AgentHost $host,
         private SendNotification $notify,
         private ApplyReflection $apply,
+        private CreditGate $creditGate,
     ) {}
 
     /** Fail an agent's reviews still running, when their job died, and get how many failed. */
@@ -105,6 +109,14 @@ final readonly class ReflectionReviews
             if ($settings->notify_on_skip) {
                 $this->notify->handle($this->managers($agent), new AgentReviewSkipped($run->load('agent')));
             }
+
+            return $run;
+        }
+
+        try {
+            $this->creditGate->assertCanSpend($agent->workspace);
+        } catch (InsufficientCredits) {
+            $run->update(['status' => ReflectionRunStatus::Skipped, 'conversations_count' => $conversations->count(), 'skip_reason' => 'The workspace is out of credits; the review waits until it has more.', 'finished_at' => now()]);
 
             return $run;
         }
