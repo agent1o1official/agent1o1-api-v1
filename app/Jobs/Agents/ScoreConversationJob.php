@@ -10,12 +10,14 @@ use App\Models\Runtime\Turn;
 use App\Services\Agents\Evaluations\ConversationScorer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 
-/** Score a conversation once it has gone quiet; one that went on since is left for its next turn's job. */
+/** Score a conversation once it has gone quiet, retrying a passing model error; one that went on since is left for its next turn's job. */
 #[Timeout(180)]
-#[Tries(1)]
+#[Tries(3)]
+#[Backoff(30, 120)]
 final class ScoreConversationJob implements ShouldQueue
 {
     use Queueable;

@@ -29,7 +29,7 @@ final class SendBroadcastJob implements ShouldQueue
     /** Create a new job instance. */
     public function __construct(public readonly string $campaignId)
     {
-        $lane = config('queue.lanes.broadcasts');
+        $lane = config('queue.lanes.campaigns');
         $this->onQueue(is_string($lane) ? $lane : null);
     }
 

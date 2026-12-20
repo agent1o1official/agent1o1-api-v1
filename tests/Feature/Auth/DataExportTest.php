@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\Auth\DataExportStatus;
 use App\Enums\Orb\MessageRole;
 use App\Enums\Orb\ThreadKind;
+use App\Jobs\Auth\BuildDataExportJob;
 use App\Models\Auth\DataExport;
 use App\Models\Auth\User;
 use App\Models\Orb\Thread;
@@ -13,6 +14,7 @@ use App\Models\Workspaces\Workspace;
 use App\Notifications\Auth\DataExportReady;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\Passport;
 
@@ -65,4 +67,16 @@ it('makes one export at a time', function (): void {
 
     $this->postJson('/api/v1/user/data-exports')->assertStatus(202)->assertJsonPath('data.export.id', $waiting->id);
     $this->getJson('/api/v1/user/data-exports')->assertOk()->assertJsonCount(1, 'data.exports');
+});
+
+it('marks an export failed when its worker was stopped mid-build, so a new one can be asked for', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    Passport::actingAs($user);
+    $id = $this->postJson('/api/v1/user/data-exports')->assertStatus(202)->json('data.export.id');
+
+    new BuildDataExportJob($id)->failed();
+
+    expect(DataExport::query()->findOrFail($id)->status)->toBe(DataExportStatus::Failed);
+    $this->postJson('/api/v1/user/data-exports')->assertStatus(202)->assertJsonPath('data.export.id', fn (string $newId): bool => $newId !== $id);
 });

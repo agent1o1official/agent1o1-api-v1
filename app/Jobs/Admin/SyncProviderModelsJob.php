@@ -39,7 +39,9 @@ class SyncProviderModelsJob implements ShouldQueue
         public string $trigger,
         public ?string $superAdminId = null,
         public ?string $syncId = null,
-    ) {}
+    ) {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
 
     /**
      * @return list<object>

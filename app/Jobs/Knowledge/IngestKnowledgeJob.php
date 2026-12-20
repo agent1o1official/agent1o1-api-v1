@@ -12,7 +12,7 @@ use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 
 /** Embed a long document into the knowledge base, replacing an older ingest of it. */
-#[Timeout(85)]
+#[Timeout(600)]
 #[Tries(3)]
 final class IngestKnowledgeJob implements ShouldQueue
 {
@@ -29,7 +29,9 @@ final class IngestKnowledgeJob implements ShouldQueue
         public ?array $metadata = null,
         public ?string $ownerId = null,
         public ?int $revision = null,
-    ) {}
+    ) {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
 
     /**
      * Get the seconds to wait before each retry.

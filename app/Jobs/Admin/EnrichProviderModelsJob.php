@@ -30,7 +30,10 @@ class EnrichProviderModelsJob implements ShouldQueue
     /**
      * @param  string|null  $alertSince  When a scheduled run started (ISO 8601), to apply the rules and alert on what it found; null does neither.
      */
-    public function __construct(public ?string $alertSince = null) {}
+    public function __construct(public ?string $alertSince = null)
+    {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
 
     public function handle(ProviderModelSyncer $syncer, ProviderModelAlerts $alerts, ProviderModelRuleRunner $rules): void
     {

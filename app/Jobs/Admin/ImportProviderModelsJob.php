@@ -27,7 +27,10 @@ class ImportProviderModelsJob implements ShouldQueue
     /**
      * @param  list<string>  $providerModelIds
      */
-    public function __construct(public string $importId, public array $providerModelIds) {}
+    public function __construct(public string $importId, public array $providerModelIds)
+    {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
 
     public function handle(ProviderModelImporter $importer): void
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs\Auth;
 
+use App\Enums\Auth\DataExportStatus;
 use App\Models\Auth\DataExport;
 use App\Services\Auth\DataExports;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,5 +32,11 @@ final class BuildDataExportJob implements ShouldQueue
         if ($export instanceof DataExport) {
             $exports->build($export);
         }
+    }
+
+    /** Mark it failed when the worker was stopped mid-build, so the person can ask again. */
+    public function failed(): void
+    {
+        DataExport::query()->whereKey($this->exportId)->where('status', DataExportStatus::Pending)->update(['status' => DataExportStatus::Failed]);
     }
 }

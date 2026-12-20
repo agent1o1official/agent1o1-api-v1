@@ -22,7 +22,10 @@ final class RunBackupJob implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct(public string $backupId) {}
+    public function __construct(public string $backupId)
+    {
+        $this->onConnection(config()->string('queue.long_running_connection'));
+    }
 
     /** Execute the job. */
     public function handle(Backups $backups): void

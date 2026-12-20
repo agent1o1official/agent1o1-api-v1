@@ -108,11 +108,11 @@ it('puts busy jobs on their own queues under Horizon and keeps the default queue
     config()->set('queue.lanes', []);
     expect(new SendChannelMessageJob('m1')->queue)->toBeNull();
 
-    config()->set('queue.lanes', ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']);
+    config()->set('queue.lanes', ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'campaigns' => 'campaigns', 'ai' => 'ai']);
     expect(new SendChannelMessageJob('m1')->queue)->toBe('channels')
-        ->and(new SendBroadcastJob('c1')->queue)->toBe('broadcasts')
+        ->and(new SendBroadcastJob('c1')->queue)->toBe('campaigns')
         ->and(new RunTurnJob('t1')->queue)->toBe('ai')
-        ->and(collect(config('horizon.defaults'))->pluck('queue')->flatten()->all())->toContain('channels', 'triggers', 'broadcasts', 'ai');
+        ->and(collect(config('horizon.defaults'))->pluck('queue')->flatten()->all())->toContain('channels', 'triggers', 'broadcasts', 'campaigns', 'ai');
 });
 
 it('retries failed jobs in bulk by job class, when they failed and text in the error', function (): void {

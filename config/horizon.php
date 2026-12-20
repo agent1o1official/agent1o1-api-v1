@@ -309,6 +309,18 @@ return [
             'timeout' => 85,
             'nice' => 0,
         ],
+        'supervisor-campaigns' => [
+            'connection' => 'redis',
+            'queue' => ['campaigns'],
+            'balance' => 'simple',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 85,
+            'nice' => 0,
+        ],
         'supervisor-ai' => [
             'connection' => 'redis-long',
             'queue' => ['ai'],
@@ -350,6 +362,9 @@ return [
             ],
             'supervisor-broadcasts' => [
                 'maxProcesses' => (int) env('HORIZON_BROADCASTS_MAX_PROCESSES', 1),
+            ],
+            'supervisor-campaigns' => [
+                'maxProcesses' => (int) env('HORIZON_CAMPAIGNS_MAX_PROCESSES', 1),
             ],
             'supervisor-ai' => [
                 'maxProcesses' => (int) env('HORIZON_AI_MAX_PROCESSES', 4),

@@ -135,13 +135,14 @@ return [
     |
     | Under Horizon each busy area gets its own queue, so a flood of channel
     | replies, trigger events, a broadcast or long AI turns can't hold up the
-    | rest. AI turns stay on the long-running connection. Without Redis every
+    | rest. Email campaigns get their own lane so a big send can't delay
+    | live updates. AI turns stay on the long-running connection. Without Redis every
     | job keeps its connection's default queue.
     |
     */
 
     'lanes' => (bool) env('QUEUE_LANES', env('QUEUE_CONNECTION', 'database') === 'redis')
-        ? ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'ai' => 'ai']
+        ? ['channels' => 'channels', 'triggers' => 'triggers', 'broadcasts' => 'broadcasts', 'campaigns' => 'campaigns', 'ai' => 'ai']
         : [],
 
     /*
