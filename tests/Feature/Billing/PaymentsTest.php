@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Data\Billing\PaymentReversed;
+use App\Data\Billing\WebhookDelivery;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
@@ -14,6 +16,7 @@ use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PaymentFailed;
 use App\Notifications\Billing\SubscriptionCanceled;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Billing\Payments\Razorpay\RazorpayWebhookHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -334,4 +337,17 @@ it('re-reads a trial that ended without its webhook arriving', function (): void
     expect($ended->refresh()->status)->toBe(SubscriptionStatus::Active)
         ->and($running->refresh()->status)->toBe(SubscriptionStatus::Trialing)
         ->and($stripe->requests)->toHaveCount(1);
+});
+
+it('reads a razorpay refund from the payment when the refund leaves its payment id empty', function (): void {
+    $delivery = new WebhookDelivery(PaymentGateway::Razorpay, 'evt_refund', 'refund.processed', [
+        'event' => 'refund.processed',
+        'payload' => ['refund' => ['entity' => ['payment_id' => null]], 'payment' => ['entity' => ['id' => 'pay_9', 'customer_id' => 'cust_1']]],
+    ]);
+
+    $events = app(RazorpayWebhookHandler::class)->events($delivery);
+
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(PaymentReversed::class)
+        ->and($events[0]->paymentReference)->toBe('pay_9');
 });

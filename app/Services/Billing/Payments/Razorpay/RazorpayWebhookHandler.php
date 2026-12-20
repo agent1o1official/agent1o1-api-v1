@@ -75,7 +75,7 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
             'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
             'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
             'order.paid' => $this->orderPaid($payload),
-            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id'), $this->refundedInPart($payload)),
+            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id') ?? data_get($payload, 'payload.payment.entity.id'), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id'), $this->refundedInPart($payload)),
             'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed', data_get($payload, 'payload.payment.entity.customer_id')),
             default => [],
         };
