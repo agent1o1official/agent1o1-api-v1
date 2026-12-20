@@ -38,13 +38,13 @@ final readonly class ReferralController
         $page = $request->integer('page', 1);
         $perPage = $request->integer('per_page', self::PER_PAGE);
         $code = $this->codes->for($user);
-        $program = ReferralProgram::live();
+        $program = $this->codes->programFor($code);
         $referrals = Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', '!=', ReferralStatus::Rejected);
         $rewards = ReferralReward::query()->where('user_id', $user->id);
 
         return ApiResponse::success([
             'enabled' => $program instanceof ReferralProgram,
-            'can_customize_code' => $program->allow_custom_codes ?? false,
+            'can_customize_code' => ($program->allow_custom_codes ?? false) && $code->custom_code_set_at === null,
             'code' => $code->code,
             'link' => $this->codes->link($code),
             'reward_workspace_id' => $this->codes->rewardWorkspace($user)?->id,
@@ -88,11 +88,11 @@ final readonly class ReferralController
         $code = $this->codes->for($user);
 
         if ($request->filled('code')) {
-            if (ReferralProgram::live()?->allow_custom_codes !== true) {
+            if ($this->codes->programFor($code)?->allow_custom_codes !== true) {
                 throw new ReferralRefused('Choosing your own link isn\'t open right now.');
             }
 
-            $this->codes->rename($code, $request->string('code')->toString());
+            $this->codes->rename($code, $request->string('code')->toString(), byMember: true);
         }
 
         if ($request->has('reward_workspace_id')) {

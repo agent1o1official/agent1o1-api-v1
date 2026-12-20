@@ -20,6 +20,7 @@ use App\Models\Billing\CreditGrant;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
+use App\Models\Billing\ReferralCode;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
 use App\Models\Workspaces\Workspace;
@@ -56,6 +57,7 @@ final readonly class ReferralRewards
             ReferralTrigger::FirstPayment => $this->milestones->paidWith($referral->referred),
             default => null,
         };
+        $multiplier = ReferralCode::query()->where('user_id', $referral->referrer_id)->first()?->multiplier() ?? 1.0;
 
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
@@ -72,9 +74,10 @@ final readonly class ReferralRewards
                 continue;
             }
 
-            $credits = $rule->recipient === ReferralRecipient::Referrer ? $this->withinMonthlyCap($referral, $rule, $recipient) : $rule->credits;
+            $scale = $rule->recipient === ReferralRecipient::Referrer ? $multiplier : 1.0;
+            $credits = $rule->recipient === ReferralRecipient::Referrer ? $this->withinMonthlyCap($referral, self::scaled($rule->credits, $scale), $recipient) : $rule->credits;
 
-            $amount = $rule->amount_percent === null ? $rule->amount_cents : (int) round(($joinedPlan->price_monthly ?? 0) * $rule->amount_percent / 100);
+            $amount = self::scaled($rule->amount_percent === null ? $rule->amount_cents : (int) round(($joinedPlan->price_monthly ?? 0) * $rule->amount_percent / 100), $scale);
 
             if (($rule->reward === ReferralRewardType::Credits && ($credits ?? 0) <= 0) || ($rule->reward === ReferralRewardType::InvoiceCredit && ($amount ?? 0) <= 0)) {
                 continue;
@@ -88,7 +91,7 @@ final readonly class ReferralRewards
                 'reward' => $rule->reward,
                 'credits' => $rule->reward === ReferralRewardType::PlanTime ? ($rule->fallback_credits ?? $credits) : $credits,
                 'plan_id' => $rule->plan_id,
-                'days' => $rule->days,
+                'days' => self::scaled($rule->days, $scale),
                 'amount_cents' => $amount,
                 'status' => $referral->program->manual_approval ? ReferralRewardStatus::AwaitingApproval : ReferralRewardStatus::Held,
                 'grant_after' => now()->addDays($rule->hold_days ?? $referral->program->hold_days),
@@ -245,18 +248,24 @@ final readonly class ReferralRewards
         return Referral::query()->where('referrer_id', $user->id)->where('status', ReferralStatus::Converted)->count();
     }
 
+    /** Scale a reward value by the referrer's code multiplier. */
+    private static function scaled(?int $value, float $scale): ?int
+    {
+        return $value === null ? null : (int) round($value * $scale);
+    }
+
     /** Trim a referrer's credits to what is left of their month. */
-    private function withinMonthlyCap(Referral $referral, ReferralRule $rule, User $recipient): ?int
+    private function withinMonthlyCap(Referral $referral, ?int $credits, User $recipient): ?int
     {
         $cap = $referral->program->monthly_credit_cap;
 
-        if ($cap === null || $rule->credits === null) {
-            return $rule->credits;
+        if ($cap === null || $credits === null) {
+            return $credits;
         }
 
         $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth())->sum('credits');
 
-        return max(0, min($rule->credits, $cap - $earned));
+        return max(0, min($credits, $cap - $earned));
     }
 
     /** Trim a referrer's plan time so the reward time still ahead of them stays within the programme's cap; the person who joined is never capped. */

@@ -91,6 +91,7 @@ it('changes and switches off someone\'s code, and copies a programme with its ru
     $this->getJson("{$this->base}/codes?search=".urlencode($member->email), $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $code->id);
     $this->patchJson("{$this->base}/codes/{$code->id}", ['code' => $taken, 'reason' => 'They asked for it'], $this->headers)->assertStatus(422);
     $this->patchJson("{$this->base}/codes/{$code->id}", ['code' => 'ravi-2026', 'is_active' => false, 'reason' => 'They asked for it'], $this->headers)->assertOk()->assertJsonPath('data.code', 'RAVI-2026');
+    $this->patchJson("{$this->base}/codes/{$code->id}", ['max_uses' => 50, 'rule_multiplier' => 1.5, 'expires_at' => now()->addMonth()->toIso8601String(), 'reason' => 'Partner deal'], $this->headers)->assertOk()->assertJsonPath('data.max_uses', 50)->assertJsonPath('data.rule_multiplier', '1.50');
     expect(resolve(ReferralCodes::class)->find('ravi-2026'))->toBeNull();
 
     $program = $this->postJson("{$this->base}/programs", ['name' => 'Launch', 'is_active' => true, 'hold_days' => 3], $this->headers)->json('data.id');

@@ -338,11 +338,37 @@ it('lets a member choose free words and only a workspace they own', function ():
     $this->patchJson('/api/v1/referrals', ['code' => $taken->code])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => Workspace::factory()->create()->id])->assertUnprocessable();
     $this->patchJson('/api/v1/referrals', ['reward_workspace_id' => $this->home->id])->assertOk()->assertJsonPath('data.reward_workspace_id', $this->home->id)
-        ->assertJsonPath('data.enabled', true)->assertJsonPath('data.can_customize_code', true);
+        ->assertJsonPath('data.enabled', true)->assertJsonPath('data.can_customize_code', false);
+    $this->patchJson('/api/v1/referrals', ['code' => 'ravi-again'])->assertUnprocessable();
 
+    $this->code->refresh()->update(['custom_code_set_at' => null]);
+    $this->getJson('/api/v1/referrals')->assertJsonPath('data.can_customize_code', true);
     $this->program->update(['allow_custom_codes' => false]);
     $this->patchJson('/api/v1/referrals', ['code' => 'ravi-again'])->assertUnprocessable();
     $this->getJson('/api/v1/referrals')->assertJsonPath('data.can_customize_code', false);
+});
+
+it('honours a partner code\'s own programme, reward multiplier, use limit and end date', function (): void {
+    $partner = ReferralProgram::query()->create(['name' => 'Partners', 'is_active' => true, 'hold_days' => 0])->refresh();
+    rewardRule($partner, ['credits' => 100]);
+    rewardRule($partner, ['recipient' => 'referred', 'credits' => 100]);
+    $this->code->update(['program_id' => $partner->id, 'rule_multiplier' => 2.5, 'max_uses' => 1]);
+
+    $referral = joinWith($this->code->code);
+    payFor($referral);
+    $this->artisan('referrals:advance')->assertSuccessful();
+
+    expect($referral->program_id)->toBe($partner->id)
+        ->and(ReferralReward::query()->where('user_id', $this->referrer->id)->sole()->credits)->toBe(250)
+        ->and(ReferralReward::query()->where('user_id', $referral->referred_id)->sole()->credits)->toBe(100)
+        ->and(fn () => joinWith($this->code->code))->toThrow(ReferralRefused::class);
+
+    $this->code->update(['max_uses' => null, 'expires_at' => now()->subMinute()]);
+    expect(fn () => joinWith($this->code->code))->toThrow(ReferralRefused::class);
+
+    $this->code->update(['expires_at' => null]);
+    $partner->update(['is_active' => false]);
+    expect(joinWith($this->code->code)->program_id)->toBe($this->program->id);
 });
 
 it('pages through the people who joined', function (): void {

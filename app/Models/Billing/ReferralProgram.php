@@ -72,6 +72,12 @@ class ReferralProgram extends Model
             ->orderByDesc('is_default')->latest()->first();
     }
 
+    /** Determine whether it is running now. */
+    public function isLive(): bool
+    {
+        return $this->is_active && ($this->starts_at === null || $this->starts_at->lte(now())) && ($this->ends_at === null || $this->ends_at->gt(now()));
+    }
+
     /**
      * Get what it rewards.
      *

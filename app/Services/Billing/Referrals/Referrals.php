@@ -50,8 +50,8 @@ final readonly class Referrals
      */
     public function claim(User $joined, string $code, array $source = [], ?CarbonInterface $visitedAt = null): Referral
     {
-        $program = ReferralProgram::live() ?? throw new ReferralRefused('There is no referral programme right now.');
         $link = $this->codes->find($code) ?? throw new ReferralRefused('That referral link isn\'t valid.');
+        $program = $this->codes->programFor($link) ?? throw new ReferralRefused('There is no referral programme right now.');
 
         if ($joined->created_at?->lt(now()->subHours($program->claim_hours)) === true) {
             throw new ReferralRefused('Referral links only work for new accounts.');

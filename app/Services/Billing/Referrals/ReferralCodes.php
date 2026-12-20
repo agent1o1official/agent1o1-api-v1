@@ -8,6 +8,7 @@ use App\Data\Billing\ReferralVisitDetails;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\ReferralCode;
+use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\ReferralVisitDay;
 use App\Models\Workspaces\Workspace;
@@ -60,10 +61,18 @@ final readonly class ReferralCodes
         );
     }
 
-    /** Find a code someone typed or followed. */
+    /** Find a code someone typed or followed that new sign-ups may still join through. */
     public function find(string $code): ?ReferralCode
     {
-        return ReferralCode::query()->with('user')->where('code', Str::upper(trim($code)))->where('is_active', true)->first();
+        $found = ReferralCode::query()->with(['user', 'program'])->where('code', Str::upper(trim($code)))->where('is_active', true)->first();
+
+        return $found?->isUsable() === true ? $found : null;
+    }
+
+    /** Get the programme a code's sign-ups join: its own while that one runs, otherwise the live one. */
+    public function programFor(ReferralCode $code): ?ReferralProgram
+    {
+        return $code->program?->isLive() === true ? $code->program : ReferralProgram::live();
     }
 
     /** Get the link that carries a code. */
@@ -73,19 +82,27 @@ final readonly class ReferralCodes
     }
 
     /**
-     * Change a member's code to words of their own; links with the old one stop working.
+     * Change a member's code to words of their own; links with the old one stop working. A member may do it once; an operator any time.
      *
      * @throws ReferralRefused
      */
-    public function rename(ReferralCode $code, string $words): void
+    public function rename(ReferralCode $code, string $words, bool $byMember = false): void
     {
         $words = Str::upper($words);
+
+        if ($words === $code->code) {
+            return;
+        }
+
+        if ($byMember && $code->custom_code_set_at !== null) {
+            throw new ReferralRefused('You have already chosen your own link.');
+        }
 
         if (ReferralCode::query()->where('code', $words)->whereKeyNot($code->id)->exists()) {
             throw new ReferralRefused('That code is already taken. Pick another.');
         }
 
-        $code->update(['code' => $words]);
+        $code->update(['code' => $words, ...($byMember ? ['custom_code_set_at' => now()] : [])]);
     }
 
     /** Get the workspace a person's rewards go to: the one they chose, else one they own; none while they own none. */
