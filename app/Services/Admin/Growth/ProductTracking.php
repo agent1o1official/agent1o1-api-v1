@@ -27,7 +27,7 @@ final readonly class ProductTracking
 {
     public function __construct(private ProductAnalytics $analytics) {}
 
-    /** Register for the events. */
+    /** Register for the events, under the names the product funnels already use. */
     public function subscribe(Dispatcher $events): void
     {
         $made = fn (string $model): string => 'eloquent.created: '.$model;
@@ -35,8 +35,8 @@ final readonly class ProductTracking
         $events->listen($made(User::class), fn (User $user) => $this->analytics->capture($user->id, 'user_signed_up'));
         $events->listen($made(Workflow::class), fn (Workflow $workflow) => $this->by($workflow->getAttributes(), 'workflow_created'));
         $events->listen($made(Agent::class), fn (Agent $agent) => $this->by($agent->getAttributes(), 'agent_created'));
-        $events->listen($made(ConnectorCredential::class), fn (ConnectorCredential $account) => $this->by($account->getAttributes(), 'app_connected', ['app' => $account->connector->key]));
-        $events->listen($made(WorkspaceInvitation::class), fn (WorkspaceInvitation $invitation) => $this->analytics->capture(null, 'teammate_invited', workspaceId: Cast::string($invitation->getAttribute('workspace_id'))));
+        $events->listen($made(ConnectorCredential::class), fn (ConnectorCredential $account) => $this->by($account->getAttributes(), 'connector_connected', ['connector' => $account->connector->key, 'scope' => $account->scope->value]));
+        $events->listen($made(WorkspaceInvitation::class), fn (WorkspaceInvitation $invitation) => $this->analytics->capture(is_string($invitation->getAttribute('invited_by')) ? $invitation->getAttribute('invited_by') : null, 'team_invite_sent', ['role' => $invitation->role->value], Cast::string($invitation->getAttribute('workspace_id'))));
         $events->listen([$made(Subscription::class), 'eloquent.updated: '.Subscription::class], $this->subscription(...));
         $events->listen(Verified::class, function (Verified $event): void {
             if ($event->user instanceof User) {

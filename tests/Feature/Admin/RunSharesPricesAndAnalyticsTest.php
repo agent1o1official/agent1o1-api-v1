@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Workspaces\Role;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\ModelPrice;
 use App\Models\Auth\User;
 use App\Models\Billing\Subscription;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -71,4 +75,17 @@ it('tells PostHog what people do by id only, and nothing at all without a token'
         ->and($sent[1]['properties']['$groups'])->toBe(['workspace' => $workspace->id])
         ->and($sent->toJson())->not->toContain(User::query()->findOrFail($workspace->owner_id)->email);
     Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://us.i.posthog.com/i/v0/e/' && $request['api_key'] === 'phc_test');
+});
+
+it('keeps the event names the product funnels already use for connecting an app and inviting a teammate', function (): void {
+    Http::fake(['us.i.posthog.com/*' => Http::response(['status' => 1])]);
+    config()->set('services.posthog.token', 'phc_test');
+    $workspace = Workspace::factory()->create();
+    ConnectorCredential::query()->create(['workspace_id' => $workspace->id, 'connector_id' => Connector::factory()->create(['key' => 'acme'])->id, 'created_by' => $workspace->owner_id, 'name' => 'Acme', 'data' => ['api_key' => 'k']]);
+    WorkspaceInvitation::query()->create(['workspace_id' => $workspace->id, 'email' => 'sam@example.com', 'role' => Role::Member, 'token_hash' => hash('sha256', 't'), 'invited_by' => $workspace->owner_id, 'expires_at' => now()->addDay()]);
+
+    $sent = Http::recorded()->map(fn (array $pair): array => $pair[0]->data())->keyBy('event');
+    expect($sent['connector_connected']['properties'])->toMatchArray(['connector' => 'acme', 'scope' => 'team'])
+        ->and($sent['team_invite_sent']['properties'])->toMatchArray(['role' => 'member'])
+        ->and($sent['team_invite_sent']['distinct_id'])->toBe($workspace->owner_id);
 });
