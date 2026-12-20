@@ -100,7 +100,7 @@ return [
     | Inbound email: the domain and webhook token, and whether the sender must
     | be proven by DKIM, DMARC or SPF. `authserv_id` names the receiving
     | server whose Authentication-Results count. The platform address reaches
-    | Orb.
+    | Orb. A body longer than `max_body_chars` characters is cut on arrival.
     |
     */
 
@@ -109,6 +109,7 @@ return [
         'inbound_token' => env('CHANNELS_EMAIL_INBOUND_TOKEN'),
         'require_proven_sender' => (bool) env('CHANNELS_EMAIL_REQUIRE_PROVEN_SENDER', true),
         'authserv_id' => env('CHANNELS_EMAIL_AUTHSERV_ID'),
+        'max_body_chars' => (int) env('CHANNELS_EMAIL_MAX_BODY_CHARS', 20000),
         'platform_address' => env('CHANNELS_EMAIL_PLATFORM_ADDRESS'),
         'platform_aliases' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('CHANNELS_EMAIL_PLATFORM_ALIASES', ''))))),
         'platform_name' => env('CHANNELS_EMAIL_PLATFORM_NAME', env('ORB_NAME', 'Orb')),

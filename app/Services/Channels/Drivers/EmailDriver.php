@@ -120,7 +120,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
     {
         $from = Cast::array($request->input('FromFull', []));
         $email = $this->sender($request);
-        $text = trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody')));
+        $text = $this->capped(trim(Cast::string($request->input('StrippedTextReply')) ?: Cast::string($request->input('TextBody'))));
 
         $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
 
@@ -147,6 +147,14 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId, 'references' => $this->headerValue($request, 'References') ?? ''],
             files: $files,
         )];
+    }
+
+    /** Cut a long body to the most characters one email may bring in, so a huge mail can't fill the model's context. */
+    private function capped(string $text): string
+    {
+        $most = config()->integer('channels.email.max_body_chars', 20000);
+
+        return mb_strlen($text) > $most ? rtrim(mb_substr($text, 0, $most - 1)).'…' : $text;
     }
 
     /** Get the sender's address. */

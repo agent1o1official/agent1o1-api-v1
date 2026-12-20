@@ -96,6 +96,22 @@ it('takes mail to the shared address from a member\'s account email into their w
     expect(ChannelAccount::query()->count())->toBe(1)->and($this->destination->received)->toHaveCount(2);
 });
 
+it('cuts a very long email body to the most characters one email may bring in', function (): void {
+    config()->set('channels.email.max_body_chars', 50);
+    $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
+
+    $this->postJson(route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token', [
+        'FromFull' => ['Email' => 'sam@example.com'],
+        'ToFull' => [['Email' => 'support@in.example.test']],
+        'TextBody' => str_repeat('a', 500),
+        'MessageID' => 'm-long',
+        'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=sam@example.com;']],
+    ])->assertOk();
+
+    $text = $this->destination->received[0]['text'];
+    expect(mb_strlen($text))->toBe(50)->and($text)->toEndWith('…');
+});
+
 it('connects a Twilio number, reads signed texts, and replies from the same number', function (): void {
     $sid = 'AC'.str_repeat('a', 32);
     Http::fake([
