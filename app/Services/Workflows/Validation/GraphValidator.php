@@ -84,6 +84,7 @@ final readonly class GraphValidator
         return [
             ...$this->unknownTypeIssues($nodes),
             ...$this->configIssues($nodes, requireFields: true),
+            ...$this->stepOptionIssues($nodes),
             ...$this->triggerConfigIssues($nodes),
             ...$this->branchIssues($nodes, $edges),
             ...($workflowId === null ? [] : $this->selfCallIssues($nodes, $workflowId)),
@@ -165,6 +166,26 @@ final readonly class GraphValidator
 
             foreach ($this->configValidator->issues($schema, $node['config'], requireFields: $requireFields) as $issue) {
                 $issues[] = ValidationIssue::forNodeConfig($node['key'], $issue);
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Get the run settings a step asks for that nothing honours: a running step can't be interrupted, so a per-step timeout would be a promise not kept.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function stepOptionIssues(array $nodes): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            if ((Cast::array($node['config']['_options'] ?? [])['timeout_seconds'] ?? null) !== null) {
+                $issues[] = new ValidationIssue("Per-step timeouts aren't supported: a running step can't be interrupted.", $node['key'], detail: "Node '{$node['key']}': _options.timeout_seconds is not supported; a running node cannot be interrupted.");
             }
         }
 

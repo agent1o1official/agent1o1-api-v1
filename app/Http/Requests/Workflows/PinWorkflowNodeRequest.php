@@ -17,7 +17,7 @@ final class PinWorkflowNodeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'data' => ['required_without:node_run_id', 'nullable', 'array'],
+            'data' => ['required_without:node_run_id', 'prohibits:node_run_id', 'nullable', 'array'],
             'node_run_id' => ['nullable', 'uuid'],
         ];
     }

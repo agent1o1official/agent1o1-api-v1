@@ -146,7 +146,7 @@ final readonly class WorkflowRunner
         $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), mb_substr($error, 0, 2000), NodeRunStatus::AwaitingCallback);
     }
 
-    /** Settle a waiting step past its deadline: carry on when it is set to, otherwise fail it. */
+    /** Settle a waiting step past its deadline: carry on when it is set to, its template filled in first, otherwise fail it. */
     public function expireWait(NodeRun $nodeRun): void
     {
         if ($nodeRun->status !== NodeRunStatus::AwaitingCallback) {
@@ -156,7 +156,9 @@ final readonly class WorkflowRunner
         $run = $nodeRun->run;
         $graph = RunGraph::of($run);
 
-        if ((bool) (RunGraph::node($graph, $nodeRun->key)['config']['continue_on_timeout'] ?? false)) {
+        $continue = $this->templates->resolve(RunGraph::node($graph, $nodeRun->key)['config']['continue_on_timeout'] ?? false, $this->context($run, $nodeRun, $graph));
+
+        if (filter_var($continue, FILTER_VALIDATE_BOOL)) {
             if ($nodeRun->transitionFrom([NodeRunStatus::AwaitingCallback], ['status' => NodeRunStatus::Completed, 'output' => ['timed_out' => true], 'finished_at' => now(), 'callback_token' => null])) {
                 DispatchNextNodesJob::afterSettling($run->id, $nodeRun->id);
             }

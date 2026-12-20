@@ -9,6 +9,7 @@ use App\Data\Approvals\NewApproval;
 use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
@@ -141,6 +142,27 @@ it('settles a waiting step from its one-time callback, or when its time runs out
 
     expect($timed->refresh()->status)->toBe(RunStatus::Failed)
         ->and($timed->error)->toBe('Wait timed out.');
+});
+
+it('fills in the template of a wait step\'s carry-on switch before its time runs out', function (bool $flag, RunStatus $status): void {
+    $step = text('a', 'trim', 'x');
+    $step['config']['continue_on_timeout'] = '{{ input.flag }}';
+    $workflow = published($this, [$step], []);
+    $run = runOf($this, $workflow, ['input' => ['flag' => $flag], 'breakpoints' => ['a']]);
+    $run->nodeRuns()->where('key', 'a')->sole()->forceFill(['status' => NodeRunStatus::AwaitingCallback, 'callback_token' => Str::random(64), 'callback_expires_at' => now()->subMinute()])->save();
+
+    $this->artisan('workflows:expire-waits')->assertSuccessful();
+
+    expect($run->refresh()->status)->toBe($status);
+})->with([[true, RunStatus::Completed], [false, RunStatus::Failed]]);
+
+it('refuses to publish a per-step timeout nothing would honour', function (): void {
+    try {
+        published($this, [text('a', 'trim', 'x', ['timeout_seconds' => 30])], []);
+        $this->fail('Publishing should have been refused.');
+    } catch (WorkflowInvalid $exception) {
+        expect(json_encode($exception->errors()))->toContain("Per-step timeouts aren't supported");
+    }
 });
 
 it('carries on a step once its approval is given, and fails the run when it is rejected', function (): void {

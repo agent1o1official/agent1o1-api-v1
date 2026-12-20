@@ -10,6 +10,7 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Workflows\Diagnostics\NodeTester;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -57,6 +58,7 @@ it('dry-runs a graph, flagging fields an earlier step does not output and ones i
         ['key' => 'mystery', 'type' => 'math', 'config' => ['operation' => 'add']],
     ], 'edges' => [['from' => 'read', 'to' => 'shout'], ['from' => 'shout', 'to' => 'tail'], ['from' => 'shout', 'to' => 'mystery'], ['from' => 'mystery', 'to' => 'tail'], ['from' => 'mystery', 'to' => 'tail', 'condition' => 'error']]])->assertOk();
 
+    $this->postJson("{$this->url}/nodes/{$this->workflow->nodes()->where('key', 'read')->sole()->id}/pin", ['data' => ['feed' => ['title' => 'Blog']], 'node_run_id' => (string) Str::uuid7()])->assertJsonValidationErrors('data');
     $this->postJson("{$this->url}/nodes/{$this->workflow->nodes()->where('key', 'read')->sole()->id}/pin", ['data' => ['feed' => ['title' => 'Blog']]])->assertOk();
 
     $dryRun = $this->postJson("{$this->url}/dry-run")->assertOk()->json('data.dry_run');
