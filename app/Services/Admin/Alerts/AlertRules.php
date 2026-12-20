@@ -56,6 +56,18 @@ final readonly class AlertRules
         }
     }
 
+    /**
+     * Get the threshold names a rule may be tuned with.
+     *
+     * @return list<string>
+     */
+    public function tunableKeys(AlertRule $rule): array
+    {
+        $class = self::BUILT_IN[Cast::string($rule->getAttribute('type'))]['class'] ?? null;
+
+        return $class === null ? [] : array_keys($class::defaults());
+    }
+
     /** Build the evaluator for a rule, or null for an unknown type. */
     public function evaluatorFor(AlertRule $rule): ?AlertEvaluator
     {

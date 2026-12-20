@@ -68,6 +68,7 @@ it('records but stays quiet while a rule is snoozed, and can be switched off', f
     $this->getJson('/api/super-admin/v1/alerts/rules', $this->headers)->assertOk();
     $rule = AlertRule::query()->where('key', 'provider_paused')->firstOrFail();
     $this->patchJson("/api/super-admin/v1/alerts/rules/{$rule->id}", ['snoozed_until' => now()->addHour()->toIso8601String()], $this->headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/alerts/rules/{$rule->id}", ['config' => ['max_size' => 5]], $this->headers)->assertJsonValidationErrors('config.max_size');
     AiProviderPause::query()->create(['provider' => 'anthropic', 'reason' => 'Outage', 'paused_at' => now()]);
 
     $this->artisan('super-admin:alerts-evaluate')->assertSuccessful();
