@@ -185,7 +185,7 @@ final readonly class TurnRunner
     private function carryOn(Turn $turn, string $text, array $calls, array $results, string $reasoning = ''): void
     {
         $session = $turn->session;
-        $session->messages()->create(['turn_id' => $turn->id, 'role' => MessageRole::Assistant, 'content' => trim($text), 'tool_calls' => $calls ?: null, 'tool_results' => $results ?: null, 'meta' => self::reasoningMeta($reasoning)]);
+        $session->messages()->create(['turn_id' => $turn->id, 'role' => MessageRole::Assistant, 'content' => trim($text), 'tool_calls' => $calls ?: null, 'tool_results' => $results ?: null, 'meta' => $this->reasoningMeta($reasoning)]);
         $next = $session->messages()->create([
             'turn_id' => $turn->id,
             'role' => MessageRole::Decision,
@@ -310,7 +310,7 @@ final readonly class TurnRunner
      *
      * @return ?array{reasoning: string}
      */
-    private static function reasoningMeta(string $reasoning): ?array
+    private function reasoningMeta(string $reasoning): ?array
     {
         $reasoning = trim($reasoning);
 
@@ -353,7 +353,7 @@ final readonly class TurnRunner
             'tool_results' => $results ?: null,
             'usage' => $turn->usage,
             'citations' => $citations ?: null,
-            'meta' => self::reasoningMeta($reasoning),
+            'meta' => $this->reasoningMeta($reasoning),
         ]);
 
         if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $this->holdsCalls($turn)) {

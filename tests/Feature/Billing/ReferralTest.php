@@ -361,10 +361,10 @@ it('honours a partner code\'s own programme, reward multiplier, use limit and en
     expect($referral->program_id)->toBe($partner->id)
         ->and(ReferralReward::query()->where('user_id', $this->referrer->id)->sole()->credits)->toBe(250)
         ->and(ReferralReward::query()->where('user_id', $referral->referred_id)->sole()->credits)->toBe(100)
-        ->and(fn () => joinWith($this->code->code))->toThrow(ReferralRefused::class);
+        ->and(fn (): Referral => joinWith($this->code->code))->toThrow(ReferralRefused::class);
 
     $this->code->update(['max_uses' => null, 'expires_at' => now()->subMinute()]);
-    expect(fn () => joinWith($this->code->code))->toThrow(ReferralRefused::class);
+    expect(fn (): Referral => joinWith($this->code->code))->toThrow(ReferralRefused::class);
 
     $this->code->update(['expires_at' => null]);
     $partner->update(['is_active' => false]);

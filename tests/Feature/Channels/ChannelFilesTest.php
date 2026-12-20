@@ -89,7 +89,7 @@ it('replies by email in the same thread, carrying the earlier references on', fu
 
     resolve(EmailDriver::class)->send($conversation, new OutgoingMessage('Thanks'));
 
-    $headers = app('mailer')->getSymfonyTransport()->messages()->first()->getOriginalMessage()->getHeaders();
+    $headers = resolve('mailer')->getSymfonyTransport()->messages()->first()->getOriginalMessage()->getHeaders();
     expect($headers->get('In-Reply-To')?->getBodyAsString())->toBe('<two@example.com>')
         ->and($headers->get('References')?->getBodyAsString())->toBe('<one@example.com> <two@example.com>');
 });

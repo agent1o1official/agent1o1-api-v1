@@ -75,9 +75,9 @@ final readonly class ReferralRewards
             }
 
             $scale = $rule->recipient === ReferralRecipient::Referrer ? $multiplier : 1.0;
-            $credits = $rule->recipient === ReferralRecipient::Referrer ? $this->withinMonthlyCap($referral, self::scaled($rule->credits, $scale), $recipient) : $rule->credits;
+            $credits = $rule->recipient === ReferralRecipient::Referrer ? $this->withinMonthlyCap($referral, $this->scaled($rule->credits, $scale), $recipient) : $rule->credits;
 
-            $amount = self::scaled($rule->amount_percent === null ? $rule->amount_cents : (int) round(($joinedPlan->price_monthly ?? 0) * $rule->amount_percent / 100), $scale);
+            $amount = $this->scaled($rule->amount_percent === null ? $rule->amount_cents : (int) round(($joinedPlan->price_monthly ?? 0) * $rule->amount_percent / 100), $scale);
 
             if (($rule->reward === ReferralRewardType::Credits && ($credits ?? 0) <= 0) || ($rule->reward === ReferralRewardType::InvoiceCredit && ($amount ?? 0) <= 0)) {
                 continue;
@@ -91,7 +91,7 @@ final readonly class ReferralRewards
                 'reward' => $rule->reward,
                 'credits' => $rule->reward === ReferralRewardType::PlanTime ? ($rule->fallback_credits ?? $credits) : $credits,
                 'plan_id' => $rule->plan_id,
-                'days' => self::scaled($rule->days, $scale),
+                'days' => $this->scaled($rule->days, $scale),
                 'amount_cents' => $amount,
                 'status' => $referral->program->manual_approval ? ReferralRewardStatus::AwaitingApproval : ReferralRewardStatus::Held,
                 'grant_after' => now()->addDays($rule->hold_days ?? $referral->program->hold_days),
@@ -249,7 +249,7 @@ final readonly class ReferralRewards
     }
 
     /** Scale a reward value by the referrer's code multiplier. */
-    private static function scaled(?int $value, float $scale): ?int
+    private function scaled(?int $value, float $scale): ?int
     {
         return $value === null ? null : (int) round($value * $scale);
     }

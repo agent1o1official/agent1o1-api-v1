@@ -23,6 +23,7 @@ use App\Services\Admin\Audit\AuditChainVerifier;
 use App\Services\Admin\System\FailedJobs;
 use App\Services\Admin\System\StuckWork;
 use App\Services\Integrations\Nodes\Cast;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 
@@ -168,7 +169,7 @@ final readonly class OperationsBoard
                 $done instanceof OperationsTaskEntry => 'done',
                 is_string($check) && in_array($check, $passing, true) => 'done',
                 $snoozed => 'snoozed',
-                $dueAt !== null && $now->gte($dueAt) => 'overdue',
+                $dueAt instanceof CarbonImmutable && $now->gte($dueAt) => 'overdue',
                 default => 'due',
             },
             'done_automatically' => ! $done instanceof OperationsTaskEntry && is_string($check) && in_array($check, $passing, true),
