@@ -28,7 +28,9 @@ return [
     |
     | Workflow steps run on `redis-workflows`, kept off `default` so a big
     | loop can't hold up replies and mail. Its `retry_after` must stay above
-    | the step job's 120s timeout, or a slow step would run twice.
+    | the step job's 120s timeout, or a slow step would run twice. Without
+    | Redis every job, long AI turns included, shares `database`, so its
+    | `retry_after` stays above the longest job's timeout too.
     |
     | Drivers: "sync", "database", "beanstalkd", "sqs", "redis",
     |          "deferred", "background", "failover", "null"
@@ -46,7 +48,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 960),
             'after_commit' => false,
         ],
 
