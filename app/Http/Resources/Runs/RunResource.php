@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Show a run, with its steps when they are loaded.
+ * Show a run, with its steps when they are loaded, and the name of its workflow and agent when the controller set them.
  *
  * @mixin Run
  */
@@ -29,6 +29,8 @@ final class RunResource extends JsonResource
             'runnable_type' => $this->runnable_type,
             'runnable_id' => $this->runnable_id,
             'workflow_id' => $this->workflow_id,
+            'workflow_name' => $this->owner('workflow_name'),
+            'agent' => $this->owner('agent'),
             'workflow_version_id' => $this->workflow_version_id,
             'retried_from_run_id' => $this->retried_from_run_id,
             'parent_run_id' => $this->parent_run_id,
@@ -45,9 +47,18 @@ final class RunResource extends JsonResource
             'started_at' => $this->started_at,
             'finished_at' => $this->finished_at,
             'duration_ms' => $this->durationMs(),
+            'agent_context' => $this->agent_context,
             'credits_accrued' => $this->credits_accrued,
             'total_credits_used' => $this->whenLoaded('nodeRuns', fn (): int => (int) $this->nodeRuns->sum(fn (NodeRun $nodeRun): int => $nodeRun->creditTransaction->credits ?? 0)),
             'created_at' => $this->created_at,
         ];
+    }
+
+    /** Get a detail of what the run belongs to, when the controller named it. */
+    private function owner(string $key): mixed
+    {
+        $owner = $this->resource instanceof Run ? $this->resource->getAttributes()['owner'] ?? null : null;
+
+        return is_array($owner) ? $owner[$key] ?? null : null;
     }
 }

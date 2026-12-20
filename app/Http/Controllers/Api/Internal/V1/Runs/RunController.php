@@ -13,6 +13,7 @@ use App\Http\Resources\Runs\RunResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use App\Services\Runs\RunOwners;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,9 @@ use Illuminate\Support\Facades\Gate;
 /** List and show a workspace's runs. */
 final class RunController extends Controller
 {
-    /** List the runs, newest first; "awaiting approval" includes runs with a step waiting for one. */
+    public function __construct(private readonly RunOwners $owners) {}
+
+    /** List the runs, newest first, also by the agent they worked for; "awaiting approval" includes runs with a step waiting for one. */
     public function index(IndexRunsRequest $request, Workspace $workspace): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunView]);
@@ -33,6 +36,7 @@ final class RunController extends Controller
                 ? $query->where(fn (Builder $query): Builder => $query->where('status', RunStatus::AwaitingApproval)->orWhere(fn (Builder $query): Builder => $query->where('status', RunStatus::Running)->whereHas('nodeRuns', fn (Builder $nodeRuns): Builder => $nodeRuns->where('status', NodeRunStatus::AwaitingApproval))))
                 : $query->where('status', $status))
             ->when($request->string('workflow_id')->toString(), fn (Builder $query, string $workflowId): Builder => $query->where('workflow_id', $workflowId))
+            ->when($request->string('agent_id')->toString(), fn (Builder $query, string $agentId): Builder => $query->where('agent_context->agent_id', $agentId))
             ->when($request->string('runnable_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('runnable_type', $type))
             ->when($request->string('trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', $type))
             ->when($request->string('exclude_trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', '!=', $type))
@@ -40,6 +44,7 @@ final class RunController extends Controller
             ->latest()
             ->paginate($request->integer('per_page', 25))
             ->withQueryString();
+        $this->name($runs->items());
 
         return ApiResponse::paginated(RunResource::collection($runs));
     }
@@ -50,6 +55,22 @@ final class RunController extends Controller
         Gate::authorize('perform', [$workspace, Permission::RunView]);
         abort_if($run->workspace_id !== $workspace->id, 404);
 
-        return ApiResponse::success(['run' => RunResource::make($run->load('nodeRuns.creditTransaction'))]);
+        $this->name([$run->load('nodeRuns.creditTransaction')]);
+
+        return ApiResponse::success(['run' => RunResource::make($run)]);
+    }
+
+    /**
+     * Give each run the names of its workflow and agent, for the resource.
+     *
+     * @param  array<int, Run>  $runs
+     */
+    private function name(array $runs): void
+    {
+        $owners = $this->owners->of($runs);
+
+        foreach ($runs as $run) {
+            $run->setAttribute('owner', $owners[$run->id] ?? null);
+        }
     }
 }

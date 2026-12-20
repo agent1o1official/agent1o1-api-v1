@@ -8,12 +8,14 @@ use App\Events\Runs\NodeRunStateChanged;
 use App\Events\Runs\RunCancelled;
 use App\Events\Runs\RunStateChanged;
 use App\Exceptions\Runs\RunBudgetExceeded;
+use App\Models\Agents\Agent;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
+use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runs\RunBudget;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -109,4 +111,20 @@ it('lists runs with filters, shows one with its steps and cost, and broadcasts t
     Event::assertDispatched(RunStateChanged::class, fn (RunStateChanged $event): bool => $event->run['id'] === $done->id && $event->broadcastOn()[1]->name === "private-workspaces.{$this->workspace->id}.runs.{$done->id}");
     Event::assertDispatched(NodeRunStateChanged::class, fn (NodeRunStateChanged $event): bool => $event->nodeRun['status'] === 'completed');
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/runs/".NodeRun::query()->value('run_id').'/node-runs/'.Str::uuid())->assertNotFound();
+});
+
+it('lists the runs an agent did, and names their workflow and agent even after those are deleted', function (): void {
+    $model = ModelCatalog::query()->create(['slug' => 'helper-model', 'display_name' => 'Helper model', 'brand' => 'anthropic', 'is_active' => true]);
+    $agent = Agent::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Helper', 'slug' => 'helper', 'instructions' => 'Help.', 'model_catalog_id' => $model->id]);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Nightly', 'slug' => 'nightly']);
+    $agentRun = workflowRun($this->workspace, ['runnable_type' => 'agent_conversation', 'agent_context' => ['agent_id' => $agent->id]]);
+    workflowRun($this->workspace, ['workflow_id' => $workflow->id]);
+    $agent->delete();
+    $workflow->delete();
+
+    $this->getJson("{$this->base}?agent_id={$agent->id}")->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $agentRun->id)->assertJsonPath('data.0.agent.name', 'Helper')->assertJsonPath('data.0.agent_context.agent_id', $agent->id);
+    $this->getJson("{$this->base}?runnable_type=workflow")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.workflow_name', 'Nightly');
+    $this->getJson("{$this->base}/{$agentRun->id}")->assertOk()->assertJsonPath('data.run.agent.id', $agent->id);
+    $this->getJson("{$this->base}?runnable_type=anything")->assertJsonValidationErrors('runnable_type');
 });
