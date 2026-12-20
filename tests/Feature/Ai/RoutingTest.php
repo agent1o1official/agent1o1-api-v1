@@ -119,6 +119,10 @@ it('saves the models a workspace offers and the source it picks, and shows them 
     $base = "/api/v1/workspaces/{$this->workspace->id}";
     $openai = $this->model->routes()->where('execution_provider', 'openai')->sole();
 
+    $other = ModelCatalog::query()->create(['slug' => 'gpt', 'display_name' => 'GPT', 'brand' => 'openai', 'is_active' => true]);
+    $this->putJson("{$base}/model-settings", ['default_model_catalog_id' => $this->model->id, 'allowed_model_catalog_ids' => [$other->id]])
+        ->assertJsonValidationErrors('default_model_catalog_id');
+
     $this->putJson("{$base}/model-settings", ['default_model_catalog_id' => $this->model->id, 'allowed_model_catalog_ids' => [$this->model->id]])
         ->assertOk()
         ->assertJsonPath('data.settings.default_model_catalog_id', $this->model->id)

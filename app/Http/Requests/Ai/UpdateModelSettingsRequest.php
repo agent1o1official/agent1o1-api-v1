@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Validator;
 
 /** Validate which models a workspace offers, and its default. */
 final class UpdateModelSettingsRequest extends FormRequest
@@ -27,6 +28,33 @@ final class UpdateModelSettingsRequest extends FormRequest
             'allowed_model_catalog_ids' => ['sometimes', 'nullable', 'array', 'min:1'],
             'allowed_model_catalog_ids.*' => ['uuid', 'distinct', $publicModel],
         ];
+    }
+
+    /**
+     * Refuse a default that is not one of the allowed models.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $allowed = $this->input('allowed_model_catalog_ids');
+            $default = $this->input('default_model_catalog_id');
+
+            if (is_array($allowed) && is_string($default) && ! in_array($default, $allowed, true)) {
+                $validator->errors()->add('default_model_catalog_id', 'The default model must be one of the allowed models.');
+            }
+        }];
+    }
+
+    /**
+     * Get the custom messages for validator errors.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['allowed_model_catalog_ids.min' => 'Allow at least one model, or allow all of them.'];
     }
 
     /**
