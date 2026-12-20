@@ -96,6 +96,17 @@ it('lets a workspace without a number text Orb on the platform\'s shared number,
         ->and($replies->first()[0]['From'])->toBe('+15559999');
 });
 
+it('texts no link code from the platform\'s shared number on a plan without texting Orb', function (): void {
+    config()->set('channels.sms.platform', [...config()->array('channels.sms.platform'), 'account_sid' => 'AC'.str_repeat('b', 32), 'auth_token' => str_repeat('p', 32), 'phone_number' => '+15559999']);
+    $other = Workspace::factory()->create();
+    Passport::actingAs($other->owner);
+
+    $this->postJson("/api/v1/workspaces/{$other->id}/channels/phone-link", ['phone' => '+15550777'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'plan'));
+    expect(textsSent())->toBe([])->and(ChannelAccount::query()->where('workspace_id', $other->id)->exists())->toBeFalse();
+});
+
 it('answers !help and !link, and stops Orb\'s running reply on !stop', function (): void {
     textOrb($this, '!help', 'SM1');
     textOrb($this, '!stop', 'SM2');

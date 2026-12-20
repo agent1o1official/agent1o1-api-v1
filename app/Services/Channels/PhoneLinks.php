@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Channels;
 
 use App\Data\Channels\OutgoingMessage;
+use App\Enums\Billing\Feature;
 use App\Enums\Channels\ChannelAccountStatus;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\PhoneLinkRefused;
@@ -51,7 +52,7 @@ final readonly class PhoneLinks
         }
 
         $account = ChannelAccount::query()->where('workspace_id', $workspace->id)->where('kind', ChannelKind::Sms)->where('status', ChannelAccountStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('settings->platform')->orWhere('settings->platform', false))->oldest()->first()
-            ?? ($this->platform->isConfigured() ? $this->platform->accountFor($workspace, $user) : throw new PhoneLinkRefused('This workspace has no SMS number yet. Connect one in Channels first.'));
+            ?? $this->platformAccount($workspace, $user);
 
         if (ChannelIdentity::query()->where('account_id', $account->id)->where('external_user_id', $phone)->whereNotNull('user_id')->where('user_id', '!=', $user->id)->exists()
             || ($this->platform->isPlatform($account) && $this->platform->linkedToSomeoneElse($phone, $user))) {
@@ -120,5 +121,23 @@ final readonly class PhoneLinks
     private function guesses(Workspace $workspace, User $user): string
     {
         return "phone-link:guess:{$workspace->id}:{$user->id}";
+    }
+
+    /**
+     * Get the platform's shared number for the member, on a plan that includes texting Orb.
+     *
+     * @throws PhoneLinkRefused
+     */
+    private function platformAccount(Workspace $workspace, User $user): ChannelAccount
+    {
+        if (! $this->platform->isConfigured()) {
+            throw new PhoneLinkRefused('This workspace has no SMS number yet. Connect one in Channels first.');
+        }
+
+        if (! ($workspace->currentPlan()?->hasFeature(Feature::AssistantSms) ?? false)) {
+            throw new PhoneLinkRefused('Texting Orb isn\'t part of this workspace\'s plan. Ask an admin to upgrade.');
+        }
+
+        return $this->platform->accountFor($workspace, $user);
     }
 }
