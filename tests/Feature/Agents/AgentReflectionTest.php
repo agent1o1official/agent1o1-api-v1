@@ -23,6 +23,7 @@ use App\Notifications\Agents\AgentReviewSkipped;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Notification;
+use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Passport\Passport;
 
@@ -90,6 +91,18 @@ it('keeps only proposals enough reviewed conversations support, and tells manage
     ReflectionReviewerAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "conversation:{$one->id}") && str_contains($prompt->prompt, 'I do not know.') && ! str_contains($prompt->prompt, 'Eval answer'));
     Notification::assertSentTo($this->workspace->owner, AgentReflectionsReady::class);
     $this->getJson("{$this->api}/agents/{$this->agent->id}/reflections")->assertOk()->assertJsonPath('data.reflections.0.title', 'Know the return policy');
+});
+
+it('stores a failed review\'s reason in words members may see, never the provider\'s own', function (): void {
+    AgentReflectionSettings::query()->create(['agent_id' => $this->agent->id, 'min_conversations' => 1]);
+    pastChat($this, 'Can I return shoes?', 'I am not sure.');
+    ReflectionReviewerAgent::fake(fn (): never => throw RateLimitedException::forProvider('openrouter'));
+
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/reflection-runs")->assertStatus(202);
+
+    $run = AgentReflectionRun::query()->sole();
+    expect($run->status)->toBe(ReflectionRunStatus::Failed)
+        ->and($run->error)->toBe('The model is busy right now. Try again in a moment.');
 });
 
 it('applies a confident, well-supported improvement on its own when auto-apply is on, but never one customers prompted', function (): void {

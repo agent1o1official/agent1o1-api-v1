@@ -28,6 +28,7 @@ use App\Notifications\Agents\AgentReflectionsReady;
 use App\Notifications\Agents\AgentReviewSkipped;
 use App\Services\Agents\AgentHost;
 use App\Services\Ai\Calls\AiCalls;
+use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonInterface;
@@ -113,7 +114,7 @@ final readonly class ReflectionReviews
             $saved = $this->save($agent, $run, $proposals, Cast::strings($conversations->modelKeys()));
         } catch (Throwable $e) {
             report($e);
-            $run->update(['status' => ReflectionRunStatus::Failed, 'conversations_count' => $conversations->count(), 'error' => $e->getMessage(), 'finished_at' => now()]);
+            $run->update(['status' => ReflectionRunStatus::Failed, 'conversations_count' => $conversations->count(), 'error' => FailureMessage::for($e), 'finished_at' => now()]);
 
             return $run;
         }

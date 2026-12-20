@@ -17,6 +17,7 @@ use App\Models\Agents\AgentDeployment;
 use App\Models\Auth\User;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Models\Runs\Run;
+use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Channels\Drivers\SlackDriver;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Collection;
@@ -88,10 +89,10 @@ final readonly class AskAgentSlackStep implements SlackStepHandler
             $this->send->handle($conversation, $question, $run->id);
         } catch (Throwable $exception) {
             if ($run instanceof Run && ! $run->refresh()->status->isTerminal()) {
-                $run->markFailed($exception->getMessage());
+                $run->markFailed(FailureMessage::for($exception));
             }
 
-            throw new SlackStepRefused($exception->getMessage(), previous: $exception);
+            throw new SlackStepRefused(FailureMessage::for($exception), previous: $exception);
         }
     }
 

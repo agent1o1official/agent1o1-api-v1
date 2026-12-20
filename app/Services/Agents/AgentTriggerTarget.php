@@ -20,6 +20,7 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
+use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Channels\ChannelManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -113,7 +114,7 @@ final readonly class AgentTriggerTarget implements TriggerTarget
         try {
             $this->send->handle($conversation, $followUp === null ? "{$instruction}\n\nEvent:\n".json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) : '[Scheduled follow-up] You set this yourself on '.substr($followUp['set_at'], 0, 10).". Do it now and report what you found or did:\n\n{$followUp['task']}", $run->id);
         } catch (Throwable $e) {
-            $run->update(['status' => RunStatus::Failed, 'error' => $e->getMessage(), 'finished_at' => now()]);
+            $run->update(['status' => RunStatus::Failed, 'error' => FailureMessage::for($e), 'finished_at' => now()]);
 
             throw $e;
         }

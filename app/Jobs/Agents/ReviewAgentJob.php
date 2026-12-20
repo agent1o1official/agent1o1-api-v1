@@ -6,6 +6,7 @@ namespace App\Jobs\Agents;
 
 use App\Models\Agents\Agent;
 use App\Services\Agents\Reflection\ReflectionReviews;
+use App\Services\Ai\Calls\FailureMessage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
@@ -37,6 +38,6 @@ final class ReviewAgentJob implements ShouldQueue
     /** Fail the review the job left running. */
     public function failed(?Throwable $exception): void
     {
-        resolve(ReflectionReviews::class)->failRunning($this->agentId, $exception?->getMessage() ?? 'The review stopped before it finished.');
+        resolve(ReflectionReviews::class)->failRunning($this->agentId, $exception instanceof Throwable ? FailureMessage::for($exception) : 'The review stopped before it finished.');
     }
 }

@@ -6,6 +6,7 @@ namespace App\Jobs\Agents;
 
 use App\Models\Runtime\Turn;
 use App\Services\Agents\Evaluations\EvalRuns;
+use App\Services\Ai\Calls\FailureMessage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
@@ -37,6 +38,6 @@ final class GradeEvalCaseJob implements ShouldQueue
     /** Record an error for the case the job could not grade. */
     public function failed(?Throwable $exception): void
     {
-        resolve(EvalRuns::class)->errorTurn($this->turnId, $exception?->getMessage() ?? 'Grading stopped before it finished.');
+        resolve(EvalRuns::class)->errorTurn($this->turnId, $exception instanceof Throwable ? FailureMessage::for($exception) : 'Grading stopped before it finished.');
     }
 }

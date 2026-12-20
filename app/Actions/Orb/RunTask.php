@@ -11,6 +11,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
+use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSchedules;
 use App\Services\Orb\Threads;
@@ -54,7 +55,7 @@ final readonly class RunTask
         try {
             $this->loop->send($this->threads->session($thread), $prompt, $run->id);
         } catch (Throwable $e) {
-            $run->update(['status' => RunStatus::Failed, 'error' => $e->getMessage(), 'finished_at' => now()]);
+            $run->update(['status' => RunStatus::Failed, 'error' => FailureMessage::for($e), 'finished_at' => now()]);
 
             throw $e;
         }

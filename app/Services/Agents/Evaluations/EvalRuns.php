@@ -23,6 +23,7 @@ use App\Models\Runtime\Message;
 use App\Models\Runtime\Turn;
 use App\Notifications\Agents\AgentEvalRegressed;
 use App\Services\Agents\AgentHost;
+use App\Services\Ai\Calls\FailureMessage;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -150,7 +151,7 @@ final readonly class EvalRuns
             $this->send->handle($conversation, $case->input);
         } catch (Throwable $e) {
             report($e);
-            $result->update(['status' => EvalResultStatus::Errored, 'error' => $e->getMessage()]);
+            $result->update(['status' => EvalResultStatus::Errored, 'error' => FailureMessage::for($e)]);
             $this->settle($run);
         }
     }
