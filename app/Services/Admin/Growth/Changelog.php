@@ -17,8 +17,9 @@ final readonly class Changelog
     /** Publish now, or at a later time. */
     public function publish(SuperAdmin $actor, ChangelogEntry $entry, ?CarbonInterface $at): ChangelogEntry
     {
+        $before = ['status' => $entry->getAttribute('status')];
         $entry->update($at instanceof CarbonInterface && $at->isFuture() ? ['status' => 'scheduled', 'scheduled_for' => $at] : ['status' => 'published', 'published_at' => now(), 'scheduled_for' => null]);
-        $this->audit->record($actor, 'changelog.published', $entry, null, ['status' => $entry->getAttribute('status'), 'scheduled_for' => $at?->toIso8601String()]);
+        $this->audit->record($actor, 'changelog.published', $entry, $before, ['status' => $entry->getAttribute('status'), 'scheduled_for' => $at?->toIso8601String()]);
 
         return $entry;
     }
@@ -26,15 +27,23 @@ final readonly class Changelog
     /** Take an entry back to a draft. */
     public function unpublish(SuperAdmin $actor, ChangelogEntry $entry): ChangelogEntry
     {
+        $before = ['status' => $entry->getAttribute('status')];
         $entry->update(['status' => 'draft', 'scheduled_for' => null]);
-        $this->audit->record($actor, 'changelog.unpublished', $entry);
+        $this->audit->record($actor, 'changelog.unpublished', $entry, $before, ['status' => 'draft']);
 
         return $entry;
     }
 
-    /** Publish the scheduled entries that are due, getting how many. */
+    /** Publish the scheduled entries that are due, dated when they were meant to go out, getting how many. */
     public function publishDue(): int
     {
-        return ChangelogEntry::query()->where('status', 'scheduled')->where('scheduled_for', '<=', now())->update(['status' => 'published', 'published_at' => now()]);
+        $due = ChangelogEntry::query()->where('status', 'scheduled')->where('scheduled_for', '<=', now())->get();
+
+        foreach ($due as $entry) {
+            $entry->update(['status' => 'published', 'published_at' => $entry->scheduled_for, 'scheduled_for' => null]);
+            $this->audit->record(null, 'changelog.published', $entry, ['status' => 'scheduled'], ['status' => 'published'], actorLabel: 'scheduler');
+        }
+
+        return $due->count();
     }
 }

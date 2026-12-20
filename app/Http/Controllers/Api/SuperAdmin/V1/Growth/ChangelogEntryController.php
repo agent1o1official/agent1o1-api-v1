@@ -31,16 +31,17 @@ final readonly class ChangelogEntryController
         return ApiResponse::success($entry->toArray());
     }
 
-    /** Write a draft. */
+    /** Write a draft, with a slug made from the title when none is given. */
     public function store(ChangelogEntryRequest $request): JsonResponse
     {
-        $entry = ChangelogEntry::query()->create([...$request->details(), 'status' => 'draft']);
+        $details = $request->details();
+        $entry = ChangelogEntry::query()->create([...$details, 'slug' => $details['slug'] ?? ChangelogEntry::uniqueSlug($request->string('title')->toString()), 'status' => 'draft']);
         $this->audit->record($request->admin(), 'changelog.created', $entry, null, ['title' => $entry->getAttribute('title')]);
 
         return ApiResponse::created($entry->toArray());
     }
 
-    /** Change one. */
+    /** Change one; its slug is fixed once it has been published, so links to it keep working. */
     public function update(ChangelogEntryRequest $request, ChangelogEntry $entry): JsonResponse
     {
         $original = $entry->getAttributes();

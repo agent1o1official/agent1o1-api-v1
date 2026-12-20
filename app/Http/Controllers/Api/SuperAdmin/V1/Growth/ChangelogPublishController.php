@@ -15,10 +15,10 @@ final readonly class ChangelogPublishController
 {
     public function __construct(private Changelog $changelog) {}
 
-    /** Publish it, at a time when given. */
+    /** Publish it, at a later time when given. */
     public function store(AdminRequest $request, ChangelogEntry $entry): JsonResponse
     {
-        $request->validate(['at' => ['nullable', 'date']]);
+        $request->validate(['at' => ['nullable', 'date', 'after:now']]);
 
         return ApiResponse::success($this->changelog->publish($request->admin(), $entry, $request->date('at'))->toArray());
     }

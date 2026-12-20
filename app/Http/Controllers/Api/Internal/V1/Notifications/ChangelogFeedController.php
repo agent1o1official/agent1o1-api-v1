@@ -8,7 +8,6 @@ use App\Models\Notifications\ChangelogEntry;
 use App\Services\Notifications\ChangelogFeed;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
 
 /** Publish the public changelog as an RSS or JSON Feed, for feed readers and other sites. */
 final readonly class ChangelogFeedController
@@ -35,7 +34,7 @@ final readonly class ChangelogFeedController
                     'url' => "{$site}/changelog/{$entry->slug}",
                     'title' => $entry->title,
                     'summary' => $entry->summary,
-                    'content_html' => Str::markdown($entry->body, ['html_input' => 'strip', 'allow_unsafe_links' => false]),
+                    'content_html' => $entry->bodyHtml(),
                     'image' => $entry->cover_image_url,
                     'date_published' => $entry->published_at?->toRfc3339String(),
                     'tags' => [$entry->category],

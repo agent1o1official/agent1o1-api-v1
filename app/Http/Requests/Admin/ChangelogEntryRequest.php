@@ -23,13 +23,13 @@ final class ChangelogEntryRequest extends AdminRequest
         $required = $entry instanceof ChangelogEntry ? 'sometimes' : 'required';
 
         return [
-            'slug' => [$required, 'string', 'max:120', 'alpha_dash', Rule::unique('changelog_entries', 'slug')->ignore($entry instanceof ChangelogEntry ? $entry->id : null)],
+            'slug' => [$entry instanceof ChangelogEntry && $entry->published_at !== null ? 'prohibited' : 'sometimes', 'string', 'max:120', 'alpha_dash', Rule::unique('changelog_entries', 'slug')->ignore($entry instanceof ChangelogEntry ? $entry->id : null)],
             'version' => ['sometimes', 'nullable', 'string', 'max:40'],
             'title' => [$required, 'string', 'max:160'],
             'summary' => [$required, 'string', 'max:500'],
             'body' => [$required, 'string', 'max:50000'],
             'cover_image_url' => ['sometimes', 'nullable', 'url:https', 'max:2048'],
-            'category' => ['sometimes', Rule::in(['feature', 'improvement', 'fix', 'announcement', 'breaking', 'deprecation', 'security'])],
+            'category' => ['sometimes', Rule::in(array_keys(ChangelogEntry::CATEGORIES))],
             'visibility' => ['sometimes', Rule::in(['public', 'authenticated'])],
             'is_pinned' => ['sometimes', 'boolean'],
             'is_major' => ['sometimes', 'boolean'],

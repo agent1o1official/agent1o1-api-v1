@@ -8,6 +8,7 @@ use App\Enums\Notifications\NotificationType;
 use App\Events\Notifications\AnnouncementsChanged;
 use App\Jobs\Admin\SendBroadcastJob;
 use App\Models\Admin\BroadcastCampaign;
+use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Notifications\ChangelogEntry;
@@ -206,10 +207,40 @@ it('publishes a scheduled entry once its time comes', function (): void {
     $entry = ChangelogEntry::query()->create(['slug' => 'later', 'title' => 'Later', 'summary' => 'S', 'body' => 'B']);
     $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->addHour()->toIso8601String()], $this->headers)->assertOk()->assertJsonPath('data.status', 'scheduled');
 
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->subHour()->toIso8601String()], $this->headers)->assertJsonValidationErrors('at');
+    $due = now()->addHour()->startOfSecond();
+
     $this->travel(2)->hours();
     $this->artisan('super-admin:growth-due')->assertSuccessful();
 
-    expect($entry->refresh()->getAttribute('status'))->toBe('published');
+    expect($entry->refresh()->getAttribute('status'))->toBe('published')
+        ->and($entry->published_at?->getTimestamp())->toBe($due->getTimestamp())
+        ->and(SuperAdminAuditLog::query()->where('action', 'changelog.published')->where('actor_label', 'scheduler')->exists())->toBeTrue();
+});
+
+it('makes a slug from the title, and keeps it fixed once the entry is published', function (): void {
+    $first = $this->postJson('/api/super-admin/v1/changelog', ['title' => 'Orb gets voice', 'summary' => 'S', 'body' => 'B'], $this->headers)->assertCreated()->assertJsonPath('data.slug', 'orb-gets-voice')->json('data.id');
+    $this->postJson('/api/super-admin/v1/changelog', ['title' => 'Orb gets voice', 'summary' => 'S', 'body' => 'B'], $this->headers)->assertCreated()->assertJsonPath('data.slug', 'orb-gets-voice-2');
+
+    $this->patchJson("/api/super-admin/v1/changelog/{$first}", ['slug' => 'voice'], $this->headers)->assertOk()->assertJsonPath('data.slug', 'voice');
+    $this->postJson("/api/super-admin/v1/changelog/{$first}/publish", [], $this->headers)->assertOk();
+    $this->patchJson("/api/super-admin/v1/changelog/{$first}", ['slug' => 'other'], $this->headers)->assertJsonValidationErrors('slug');
+});
+
+it('filters the changelog by category, area, pinned and words, and says which entries a member has read', function (): void {
+    $fix = ChangelogEntry::query()->create(['slug' => 'fix', 'title' => 'Faster runs', 'summary' => 'S', 'body' => 'Runs start sooner.', 'category' => 'fix', 'areas' => ['workflows'], 'status' => 'published', 'published_at' => now()->subDay()]);
+    ChangelogEntry::query()->create(['slug' => 'new', 'title' => 'Orb voice', 'summary' => 'S', 'body' => 'Talk to **Orb**.', 'category' => 'feature', 'areas' => ['orb'], 'is_pinned' => true, 'status' => 'published', 'published_at' => now()->subHour()]);
+
+    $this->getJson('/api/v1/changelog?category=fix')->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.slug', 'fix')->assertJsonPath('data.data.0.category_label', 'Fix')->assertJsonPath('data.data.0.is_read', null);
+    $this->getJson('/api/v1/changelog?area=orb')->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.slug', 'new')->assertJsonPath('data.data.0.areas', ['orb']);
+    $this->getJson('/api/v1/changelog?pinned=1')->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.slug', 'new');
+    $this->getJson('/api/v1/changelog?q=sooner')->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.slug', 'fix');
+    $this->getJson('/api/v1/changelog?category=rumour')->assertJsonValidationErrors('category');
+    $this->getJson('/api/v1/changelog/new')->assertOk()->assertJsonPath('data.body_html', "<p>Talk to <strong>Orb</strong>.</p>\n");
+
+    Passport::actingAs($this->member);
+    $this->putJson("/api/v1/changelog-reads/{$fix->id}")->assertOk();
+    $this->getJson('/api/v1/changelog')->assertJsonPath('data.data.0.is_read', false)->assertJsonPath('data.data.1.is_read', true);
 });
 
 it('lists who a campaign reached, recalls it from bells and refuses to stop a finished one', function (): void {
