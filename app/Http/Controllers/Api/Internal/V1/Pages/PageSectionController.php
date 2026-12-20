@@ -25,10 +25,10 @@ use Illuminate\Validation\Rule;
 /** Blocks saved to reuse across a workspace's pages, kept in the same shape a page keeps them. */
 final class PageSectionController extends Controller
 {
-    /** List them, newest change first. */
+    /** List them, newest change first, for those who build pages. */
     public function index(Workspace $workspace): JsonResponse
     {
-        Gate::authorize('perform', [$workspace, Permission::PageView]);
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
 
         return ApiResponse::success(['sections' => PageSection::query()->where('workspace_id', $workspace->id)->latest('updated_at')->get()->map($this->present(...))]);
     }

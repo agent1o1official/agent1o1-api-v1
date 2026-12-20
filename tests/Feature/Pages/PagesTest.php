@@ -109,6 +109,14 @@ it('keeps a page\'s history to those who build pages', function (): void {
     $this->getJson("{$this->api}/pages/{$page->id}/versions/1")->assertForbidden();
 });
 
+it('keeps saved sections to those who build pages', function (): void {
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer]);
+    Passport::actingAs($viewer);
+
+    $this->getJson("{$this->api}/page-sections")->assertForbidden();
+});
+
 it('opens a workspace page in the app as members use it, counting the view, and previews the draft for managers', function (): void {
     $page = makePage($this);
     $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
