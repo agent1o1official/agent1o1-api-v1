@@ -41,7 +41,7 @@ final class ArtifactController extends Controller
             ->when($request->filled('kind'), fn (Builder $query): Builder => $query->where('artifacts.kind', $request->string('kind')->toString()))
             ->when($request->filled('origin'), fn (Builder $query): Builder => $query->where('artifacts.origin', $request->string('origin')->toString()))
             ->when($request->filled('subject_type'), fn (Builder $query): Builder => $query->where('artifacts.subject_type', $request->string('subject_type')->toString())->where('artifacts.subject_id', $request->string('subject_id')->toString()))
-            ->when($request->filled('search'), fn (Builder $query): Builder => $query->whereLike('artifacts.title', '%'.$request->string('search')->toString().'%'))
+            ->when($request->filled('search'), fn (Builder $query): Builder => $query->whereLike('artifacts.title', '%'.addcslashes($request->string('search')->toString(), '\\%_').'%'))
             ->latest('artifacts.created_at')
             ->latest('artifacts.id')
             ->cursorPaginate(min(100, max(1, $request->integer('per_page', 25))))

@@ -121,7 +121,7 @@ class DataStoreNode implements DeclaresEffect, DeclaresOutputSchema, Node
             $plain = strpbrk($prefix, '%_\\') === false ? $prefix : substr($prefix, 0, strcspn($prefix, '%_\\'));
 
             $keys = WorkspaceDataEntry::query()->live()->where('workspace_id', $workspaceId)->where('store', $store)
-                ->when($plain !== '', fn (Builder $query): Builder => $query->where('key', 'like', $plain.'%'))
+                ->when($plain !== '', fn (Builder $query): Builder => $query->whereLike('key', addcslashes($plain, '\\%_').'%'))
                 ->orderBy('key')->limit($plain === $prefix ? 1000 : 10000)->pluck('key')->all();
             $keys = array_slice(array_values(array_filter(Cast::strings($keys), fn (string $key): bool => str_starts_with($key, $prefix))), 0, 1000);
 

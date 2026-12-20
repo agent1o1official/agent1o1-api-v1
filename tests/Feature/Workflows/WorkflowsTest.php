@@ -55,6 +55,7 @@ it('lists, filters, stars, tags, files, duplicates and trashes workflows within 
     $this->putJson("{$this->base}/workflows/{$inbox->id}/graph", feedGraph())->assertOk();
 
     $this->getJson("{$this->base}/workflows?search=leads")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.node_types', ['rss_read']);
+    $this->getJson("{$this->base}/workflows?search=%25")->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("{$this->base}/workflows?favorites=1")->assertJsonPath('data.0.id', $report->id)->assertJsonPath('data.0.is_favorite', true);
     $this->getJson("{$this->base}/workflows?sort=last_run")->assertJsonCount(2, 'data')->assertJsonPath('data.0.id', $report->id);
     $this->getJson("{$this->base}/workflows/summary")->assertOk()->assertJson(['data' => ['total' => 2, 'published' => 0, 'favorites' => 1]]);

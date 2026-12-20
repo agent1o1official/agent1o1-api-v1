@@ -23,7 +23,7 @@ class SuperAdminModelPriceController
     {
         $prices = ModelPrice::query()
             ->when($request->filled('provider'), fn (Builder $query): Builder => $query->where('provider', $request->string('provider')))
-            ->when($request->filled('q'), fn (Builder $query): Builder => $query->whereLike('model_id', '%'.$request->string('q').'%'))
+            ->when($request->filled('q'), fn (Builder $query): Builder => $query->whereLike('model_id', '%'.addcslashes($request->string('q')->toString(), '\\%_').'%'))
             ->when($request->boolean('stale'), fn (Builder $query): Builder => $query->where(fn (Builder $inner) => $inner
                 ->whereNull('checked_at')
                 ->orWhere('checked_at', '<', now()->subDays(ModelHealthReport::STALE_PRICE_DAYS))))

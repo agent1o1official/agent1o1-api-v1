@@ -26,7 +26,7 @@ final readonly class SuperAdminController
     {
         $search = $request->string('q')->toString();
         $accounts = SuperAdmin::query()
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('email', "%{$search}%")->orWhereLike('name', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('email', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('name', '%'.addcslashes($search, '\\%_').'%')))
             ->when($request->filled('role'), fn (Builder $query): Builder => $query->where('role', $request->string('role')->toString()))
             ->when($request->boolean('disabled'), fn (Builder $query): Builder => $query->whereNotNull('disabled_at'))->oldest()
             ->paginate($request->perPage());

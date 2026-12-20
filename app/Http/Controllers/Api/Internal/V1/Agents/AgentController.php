@@ -37,7 +37,7 @@ final class AgentController extends Controller
             ->where('workspace_id', $workspace->id)
             ->when($request->boolean('trashed'), fn (Builder $query): Builder => $query->onlyTrashed())
             ->when($request->filled('folder_id'), fn (Builder $query): Builder => $query->where('folder_id', $request->string('folder_id')->toString()))
-            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->when($request->filled('tag_id'), fn (Builder $query): Builder => $query->whereHas('tags', fn (Builder $tags): Builder => $tags->whereKey($request->string('tag_id')->toString())))
             ->with(['currentVersion', 'tags'])
             ->latest('updated_at')

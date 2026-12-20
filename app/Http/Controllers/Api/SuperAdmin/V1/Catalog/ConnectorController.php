@@ -23,7 +23,7 @@ final readonly class ConnectorController
         $search = $request->string('q')->toString();
 
         return ApiResponse::success(Connector::query()->withCount('credentials')
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('key', "%{$search}%")->orWhereLike('name', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('key', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('name', '%'.addcslashes($search, '\\%_').'%')))
             ->when($request->filled('active'), fn (Builder $query): Builder => $query->where('is_active', $request->boolean('active')))
             ->orderBy('sort_order')->orderBy('name')->get(['id', 'key', 'name', 'description', 'icon', 'color', 'category', 'auth_type', 'is_active', 'is_featured', 'sort_order'])->toArray());
     }

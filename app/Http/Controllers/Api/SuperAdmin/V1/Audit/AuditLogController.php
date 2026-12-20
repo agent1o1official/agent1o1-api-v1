@@ -18,7 +18,7 @@ final readonly class AuditLogController
     public function index(AdminRequest $request): JsonResponse
     {
         $entries = SuperAdminAuditLog::query()->with('admin')
-            ->when($request->filled('action'), fn (Builder $query): Builder => $query->where('action', 'like', $request->string('action')->toString().'%'))
+            ->when($request->filled('action'), fn (Builder $query): Builder => $query->whereLike('action', addcslashes($request->string('action')->toString(), '\\%_').'%'))
             ->when($request->filled('super_admin_id'), fn (Builder $query): Builder => $query->where('super_admin_id', $request->string('super_admin_id')->toString()))
             ->when($request->filled('subject_type'), fn (Builder $query): Builder => $query->where('subject_type', $request->string('subject_type')->toString()))
             ->when($request->filled('subject_id'), fn (Builder $query): Builder => $query->where('subject_id', $request->string('subject_id')->toString()))

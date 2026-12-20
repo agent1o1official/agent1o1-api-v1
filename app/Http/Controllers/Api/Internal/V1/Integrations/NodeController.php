@@ -33,9 +33,9 @@ final class NodeController extends Controller
             ->where('is_active', true)
             ->when($category !== '', fn (Builder $query): Builder => $query->whereRelation('category', 'slug', $category))
             ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query
-                ->whereLike('name', "%{$search}%")
-                ->orWhereLike('type', "%{$search}%")
-                ->orWhereLike('description', "%{$search}%")))
+                ->whereLike('name', '%'.addcslashes($search, '\\%_').'%')
+                ->orWhereLike('type', '%'.addcslashes($search, '\\%_').'%')
+                ->orWhereLike('description', '%'.addcslashes($search, '\\%_').'%')))
             ->get();
 
         return ApiResponse::success([

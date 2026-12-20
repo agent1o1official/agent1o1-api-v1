@@ -33,7 +33,7 @@ final readonly class PlatformTemplateController
             ->when($scope === 'workspace', fn (Builder $query): Builder => $query->whereNotNull('workspace_id'))
             ->when($request->filled('type'), fn (Builder $query): Builder => $query->where('type', $request->string('type')->toString()))
             ->when($request->has('hidden'), fn (Builder $query): Builder => $request->boolean('hidden') ? $query->whereNotNull('hidden_at') : $query->whereNull('hidden_at'))
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%")->orWhereLike('category', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('category', '%'.addcslashes($search, '\\%_').'%')))
             ->orderByRaw('workspace_id is not null')->orderBy('sort_order')->orderBy('name')->limit(200)
             ->get(['id', 'workspace_id', 'type', 'name', 'slug', 'description', 'category', 'icon', 'color', 'is_featured', 'sort_order', 'usage_count', 'hidden_at', 'created_at'])->toArray());
     }

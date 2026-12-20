@@ -60,7 +60,7 @@ final readonly class CustomerSearch
     private function users(string $term): array
     {
         $users = User::query()
-            ->where(fn (Builder $query): Builder => $query->whereLike('email', "%{$term}%")->orWhereLike('name', "%{$term}%")->when(Str::isUuid($term), fn (Builder $inner): Builder => $inner->orWhere('id', $term)))
+            ->where(fn (Builder $query): Builder => $query->whereLike('email', '%'.addcslashes($term, '\\%_').'%')->orWhereLike('name', '%'.addcslashes($term, '\\%_').'%')->when(Str::isUuid($term), fn (Builder $inner): Builder => $inner->orWhere('id', $term)))
             ->orderBy('email')->limit(self::LIMIT)->get();
         $tags = $this->annotations->tagsFor(CustomerSubjects::USER, $users->modelKeys());
 
@@ -75,7 +75,7 @@ final readonly class CustomerSearch
     private function workspaces(string $term): array
     {
         $workspaces = Workspace::query()->with('owner')
-            ->where(fn (Builder $query): Builder => $query->whereLike('name', "%{$term}%")->orWhereLike('slug', "%{$term}%")->when(Str::isUuid($term), fn (Builder $inner): Builder => $inner->orWhere('id', $term)))
+            ->where(fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($term, '\\%_').'%')->orWhereLike('slug', '%'.addcslashes($term, '\\%_').'%')->when(Str::isUuid($term), fn (Builder $inner): Builder => $inner->orWhere('id', $term)))
             ->orderBy('name')->limit(self::LIMIT)->get();
         $tags = $this->annotations->tagsFor(CustomerSubjects::WORKSPACE, $workspaces->modelKeys());
 

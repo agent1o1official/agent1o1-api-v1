@@ -29,7 +29,7 @@ final readonly class UserController
         $search = $request->string('q')->toString();
         $status = $request->string('status')->toString();
         $users = User::query()->withCount('workspaces')
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('email', "%{$search}%")->orWhereLike('name', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('email', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('name', '%'.addcslashes($search, '\\%_').'%')))
             ->when($request->filled('tag'), fn (Builder $query): Builder => $query->whereIn('id', SuperAdminAccountTag::query()->where('subject_type', CustomerSubjects::USER)->where('tag', mb_strtolower($request->string('tag')->toString()))->select('subject_id')))
             ->when($status === 'suspended', fn (Builder $query): Builder => $query->whereNotNull('suspended_at'))
             ->when($status === 'active', fn (Builder $query): Builder => $query->whereNull('suspended_at'))

@@ -32,7 +32,7 @@ final class AgentMemoryController extends Controller
         $search = $request->string('search')->trim()->toString();
 
         $memories = Memory::query()->where('workspace_id', $workspace->id)->where('scope', $this->scope($agent))
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('key', "%{$search}%")->orWhereLike('value', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('key', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('value', '%'.addcslashes($search, '\\%_').'%')))
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Memory $memory): array => ['id' => $memory->id, 'key' => $memory->getAttribute('key'), 'value' => $memory->getAttribute('value'), 'type' => $memory->getAttribute('type'), 'updated_at' => $memory->updated_at]);
 

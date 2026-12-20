@@ -40,7 +40,7 @@ final class PageController extends Controller
         $pages = Page::query()
             ->where('workspace_id', $workspace->id)
             ->when($request->filled('workflow_id'), fn (Builder $query): Builder => $query->where('workflow_id', $request->string('workflow_id')->toString()))
-            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->latest('updated_at')
             ->cursorPaginate(self::PER_PAGE);
 

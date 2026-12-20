@@ -34,7 +34,7 @@ final class AiOptions implements OptionsSource
         $models = ModelCatalog::query()
             ->where('is_active', true)
             ->where('is_internal', false)
-            ->when($query->search, fn (Builder $models, string $search): Builder => $models->whereLike('display_name', "%{$search}%"))
+            ->when($query->search, fn (Builder $models, string $search): Builder => $models->whereLike('display_name', '%'.addcslashes($search, '\\%_').'%'))
             ->orderBy('sort_order')
             ->orderBy('display_name')
             ->get(['slug', 'display_name', 'brand']);

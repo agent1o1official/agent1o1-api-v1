@@ -42,7 +42,7 @@ final class OrbitController extends Controller
             ->where('artifacts.metadata->made_by', 'orb')
             ->when($request->filled('kind'), fn (Builder $query): Builder => $query->where('artifacts.kind', $request->string('kind')->toString()))
             ->when($request->filled('task_id'), fn (Builder $query): Builder => $query->where('artifacts.subject_type', TaskSchedules::TARGET)->where('artifacts.subject_id', $request->string('task_id')->toString()))
-            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('artifacts.title', "%{$search}%"))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('artifacts.title', '%'.addcslashes($search, '\\%_').'%'))
             ->latest('artifacts.created_at')
             ->paginate(self::PER_PAGE);
 

@@ -28,7 +28,7 @@ final readonly class WorkspaceController
         $search = $request->string('q')->toString();
         $status = $request->string('status')->toString();
         $workspaces = Workspace::query()->with('owner')->withCount('members')
-            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('name', "%{$search}%")->orWhereLike('slug', "%{$search}%")))
+            ->when($search !== '', fn (Builder $query): Builder => $query->where(fn (Builder $inner): Builder => $inner->whereLike('name', '%'.addcslashes($search, '\\%_').'%')->orWhereLike('slug', '%'.addcslashes($search, '\\%_').'%')))
             ->when($request->filled('tag'), fn (Builder $query): Builder => $query->whereIn('id', SuperAdminAccountTag::query()->where('subject_type', CustomerSubjects::WORKSPACE)->where('tag', mb_strtolower($request->string('tag')->toString()))->select('subject_id')))
             ->when($status === 'suspended', fn (Builder $query): Builder => $query->whereNotNull('suspended_at'))
             ->when($status === 'active', fn (Builder $query): Builder => $query->whereNull('suspended_at'))

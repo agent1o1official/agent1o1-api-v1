@@ -28,7 +28,7 @@ final class WorkflowOptions implements OptionsSource
     public function load(string $source, NodeOptionsQuery $query): NodeOptionsPage
     {
         $workflows = Workflow::query()->where('workspace_id', $query->workspace->id)->visible()->whereNotNull('current_version_id')
-            ->when($query->search, fn (Builder $workflows, string $search): Builder => $workflows->whereLike('name', "%{$search}%"))
+            ->when($query->search, fn (Builder $workflows, string $search): Builder => $workflows->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->orderBy('name')->limit(200)->get(['id', 'name', 'description']);
 
         return new NodeOptionsPage($workflows->map(fn (Workflow $workflow): NodeOption => new NodeOption($workflow->id, $workflow->name, $workflow->description)));

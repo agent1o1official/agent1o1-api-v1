@@ -40,7 +40,7 @@ final class ListWorkflowsTool extends BuilderTool
                 ->visible()
                 ->whereNotNull('current_version_id')
                 ->when($this->session->workflow_id !== null, fn (Builder $query): Builder => $query->whereKeyNot($this->session->workflow_id))
-                ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+                ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
                 ->orderBy('name')
                 ->limit(self::LIMIT)
                 ->with('currentVersion')

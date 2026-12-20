@@ -300,6 +300,7 @@ it('lists, corrects and forgets what an agent remembers, and only its own memori
     $theirs = Memory::query()->create(['workspace_id' => $this->workspace->id, 'scope' => "agent:{$other->id}", 'key' => 'tone', 'value' => 'formal', 'type' => 'fact']);
 
     $this->getJson("{$this->base}/{$agent->id}/memories?search=refund")->assertOk()->assertJsonCount(1, 'data.memories')->assertJsonPath('data.memories.0.value', '30 days');
+    $this->getJson("{$this->base}/{$agent->id}/memories?search=_")->assertOk()->assertJsonCount(0, 'data.memories');
     $this->patchJson("{$this->base}/{$agent->id}/memories/{$mine->id}", ['value' => '14 days'])->assertOk()->assertJsonPath('data.memory.value', '14 days');
     $this->deleteJson("{$this->base}/{$agent->id}/memories/{$theirs->id}")->assertNotFound();
     $this->deleteJson("{$this->base}/{$agent->id}/memories/{$mine->id}")->assertNoContent();

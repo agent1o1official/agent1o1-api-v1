@@ -28,7 +28,7 @@ final class AgentOptions implements OptionsSource
     public function load(string $source, NodeOptionsQuery $query): NodeOptionsPage
     {
         $agents = Agent::query()->where('workspace_id', $query->workspace->id)
-            ->when($query->search, fn (Builder $agents, string $search): Builder => $agents->whereLike('name', "%{$search}%"))
+            ->when($query->search, fn (Builder $agents, string $search): Builder => $agents->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->orderBy('name')->limit(200)->get(['id', 'name', 'description']);
 
         return new NodeOptionsPage($agents->map(fn (Agent $agent): NodeOption => new NodeOption($agent->id, $agent->name, $agent->description)));

@@ -30,7 +30,7 @@ class SuperAdminModelController
         $models = ModelCatalog::query()
             ->with(['routes', 'minPlan'])
             ->when($request->filled('q'), function (Builder $query) use ($request): void {
-                $term = '%'.$request->string('q').'%';
+                $term = '%'.addcslashes($request->string('q')->toString(), '\\%_').'%';
 
                 $query->where(fn (Builder $inner): Builder => $inner->whereLike('slug', $term)->orWhereLike('display_name', $term)->orWhereLike('brand', $term));
             })

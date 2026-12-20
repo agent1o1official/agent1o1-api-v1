@@ -62,7 +62,7 @@ final class MemoryStore
         return $this->query($session, $scope)
             ->where(function (Builder $query) use ($words): void {
                 foreach ($words as $word) {
-                    $query->orWhereRaw('lower(key) like ?', ["%{$word}%"])->orWhereRaw('lower(value) like ?', ["%{$word}%"]);
+                    $query->orWhereRaw('lower(key) like ?', ['%'.addcslashes($word, '\\%_').'%'])->orWhereRaw('lower(value) like ?', ['%'.addcslashes($word, '\\%_').'%']);
                 }
             })
             ->latest('updated_at')

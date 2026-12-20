@@ -41,7 +41,7 @@ final readonly class ListPlaybooksTool implements Tool
             ->where('workspace_id', $this->session->workspace_id)
             ->visible()
             ->whereNotNull('current_version_id')
-            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->orderBy('name')
             ->limit(self::LIMIT)
             ->get()

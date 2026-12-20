@@ -42,7 +42,7 @@ final readonly class ListPagesTool implements Tool
         $lines = Page::query()
             ->with('workflow')
             ->where('workspace_id', $this->session->workspace_id)
-            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', "%{$search}%"))
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->orderBy('name')
             ->limit(self::LIMIT)
             ->get()
