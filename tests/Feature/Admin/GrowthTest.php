@@ -15,6 +15,7 @@ use App\Models\Notifications\ChangelogEntry;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Notifications\InboxChannel;
+use Database\Seeders\ChangelogEntrySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
@@ -187,6 +188,14 @@ it('publishes a changelog entry for visitors and counts what a member has not re
     $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 1);
     $this->postJson('/api/v1/changelog-reads')->assertOk();
     $this->getJson('/api/v1/changelog-reads')->assertOk()->assertJsonPath('data.unread', 0);
+});
+
+it('seeds sample changelog entries readers can see, once however often it runs', function (): void {
+    $this->seed(ChangelogEntrySeeder::class);
+    $this->seed(ChangelogEntrySeeder::class);
+
+    expect(ChangelogEntry::query()->count())->toBe(3);
+    $this->getJson('/api/v1/changelog')->assertOk()->assertJsonCount(3, 'data.data')->assertJsonPath('data.data.0.slug', 'welcome-to-the-changelog');
 });
 
 it('marks one changelog entry read at a time, and takes the breaking, deprecation and security categories', function (): void {
