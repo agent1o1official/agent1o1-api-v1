@@ -57,7 +57,8 @@ it('answers the system health views', function (): void {
         $this->getJson("/api/super-admin/v1/system/{$path}", $this->headers)->assertOk();
     }
 
-    $this->postJson('/api/super-admin/v1/system/failed-jobs/flush', stepUp($this->admin), $this->headers)->assertOk()->assertJsonPath('data.deleted', 0);
+    $this->postJson('/api/super-admin/v1/system/failed-jobs/flush', stepUp($this->admin), $this->headers)->assertJsonValidationErrors('everything');
+    $this->postJson('/api/super-admin/v1/system/failed-jobs/flush', [...stepUp($this->admin), 'everything' => true], $this->headers)->assertOk()->assertJsonPath('data.deleted', 0);
 });
 
 it('opens a channel at its set time, and pauses and brings back one whose messages fail', function (): void {
