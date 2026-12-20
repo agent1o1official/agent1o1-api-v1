@@ -90,7 +90,7 @@ final class Field
 
         return self::withoutNulls(self::make([
             'type' => 'string',
-            'enum' => array_keys($labels),
+            'enum' => array_map(strval(...), array_keys($labels)),
             'x-enum-labels' => $labels,
             'x-widget' => 'select',
             'default' => $default,

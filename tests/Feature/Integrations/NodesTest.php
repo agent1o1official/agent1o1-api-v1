@@ -9,6 +9,7 @@ use App\Models\Integrations\CustomNode;
 use App\Models\Integrations\NodeCategory;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Workflows\Validation\ConfigSchemaValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeAppNode;
@@ -65,4 +66,11 @@ it('adds custom nodes with unique types, kept to their workspace', function (): 
 
     $elsewhere = CustomNode::query()->create([...$node, 'workspace_id' => Workspace::factory()->create()->id, 'type' => 'other']);
     $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/nodes/{$elsewhere->id}")->assertNotFound();
+});
+
+it('accepts a choice from a list whose values are numbers, as the editor sends it', function (): void {
+    $schema = resolve(NodeRegistry::class)->resolve('discord_create_thread')->configSchema();
+
+    expect($schema['properties']['auto_archive_minutes']['enum'])->toBe(['60', '1440', '4320', '10080'])
+        ->and(resolve(ConfigSchemaValidator::class)->issues($schema, ['channel_id' => '123456789012345678', 'name' => 'Release', 'auto_archive_minutes' => '1440']))->toBe([]);
 });
