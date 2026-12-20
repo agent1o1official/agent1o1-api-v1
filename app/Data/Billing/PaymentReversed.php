@@ -6,7 +6,7 @@ namespace App\Data\Billing;
 
 use App\Enums\Billing\PaymentGateway;
 
-/** A gateway's word that a payment was refunded or disputed, so what it bought is taken back. */
+/** A gateway's word that a payment was refunded, wholly or in part, or disputed, so what it bought is taken back. */
 final readonly class PaymentReversed
 {
     public function __construct(
@@ -14,5 +14,6 @@ final readonly class PaymentReversed
         public string $paymentReference,
         public string $reason,
         public ?string $customerId = null,
+        public bool $partial = false,
     ) {}
 }

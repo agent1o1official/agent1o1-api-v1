@@ -38,15 +38,20 @@ use Override;
  * @property ReferralActivation $activation_work the work that counts towards activation
  * @property int $activation_min_count how many pieces of that work activate a referral
  * @property ?int $activation_window_days how long after joining the work must happen; any time when null
+ * @property ?int $attribution_window_days how long after visiting a link a sign-up still counts; any time when null
+ * @property ?list<string> $referrer_plan_ids the plans a referrer must be on to earn; any plan when empty
+ * @property ?int $max_stacked_plan_days the most reward plan time a referrer can have ahead of them; no cap when null
+ * @property bool $revoke_on_partial_refund whether a partly refunded payment also takes back what it earned
+ * @property bool $require_verified_email whether the person who joined must confirm their email before the referral counts
  */
-#[Fillable(['name', 'description', 'is_active', 'is_default', 'starts_at', 'ends_at', 'claim_hours', 'hold_days', 'manual_approval', 'monthly_credit_cap', 'monthly_referral_limit', 'min_account_age_days', 'block_same_domain', 'network_daily_limit', 'allow_custom_codes', 'activation_work', 'activation_min_count', 'activation_window_days', 'block_disposable_email', 'block_shared_workspace', 'block_shared_card', 'network_window_hours', 'velocity_alert_per_hour'])]
+#[Fillable(['name', 'description', 'is_active', 'is_default', 'starts_at', 'ends_at', 'claim_hours', 'hold_days', 'manual_approval', 'monthly_credit_cap', 'monthly_referral_limit', 'min_account_age_days', 'block_same_domain', 'network_daily_limit', 'allow_custom_codes', 'activation_work', 'activation_min_count', 'activation_window_days', 'block_disposable_email', 'block_shared_workspace', 'block_shared_card', 'network_window_hours', 'velocity_alert_per_hour', 'attribution_window_days', 'referrer_plan_ids', 'max_stacked_plan_days', 'revoke_on_partial_refund', 'require_verified_email'])]
 class ReferralProgram extends Model
 {
     use HasUuids;
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['is_active' => false, 'is_default' => false, 'claim_hours' => 24, 'hold_days' => 14, 'manual_approval' => false, 'min_account_age_days' => 0, 'block_same_domain' => true, 'network_daily_limit' => 5, 'allow_custom_codes' => true, 'activation_work' => 'any', 'activation_min_count' => 1, 'activation_window_days' => null, 'block_disposable_email' => true, 'block_shared_workspace' => true, 'block_shared_card' => true, 'network_window_hours' => 24, 'velocity_alert_per_hour' => null];
+    protected $attributes = ['is_active' => false, 'is_default' => false, 'claim_hours' => 24, 'hold_days' => 14, 'manual_approval' => false, 'min_account_age_days' => 0, 'block_same_domain' => true, 'network_daily_limit' => 5, 'allow_custom_codes' => true, 'activation_work' => 'any', 'activation_min_count' => 1, 'activation_window_days' => null, 'block_disposable_email' => true, 'block_shared_workspace' => true, 'block_shared_card' => true, 'network_window_hours' => 24, 'velocity_alert_per_hour' => null, 'attribution_window_days' => 30, 'max_stacked_plan_days' => null, 'revoke_on_partial_refund' => false, 'require_verified_email' => true];
 
     /** Keep one default at most: making one the default stops the others being it. */
     protected static function booted(): void
@@ -84,6 +89,6 @@ class ReferralProgram extends Model
      */
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_default' => 'boolean', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'claim_hours' => 'integer', 'hold_days' => 'integer', 'manual_approval' => 'boolean', 'monthly_credit_cap' => 'integer', 'monthly_referral_limit' => 'integer', 'min_account_age_days' => 'integer', 'block_same_domain' => 'boolean', 'network_daily_limit' => 'integer', 'allow_custom_codes' => 'boolean', 'activation_work' => ReferralActivation::class, 'activation_min_count' => 'integer', 'activation_window_days' => 'integer', 'block_disposable_email' => 'boolean', 'block_shared_workspace' => 'boolean', 'block_shared_card' => 'boolean', 'network_window_hours' => 'integer', 'velocity_alert_per_hour' => 'integer'];
+        return ['is_active' => 'boolean', 'is_default' => 'boolean', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'claim_hours' => 'integer', 'hold_days' => 'integer', 'manual_approval' => 'boolean', 'monthly_credit_cap' => 'integer', 'monthly_referral_limit' => 'integer', 'min_account_age_days' => 'integer', 'block_same_domain' => 'boolean', 'network_daily_limit' => 'integer', 'allow_custom_codes' => 'boolean', 'activation_work' => ReferralActivation::class, 'activation_min_count' => 'integer', 'activation_window_days' => 'integer', 'block_disposable_email' => 'boolean', 'block_shared_workspace' => 'boolean', 'block_shared_card' => 'boolean', 'network_window_hours' => 'integer', 'velocity_alert_per_hour' => 'integer', 'attribution_window_days' => 'integer', 'referrer_plan_ids' => 'array', 'max_stacked_plan_days' => 'integer', 'revoke_on_partial_refund' => 'boolean', 'require_verified_email' => 'boolean'];
     }
 }

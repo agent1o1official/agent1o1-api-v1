@@ -73,7 +73,7 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
             'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
             'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
             'order.paid' => $this->orderPaid($payload),
-            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id')),
+            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id', data_get($payload, 'payload.payment.entity.id')), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id'), $this->refundedInPart($payload)),
             'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed', data_get($payload, 'payload.payment.entity.customer_id')),
             default => [],
         };
@@ -139,12 +139,25 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Read a refunded or disputed payment.
+     * Determine whether a refund gave back only part of the payment.
+     *
+     * @param  array<array-key, mixed>  $payload
+     */
+    private function refundedInPart(array $payload): bool
+    {
+        $refunded = data_get($payload, 'payload.payment.entity.amount_refunded');
+        $amount = data_get($payload, 'payload.payment.entity.amount');
+
+        return is_numeric($refunded) && is_numeric($amount) && $refunded < $amount;
+    }
+
+    /**
+     * Read a refunded or disputed payment, and whether only part of it went back.
      *
      * @return list<PaymentReversed>
      */
-    private function reversal(mixed $paymentId, string $reason, mixed $customerId): array
+    private function reversal(mixed $paymentId, string $reason, mixed $customerId, bool $partial = false): array
     {
-        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason, is_string($customerId) ? $customerId : null)] : [];
+        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason, is_string($customerId) ? $customerId : null, $partial)] : [];
     }
 }

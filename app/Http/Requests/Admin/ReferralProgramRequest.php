@@ -44,6 +44,12 @@ final class ReferralProgramRequest extends AdminRequest
             'activation_work' => ['sometimes', Rule::enum(ReferralActivation::class)],
             'activation_min_count' => ['sometimes', 'integer', 'min:1', 'max:1000'],
             'activation_window_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
+            'attribution_window_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
+            'referrer_plan_ids' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'referrer_plan_ids.*' => ['uuid', 'distinct', Rule::exists('plans', 'id')],
+            'max_stacked_plan_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
+            'revoke_on_partial_refund' => ['sometimes', 'boolean:strict'],
+            'require_verified_email' => ['sometimes', 'boolean:strict'],
         ];
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Auth\User;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
+use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Billing\Abuse\IdentitySignals;
 use Illuminate\Support\Str;
@@ -56,10 +57,22 @@ final readonly class ReferralFraud
             return 'The account that shared the link is too new.';
         }
 
+        if (! $this->onEligiblePlan($program, $referrer)) {
+            return 'The plan of the account that shared the link can\'t earn referral rewards.';
+        }
+
         if ($program->monthly_referral_limit !== null && Referral::query()->where('referrer_id', $referrer->id)->where('status', '!=', ReferralStatus::Rejected)->where('created_at', '>=', now()->startOfMonth())->count() >= $program->monthly_referral_limit) {
             return 'This link has reached its limit for the month.';
         }
 
         return null;
+    }
+
+    /** Determine whether the referrer owns a workspace on one of the plans the programme rewards; any plan does when it names none. */
+    private function onEligiblePlan(ReferralProgram $program, User $referrer): bool
+    {
+        $plans = array_values(array_filter($program->referrer_plan_ids ?? []));
+
+        return $plans === [] || Workspace::query()->where('owner_id', $referrer->id)->get()->contains(fn (Workspace $workspace): bool => in_array($workspace->currentPlan()?->id, $plans, true));
     }
 }

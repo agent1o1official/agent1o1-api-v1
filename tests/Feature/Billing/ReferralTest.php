@@ -11,6 +11,7 @@ use App\Enums\Billing\ReferralStatus;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Billing\SubscriptionPaidAgain;
+use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
@@ -30,6 +31,7 @@ use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\ReferralRewards;
 use App\Services\Billing\Referrals\Referrals;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -421,3 +423,67 @@ it('takes back the reward for a subscription payment the customer disputed, find
         ->and(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Revoked);
     ApiRequestor::setHttpClient(null);
 });
+
+it('counts a sign-up only within the attribution window after the visit', function (): void {
+    $this->program->update(['attribution_window_days' => 7]);
+    $old = User::factory()->create()->refresh();
+    $recent = User::factory()->create()->refresh();
+
+    expect(fn () => resolve(Referrals::class)->claim($old, $this->code->code, [], now()->subDays(8)))->toThrow(ReferralRefused::class, 'too long ago');
+    expect(resolve(Referrals::class)->claim($recent, $this->code->code, [], now()->subDays(6))->referrer_id)->toBe($this->referrer->id);
+});
+
+it('rewards only referrers on the plans the programme names', function (): void {
+    $pro = Plan::factory()->create();
+    $this->program->update(['referrer_plan_ids' => [$pro->id]]);
+
+    expect(joinWith($this->code->code)->status)->toBe(ReferralStatus::Rejected);
+
+    Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => $pro->id]);
+    expect(joinWith($this->code->code)->status)->not->toBe(ReferralStatus::Rejected);
+});
+
+it('stops a referrer stacking more plan time than the programme allows', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    $this->program->update(['hold_days' => 0, 'max_stacked_plan_days' => 45]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30]);
+
+    foreach (range(1, 3) as $ignored) {
+        joinWith($this->code->code);
+        resolve(Referrals::class)->advanceAll();
+    }
+
+    expect((int) round(now()->diffInDays(PlanGrant::query()->sole()->expires_at)))->toBe(45)
+        ->and(ReferralReward::query()->where('status', ReferralRewardStatus::Revoked)->count())->toBe(1);
+});
+
+it('lets a programme count people before they confirm their email, and moves a referral on the moment they do', function (): void {
+    $unverified = joinWith($this->code->code, ['email_verified_at' => null]);
+    expect($unverified->status)->toBe(ReferralStatus::Pending);
+
+    $unverified->referred->markEmailAsVerified();
+    event(new Verified($unverified->referred));
+    expect($unverified->refresh()->status)->toBe(ReferralStatus::Verified);
+
+    $this->program->update(['require_verified_email' => false]);
+    expect(joinWith($this->code->code, ['email_verified_at' => null])->status)->toBe(ReferralStatus::Verified);
+});
+
+it('takes a reward back at once on a full refund, and on a partial one only when the programme says so', function (bool $revokeOnPartial, string $expected): void {
+    config()->set('payments.gateways.stripe.webhook.secret', 'whsec_test');
+    $this->program->update(['hold_days' => 0, 'revoke_on_partial_refund' => $revokeOnPartial]);
+    rewardRule($this->program, []);
+    $referral = joinWith($this->code->code);
+    $subscription = payFor($referral);
+    BillingCustomer::query()->create(['workspace_id' => $subscription->workspace_id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_referred']);
+    resolve(Referrals::class)->advanceAll();
+
+    $body = (string) json_encode(['id' => 'evt_refund', 'type' => 'charge.refunded', 'data' => ['object' => ['id' => 'ch_1', 'object' => 'charge', 'customer' => 'cus_referred', 'payment_intent' => 'pi_sub', 'refunded' => false, 'amount' => 5000, 'amount_refunded' => 1000]]]);
+    $at = time();
+    $this->call('POST', '/api/stripe/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => "t={$at},v1=".hash_hmac('sha256', "{$at}.{$body}", 'whsec_test')], $body)->assertOk();
+
+    expect(ReferralReward::query()->sole()->status->value)->toBe($expected);
+})->with([
+    'partial refunds count' => [true, 'revoked'],
+    'partial refunds ignored' => [false, 'granted'],
+]);

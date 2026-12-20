@@ -46,17 +46,17 @@ final readonly class ReferralMilestones
             || PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->exists();
     }
 
-    /** Determine whether what they paid was refunded and they pay for nothing else; a subscription that merely ended still counts. */
+    /** Determine whether a payment of theirs was refunded, or what they bought was and they pay for nothing else; a subscription that merely ended still counts. */
     public function wasRefunded(Referral $referral): bool
     {
+        if ($referral->refunded_at !== null) {
+            return true;
+        }
+
         $user = $referral->referred;
 
         if ($this->hasPaid($user)) {
             return false;
-        }
-
-        if ($referral->refunded_at !== null) {
-            return true;
         }
 
         if (Subscription::query()->whereIn('workspace_id', $this->owned($user))->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])->exists()) {

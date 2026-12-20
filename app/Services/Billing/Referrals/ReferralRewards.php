@@ -174,7 +174,15 @@ final readonly class ReferralRewards
             } elseif ($locked->reward === ReferralRewardType::TrialDays) {
                 $locked->workspace_id = $workspace->id;
             } elseif ($plan instanceof Plan && ($needsPlan || $onPlan === ReferralOnPlan::Extend)) {
-                $locked->plan_grant_id = $this->givePlanTime($workspace, $plan, $locked->days ?? 0)->id;
+                $locked->days = $this->withinStackCap($locked, $workspace, $plan);
+
+                if ($locked->days === 0) {
+                    $locked->fill(['status' => ReferralRewardStatus::Revoked, 'revoked_at' => now(), 'reason' => 'Already has the most reward plan time a referrer can stack.'])->save();
+
+                    return false;
+                }
+
+                $locked->plan_grant_id = $this->givePlanTime($workspace, $plan, $locked->days)->id;
             } elseif (($locked->credits ?? 0) > 0) {
                 $locked->credit_grant_id = $this->wallet->grant($workspace, CreditGrantSource::Referral, (int) $locked->credits, ['idempotency_key' => "referral-reward:{$locked->id}", 'reference' => $locked, 'reason' => 'Referral reward'])->id;
             } else {
@@ -244,6 +252,23 @@ final readonly class ReferralRewards
         $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth())->sum('credits');
 
         return max(0, min($rule->credits, $cap - $earned));
+    }
+
+    /** Trim a referrer's plan time so the reward time still ahead of them stays within the programme's cap; the person who joined is never capped. */
+    private function withinStackCap(ReferralReward $reward, Workspace $workspace, Plan $plan): int
+    {
+        $days = $reward->days ?? 0;
+        $referral = $reward->referral;
+        $cap = $referral instanceof Referral && $reward->user_id === $referral->referrer_id ? $referral->program->max_stacked_plan_days : null;
+
+        if ($cap === null) {
+            return $days;
+        }
+
+        $ahead = $this->runningGrant($workspace, $plan)?->expires_at;
+        $left = $ahead?->isFuture() === true ? (int) ceil(now()->diffInDays($ahead)) : 0;
+
+        return max(0, min($days, $cap - $left));
     }
 
     /** Put a workspace on a plan for some days, on top of reward time it still has there. */

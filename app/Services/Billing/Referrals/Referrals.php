@@ -17,6 +17,8 @@ use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Notifications\Billing\ReferralJoined;
 use App\Services\Billing\Abuse\IdentitySignals;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,19 +42,23 @@ final readonly class Referrals
     ) {}
 
     /**
-     * Join a new member to the person whose link they used.
+     * Join a new member to the person whose link they used, when they visited it recently enough.
      *
      * @param  array<string, mixed>  $source
      *
      * @throws ReferralRefused
      */
-    public function claim(User $joined, string $code, array $source = []): Referral
+    public function claim(User $joined, string $code, array $source = [], ?CarbonInterface $visitedAt = null): Referral
     {
         $program = ReferralProgram::live() ?? throw new ReferralRefused('There is no referral programme right now.');
         $link = $this->codes->find($code) ?? throw new ReferralRefused('That referral link isn\'t valid.');
 
         if ($joined->created_at?->lt(now()->subHours($program->claim_hours)) === true) {
             throw new ReferralRefused('Referral links only work for new accounts.');
+        }
+
+        if ($visitedAt instanceof CarbonInterface && $program->attribution_window_days !== null && $visitedAt->lt(now()->subDays($program->attribution_window_days))) {
+            throw new ReferralRefused('The visit to that referral link was too long ago.');
         }
 
         $reason = $this->fraud->reason($program, $link->user, $joined);
@@ -110,7 +116,7 @@ final readonly class Referrals
     /** Move one referral as far as it has come. */
     public function advance(Referral $referral): void
     {
-        if ($referral->status === ReferralStatus::Pending && $referral->referred->hasVerifiedEmail()) {
+        if ($referral->status === ReferralStatus::Pending && (! $referral->program->require_verified_email || $referral->referred->hasVerifiedEmail())) {
             $this->reach($referral, ReferralStatus::Pending, ReferralStatus::Verified, 'verified_at', ReferralTrigger::Verified);
         }
 
@@ -167,10 +173,20 @@ final readonly class Referrals
         });
     }
 
-    /** Take back rewards given for payments that were refunded since. */
-    private function withdrawRefunded(): void
+    /** Take back at once what a refunded person's referral earned for their payments, instead of at the next pass. */
+    public function withdrawRefundedFor(User $referred): void
     {
-        $recent = ReferralReward::query()->with('referral.referred')->whereIn('trigger', [ReferralTrigger::FirstPayment, ReferralTrigger::RepeatPayment, ReferralTrigger::Milestone])->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', now()->subDays(90));
+        $this->withdrawRefunded(Referral::query()->where('referred_id', $referred->id)->select('id'));
+    }
+
+    /**
+     * Take back rewards given for payments that were refunded since.
+     *
+     * @param  ?Builder<Referral>  $only
+     */
+    private function withdrawRefunded(?Builder $only = null): void
+    {
+        $recent = ReferralReward::query()->when($only instanceof Builder, fn (Builder $query): Builder => $query->whereIn('referral_id', $only))->with('referral.referred')->whereIn('trigger', [ReferralTrigger::FirstPayment, ReferralTrigger::RepeatPayment, ReferralTrigger::Milestone])->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', now()->subDays(90));
 
         foreach ($recent->lazyById(100) as $reward) {
             if ($reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {

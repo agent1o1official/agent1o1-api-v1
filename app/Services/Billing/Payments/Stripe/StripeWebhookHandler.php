@@ -103,7 +103,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             ],
             'checkout.session.completed' => data_get($object, 'payment_status') === 'unpaid' ? [] : $this->checkoutPaid($object),
             'checkout.session.async_payment_succeeded' => $this->checkoutPaid($object),
-            'charge.refunded' => $this->reversal($object, 'Payment refunded'),
+            'charge.refunded' => $this->reversal($object, 'Payment refunded', partial: ($object['refunded'] ?? true) !== true),
             'charge.dispute.created' => $this->reversal([...$object, 'customer' => $this->disputedCustomer($object)], 'Payment disputed'),
             'customer.deleted' => $this->customerDeleted($object),
             'invoice.payment_failed' => [$this->paymentFailed($object)],
@@ -138,17 +138,17 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Read a refunded or disputed charge, by its payment intent.
+     * Read a refunded or disputed charge, by its payment intent; Stripe sends a refund of part of it the same way, without marking the charge refunded.
      *
      * @param  array<array-key, mixed>  $charge
      *
      * @return list<PaymentReversed>
      */
-    private function reversal(array $charge, string $reason): array
+    private function reversal(array $charge, string $reason, bool $partial = false): array
     {
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
-        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null))];
+        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null), $partial)];
     }
 
     /**

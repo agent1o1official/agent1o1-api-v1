@@ -63,7 +63,7 @@ final readonly class RegisterUser
             ->where('visitor_id', $registration->referralVisitorId)->whereNull('claimed_by')->latest()->first();
 
         try {
-            $this->referrals->claim($user, $registration->referralCode, $visit?->source() ?? []);
+            $this->referrals->claim($user, $registration->referralCode, $visit?->source() ?? [], $visit?->created_at);
             $visit?->update(['claimed_by' => $user->id]);
         } catch (ReferralRefused) {
             return;
