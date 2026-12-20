@@ -22,6 +22,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\Telegram\TelegramFormat;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -211,10 +212,9 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
         $context = $conversation->context ?? [];
         $keyboard = array_map(fn (Button $button): array => [['text' => mb_substr($button->label, 0, 60), 'callback_data' => substr($button->id, 0, 64)]], array_slice($message->buttons, 0, $this->capabilities()->maxButtons));
 
-        $response = $this->call($conversation->account->credential('token') ?? '', 'sendMessage', array_filter([
+        $response = $this->formatted($conversation->account->credential('token') ?? '', 'sendMessage', mb_substr($message->text, 0, self::MAX_TEXT), array_filter([
             'chat_id' => Cast::string($context['chat_id'] ?? null),
             'message_thread_id' => isset($context['topic_id']) ? (int) Cast::string($context['topic_id']) : null,
-            'text' => mb_substr($message->text, 0, self::MAX_TEXT),
             'link_preview_options' => ['is_disabled' => true],
             'reply_markup' => $keyboard === [] ? null : ['inline_keyboard' => $keyboard],
         ], fn (mixed $value): bool => $value !== null));
@@ -269,7 +269,7 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     /** Change a message's text. */
     public function edit(ChannelConversation $conversation, string $messageId, string $text): void
     {
-        $this->call($conversation->account->credential('token') ?? '', 'editMessageText', ['chat_id' => Cast::string($conversation->context['chat_id'] ?? null), 'message_id' => (int) $messageId, 'text' => mb_substr($text, 0, self::MAX_TEXT), 'link_preview_options' => ['is_disabled' => true]]);
+        $this->formatted($conversation->account->credential('token') ?? '', 'editMessageText', mb_substr($text, 0, self::MAX_TEXT), ['chat_id' => Cast::string($conversation->context['chat_id'] ?? null), 'message_id' => (int) $messageId, 'link_preview_options' => ['is_disabled' => true]]);
     }
 
     /** Get what Telegram can show. */
@@ -307,6 +307,24 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             buttonId: Cast::string($callback['data'] ?? null),
             context: array_filter(['chat_id' => $chatId, 'topic_id' => $topic], fn (mixed $value): bool => $value !== null),
         )];
+    }
+
+    /**
+     * Send the text's Markdown as Telegram HTML, or as written when Telegram can't read the HTML.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    private function formatted(string $token, string $method, string $text, array $parameters): Response
+    {
+        try {
+            return $this->call($token, $method, [...$parameters, 'text' => TelegramFormat::html($text), 'parse_mode' => 'HTML']);
+        } catch (RuntimeException $exception) {
+            if (! str_contains(mb_strtolower($exception->getMessage()), "can't parse entities")) {
+                throw $exception;
+            }
+
+            return $this->call($token, $method, [...$parameters, 'text' => $text]);
+        }
     }
 
     /**
