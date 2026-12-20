@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Events\Runs;
 
 use App\Concerns\BroadcastsReliably;
+use App\Concerns\SkipsSupersededStates;
 use App\Models\Runs\Run;
 use App\Services\Realtime\PayloadSize;
 use Illuminate\Broadcasting\InteractsWithSockets;
@@ -19,6 +20,7 @@ final class RunStateChanged implements ShouldBroadcast
     use BroadcastsReliably;
     use Dispatchable;
     use InteractsWithSockets;
+    use SkipsSupersededStates;
 
     public const int ERROR_LIMIT = 1000;
 
@@ -28,6 +30,9 @@ final class RunStateChanged implements ShouldBroadcast
     public string $workspaceId;
 
     public string $runId;
+
+    /** Whether the state is one it stays in. */
+    public bool $final;
 
     /** When the change happened, in milliseconds, so a late retry can be told from a newer event. */
     public int $emittedAt;
@@ -47,6 +52,8 @@ final class RunStateChanged implements ShouldBroadcast
             'started_at' => $run->started_at?->toIso8601String(),
             'finished_at' => $run->finished_at?->toIso8601String(),
         ];
+        $this->final = $run->status->isTerminal();
+        $this->markNewest($this->supersedeKey());
     }
 
     /**
@@ -56,7 +63,7 @@ final class RunStateChanged implements ShouldBroadcast
      */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel("workspaces.{$this->workspaceId}.runs"), new PrivateChannel("workspaces.{$this->workspaceId}.runs.{$this->runId}")];
+        return $this->isSuperseded() ? [] : [new PrivateChannel("workspaces.{$this->workspaceId}.runs"), new PrivateChannel("workspaces.{$this->workspaceId}.runs.{$this->runId}")];
     }
 
     /** Get the event's broadcast name. */
@@ -73,5 +80,17 @@ final class RunStateChanged implements ShouldBroadcast
     public function broadcastWith(): array
     {
         return PayloadSize::fit([...$this->run, 'emitted_at' => $this->emittedAt]);
+    }
+
+    /** Get the key naming the run whose state this is. */
+    protected function supersedeKey(): string
+    {
+        return "run:{$this->runId}";
+    }
+
+    /** Determine if the state is final, so always sent. */
+    protected function isFinal(): bool
+    {
+        return $this->final;
     }
 }

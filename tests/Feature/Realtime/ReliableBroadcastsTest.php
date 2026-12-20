@@ -53,6 +53,19 @@ it('retries queued live events after the change commits, stamped with when it ha
     Queue::assertPushed(BroadcastEvent::class, fn (BroadcastEvent $job): bool => $job->tries === 3 && $job->afterCommit === true && is_int($job->event->broadcastWith()['emitted_at']));
 });
 
+it('skips a run state a newer one replaced before it was sent, but always sends a final one', function (): void {
+    $run = new Run()->forceFill(['id' => (string) Str::uuid7(), 'workspace_id' => (string) Str::uuid7(), 'status' => RunStatus::Running]);
+
+    $running = new RunStateChanged($run);
+    $running->emittedAt -= 5;
+    $completed = new RunStateChanged($run->forceFill(['status' => RunStatus::Completed]));
+    $completed->emittedAt -= 10;
+
+    expect($running->broadcastOn())->toBe([])
+        ->and($completed->broadcastOn())->toHaveCount(2)
+        ->and(new RunStateChanged($run->forceFill(['status' => RunStatus::Running]))->broadcastOn())->toHaveCount(2);
+});
+
 it('cuts the longest text in a payload until it fits Reverb', function (): void {
     $payload = PayloadSize::fit(['id' => 'r1', 'error' => str_repeat('é', 20000), 'nested' => ['note' => 'short']]);
 
