@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Agents\StartAgentConversation;
 use App\Ai\Agents\Agents\AgentDraftAgent;
 use App\Ai\Agents\Agents\ConversationScorerAgent;
 use App\Ai\Agents\Runtime\RuntimeAgent;
@@ -303,6 +304,17 @@ it('emails a triggered agent\'s report to the members its trigger names', functi
 
         return $mail->subject === 'Sales' && str_contains((string) $mail->render(), '10%</strong>') && count($mail->rawAttachments) === 1;
     });
+});
+
+it('cuts a very long report in its email and points to the rest', function (): void {
+    $conversation = resolve(StartAgentConversation::class)->handle(ableAgent($this), $this->workspace->owner, ConversationSource::Test, onDraft: true);
+    $long = str_repeat('a', AgentReport::MAX_EMAIL_CHARACTERS).'TAIL';
+
+    $cut = (string) (new AgentReport($conversation, $long, 'turn-1', 'Sales', false))->toMail($this->workspace->owner)->render();
+    $short = (string) (new AgentReport($conversation, 'All good.', 'turn-2', 'Sales', false))->toMail($this->workspace->owner)->render();
+
+    expect($cut)->not->toContain('TAIL')->toContain('The report continues in the app.')
+        ->and($short)->toContain('All good.')->not->toContain('The report continues');
 });
 
 it('drafts an agent from a description, and tags, teaches, renames and deletes for good', function (): void {

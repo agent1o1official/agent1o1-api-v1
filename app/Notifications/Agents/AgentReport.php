@@ -16,6 +16,9 @@ use Override;
 /** Send a scheduled agent's reply to the people its trigger names: in full by email, and as a short note in the app. */
 final class AgentReport extends AppNotification
 {
+    /** The most characters of the report the email body carries; the rest is in the PDF or the app. */
+    public const int MAX_EMAIL_CHARACTERS = 20000;
+
     public function __construct(AgentConversation $conversation, private readonly string $report, private readonly string $turnId, ?string $subject, private readonly bool $attachPdf)
     {
         parent::__construct(
@@ -34,12 +37,16 @@ final class AgentReport extends AppNotification
         return "agent-report:{$this->turnId}";
     }
 
-    /** Get the email: the whole report, with a PDF of it when asked. */
+    /** Get the email: the report, cut when very long, with a PDF of all of it when asked. */
     #[Override]
     public function toMail(object $notifiable): MailMessage
     {
-        $mail = $this->mailMessage($notifiable)->line(new HtmlString(Str::markdown($this->report, ['html_input' => 'strip', 'allow_unsafe_links' => false])));
+        $mail = $this->mailMessage($notifiable)->line(new HtmlString(Str::markdown(mb_substr($this->report, 0, self::MAX_EMAIL_CHARACTERS), ['html_input' => 'strip', 'allow_unsafe_links' => false])));
         $url = $this->actionUrl();
+
+        if (mb_strlen($this->report) > self::MAX_EMAIL_CHARACTERS) {
+            $mail->line($this->attachPdf ? '*The report continues in the attached PDF.*' : '*The report continues in the app.*');
+        }
 
         if ($this->attachPdf) {
             $mail->attachData(resolve(DocumentRenderer::class)->pdf($this->report), (Str::slug($this->title) ?: 'report').'.pdf', ['mime' => 'application/pdf']);
