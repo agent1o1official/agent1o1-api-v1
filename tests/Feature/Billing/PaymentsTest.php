@@ -253,6 +253,23 @@ it('opens a razorpay checkout modal and confirms it from the signed payment', fu
     expect($this->workspace->fresh()?->currentPlan()?->slug)->toBe('pro');
 });
 
+it('opens a dunning cycle when a razorpay renewal fails and tells admins once', function (): void {
+    Notification::fake();
+    config()->set('payments.gateways.razorpay.webhook_secret', null);
+    Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp', 'status' => SubscriptionStatus::Active]);
+    $pending = ['event' => 'subscription.pending', 'payload' => [
+        'subscription' => ['entity' => ['id' => 'sub_rzp', 'plan_id' => 'plan_pro_monthly', 'status' => 'pending', 'customer_id' => 'cust_rzp', 'notes' => ['workspace_id' => $this->workspace->id]]],
+        'payment' => ['entity' => ['id' => 'pay_2', 'invoice_id' => 'inv_rzp']],
+    ]];
+
+    $this->postJson('/api/razorpay/webhook', $pending, ['X-Razorpay-Event-Id' => 'rzp_evt_1'])->assertOk()->assertSeeText('Webhook handled.');
+
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing")
+        ->assertJsonPath('data.dunning.attempts', 1)
+        ->assertJsonPath('data.dunning.invoice_id', 'inv_rzp');
+    expect(Notification::sent($this->workspace->owner, PaymentFailed::class)->map(fn (PaymentFailed $notification): ?string => $notification->idempotencyKey())->unique())->toHaveCount(1);
+});
+
 it('cancels a razorpay subscription at the cycle end and says it cannot be resumed', function (): void {
     $subscription = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp']);
     Http::fake(['api.razorpay.com/v1/subscriptions/sub_rzp/cancel' => Http::response([

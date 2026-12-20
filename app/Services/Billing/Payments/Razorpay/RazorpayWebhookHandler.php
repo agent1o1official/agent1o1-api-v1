@@ -6,6 +6,7 @@ namespace App\Services\Billing\Payments\Razorpay;
 
 use App\Contracts\Billing\WebhookHandler;
 use App\Data\Billing\OneTimePayment;
+use App\Data\Billing\PaymentAttemptFailed;
 use App\Data\Billing\PaymentCard;
 use App\Data\Billing\PaymentReversed;
 use App\Data\Billing\SubscriptionUpdate;
@@ -13,7 +14,7 @@ use App\Data\Billing\WebhookDelivery;
 use App\Enums\Billing\OneTimePurchase;
 use App\Enums\Billing\PaymentGateway;
 
-/** Read Razorpay's subscription, order, refund and dispute webhooks. */
+/** Read Razorpay's subscription, failed renewal, order, refund and dispute webhooks. */
 final readonly class RazorpayWebhookHandler implements WebhookHandler
 {
     public function __construct(
@@ -62,14 +63,15 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
     /**
      * Get what a subscription, order, refund or dispute event reports.
      *
-     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed>
+     * @return list<SubscriptionUpdate|OneTimePayment|PaymentReversed|PaymentAttemptFailed>
      */
     public function events(WebhookDelivery $delivery): array
     {
         $payload = $delivery->payload;
 
         return match ($delivery->type) {
-            'subscription.authenticated', 'subscription.activated', 'subscription.charged', 'subscription.pending',
+            'subscription.pending' => [...$this->subscription($payload, ended: false), ...$this->paymentFailed($payload)],
+            'subscription.authenticated', 'subscription.activated', 'subscription.charged',
             'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
             'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
             'order.paid' => $this->orderPaid($payload),
@@ -105,6 +107,29 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
             $ended,
             is_string($cardType) ? new PaymentCard(null, $cardType) : null,
         )];
+    }
+
+    /**
+     * Read a renewal charge that failed, which Razorpay reports by moving the subscription to pending while it retries.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @return list<PaymentAttemptFailed>
+     */
+    private function paymentFailed(array $payload): array
+    {
+        $subscriptionId = data_get($payload, 'payload.subscription.entity.id');
+        $customerId = data_get($payload, 'payload.subscription.entity.customer_id');
+        $invoiceId = data_get($payload, 'payload.payment.entity.invoice_id');
+
+        return is_string($subscriptionId) ? [new PaymentAttemptFailed(
+            PaymentGateway::Razorpay,
+            $subscriptionId,
+            is_string($customerId) ? $customerId : null,
+            is_string($invoiceId) ? $invoiceId : null,
+            1,
+            null,
+        )] : [];
     }
 
     /**
