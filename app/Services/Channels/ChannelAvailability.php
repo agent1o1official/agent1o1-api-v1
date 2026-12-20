@@ -32,23 +32,42 @@ final readonly class ChannelAvailability
         if (! $this->status($kind)->allowsConnecting($inBeta)) {
             throw new ChannelUnavailable($kind);
         }
+
+        if (ChannelSetting::query()->where('kind', $kind)->first()?->allowsPlan($workspace->currentPlan()?->id) === false) {
+            throw ChannelUnavailable::notOnPlan($kind);
+        }
     }
 
     /**
-     * List every channel with its status and note, as a workspace sees it.
+     * List every channel with its status, note and listing, as a workspace sees it, in the order super admins set.
      *
-     * @return list<array{kind: string, label: string, status: string, message: ?string, can_connect: bool}>
+     * @return list<array{kind: string, label: string, status: string, message: ?string, can_connect: bool, on_plan: bool, tagline: ?string, planned: list<string>, badge: ?string}>
      */
     public function forWorkspace(Workspace $workspace): array
     {
         $settings = ChannelSetting::query()->get()->keyBy(fn (ChannelSetting $setting): string => $setting->kind->value);
         $beta = ChannelBetaWorkspace::query()->where('workspace_id', $workspace->id)->pluck('kind')->all();
+        $planId = $settings->contains(fn (ChannelSetting $setting): bool => ($setting->allowed_plan_ids ?? []) !== []) ? $workspace->currentPlan()?->id : null;
+        $kinds = ChannelKind::cases();
+        $position = array_flip(array_map(fn (ChannelKind $kind): string => $kind->value, $kinds));
+        usort($kinds, fn (ChannelKind $first, ChannelKind $second): int => [$settings->get($first->value)->sort_order ?? PHP_INT_MAX, $position[$first->value]] <=> [$settings->get($second->value)->sort_order ?? PHP_INT_MAX, $position[$second->value]]);
 
-        return array_map(function (ChannelKind $kind) use ($settings, $beta): array {
+        return array_map(function (ChannelKind $kind) use ($settings, $beta, $planId): array {
             $setting = $settings->get($kind->value);
             $status = $setting->status ?? ChannelStatus::Enabled;
+            $onPlan = $setting?->allowsPlan($planId) ?? true;
 
-            return ['kind' => $kind->value, 'label' => $kind->label(), 'status' => $status->value, 'message' => $setting?->message, 'can_connect' => $status->allowsConnecting(in_array($kind->value, $beta, true))];
-        }, ChannelKind::cases());
+            return [
+                'kind' => $kind->value,
+                'label' => $kind->label(),
+                'status' => $status->value,
+                'message' => $onPlan ? $setting?->message : "{$kind->label()} isn't included in your plan.",
+                'can_connect' => $onPlan && $status->allowsConnecting(in_array($kind->value, $beta, true)),
+                'on_plan' => $onPlan,
+                'tagline' => $setting?->tagline,
+                'planned' => $setting->planned ?? [],
+                'badge' => $setting?->currentBadge()?->value,
+            ];
+        }, $kinds);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Notifications\NotificationType;
+use App\Models\Billing\Plan;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelInterest;
 use App\Models\Channels\ChannelMessage;
@@ -102,4 +103,22 @@ it('tells the owners and admins using a channel when it is paused and when it is
     $set('enabled');
     Notification::assertSentToTimes($this->member, ChannelResumed::class, 1);
     Notification::assertNothingSentTo($unaffected);
+});
+
+it('keeps a channel to the plans it is open to, and lists it with its tagline, plans ahead, badge and place', function (): void {
+    syncSetup('plans');
+    $pro = Plan::query()->where('slug', 'pro')->sole();
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram/listing', ['allowed_plan_ids' => [$pro->id], 'tagline' => 'Chat with your agent', 'planned' => ['Voice notes'], 'badge' => 'new', 'badge_until' => now()->addWeek()->toIso8601String(), 'sort_order' => 0], $this->headers)->assertOk();
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/slack/listing', ['badge' => 'popular', 'badge_until' => now()->addDay()->toIso8601String()], $this->headers)->assertOk();
+    $this->travel(2)->days();
+
+    Passport::actingAs($this->member);
+    $channels = $this->getJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability")->assertOk()->json('data');
+    $telegram = collect($channels)->firstWhere('kind', 'telegram');
+
+    expect($channels[0]['kind'])->toBe('telegram')
+        ->and($telegram)->toMatchArray(['can_connect' => false, 'on_plan' => false, 'tagline' => 'Chat with your agent', 'planned' => ['Voice notes'], 'badge' => 'new'])
+        ->and(collect($channels)->firstWhere('kind', 'slack')['badge'])->toBeNull();
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/accounts", ['kind' => 'telegram', 'name' => 'Bot', 'credentials' => ['token' => '123456:'.str_repeat('a', 35)]])
+        ->assertUnprocessable()->assertJsonPath('message', "Telegram isn't included in your plan. Upgrade to use it.");
 });

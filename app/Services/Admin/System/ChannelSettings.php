@@ -43,6 +43,12 @@ final readonly class ChannelSettings
             'auto_pause' => $settings->get($kind->value)->auto_pause ?? false,
             'scheduled_status' => $settings->get($kind->value)?->scheduled_status,
             'scheduled_for' => $settings->get($kind->value)?->scheduled_for,
+            'allowed_plan_ids' => $settings->get($kind->value)?->allowed_plan_ids,
+            'tagline' => $settings->get($kind->value)?->tagline,
+            'planned' => $settings->get($kind->value)->planned ?? [],
+            'badge' => $settings->get($kind->value)?->badge?->value,
+            'badge_until' => $settings->get($kind->value)?->badge_until,
+            'sort_order' => $settings->get($kind->value)?->sort_order,
             ...$this->impact($kind),
         ], ChannelKind::cases());
     }
@@ -91,6 +97,22 @@ final readonly class ChannelSettings
 
         $setting->fill($changes)->save();
         $this->audit->record($actor, 'system.channel.planned', $setting, $before, $setting->only(array_keys($changes)));
+
+        return $setting;
+    }
+
+    /**
+     * Change how a channel is listed in the app and which plans may use it.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function list(SuperAdmin $actor, ChannelKind $kind, array $changes): ChannelSetting
+    {
+        $setting = ChannelSetting::query()->firstOrNew(['kind' => $kind->value]);
+        $before = $setting->only(array_keys($changes));
+
+        $setting->fill($changes)->save();
+        $this->audit->record($actor, 'system.channel.listed', $setting, $before, $setting->only(array_keys($changes)));
 
         return $setting;
     }
