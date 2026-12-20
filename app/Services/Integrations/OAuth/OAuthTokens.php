@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /** Swap OAuth codes and refresh tokens for access tokens, at an app's token URL. */
 final class OAuthTokens
@@ -102,12 +103,18 @@ final class OAuthTokens
     /**
      * Get the token answer, or fail without echoing the provider's body to the user.
      *
+     * A provider that is down or busy throws a plain error rather than a refusal, so the account isn't marked to be reconnected for it.
+     *
      * @return array<string, mixed>
      *
      * @throws ConnectorFailed
      */
     private function validated(Connector $connector, Response $response, string $operation): array
     {
+        if ($response->serverError() || $response->tooManyRequests()) {
+            throw $response->toException() ?? new RuntimeException("{$connector->name} is not answering right now.");
+        }
+
         $body = $response->json();
 
         if ($response->failed() || ! is_array($body) || isset($body['error']) || ! is_string($body['access_token'] ?? null) || trim($body['access_token']) === '') {

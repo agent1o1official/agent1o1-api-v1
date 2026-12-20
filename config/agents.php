@@ -42,6 +42,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Approval Expiry
+    |--------------------------------------------------------------------------
+    |
+    | Minutes an agent's request for approval waits before it counts as
+    | declined and the agent carries on, when the workspace's policy sets no
+    | time of its own.
+    |
+    */
+
+    'approval_expires_minutes' => (int) env('AGENT_APPROVAL_EXPIRES_MINUTES', 1440),
+
+    /*
+    |--------------------------------------------------------------------------
     | Follow-Ups
     |--------------------------------------------------------------------------
     |

@@ -78,11 +78,11 @@ final readonly class AgentActionScreen
             return new ActionVerdict(Screening::Simulate);
         }
 
-        $minutes = $policy->approval_expires_minutes;
+        $minutes = $policy->approval_expires_minutes ?? config()->integer('agents.approval_expires_minutes');
 
         $asks = $verdict->screening === Screening::Ask;
 
-        return new ActionVerdict($verdict->screening, $verdict->reason, expiresAt: $asks && $minutes !== null ? now()->addMinutes($minutes) : null, approverIds: $asks ? $this->approvers($session->workspace_id, $rule ?? []) : []);
+        return new ActionVerdict($verdict->screening, $verdict->reason, expiresAt: $asks && $minutes > 0 ? now()->addMinutes($minutes) : null, approverIds: $asks ? $this->approvers($session->workspace_id, $rule ?? []) : []);
     }
 
     /**

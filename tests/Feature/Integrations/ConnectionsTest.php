@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Actions\Integrations\RefreshConnectedAccount;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Exceptions\Integrations\ConnectorFailed;
+use App\Jobs\Integrations\RefreshConnectedAccountJob;
 use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
@@ -13,6 +15,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Credentials\CredentialResolver;
 use App\Services\Integrations\Credentials\CredentialTokens;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
 
@@ -179,6 +182,18 @@ it('renews an access token about to run out, and asks for a reconnect when the a
 
     expect(fn () => resolve(CredentialTokens::class)->accessToken($credential))->toThrow(ConnectorFailed::class, 'needs to be reconnected');
     expect($credential->fresh()?->data)->toHaveKey('refresh_rejected_at');
+});
+
+it('does not ask for a reconnect when the provider is down, and lets the background renewal try again', function (): void {
+    config()->set('connectors.acme', ['client_id' => 'client_1', 'client_secret' => 'secret_1']);
+    $credential = account($this->workspace, Connector::factory()->oauth()->create(['key' => 'acme']), [
+        'data' => ['access_token' => 'old', 'refresh_token' => 'rt_1'],
+        'expires_at' => now()->addMinutes(5),
+    ]);
+    Http::fake(['provider.example.com/token' => Http::response('Service Unavailable', 503)]);
+
+    expect(fn () => new RefreshConnectedAccountJob($credential->id)->handle(resolve(RefreshConnectedAccount::class)))->toThrow(RequestException::class);
+    expect($credential->fresh()?->data)->not->toHaveKey('refresh_rejected_at');
 });
 
 it('renews tokens that run out in the next few minutes ahead of time, but not ones with time left', function (): void {

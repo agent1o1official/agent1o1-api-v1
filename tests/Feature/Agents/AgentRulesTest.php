@@ -166,6 +166,15 @@ it('holds every agent to the workspace\'s limits, whatever the agent allows', fu
         ->and((int) round(now()->diffInMinutes(Approval::query()->sole()->expires_at)))->toBe(60);
 });
 
+it('lets an approval wait a day before it lapses when the workspace sets no time of its own', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'send_note', ['to' => 'sam@example.com']), 'Waiting.']);
+
+    ruledAgent($this, ['autonomy' => 'ask']);
+
+    expect(FakeActionTool::$ran)->toHaveCount(0)
+        ->and((int) round(now()->diffInMinutes(Approval::query()->sole()->expires_at)))->toBe(1440);
+});
+
 it('follows a tool\'s own rule: its conditions, then its mode, within its limit', function (): void {
     $agent = ruledAgentWithTable($this, ['mode' => 'deny', 'conditions' => [['field' => 'count', 'op' => 'lt', 'value' => 5, 'then' => 'allow']], 'limit' => ['max' => 1, 'per' => 'day', 'then' => 'deny']]);
     $rows = ['rows' => [['a' => 1]], 'operation' => 'limit'];

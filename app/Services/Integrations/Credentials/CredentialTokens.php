@@ -52,6 +52,8 @@ final readonly class CredentialTokens
     /**
      * Renew the account's tokens when they run out soon, or always when forced.
      *
+     * A forced renewal rethrows a provider that is down or busy, so the background job can try again later.
+     *
      * @throws ConnectorFailed
      */
     public function refresh(ConnectorCredential $credential, bool $force = false): ConnectorCredential
@@ -82,6 +84,7 @@ final readonly class CredentialTokens
                 $current->forceFill(['data' => [...$current->data, 'refresh_rejected_at' => now()->toIso8601String()]])->save();
                 $this->alert->handle($current);
             } catch (Throwable $exception) {
+                throw_if($force, $exception);
                 report($exception);
             }
 

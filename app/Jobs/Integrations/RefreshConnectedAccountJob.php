@@ -8,10 +8,12 @@ use App\Actions\Integrations\RefreshConnectedAccount;
 use App\Models\Integrations\ConnectorCredential;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\Tries;
 
-/** Renew one connected account's tokens in the background before they run out. */
-#[Tries(1)]
+/** Renew one connected account's tokens in the background before they run out, trying again when the provider is down or busy. */
+#[Tries(3)]
+#[Backoff(30, 120, 300)]
 final class RefreshConnectedAccountJob implements ShouldQueue
 {
     use Queueable;
