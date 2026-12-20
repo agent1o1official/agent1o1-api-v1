@@ -120,7 +120,9 @@ final readonly class ApplySubscriptionUpdate
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new PaymentRecovered($workspace));
         }
 
-        if ($after->isEntitling() && $after->dunning_started_at !== null) {
+        $endedAfterFailedPayments = $ended && $before->dunning_started_at !== null;
+
+        if (($after->isEntitling() || $ended) && $after->dunning_started_at !== null) {
             $after->forceFill(['dunning_started_at' => null, 'dunning_attempts' => 0, 'dunning_invoice_id' => null, 'dunning_next_attempt_at' => null])->save();
         }
 
@@ -130,7 +132,7 @@ final readonly class ApplySubscriptionUpdate
         }
 
         if ($ended) {
-            $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionCanceled($workspace));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), new SubscriptionCanceled($workspace, $endedAfterFailedPayments));
         }
     }
 

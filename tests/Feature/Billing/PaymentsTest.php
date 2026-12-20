@@ -11,6 +11,7 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PaymentFailed;
+use App\Notifications\Billing\SubscriptionCanceled;
 use App\Services\Billing\Credits\CreditGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -178,6 +179,23 @@ it('tracks each failed charge stripe retries, tells admins once per attempt, and
 
     $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_5', 'customer.subscription.updated', $this->workspace));
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing")->assertJsonPath('data.dunning', null);
+});
+
+it('says a subscription ended after failed payments, and not when the customer simply cancelled', function (): void {
+    Notification::fake();
+    $failed = ['id' => 'evt_2', 'type' => 'invoice.payment_failed', 'data' => ['object' => ['id' => 'in_1', 'customer' => 'cus_123', 'subscription' => 'sub_123', 'attempt_count' => 4]]];
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
+    $this->postJson('/api/stripe/webhook', $failed);
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_3', 'customer.subscription.deleted', $this->workspace));
+
+    Notification::assertSentTo($this->workspace->owner, SubscriptionCanceled::class, fn (SubscriptionCanceled $notification): bool => $notification->data['after_failed_payments'] === true);
+    expect(Subscription::query()->sole()->dunning_started_at)->toBeNull();
+
+    Notification::fake();
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_4', 'customer.subscription.created', $this->workspace, ['id' => 'sub_456']));
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_5', 'customer.subscription.deleted', $this->workspace, ['id' => 'sub_456']));
+
+    Notification::assertSentTo($this->workspace->owner, SubscriptionCanceled::class, fn (SubscriptionCanceled $notification): bool => $notification->data['after_failed_payments'] === false);
 });
 
 it('refuses webhooks with a bad signature once a secret is set', function (): void {
