@@ -212,6 +212,20 @@ it('manages steps on the task page and keeps tasks to their member', function ()
     expect(Task::query()->count())->toBe(0)->and(Thread::query()->count())->toBe(0);
 });
 
+it('caps how many tasks one member may have on a schedule or an event', function (): void {
+    config()->set('orb.tasks.max_scheduled_per_member', 2);
+    $this->postJson("{$this->base}/tasks", ['title' => 'Daily', 'schedule' => ['cron' => '0 9 * * *']])->assertCreated();
+    $hook = $this->postJson("{$this->base}/tasks", ['title' => 'Orders', 'event' => ['type' => 'webhook']])->assertCreated()->json('data.task.id');
+
+    $this->postJson("{$this->base}/tasks", ['title' => 'Weekly', 'schedule' => ['cron' => '0 9 * * 1']])->assertUnprocessable()->assertJsonPath('message', 'You can have up to 2 tasks that run on a schedule or an event.');
+    $this->postJson("{$this->base}/tasks", ['title' => 'Once', 'event' => ['type' => 'webhook']])->assertUnprocessable();
+    $plain = $this->postJson("{$this->base}/tasks", ['title' => 'Just ask'])->assertCreated()->json('data.task.id');
+    $this->patchJson("{$this->base}/tasks/{$plain}", ['schedule' => ['cron' => '0 9 * * *']])->assertUnprocessable();
+    $this->patchJson("{$this->base}/tasks/{$hook}", ['schedule' => ['cron' => '0 10 * * *']])->assertOk()->assertJsonPath('data.task.schedule.cron', '0 10 * * *');
+
+    expect(Task::query()->whereNotNull('trigger_id')->count())->toBe(2);
+});
+
 it('runs a task each time its webhook is called, reading what arrived as data', function (): void {
     RuntimeAgent::fake(['Logged the order.']);
     $task = $this->postJson("{$this->base}/tasks", ['title' => 'Log orders', 'event' => ['type' => 'webhook']])->assertCreated()

@@ -7,6 +7,7 @@ namespace App\Services\Orb\Tasks;
 use App\Enums\Billing\PlanLimit;
 use App\Enums\Triggers\TriggerType;
 use App\Exceptions\Billing\PlanLimitExceeded;
+use App\Exceptions\Orb\TaskChangeRefused;
 use App\Models\Orb\Task;
 use App\Models\Triggers\Trigger;
 use App\Services\Billing\PlanLimits;
@@ -31,6 +32,8 @@ final readonly class TaskSchedules
      * Set, change or clear a task's schedule; a schedule takes the place of an event.
      *
      * @param  ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}  $schedule
+     *
+     * @throws TaskChangeRefused
      */
     public function apply(Task $task, ?array $schedule): void
     {
@@ -57,6 +60,7 @@ final readonly class TaskSchedules
      * @param  ?TaskEvent  $event
      *
      * @throws PlanLimitExceeded
+     * @throws TaskChangeRefused
      */
     public function listen(Task $task, ?array $event): void
     {
@@ -81,11 +85,19 @@ final readonly class TaskSchedules
         ])->save();
     }
 
-    /** Get the task's trigger of a type, replacing one of another type. */
+    /**
+     * Get the task's trigger of a type, replacing one of another type.
+     *
+     * @throws TaskChangeRefused
+     */
     private function triggerFor(Task $task, TriggerType $type): Trigger
     {
         if ($task->trigger instanceof Trigger && $task->trigger->type === $type) {
             return $task->trigger;
+        }
+
+        if (! $task->trigger instanceof Trigger) {
+            $this->ensureRoomFor($task);
         }
 
         $task->trigger?->delete();
@@ -102,6 +114,21 @@ final readonly class TaskSchedules
         $task->setRelation('trigger', $trigger);
 
         return $trigger;
+    }
+
+    /**
+     * Stop here if the member already has as many tasks with a schedule or event as one member may.
+     *
+     * @throws TaskChangeRefused
+     */
+    private function ensureRoomFor(Task $task): void
+    {
+        $most = config()->integer('orb.tasks.max_scheduled_per_member');
+        $scheduled = Task::query()->where('workspace_id', $task->workspace_id)->where('user_id', $task->user_id)->whereNotNull('trigger_id')->count();
+
+        if ($scheduled >= $most) {
+            throw new TaskChangeRefused("You can have up to {$most} tasks that run on a schedule or an event.");
+        }
     }
 
     /** Remove the task's trigger when it is of one of the types. */
