@@ -46,7 +46,7 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('slack/manifest', [SlackManifestController::class, 'show'])->name('slack.manifest');
     Route::post('discord/install', [DiscordInstallController::class, 'store'])->name('discord.install');
     Route::get('teams/package', [TeamsPackageController::class, 'show'])->name('teams.package');
-    Route::post('teams/connect-code', [TeamsConnectCodeController::class, 'store'])->name('teams.connect-code');
+    Route::post('teams/connect-code', [TeamsConnectCodeController::class, 'store'])->middleware('throttle:10,1')->name('teams.connect-code');
     Route::get('accounts/{account}/places', [ChannelPlaceController::class, 'index'])->whereUuid('account')->middleware('throttle:30,1')->name('accounts.places');
     Route::get('accounts/{account}/conversations', [ChannelConversationController::class, 'index'])->whereUuid('account')->name('conversations.index');
     Route::get('accounts/{account}/conversations/{conversation}', [ChannelConversationController::class, 'show'])->whereUuid(['account', 'conversation'])->name('conversations.show');

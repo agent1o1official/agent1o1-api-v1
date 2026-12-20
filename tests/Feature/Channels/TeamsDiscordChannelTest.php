@@ -198,3 +198,13 @@ it('builds the Teams app package with the bot\'s manifest and icons, only once T
     $zip->close();
     File::delete($path);
 });
+
+it('limits how often a member asks for a Teams connect code', function (): void {
+    config()->set('channels.teams.app_id', 'bot-app');
+
+    foreach (range(1, 10) as $attempt) {
+        $this->postJson("{$this->base}/teams/connect-code")->assertOk();
+    }
+
+    $this->postJson("{$this->base}/teams/connect-code")->assertTooManyRequests();
+});
