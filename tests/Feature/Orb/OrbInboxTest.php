@@ -70,7 +70,7 @@ it('sorts new mail once it is switched on: labels it, and drafts a reply without
     ($this->connect)('gmail', ConnectorCredentialScope::Team);
     ($this->connect)('gmail');
 
-    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertOk()->assertJsonPath('data.inbox.recent.0.labels', ['Needs reply'])->assertJsonPath('data.inbox.recent.0.reply_status', 'drafted')->assertJsonPath('data.inbox.recent.0.archived', false);
+    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertOk()->assertJsonPath('data.inbox.recent.0.labels', ['Needs reply'])->assertJsonPath('data.inbox.recent.0.snippet', 'Can you send the quote by Friday?')->assertJsonPath('data.inbox.recent.0.reply_status', 'drafted')->assertJsonPath('data.inbox.recent.0.archived', false);
 
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/messages/m1/modify') && $request['addLabelIds'] === ['Label_9'] && $request['removeLabelIds'] === []);
     Http::assertSent(function (HttpRequest $request): bool {

@@ -89,7 +89,7 @@ final readonly class InboxSorter
 
         try {
             $message = $mailbox->message($id);
-            $record->update(['thread_id' => $message->threadId, 'from' => Str::limit($message->from, 250, ''), 'subject' => Str::limit($message->subject, 250, ''), 'received_at' => $message->receivedAt]);
+            $record->update(['thread_id' => $message->threadId, 'from' => Str::limit($message->from, 250, ''), 'subject' => Str::limit($message->subject, 250, ''), 'snippet' => Str::limit(Str::squish($message->body), 280, '…') ?: null, 'received_at' => $message->receivedAt]);
 
             if ($inbox->enabled_at !== null && $message->receivedAt?->lt($inbox->enabled_at) === true) {
                 $record->update(['status' => InboxMessageStatus::Skipped, 'note' => 'It arrived before this was on.']);

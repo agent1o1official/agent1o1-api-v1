@@ -96,7 +96,7 @@ final class InboxController extends Controller
             ...$inbox->only(['enabled', 'app', 'draft_replies', 'known_senders_only', 'skip_labelled', 'drafting_instructions', 'last_checked_at', 'last_error']),
             'connected' => $account?->connector->key,
             'labels' => $inbox->labels()->get()->map(fn (InboxLabel $label): array => $label->only(['id', 'key', 'name', 'definition', 'color', 'archives', 'enabled', 'position']))->all(),
-            'recent' => $inbox->messages()->latest()->limit(30)->get()->map(fn (InboxMessage $message): array => $message->only(['id', 'from', 'subject', 'received_at', 'status', 'labels', 'archived', 'note', 'reply', 'reply_status']))->all(),
+            'recent' => $inbox->messages()->latest()->limit(30)->get()->map(fn (InboxMessage $message): array => $message->only(['id', 'from', 'subject', 'snippet', 'received_at', 'status', 'labels', 'archived', 'note', 'reply', 'reply_status']))->all(),
         ];
     }
 }

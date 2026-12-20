@@ -21,8 +21,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property ?InboxReplyStatus $reply_status
  * @property ?string $draft_id
  * @property ?string $draft_hash
+ * @property ?string $snippet the start of the email's text, shown in the list
  */
-#[Fillable(['inbox_id', 'provider_message_id', 'thread_id', 'from', 'subject', 'received_at', 'status', 'labels', 'archived', 'note', 'reply', 'reply_status', 'draft_id', 'draft_hash'])]
+#[Fillable(['inbox_id', 'provider_message_id', 'thread_id', 'from', 'subject', 'received_at', 'status', 'labels', 'archived', 'note', 'reply', 'reply_status', 'draft_id', 'draft_hash', 'snippet'])]
 #[Table(name: 'orb_inbox_messages')]
 class InboxMessage extends Model
 {
