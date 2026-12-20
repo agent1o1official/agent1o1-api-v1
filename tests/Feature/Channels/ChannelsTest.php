@@ -132,3 +132,11 @@ it('sends through the driver once per key, and marks a send failed when the serv
     expect(fn () => $outbox->send($conversation, new OutgoingMessage('Again')))->toThrow(RuntimeException::class);
     expect(ChannelMessage::query()->where('text', 'Again')->value('status'))->toBe(ChannelMessageStatus::Failed);
 });
+
+it('limits how often a member tries to connect a channel account', function (): void {
+    foreach (range(1, 10) as $attempt) {
+        $this->postJson("{$this->base}/accounts", ['kind' => 'telegram'])->assertUnprocessable();
+    }
+
+    $this->postJson("{$this->base}/accounts", ['kind' => 'telegram'])->assertTooManyRequests();
+});

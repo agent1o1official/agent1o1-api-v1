@@ -34,7 +34,7 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('availability', [ChannelAvailabilityController::class, 'index'])->name('availability');
     Route::post('availability/{kind}/interest', [ChannelInterestController::class, 'store'])->whereIn('kind', ChannelKind::cases())->middleware('throttle:20,1')->name('availability.interest');
     Route::get('accounts', [ChannelAccountController::class, 'index'])->name('accounts.index');
-    Route::post('accounts', [ChannelAccountController::class, 'store'])->name('accounts.store');
+    Route::post('accounts', [ChannelAccountController::class, 'store'])->middleware('throttle:10,1')->name('accounts.store');
     Route::get('accounts/{account}', [ChannelAccountController::class, 'show'])->whereUuid('account')->name('accounts.show');
     Route::patch('accounts/{account}', [ChannelAccountController::class, 'update'])->whereUuid('account')->name('accounts.update');
     Route::delete('accounts/{account}', [ChannelAccountController::class, 'destroy'])->whereUuid('account')->name('accounts.destroy');
