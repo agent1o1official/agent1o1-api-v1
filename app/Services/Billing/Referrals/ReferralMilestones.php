@@ -41,9 +41,21 @@ final readonly class ReferralMilestones
     /** Determine whether they are paying or have bought something that wasn't refunded; a trial isn't paying. */
     public function hasPaid(User $user): bool
     {
-        return Subscription::query()->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->exists()
-            || CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->exists()
-            || PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->exists();
+        return $this->paidWith($user) !== [];
+    }
+
+    /**
+     * Get the ways they pay now: subscription, credit_pack or lifetime, a plan bought outright.
+     *
+     * @return list<string>
+     */
+    public function paidWith(User $user): array
+    {
+        return array_keys(array_filter([
+            'subscription' => Subscription::query()->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->exists(),
+            'credit_pack' => CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->exists(),
+            'lifetime' => PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->exists(),
+        ]));
     }
 
     /** Determine whether a payment of theirs was refunded, or what they bought was and they pay for nothing else; a subscription that merely ended still counts. */

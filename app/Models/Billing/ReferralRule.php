@@ -34,7 +34,7 @@ use Override;
  * @property ?int $hold_days
  * @property ReferralOnPlan $if_already_on_plan
  * @property ?int $fallback_credits
- * @property ?array{plan_slugs?: list<string>} $conditions
+ * @property ?array{plan_slugs?: list<string>, payment_sources?: list<string>} $conditions
  * @property ?CarbonImmutable $starts_at
  * @property ?CarbonImmutable $ends_at
  * @property-read ReferralProgram $program
@@ -61,6 +61,18 @@ class ReferralRule extends Model
         $slugs = $this->conditions['plan_slugs'] ?? [];
 
         return $slugs === [] || ($planSlug !== null && in_array($planSlug, $slugs, true));
+    }
+
+    /**
+     * Determine whether the rule rewards a payment made in one of these ways: subscription, credit_pack or lifetime; any way when it names none.
+     *
+     * @param  list<string>  $sources
+     */
+    public function allowsPaymentSource(array $sources): bool
+    {
+        $allowed = $this->conditions['payment_sources'] ?? [];
+
+        return $allowed === [] || array_intersect($allowed, $sources) !== [];
     }
 
     /**

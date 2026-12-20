@@ -487,3 +487,15 @@ it('takes a reward back at once on a full refund, and on a partial one only when
     'partial refunds count' => [true, 'revoked'],
     'partial refunds ignored' => [false, 'granted'],
 ]);
+
+it('rewards a first payment only when it was made in a way the rule names', function (): void {
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['name' => 'Subscribers', 'credits' => 300, 'conditions' => ['payment_sources' => ['subscription']]]);
+    rewardRule($this->program, ['name' => 'Pack buyers', 'credits' => 100, 'conditions' => ['payment_sources' => ['credit_pack', 'lifetime']]]);
+    $referral = joinWith($this->code->code);
+    payFor($referral);
+
+    resolve(Referrals::class)->advanceAll();
+
+    expect(ReferralReward::query()->sole()->credits)->toBe(300);
+});

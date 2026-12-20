@@ -51,11 +51,16 @@ final readonly class ReferralRewards
     public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null): void
     {
         $joinedPlan = $this->codes->rewardWorkspace($referral->referred)?->currentPlan();
+        $paidWith = match ($trigger) {
+            ReferralTrigger::RepeatPayment => ['subscription'],
+            ReferralTrigger::FirstPayment => $this->milestones->paidWith($referral->referred),
+            default => null,
+        };
 
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
 
-            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug)) {
+            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug) || ($paidWith !== null && ! $rule->allowsPaymentSource($paidWith))) {
                 continue;
             }
 
