@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Workspaces\WorkspaceInvitation;
@@ -36,8 +37,9 @@ it('walks a new member from no workspace to a finished onboarding, refusing the 
 
     $this->postJson('/api/v1/onboarding/plan', ['plan' => 'pro'])->assertUnprocessable();
     $this->postJson('/api/v1/onboarding/plan', ['plan' => 'free'])->assertOk()->assertJsonPath('data.current_step', 'connect_ai');
-    $this->postJson('/api/v1/onboarding/invite-team', ['emails' => ['sam@acme.test']])->assertOk();
-    expect(WorkspaceInvitation::query()->count())->toBe(1);
+    $this->postJson('/api/v1/onboarding/invite-team', ['emails' => ['sam@acme.test'], 'role' => 'viewer'])->assertOk();
+    $this->postJson('/api/v1/onboarding/invite-team', ['emails' => ['kim@acme.test'], 'role' => 'owner'])->assertUnprocessable();
+    expect(WorkspaceInvitation::query()->sole()->role)->toBe(Role::Viewer);
 
     $this->postJson('/api/v1/onboarding/discovery', ['source' => 'youtube'])->assertOk()->assertJsonPath('data.discovery_answered', true);
     $this->postJson('/api/v1/onboarding/complete')->assertOk()->assertJsonPath('data.completed', true)->assertJsonPath('data.percent', 100);

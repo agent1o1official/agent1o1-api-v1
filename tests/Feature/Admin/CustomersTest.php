@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Workspaces\AuditAction;
+use App\Enums\Workspaces\Role;
 use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Auth\User;
 use App\Models\Runs\Run;
+use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -54,6 +57,17 @@ it('never removes the workspace owner', function (): void {
     $owner = $this->workspace->members()->where('user_id', $this->customer->id)->firstOrFail();
 
     $this->deleteJson(CUSTOMERS_API."/workspaces/{$this->workspace->id}/members/{$owner->id}", stepUp($this->owner), $this->headers)->assertStatus(409);
+});
+
+it('removes a member into the workspace audit log and moves them out of it', function (): void {
+    $user = User::factory()->create();
+    $member = $this->workspace->members()->create(['user_id' => $user->id, 'role' => Role::Member, 'joined_at' => now()]);
+    $user->forceFill(['current_workspace_id' => $this->workspace->id])->save();
+
+    $this->deleteJson(CUSTOMERS_API."/workspaces/{$this->workspace->id}/members/{$member->id}", stepUp($this->owner, ['reason' => 'Asked to leave']), $this->headers)->assertSuccessful();
+
+    expect($user->refresh()->current_workspace_id)->toBeNull()
+        ->and(AuditLog::query()->where('workspace_id', $this->workspace->id)->where('action', AuditAction::MemberRemoved)->exists())->toBeTrue();
 });
 
 it('lists runs with filters, cancels one still going, and sums failures', function (): void {

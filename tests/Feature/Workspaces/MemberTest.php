@@ -127,3 +127,26 @@ it("can't withdraw another workspace's invitation", function (): void {
 
     $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/".WorkspaceInvitation::query()->sole()->id)->assertNotFound();
 });
+
+it('refuses an invitation once its workspace is deleted, and deletes the invitation with it', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    Passport::actingAs($workspace->owner);
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertSuccessful();
+
+    expect(WorkspaceInvitation::query()->count())->toBe(0);
+    Passport::actingAs(User::factory()->create(['email' => 'ada@example.com']));
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertJsonPath('errors.token.0', 'This invitation is not valid.');
+});
+
+it('refuses an invitation when the workspace has no seat left for it', function (): void {
+    syncSetup('plans');
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    $workspace->members()->create(['user_id' => User::factory()->create()->id, 'role' => Role::Member, 'joined_at' => now()]);
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertClientError();
+
+    expect($workspace->roleOf($ada))->toBeNull();
+});

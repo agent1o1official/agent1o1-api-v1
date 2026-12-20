@@ -16,13 +16,15 @@ final readonly class DeleteWorkspace
         private RecordAuditEvent $recordAuditEvent,
     ) {}
 
-    /** Remove its members and move anyone working in it out of it. */
+    /** Remove its members and pending invitations, and move anyone working in it out of it. */
     public function handle(Workspace $workspace): void
     {
         DB::transaction(function () use ($workspace): void {
             User::query()->where('current_workspace_id', $workspace->id)->update(['current_workspace_id' => null]);
 
             $this->recordAuditEvent->handle($workspace, AuditAction::WorkspaceDeleted, $workspace, ['name' => $workspace->name]);
+
+            $workspace->invitations()->delete();
 
             foreach ($workspace->members()->get() as $member) {
                 $member->delete();

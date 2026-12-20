@@ -21,7 +21,7 @@ final readonly class OnboardingInviteController
     /** Invite them. */
     public function store(Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $request->validate(['emails' => ['required', 'array', 'min:1', 'max:20'], 'emails.*' => ['email:rfc', 'distinct', 'max:255'], 'role' => ['sometimes', Rule::in([Role::Admin->value, Role::Member->value])]]);
+        $request->validate(['emails' => ['required', 'array', 'min:1', 'max:20'], 'emails.*' => ['email:rfc', 'distinct', 'max:255'], 'role' => ['sometimes', Rule::enum(Role::class)->only(Role::assignable())]]);
 
         return ApiResponse::success($this->onboarding->inviteTeam($user, array_values(array_map(strval(...), array_filter($request->array('emails'), is_string(...)))), Role::from($request->string('role', Role::Member->value)->toString())));
     }

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Customers;
 
+use App\Actions\Workspaces\RecordAuditEvent;
+use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\SuperAdmin;
+use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Admin\Audit\AdminAudit;
@@ -14,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 /** What a super admin can do to a workspace: lock it, so members are refused and nothing runs, restore it, and remove a member; each audited with its reason. */
 final readonly class WorkspaceModeration
 {
-    public function __construct(private AdminAudit $audit) {}
+    public function __construct(private AdminAudit $audit, private RecordAuditEvent $recordAuditEvent) {}
 
     /** Suspend a workspace. */
     public function suspend(SuperAdmin $actor, Workspace $workspace, string $reason): Workspace
@@ -59,7 +62,9 @@ final readonly class WorkspaceModeration
 
         DB::transaction(function () use ($actor, $workspace, $member, $reason): void {
             $this->audit->record($actor, 'workspaces.member_removed', $workspace, ['user_id' => $member->user_id, 'role' => $member->role->value], null, $reason);
+            User::query()->whereKey($member->user_id)->where('current_workspace_id', $workspace->id)->update(['current_workspace_id' => null]);
             $member->delete();
+            $this->recordAuditEvent->handle($workspace, AuditAction::MemberRemoved, $member, ['user_id' => $member->user_id]);
         });
     }
 }
