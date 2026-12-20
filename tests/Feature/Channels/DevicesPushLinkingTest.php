@@ -128,3 +128,11 @@ it('links a sender to a member with a one-time code sent from the service, refus
     $this->deleteJson("{$base}/identities/{$identity->id}")->assertOk();
     expect($identity->refresh()->user_id)->toBeNull();
 });
+
+it('limits how often a member asks for a link code', function (): void {
+    foreach (range(1, 10) as $attempt) {
+        $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/link-code")->assertOk();
+    }
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/link-code")->assertTooManyRequests();
+});

@@ -38,7 +38,7 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('accounts/{account}', [ChannelAccountController::class, 'show'])->whereUuid('account')->name('accounts.show');
     Route::patch('accounts/{account}', [ChannelAccountController::class, 'update'])->whereUuid('account')->name('accounts.update');
     Route::delete('accounts/{account}', [ChannelAccountController::class, 'destroy'])->whereUuid('account')->name('accounts.destroy');
-    Route::post('link-code', [ChannelLinkCodeController::class, 'store'])->name('link-code');
+    Route::post('link-code', [ChannelLinkCodeController::class, 'store'])->middleware('throttle:10,1')->name('link-code');
     Route::post('phone-link', [PhoneLinkController::class, 'store'])->middleware('throttle:6,1')->name('phone-link.start');
     Route::post('phone-link/confirm', [PhoneLinkController::class, 'update'])->middleware('throttle:10,1')->name('phone-link.confirm');
     Route::get('identities', [ChannelIdentityController::class, 'index'])->name('identities.index');
