@@ -20,10 +20,10 @@ use Illuminate\Support\Facades\Gate;
 /** A page's saved versions: list them, save the draft as one, and read one by its number. */
 final class PageVersionController extends Controller
 {
-    /** List them, newest first. */
+    /** List them, newest first, for those who build pages: like drafts, the history is theirs. */
     public function index(Workspace $workspace, Page $page): JsonResponse
     {
-        Gate::authorize('perform', [$workspace, Permission::PageView]);
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
         return ApiResponse::success(['versions' => PageVersionResource::collection($page->versions()->latest('number')->get())]);
@@ -44,7 +44,7 @@ final class PageVersionController extends Controller
     /** Read one. */
     public function show(Workspace $workspace, Page $page, int $version): JsonResponse
     {
-        Gate::authorize('perform', [$workspace, Permission::PageView]);
+        Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
         return ApiResponse::success(['version' => PageVersionResource::make($page->versions()->where('number', $version)->firstOrFail())]);

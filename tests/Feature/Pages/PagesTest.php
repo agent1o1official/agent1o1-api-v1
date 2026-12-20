@@ -98,6 +98,17 @@ it('keeps versions to restore, a version B to test, copies, a fresh link, and sa
     $this->deleteJson("{$this->api}/pages/{$page->id}")->assertNoContent();
 });
 
+it('keeps a page\'s history to those who build pages', function (): void {
+    $page = makePage($this);
+    $this->postJson("{$this->api}/pages/{$page->id}/versions")->assertCreated();
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer]);
+    Passport::actingAs($viewer);
+
+    $this->getJson("{$this->api}/pages/{$page->id}/versions")->assertForbidden();
+    $this->getJson("{$this->api}/pages/{$page->id}/versions/1")->assertForbidden();
+});
+
 it('opens a workspace page in the app as members use it, counting the view, and previews the draft for managers', function (): void {
     $page = makePage($this);
     $this->getJson("{$this->api}/pages/{$page->id}/view")->assertNotFound();
