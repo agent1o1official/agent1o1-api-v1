@@ -164,3 +164,12 @@ it('opens a chat about an email from its suggested reply, only for the member\'s
     Passport::actingAs($other);
     $this->postJson("{$this->orb}/inbox/messages/{$email->id}/chat")->assertNotFound();
 });
+
+it('limits how often the inbox is switched on, but not other changes', function (): void {
+    foreach (range(1, 10) as $attempt) {
+        $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertUnprocessable();
+    }
+
+    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertTooManyRequests();
+    $this->patchJson("{$this->orb}/inbox", ['draft_replies' => false])->assertOk();
+});

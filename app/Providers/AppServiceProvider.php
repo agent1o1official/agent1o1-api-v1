@@ -570,6 +570,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('workflow-builder-assist', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('model-trials', fn (Request $request): Limit => Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('ai-credential-checks', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        RateLimiter::for('inbox-switches', fn (Request $request): Limit => $request->boolean('enabled') ? Limit::perMinute(10)->by('inbox-switch:'.Cast::string($request->user()?->getAuthIdentifier() ?? $request->ip())) : Limit::none());
 
         RateLimiter::for('connector-tests', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 

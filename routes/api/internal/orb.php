@@ -98,7 +98,7 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::get('meetings', [MeetingController::class, 'index'])->middleware('throttle:30,1')->name('meetings.index');
     Route::post('meetings/prepare', [MeetingController::class, 'store'])->middleware('throttle:10,1')->name('meetings.prepare');
     Route::get('inbox', [InboxController::class, 'show'])->name('inbox.show');
-    Route::patch('inbox', [InboxController::class, 'update'])->name('inbox.update');
+    Route::patch('inbox', [InboxController::class, 'update'])->middleware('throttle:inbox-switches')->name('inbox.update');
     Route::post('inbox/messages/{message}/chat', [InboxSuggestionController::class, 'store'])->whereUuid('message')->middleware('throttle:20,1')->name('inbox.messages.chat');
     Route::post('inbox/labels', [InboxLabelController::class, 'store'])->name('inbox.labels.store');
     Route::patch('inbox/labels/{label}', [InboxLabelController::class, 'update'])->whereUuid('label')->name('inbox.labels.update');
