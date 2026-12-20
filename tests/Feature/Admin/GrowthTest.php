@@ -6,6 +6,7 @@ use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Auth\AuthEvent;
 use App\Enums\Notifications\NotificationType;
 use App\Events\Notifications\AnnouncementsChanged;
+use App\Jobs\Admin\SendBroadcastJob;
 use App\Models\Admin\BroadcastCampaign;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
@@ -16,6 +17,7 @@ use App\Services\Notifications\InboxChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -89,6 +91,26 @@ it('stops a campaign for the day at the daily limit and carries on later', funct
     $this->artisan('super-admin:growth-due')->assertSuccessful();
     Notification::assertSentTimes(BroadcastMessage::class, 3);
     expect(BroadcastCampaign::query()->findOrFail($id)->status)->toBe('sent');
+});
+
+it('lets campaigns sending at the same time share the per-second rate instead of each using all of it', function (): void {
+    Notification::fake();
+    Queue::fake([SendBroadcastJob::class]);
+    config()->set('super_admin_security.limits.broadcast_per_second', 5);
+    $first = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'One', 'subject' => 'One', 'body' => 'Hi.'], $this->headers)->assertCreated()->json('data.id');
+    $second = $this->postJson('/api/super-admin/v1/broadcasts', ['name' => 'Two', 'subject' => 'Two', 'body' => 'Hi.'], $this->headers)->assertCreated()->json('data.id');
+    $this->postJson("/api/super-admin/v1/broadcasts/{$first}/start", stepUp($this->admin, ['expected_count' => 1]), $this->headers)->assertOk();
+    $this->postJson("/api/super-admin/v1/broadcasts/{$second}/start", stepUp($this->admin, ['expected_count' => 1]), $this->headers)->assertOk();
+
+    new SendBroadcastJob($first)->handle();
+    new SendBroadcastJob($second)->handle();
+
+    Notification::assertSentTimes(BroadcastMessage::class, 1);
+    Queue::assertPushed(SendBroadcastJob::class, fn (SendBroadcastJob $job): bool => $job->campaignId === $second);
+
+    $this->travel(11)->seconds();
+    new SendBroadcastJob($second)->handle();
+    Notification::assertSentTimes(BroadcastMessage::class, 2);
 });
 
 it('sends a campaign only by its channel, skipping people who opted out of marketing and, by email, unverified addresses', function (): void {

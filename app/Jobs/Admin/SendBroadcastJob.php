@@ -56,6 +56,12 @@ final class SendBroadcastJob implements ShouldQueue
             return;
         }
 
+        if (! $this->takePaceSlot()) {
+            dispatch(new self($campaign->id))->delay(now()->addSeconds(self::PACE_SECONDS));
+
+            return;
+        }
+
         $batch = BroadcastRecipient::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->limit(min($this->batchSize(), $room))->get();
 
         foreach ($batch as $recipient) {
@@ -91,6 +97,12 @@ final class SendBroadcastJob implements ShouldQueue
         }
 
         $campaign->update(['status' => 'sent', 'finished_at' => now()]);
+    }
+
+    /** Claim the platform's sending slot while a per-second rate is set, so campaigns sending at once share that rate instead of each using all of it. */
+    private function takePaceSlot(): bool
+    {
+        return config()->integer('super_admin_security.limits.broadcast_per_second') <= 0 || Cache::add('broadcasts:pace', $this->campaignId, self::PACE_SECONDS);
     }
 
     /** Get how many may go in one batch: a fixed number, or what the per-second rate allows between batches. */

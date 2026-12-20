@@ -560,9 +560,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('page-read:'.$request->ip()));
         RateLimiter::for('chat-page-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('chat-read:'.$request->ip()));
         RateLimiter::for('chat-page-unlock', fn (Request $request): Limit => Limit::perMinute(5)->by('chat-unlock:'.Cast::string($request->route('slug')).'|'.$request->ip()));
-        RateLimiter::for('chat-page-starts', fn (Request $request): array => [Limit::perMinute(10)->by('chat-start:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.starts_per_address_per_day'))->by('chat-start-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
+        RateLimiter::for('chat-page-starts', fn (Request $request): array => [Limit::perMinute(5)->by('chat-start:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.starts_per_address_per_day'))->by('chat-start-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
         RateLimiter::for('chat-page-messages', fn (Request $request): array => [Limit::perMinute(10)->by('chat-send:'.Cast::string($request->route('slug')).'|'.$request->ip()), Limit::perDay(config()->integer('channels.web.messages_per_address_per_day'))->by('chat-send-day:'.Cast::string($request->route('slug')).'|'.$request->ip())]);
-        RateLimiter::for('changelog-reads', fn (Request $request): Limit => Limit::perMinute(120)->by('changelog-read:'.$request->ip()));
+        RateLimiter::for('changelog-reads', fn (Request $request): Limit => Limit::perMinute(60)->by('changelog-read:'.$request->ip()));
+        RateLimiter::for('referral-claims', fn (Request $request): Limit => Limit::perMinute(5)->by('referral-claim:'.Cast::string($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('channel-hooks', fn (Request $request): Limit => Limit::perMinute($request->isMethod('GET') ? 60 : 600)->by('channel-hook:'.Cast::string(($account = $request->route('account')) instanceof Model ? $account->getKey() : ($account ?? 'platform')).'|'.$request->ip()));
         RateLimiter::for('referral-visits', fn (Request $request): Limit => Limit::perMinute(20)->by('referral-visit:'.$request->ip()));
         RateLimiter::for('workflow-builder-messages', fn (Request $request): Limit => Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
         RateLimiter::for('workflow-builder-assist', fn (Request $request): Limit => Limit::perMinute(20)->by($request->user()?->getAuthIdentifier() ?? $request->ip()));

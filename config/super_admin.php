@@ -45,4 +45,15 @@ return [
 
     'host' => env('SUPER_ADMIN_HOST'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Operations Digest Time
+    |--------------------------------------------------------------------------
+    |
+    | When, each day in UTC, the operations digest goes to the panel's admins.
+    |
+    */
+
+    'operations_digest_at' => env('OPERATIONS_DIGEST_AT', '08:00'),
+
 ];

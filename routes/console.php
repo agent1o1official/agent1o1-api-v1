@@ -53,7 +53,7 @@ Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->with
 Schedule::command('billing:expire-plan-grants')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
 Schedule::command('billing:sync-ended-trials')->hourly()->onOneServer()->withoutOverlapping();
 Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer();
+Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer()->withoutOverlapping();
 Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();
 
 /*
@@ -117,7 +117,7 @@ Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapp
 
 Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
 Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, MailDelivery::class, ChannelMessage::class, ReferralVisit::class, Forecast::class]])->daily()->onOneServer()->withoutOverlapping();
-Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer();
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
 
 /*
 |--------------------------------------------------------------------------
@@ -200,22 +200,22 @@ Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withou
 |
 */
 
-Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
-Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer();
-Schedule::command('super-admin:record-forecasts')->dailyAt('00:20')->onOneServer();
-Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:record-forecasts')->dailyAt('00:20')->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.nightly_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled'));
 Schedule::command('super-admin:backup')->hourlyAt(15)->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled') && config()->boolean('backups.hourly'));
 Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
 Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:recommend')->hourlyAt(35)->onOneServer();
-Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer();
-Schedule::command('super-admin:alerts-digest')->dailyAt('07:30')->onOneServer();
-Schedule::command('super-admin:operations-digest')->dailyAt('08:00')->onOneServer();
-Schedule::command('super-admin:referrals-digest')->dailyAt('08:00')->onOneServer();
+Schedule::command('super-admin:recommend')->hourlyAt(35)->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:alerts-digest')->dailyAt('07:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:operations-digest')->dailyAt(config()->string('super_admin.operations_digest_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:referrals-digest')->dailyAt('08:00')->onOneServer()->withoutOverlapping();
 Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
-Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneServer()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 
 /*
 |--------------------------------------------------------------------------
@@ -227,10 +227,10 @@ Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneSer
 |
 */
 
-Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
+Schedule::command('models:discover', ['--trigger' => 'schedule'])->dailyAt(config()->string('model_discovery.schedule_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 Schedule::command('models:retire-due')->dailyAt('03:50')->onOneServer()->withoutOverlapping();
 Schedule::command('models:sync-prices')->dailyAt('03:40')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_operations.price_sync.enabled'));
-Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
+Schedule::command('models:discovery-digest')->weeklyOn(1, '07:40')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('model_discovery.enabled') && config()->boolean('super_admin.enabled'));
 
 /*
 |--------------------------------------------------------------------------

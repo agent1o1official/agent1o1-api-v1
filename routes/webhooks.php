@@ -29,7 +29,7 @@ Route::prefix('hooks')->as('hooks.')->group(function (): void {
     Route::post('channels/{kind}/events', ChannelPlatformWebhookController::class)->whereIn('kind', ['slack', 'email', 'teams', 'discord', 'sms'])->middleware('throttle:1200,1')->name('channels.platform');
     Route::get('channels/slack/oauth', SlackOAuthController::class)->middleware('throttle:60,1')->name('channels.slack-oauth');
     Route::get('channels/discord/oauth', DiscordOAuthController::class)->middleware('throttle:60,1')->name('channels.discord-oauth');
-    Route::match(['get', 'post'], 'channels/{account}/{secret}', ChannelWebhookController::class)->whereUuid('account')->where('secret', '[A-Za-z0-9]{64}')->middleware('throttle:1200,1')->name('channels');
+    Route::match(['get', 'post'], 'channels/{account}/{secret}', ChannelWebhookController::class)->whereUuid('account')->where('secret', '[A-Za-z0-9]{64}')->middleware('throttle:channel-hooks')->name('channels');
     Route::post('wait/{token}', WaitCallbackController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('wait-callback');
     Route::match(['get', 'post'], '{token}', TriggerWebhookController::class)->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:trigger-hooks')->name('trigger');
 });

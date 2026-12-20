@@ -83,6 +83,6 @@ Route::prefix('referrals')->as('referrals.')->group(function (): void {
     Route::middleware('auth:api')->group(function (): void {
         Route::get('/', [ReferralController::class, 'show'])->name('show');
         Route::patch('/', [ReferralController::class, 'update'])->middleware('throttle:20,1')->name('update');
-        Route::post('claim', [ReferralClaimController::class, 'store'])->middleware('throttle:10,1')->name('claim');
+        Route::post('claim', [ReferralClaimController::class, 'store'])->middleware('throttle:referral-claims')->name('claim');
     });
 });
