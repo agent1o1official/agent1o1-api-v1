@@ -251,12 +251,57 @@ final readonly class SafeHttp
         }
 
         foreach ($ips as $ip) {
-            if (IpUtils::checkIp($ip, self::BLOCKED_RANGES)) {
+            if ($this->isBlocked($ip)) {
                 throw new InvalidArgumentException('The URL points to a private or reserved address.');
             }
         }
 
         return ['host' => $host, 'port' => (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80)), 'ips' => $ips];
+    }
+
+    /**
+     * Whether the address, or the IPv4 address an IPv6 one carries, is private or reserved.
+     */
+    private function isBlocked(string $ip): bool
+    {
+        if (IpUtils::checkIp($ip, self::BLOCKED_RANGES)) {
+            return true;
+        }
+
+        $embedded = $this->embeddedIpv4($ip);
+
+        return $embedded !== null && IpUtils::checkIp($embedded, self::BLOCKED_RANGES);
+    }
+
+    /**
+     * Get the IPv4 address inside a mapped, compatible, NAT64 or 6to4 IPv6 address.
+     */
+    private function embeddedIpv4(string $ip): ?string
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            return null;
+        }
+
+        $bytes = inet_pton($ip);
+
+        if ($bytes === false || strlen($bytes) !== 16) {
+            return null;
+        }
+
+        $ipv4 = match (true) {
+            str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff"), str_starts_with($bytes, str_repeat("\0", 12)) => substr($bytes, 12, 4),
+            str_starts_with($bytes, "\0\x64\xff\x9b".str_repeat("\0", 8)) => substr($bytes, 12, 4),
+            str_starts_with($bytes, "\x20\x02") => substr($bytes, 2, 4),
+            default => null,
+        };
+
+        if ($ipv4 === null) {
+            return null;
+        }
+
+        $address = inet_ntop($ipv4);
+
+        return $address === false ? null : $address;
     }
 
     /**

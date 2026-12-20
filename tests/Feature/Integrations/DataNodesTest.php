@@ -56,6 +56,15 @@ it('calls an api but never follows a redirect to a private address', function ()
     Http::assertSentCount(1);
 });
 
+it('refuses ipv6 addresses that carry a private ipv4 address', function (string $ip): void {
+    expect((new SafeHttp(fn (string $host): array => [$ip]))->problemWith('https://sneaky.example.com/'))->toContain('private or reserved address')
+        ->and((new SafeHttp)->problemWith("http://[{$ip}]/"))->toContain('private or reserved address');
+})->with(['::ffff:127.0.0.1', '::ffff:a9fe:a9fe', '64:ff9b::a00:5', '2002:c0a8:0101::1']);
+
+it('allows ipv6 addresses that carry a public ipv4 address', function (): void {
+    expect((new SafeHttp(fn (string $host): array => ['::ffff:93.184.216.34']))->problemWith('https://example.com/'))->toBeNull();
+});
+
 it('drops credentials when a redirect leaves the site', function (): void {
     $this->app->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => ['93.184.216.34']));
     Http::fake([
