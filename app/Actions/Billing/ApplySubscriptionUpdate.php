@@ -7,6 +7,7 @@ namespace App\Actions\Billing;
 use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\PaymentCard;
 use App\Data\Billing\SubscriptionUpdate;
+use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Events\Billing\SubscriptionPaidAgain;
 use App\Models\Billing\BillingCustomer;
@@ -60,6 +61,11 @@ final readonly class ApplySubscriptionUpdate
                 ?? new Subscription(['workspace_id' => $workspace->id, 'gateway' => $update->gateway]);
 
             $attributes = array_filter($update->attributes, fn (mixed $value, string $key): bool => $value !== null || $key === 'ends_at', ARRAY_FILTER_USE_BOTH);
+
+            // Razorpay never reports a cancellation scheduled for the cycle end, which we recorded when it was asked for.
+            if ($attributes['ends_at'] === null && $update->gateway === PaymentGateway::Razorpay && $subscription->onGracePeriod()) {
+                $attributes['ends_at'] = $subscription->ends_at;
+            }
 
             $subscription->forceFill($attributes);
 

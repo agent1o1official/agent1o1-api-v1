@@ -270,6 +270,18 @@ it('opens a dunning cycle when a razorpay renewal fails and tells admins once', 
     expect(Notification::sent($this->workspace->owner, PaymentFailed::class)->map(fn (PaymentFailed $notification): ?string => $notification->idempotencyKey())->unique())->toHaveCount(1);
 });
 
+it('keeps a razorpay cancellation scheduled for the cycle end when a later webhook leaves it out', function (): void {
+    config()->set('payments.gateways.razorpay.webhook_secret', null);
+    $endsAt = now()->addWeek()->startOfSecond();
+    $subscription = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp', 'status' => SubscriptionStatus::Active, 'ends_at' => $endsAt]);
+
+    $this->postJson('/api/razorpay/webhook', ['event' => 'subscription.updated', 'payload' => [
+        'subscription' => ['entity' => ['id' => 'sub_rzp', 'plan_id' => 'plan_pro_monthly', 'status' => 'active', 'customer_id' => 'cust_rzp', 'notes' => ['workspace_id' => $this->workspace->id]]],
+    ]], ['X-Razorpay-Event-Id' => 'rzp_evt_1'])->assertOk();
+
+    expect($subscription->fresh()?->ends_at?->equalTo($endsAt))->toBeTrue();
+});
+
 it('cancels a razorpay subscription at the cycle end and says it cannot be resumed', function (): void {
     $subscription = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp']);
     Http::fake(['api.razorpay.com/v1/subscriptions/sub_rzp/cancel' => Http::response([
