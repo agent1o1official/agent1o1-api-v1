@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\SuperAdmin\V1\Growth;
 
 use App\Enums\Billing\ReferralRewardStatus;
-use App\Enums\Billing\ReferralRewardType;
 use App\Enums\Billing\ReferralTrigger;
 use App\Exceptions\Admin\AdminRefused;
 use App\Http\Requests\Admin\AdminRequest;
+use App\Http\Requests\Admin\ManualReferralRewardRequest;
 use App\Http\Requests\Admin\ReasonRequest;
 use App\Http\Requests\Admin\StepUpRequest;
 use App\Http\Responses\ApiResponse;
@@ -34,21 +34,21 @@ final readonly class ReferralRewardController
         return ApiResponse::success(['data' => $page->items(), 'total' => $page->total()]);
     }
 
-    /** Give someone credits by hand. */
-    public function store(StepUpRequest $request): JsonResponse
+    /** Give someone a reward by hand: credits, plan time, money off an invoice or trial days, in a workspace they belong to when one is chosen. */
+    public function store(ManualReferralRewardRequest $request): JsonResponse
     {
-        $request->validate(['user_id' => ['required', 'uuid', 'exists:users,id'], 'credits' => ['required', 'integer', 'min:1', 'max:'.config()->integer('super_admin_security.limits.credit_grant_max')]]);
         $reward = ReferralReward::query()->create([
+            ...$request->rewardValues(),
             'user_id' => $request->string('user_id')->toString(),
+            'workspace_id' => $request->filled('workspace_id') ? $request->string('workspace_id')->toString() : null,
             'trigger' => ReferralTrigger::Manual,
-            'reward' => ReferralRewardType::Credits,
-            'credits' => $request->integer('credits'),
+            'reward' => $request->rewardType(),
             'status' => ReferralRewardStatus::Held,
             'grant_after' => now(),
             'reason' => $request->reason(),
             'idempotency_key' => 'manual:'.Str::uuid7(),
         ]);
-        $this->audit->record($request->admin(), 'referrals.reward.given', $reward, null, $reward->only(['user_id', 'credits']), $request->reason());
+        $this->audit->record($request->admin(), 'referrals.reward.given', $reward, null, $reward->only(['user_id', 'workspace_id', 'reward', 'credits', 'plan_id', 'days', 'amount_cents']), $request->reason());
         $this->rewards->grant($reward);
 
         return ApiResponse::created($reward->refresh()->toArray());

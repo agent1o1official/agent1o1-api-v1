@@ -54,6 +54,32 @@ it('builds a programme, approves and takes back its rewards, and rejects and res
     expect(SuperAdminAuditLog::query()->where('action', 'like', 'referrals.%')->count())->toBe(5);
 });
 
+it('gives plan time or trial days by hand into a workspace the person belongs to, and refuses one they do not', function (): void {
+    $member = Workspace::factory()->create()->owner;
+    $team = Workspace::factory()->create();
+    $team->members()->create(['user_id' => $member->id, 'role' => 'editor']);
+    $stranger = Workspace::factory()->create();
+    $pro = Plan::factory()->create(['slug' => 'pro', 'tier' => 3]);
+
+    $this->postJson("{$this->base}/rewards", stepUp($this->admin, ['user_id' => $member->id, 'workspace_id' => $stranger->id, 'credits' => 100]), [...$this->headers, 'Idempotency-Key' => 'manual-stranger'])
+        ->assertJsonValidationErrors('workspace_id');
+    $this->postJson("{$this->base}/rewards", stepUp($this->admin, ['user_id' => $member->id, 'reward_type' => 'plan_time', 'plan_id' => $pro->id]), [...$this->headers, 'Idempotency-Key' => 'manual-no-days'])
+        ->assertJsonValidationErrors('duration_days');
+
+    $this->postJson("{$this->base}/rewards", stepUp($this->admin, ['user_id' => $member->id, 'workspace_id' => $team->id, 'reward_type' => 'plan_time', 'plan_id' => $pro->id, 'duration_days' => 30]), [...$this->headers, 'Idempotency-Key' => 'manual-plan'])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'granted')
+        ->assertJsonPath('data.workspace_id', $team->id)
+        ->assertJsonPath('data.days', 30);
+    expect($team->fresh()?->currentPlan()?->id)->toBe($pro->id);
+
+    $this->postJson("{$this->base}/rewards", stepUp($this->admin, ['user_id' => $member->id, 'reward_type' => 'trial_days', 'trial_days' => 7]), [...$this->headers, 'Idempotency-Key' => 'manual-trial'])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'granted')
+        ->assertJsonPath('data.reward', 'trial_days')
+        ->assertJsonPath('data.days', 7);
+});
+
 it('gives credits by hand only with a step-up, and shuts out roles without the ability', function (): void {
     $member = Workspace::factory()->create()->owner;
     $headers = [...$this->headers, 'Idempotency-Key' => 'referral-manual-reward-1'];

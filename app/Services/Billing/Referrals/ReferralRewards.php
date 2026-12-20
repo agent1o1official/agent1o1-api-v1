@@ -115,7 +115,7 @@ final readonly class ReferralRewards
         return $granted;
     }
 
-    /** Give a reward now, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
+    /** Give a reward now, into the workspace it names or else the one they get rewards in, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
     public function grant(ReferralReward $reward): bool
     {
         if ($reward->trigger->dependsOnPayment() && $reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
@@ -124,7 +124,7 @@ final readonly class ReferralRewards
             return false;
         }
 
-        $workspace = $this->codes->rewardWorkspace($reward->user);
+        $workspace = $reward->workspace_id !== null ? Workspace::query()->find($reward->workspace_id) : $this->codes->rewardWorkspace($reward->user);
 
         if (! $workspace instanceof Workspace) {
             return false;
