@@ -13,11 +13,14 @@ use App\Models\Admin\SystemHealthSnapshot;
 use App\Models\Notifications\MailDelivery;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use App\Services\Admin\System\Checks\ReverbCheck;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -53,6 +56,17 @@ it('names a scheduled command that missed its time, and skips Horizon, Redis and
         ->assertJsonPath('data.checks.queues.details.longest_wait_seconds', 0);
     expect($this->getJson(SYSTEM_API.'/health', $this->headers)->json('data.checks.scheduler.details.overdue'))->toContain('super-admin:health-snapshot');
     $this->getJson(SYSTEM_API.'/scheduler', $this->headers)->assertJsonFragment(['command' => 'super-admin:health-snapshot', 'overdue' => true]);
+});
+
+it('checks Reverb through its own internal up endpoint', function (): void {
+    config()->set('broadcasting.default', 'reverb');
+    config()->set('reverb.servers.reverb.health_url', 'http://reverb.internal:8000/up');
+    Http::fake(['reverb.internal:8000/up' => Http::sequence()->push(['health' => 'OK'])->push('Bad gateway', 502)->pushFailedConnection('Connection refused')]);
+
+    expect(resolve(ReverbCheck::class)->run())->toMatchArray(['status' => 'healthy', 'details' => ['url' => 'http://reverb.internal:8000/up', 'status' => 200]])
+        ->and(resolve(ReverbCheck::class)->run())->toMatchArray(['status' => 'down', 'details' => ['url' => 'http://reverb.internal:8000/up', 'status' => 502]])
+        ->and(resolve(ReverbCheck::class)->run()['status'])->toBe('down');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && $request->url() === 'http://reverb.internal:8000/up');
 });
 
 it('reports a run stuck for hours', function (): void {

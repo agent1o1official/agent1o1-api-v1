@@ -35,6 +35,7 @@ return [
             'port' => env('REVERB_SERVER_PORT', 8080),
             'path' => env('REVERB_SERVER_PATH', ''),
             'hostname' => env('REVERB_HOST'),
+            'health_url' => env('REVERB_HEALTH_URL', 'http://127.0.0.1:'.env('REVERB_SERVER_PORT', 8080).env('REVERB_SERVER_PATH', '').'/up'),
             'options' => [
                 'tls' => [],
             ],

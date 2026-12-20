@@ -5,10 +5,19 @@ declare(strict_types=1);
 namespace App\Services\Admin\System\Checks;
 
 use App\Contracts\Admin\HealthCheck;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 
-/** Check the Reverb server takes connections, when live updates go through it. */
+/**
+ * Ask the Reverb server's own health endpoint whether it is serving, when live updates go through it.
+ *
+ * The URL is an internal one, not the public REVERB_HOST: that points at the
+ * proxy in front of Reverb, on another port.
+ */
 final readonly class ReverbCheck implements HealthCheck
 {
+    private const int TIMEOUT_SECONDS = 2;
+
     /** Get the check's name. */
     public function name(): string
     {
@@ -26,16 +35,18 @@ final readonly class ReverbCheck implements HealthCheck
             return ['status' => self::SKIPPED, 'message' => 'Live updates do not go through Reverb here.'];
         }
 
-        $host = is_string($configured = config('broadcasting.connections.reverb.options.host')) && $configured !== '' ? $configured : '127.0.0.1';
-        $port = is_numeric($configured = config('broadcasting.connections.reverb.options.port')) ? (int) $configured : 8080;
-        $socket = @fsockopen($host, $port, $errorCode, $errorMessage, 2.0);
+        $url = config()->string('reverb.servers.reverb.health_url');
 
-        if ($socket === false) {
-            return ['status' => self::DOWN, 'message' => "Reverb at {$host}:{$port} took no connection: {$errorMessage}", 'details' => ['host' => $host, 'port' => $port]];
+        try {
+            $response = Http::timeout(self::TIMEOUT_SECONDS)->connectTimeout(self::TIMEOUT_SECONDS)->get($url);
+        } catch (ConnectionException $exception) {
+            return ['status' => self::DOWN, 'message' => "Reverb did not answer at {$url}.", 'details' => ['url' => $url, 'error' => $exception->getMessage()]];
         }
 
-        fclose($socket);
+        if (! $response->successful()) {
+            return ['status' => self::DOWN, 'message' => "Reverb answered {$response->status()} at {$url}.", 'details' => ['url' => $url, 'status' => $response->status()]];
+        }
 
-        return ['status' => self::HEALTHY, 'message' => 'Reverb takes connections.', 'details' => ['host' => $host, 'port' => $port]];
+        return ['status' => self::HEALTHY, 'message' => 'Reverb is serving.', 'details' => ['url' => $url, 'status' => $response->status()]];
     }
 }
