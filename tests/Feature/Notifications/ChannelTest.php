@@ -41,6 +41,14 @@ it('refuses channel urls that point inside our network', function (string $url):
         ->assertJsonValidationErrors('config.url');
 })->with(['http://127.0.0.1/hook', 'http://internal.test/hook', 'http://169.254.169.254/latest', 'ftp://example.com/file']);
 
+it('refuses to route events that belong to a person\'s account', function (): void {
+    $channelId = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels", ['type' => 'webhook', 'name' => 'Ops', 'config' => ['url' => 'https://hooks.example.com/a']])->json('data.channel.id');
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-routes", ['notification_channel_id' => $channelId, 'event_key' => 'auth.security_alert'])->assertJsonValidationErrors('event_key');
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-routes", ['notification_channel_id' => $channelId, 'category' => 'product_updates'])->assertJsonValidationErrors('category');
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-routes", ['notification_channel_id' => $channelId, 'category' => 'runs'])->assertCreated();
+});
+
 it('posts routed notifications to the webhook, signed', function (): void {
     Http::fake(['hooks.example.com/*' => Http::response()]);
     [$channel, $secret] = webhookChannel($this->workspace);
