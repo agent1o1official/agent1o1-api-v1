@@ -74,17 +74,23 @@ class CsvParseNode extends PureDataNode
 
     public function execute(NodeContext $context, array $config): array
     {
-        $table = filled($config['text'] ?? null) ? $this->csv(Cast::string($config['text']), Cast::string($config['delimiter'] ?? 'auto')) : $this->fromFile($config);
+        $skipEmpty = (bool) ($config['skip_empty'] ?? true);
+        $table = filled($config['text'] ?? null) ? $this->csv(Cast::string($config['text']), Cast::string($config['delimiter'] ?? 'auto'), $skipEmpty) : $this->fromFile($config, $skipEmpty);
 
         if ($table === []) {
             return ['rows' => [], 'headers' => [], 'row_count' => 0];
         }
 
-        if ((bool) ($config['skip_empty'] ?? true)) {
-            $table = array_values(array_filter($table, fn (array $row): bool => count(array_filter($row, fn (mixed $cell): bool => trim(Cast::string($cell)) !== '')) > 0));
+        if ($skipEmpty) {
+            $table = array_values(array_filter($table, fn (array $row): bool => ! $this->isBlank($row)));
         }
 
-        $width = min(self::MAX_COLUMNS, max(array_map(count(...), $table ?: [[]])));
+        $width = max(array_map(count(...), $table ?: [[]]));
+
+        if ($width > self::MAX_COLUMNS) {
+            throw new InvalidArgumentException('The file has more than '.self::MAX_COLUMNS.' columns. Remove the ones you do not need.');
+        }
+
         $hasHeader = (bool) ($config['has_header'] ?? true);
         $headers = $hasHeader ? $this->headers(array_pad(array_slice(array_shift($table) ?? [], 0, $width), $width, '')) : array_map(fn (int $i): string => 'column_'.($i + 1), range(0, max(0, $width - 1)));
 
@@ -100,7 +106,7 @@ class CsvParseNode extends PureDataNode
     /**
      * @return list<list<mixed>>
      */
-    private function csv(string $text, string $delimiter): array
+    private function csv(string $text, string $delimiter, bool $skipEmpty): array
     {
         $text = preg_replace('/^\xEF\xBB\xBF/', '', $text) ?? $text;
 
@@ -119,6 +125,10 @@ class CsvParseNode extends PureDataNode
         $rows = [];
 
         while (($row = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
+            if ($skipEmpty && $this->isBlank($row)) {
+                continue;
+            }
+
             $rows[] = $row;
 
             if (count($rows) > self::MAX_ROWS + 1) {
@@ -131,18 +141,20 @@ class CsvParseNode extends PureDataNode
         return $rows;
     }
 
+    /**
+     * Pick the separator that splits the first records into the most consistent columns.
+     */
     private function detect(string $text): string
     {
-        $sample = implode("\n", array_slice(preg_split('/\R/', $text) ?: [], 0, 5));
         $best = ',';
-        $most = 0;
+        $bestScore = [0, 0];
 
         foreach ([',', ';', "\t", '|'] as $candidate) {
-            $count = substr_count($sample, $candidate);
+            $score = $this->separatorScore($text, $candidate);
 
-            if ($count > $most) {
+            if ($score > $bestScore) {
                 $best = $candidate;
-                $most = $count;
+                $bestScore = $score;
             }
         }
 
@@ -150,16 +162,59 @@ class CsvParseNode extends PureDataNode
     }
 
     /**
+     * Score a separator by how many sample records match the heading's field count.
+     *
+     * @return array{int, int}
+     */
+    private function separatorScore(string $text, string $candidate): array
+    {
+        $stream = fopen('php://temp', 'r+');
+
+        if ($stream === false) {
+            return [0, 0];
+        }
+
+        fwrite($stream, substr($text, 0, 16384));
+        rewind($stream);
+
+        $counts = [];
+
+        while (count($counts) < 5 && ($row = fgetcsv($stream, 0, $candidate, '"', '')) !== false) {
+            if (! $this->isBlank($row)) {
+                $counts[] = count($row);
+            }
+        }
+
+        fclose($stream);
+
+        if ($counts === [] || $counts[0] < 2) {
+            return [0, 0];
+        }
+
+        return [count(array_filter($counts, fn (int $count): bool => $count === $counts[0])), $counts[0]];
+    }
+
+    /**
+     * Determine if every cell in the row is empty.
+     *
+     * @param  array<int, mixed>  $row
+     */
+    private function isBlank(array $row): bool
+    {
+        return array_all($row, fn (mixed $cell): bool => trim(Cast::string($cell)) === '');
+    }
+
+    /**
      * @param  array<string, mixed>  $config
      *
      * @return list<list<mixed>>
      */
-    private function fromFile(array $config): array
+    private function fromFile(array $config, bool $skipEmpty): array
     {
         $file = FilePayload::read($config);
 
         if (! in_array($file['mime_type'], self::SPREADSHEET_TYPES, true)) {
-            return $this->csv($file['content'], Cast::string($config['delimiter'] ?? 'auto'));
+            return $this->csv($file['content'], Cast::string($config['delimiter'] ?? 'auto'), $skipEmpty);
         }
 
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'sheet-'.bin2hex(random_bytes(16));
@@ -192,13 +247,25 @@ class CsvParseNode extends PureDataNode
      */
     private function headers(array $cells): array
     {
-        $seen = [];
+        $names = array_map(fn (mixed $cell): string => trim(Cast::string($cell)), $cells);
+        $reserved = array_flip(array_filter($names, fn (string $name): bool => $name !== ''));
+        $taken = [];
+        $headers = [];
 
-        return array_map(function (mixed $cell, int $index) use (&$seen): string {
-            $name = trim(Cast::string($cell)) ?: 'column_'.($index + 1);
-            $seen[$name] = ($seen[$name] ?? 0) + 1;
+        foreach (array_values($names) as $index => $name) {
+            $base = $name === '' ? 'column_'.($index + 1) : $name;
+            $candidate = $base;
+            $suffix = 2;
 
-            return $seen[$name] > 1 ? "{$name}_{$seen[$name]}" : $name;
-        }, $cells, array_keys($cells));
+            while (isset($taken[$candidate]) || ($candidate !== $base || $name === '') && isset($reserved[$candidate])) {
+                $candidate = "{$base}_{$suffix}";
+                $suffix++;
+            }
+
+            $taken[$candidate] = true;
+            $headers[] = $candidate;
+        }
+
+        return $headers;
     }
 }

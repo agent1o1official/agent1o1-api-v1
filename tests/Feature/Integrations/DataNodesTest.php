@@ -76,3 +76,45 @@ it('drops credentials when a redirect leaves the site', function (): void {
 
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'other.example.org') && ! $request->hasHeader('Authorization'));
 });
+
+it('keeps every csv column when generated headings collide with explicit ones', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('csv_parse');
+
+    $output = $node->execute($this->context, ['text' => "name,name,name_2,,column_5,0\na,b,c,d,e,f"]);
+
+    expect($output['headers'])->toBe(['name', 'name_3', 'name_2', 'column_4', 'column_5', '0'])
+        ->and(array_values($output['rows'][0]))->toBe(['a', 'b', 'c', 'd', 'e', 'f']);
+});
+
+it('keeps rows that follow a long run of blank csv lines', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('csv_parse');
+
+    $output = $node->execute($this->context, ['text' => "a,b\n1,2\n".str_repeat("\n", 20001).'3,4']);
+
+    expect($output['row_count'])->toBe(2)
+        ->and($output['rows'][1])->toBe(['a' => '3', 'b' => '4']);
+});
+
+it('rejects a csv with more rows than the limit', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('csv_parse');
+
+    $node->execute($this->context, ['text' => "a\n".implode("\n", array_fill(0, 20001, 'x'))]);
+})->throws(InvalidArgumentException::class, 'more than 20,000 rows');
+
+it('detects the separator outside quoted text', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('csv_parse');
+
+    $output = $node->execute($this->context, ['text' => "name;comment\nAnn;\"apples,pears,plums,oranges\""]);
+
+    expect($output['headers'])->toBe(['name', 'comment'])
+        ->and($output['rows'][0]['comment'])->toBe('apples,pears,plums,oranges');
+});
+
+it('accepts 200 csv columns and rejects 201 before returning rows', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('csv_parse');
+    $row = fn (int $columns): string => implode(',', range(1, $columns));
+
+    expect($node->execute($this->context, ['text' => $row(200)."\n".$row(200)])['headers'])->toHaveCount(200);
+
+    $node->execute($this->context, ['text' => $row(200)."\n".$row(201)]);
+})->throws(InvalidArgumentException::class, 'more than 200 columns');
