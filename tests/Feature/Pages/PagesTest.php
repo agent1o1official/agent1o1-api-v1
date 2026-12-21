@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\Pages\UpdatePage;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Workspaces\Role;
+use App\Exceptions\Pages\PageChangeRefused;
 use App\Models\Auth\User;
 use App\Models\Pages\Page;
 use App\Models\Pages\PageEvent;
@@ -174,4 +176,15 @@ it('pages through pages that share one timestamp without skipping any', function
     $seen = [...array_column($first->json('data'), 'id'), ...array_column($second->json('data'), 'id')];
 
     expect($seen)->toHaveCount(51)->and(collect($seen)->unique()->sort()->values()->all())->toBe($ids->sort()->values()->all());
+});
+
+it('refuses a save made from a copy of the page loaded before another save landed', function (): void {
+    $page = makePage($this);
+    $update = resolve(UpdatePage::class);
+    $stale = Page::query()->findOrFail($page->id);
+    $update->handle(Page::query()->findOrFail($page->id), ['content' => ['blocks' => []], 'base_revision' => 0]);
+
+    expect(fn () => $update->handle($stale, ['content' => ['blocks' => [['id' => 'h1', 'type' => 'heading', 'props' => ['text' => 'Mine', 'level' => 2]]]], 'base_revision' => 0]))->toThrow(PageChangeRefused::class);
+    expect(Page::query()->findOrFail($page->id)->draft_revision)->toBe(1)
+        ->and(Page::query()->findOrFail($page->id)->content['blocks'])->toBe([]);
 });

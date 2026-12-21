@@ -13,6 +13,7 @@ use App\Exceptions\Pages\PageChangeRefused;
 use App\Models\Pages\Page;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Pages\PageSchema;
+use Illuminate\Support\Facades\DB;
 
 /** Change a page's settings and drafts; a draft saved against an older revision is refused, so no one's edits are lost. */
 final readonly class UpdatePage
@@ -29,6 +30,22 @@ final readonly class UpdatePage
      * @throws FeatureNotAvailable
      */
     public function handle(Page $page, array $changes): Page
+    {
+        return DB::transaction(function () use ($page, $changes): Page {
+            Page::query()->whereKey($page->id)->lockForUpdate()->firstOrFail();
+
+            return $this->save($page->refresh(), $changes);
+        });
+    }
+
+    /**
+     * Apply the changes to the page as it stands under the lock.
+     *
+     * @param  array<string, mixed>  $changes
+     *
+     * @throws PageChangeRefused
+     */
+    private function save(Page $page, array $changes): Page
     {
         $accessBefore = $page->access;
 
