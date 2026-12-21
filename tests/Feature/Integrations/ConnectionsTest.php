@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Actions\Integrations\RefreshConnectedAccount;
 use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Enums\Triggers\TriggerType;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Jobs\Integrations\RefreshConnectedAccountJob;
 use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\Secret;
+use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Credentials\CredentialResolver;
@@ -158,6 +160,18 @@ it('moves what uses an account onto another before disconnecting it', function (
         ->and($step->fresh()?->config)->toBe(['credential_id' => $new->id, 'to' => 'x'])
         ->and($version->fresh()?->graph['nodes'][0]['config']['credential_id'] ?? null)->toBe($new->id)
         ->and($new->fresh()?->getAttribute('is_default'))->toBeTrue();
+});
+
+it('moves the live polling triggers that use an account when it is replaced', function (): void {
+    $connector = Connector::factory()->create();
+    $old = account($this->workspace, $connector, ['name' => 'Old']);
+    $new = account($this->workspace, $connector, ['name' => 'New']);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Poll', 'slug' => 'poll', 'created_by' => $this->workspace->owner_id]);
+    $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Polling, 'config' => ['url' => 'https://api.example.com/items'], 'credential_id' => $old->id, 'created_by' => $this->workspace->owner_id, 'is_active' => true]);
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/connector-credentials/{$old->id}", ['replace_with' => $new->id])->assertNoContent();
+
+    expect($trigger->fresh()?->credential_id)->toBe($new->id);
 });
 
 it('only sends oauth codes back to our own frontend', function (): void {
