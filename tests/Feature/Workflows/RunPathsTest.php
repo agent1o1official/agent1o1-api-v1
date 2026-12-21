@@ -16,6 +16,7 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -366,4 +367,20 @@ it('fails a retry over a step that fails afresh, while still allowing the failur
     $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
 
     expect($retry->refresh()->status)->toBe(RunStatus::Failed);
+});
+
+it('keeps the original deadline of a copied delay when retrying a failed branch', function (): void {
+    Queue::fake();
+    $workflow = pathFlow($this, ['start' => pathText(), 'slow' => ['delay', ['seconds' => 3600]], 'after' => pathText(), 'bad' => pathBroken()], [['start', 'slow'], ['slow', 'after'], ['start', 'bad']]);
+    $first = pathRun($this, $workflow);
+    $done = ['status' => NodeRunStatus::Completed, 'output' => ['seconds' => 3600], 'started_at' => now()->subMinute(), 'finished_at' => now()->subMinute()];
+    $first->nodeRuns()->create(['key' => 'start', 'type' => 'string', 'input' => [], ...$done, 'output' => ['result' => 'x']]);
+    $first->nodeRuns()->create(['key' => 'slow', 'type' => 'delay', 'input' => [], ...$done, 'pending_advance' => true]);
+    $first->nodeRuns()->create(['key' => 'bad', 'type' => 'math', 'input' => [], 'status' => NodeRunStatus::Failed, 'error' => 'Boom.', 'finished_at' => now()]);
+    $first->forceFill(['status' => RunStatus::Failed, 'finished_at' => now()])->save();
+
+    $retry = Run::query()->findOrFail($this->postJson("{$this->base}/runs/{$first->id}/retry", ['from_node_key' => 'bad'])->assertStatus(202)->json('data.run.id'));
+    $slow = $retry->nodeRuns()->where('key', 'slow')->sole();
+
+    Queue::assertPushed(DispatchNextNodesJob::class, fn (DispatchNextNodesJob $job): bool => $job->settledNodeRunId === $slow->id && $job->delay instanceof DateTimeInterface && CarbonImmutable::instance($job->delay)->betweenIncluded(now()->addMinutes(58), now()->addMinutes(60)));
 });

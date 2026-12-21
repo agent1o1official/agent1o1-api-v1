@@ -12,11 +12,15 @@ use App\Exceptions\Workflows\RunNotContinuable;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Auth\User;
+use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Services\Billing\Credits\CreditGate;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Runs\WorkflowRunSlots;
 use App\Services\Workflows\Engine\RunGraph;
+use App\Services\Workflows\Engine\WorkflowRunner;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -93,10 +97,25 @@ final readonly class RetryWorkflowRun
         dispatch(new DispatchNextNodesJob($retry->id));
 
         foreach ($carried as $nodeRun) {
-            dispatch(new DispatchNextNodesJob($retry->id, $nodeRun->id));
+            $pending = dispatch(new DispatchNextNodesJob($retry->id, $nodeRun->id));
+            $due = $this->delayedUntil($nodeRun);
+
+            if ($due?->isFuture() === true) {
+                $pending->delay($due);
+            }
         }
 
         return $retry->refresh();
+    }
+
+    /** Get when a copied Delay step's wait ends, which is its original time and not a fresh wait. */
+    private function delayedUntil(NodeRun $nodeRun): ?CarbonImmutable
+    {
+        if ($nodeRun->type !== WorkflowRunner::DELAY) {
+            return null;
+        }
+
+        return $nodeRun->finished_at?->addSeconds(Cast::int($nodeRun->output['seconds'] ?? 0));
     }
 
     /**
