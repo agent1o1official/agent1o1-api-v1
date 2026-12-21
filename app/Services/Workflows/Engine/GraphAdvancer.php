@@ -12,7 +12,6 @@ use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
-use App\Models\Workflows\WorkflowEdge;
 use App\Services\Workflows\Validation\GraphValidator;
 use App\Services\Workflows\WorkflowIo;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,8 +33,6 @@ use Illuminate\Support\Facades\DB;
 final readonly class GraphAdvancer
 {
     public const string JOIN_PATHS = 'join_paths';
-
-    private const string FILTER = 'filter';
 
     private const array TERMINAL = [NodeRunStatus::Completed, NodeRunStatus::Failed, NodeRunStatus::Skipped, NodeRunStatus::Cancelled];
 
@@ -209,7 +206,7 @@ final readonly class GraphAdvancer
 
             if (! $source instanceof NodeRun || $source->pending_advance || ! in_array($source->status, self::TERMINAL, true)) {
                 $isOpen = true;
-            } elseif ($this->edgeMatches($edge, $source, $graph)) {
+            } elseif (RunGraph::edgeTaken($edge, $source, $graph)) {
                 $isTaken = true;
             }
         }
@@ -219,26 +216,6 @@ final readonly class GraphAdvancer
         }
 
         return $isTaken ? true : ($isOpen ? null : false);
-    }
-
-    /**
-     * Determine whether a connection is taken: error connections on failure, plain ones on success, conditioned ones when the result matches.
-     *
-     * A plain connection is also taken past a failure the step is set to carry on from, and never from a Filter that didn't pass.
-     *
-     * @param  GraphEdge  $edge
-     * @param  Graph  $graph
-     */
-    private function edgeMatches(array $edge, NodeRun $settled, array $graph): bool
-    {
-        $isError = $edge['condition'] === WorkflowEdge::ERROR_CONDITION;
-
-        return match (true) {
-            $settled->status === NodeRunStatus::Failed => $isError || ($edge['condition'] === null && RunGraph::carriesOn($graph, $settled->key)),
-            $settled->status !== NodeRunStatus::Completed, $isError => false,
-            $edge['condition'] === null => $settled->type !== self::FILTER || ($settled->output['passed'] ?? true) !== false,
-            default => ($settled->output['result'] ?? null) === $edge['condition'],
-        };
     }
 
     /**

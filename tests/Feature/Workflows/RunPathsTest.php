@@ -395,3 +395,15 @@ it('refuses to retry one item of a loop on its own, and leaves the finished pare
 
     expect(Run::query()->count())->toBe($runs)->and($run->refresh()->status)->toBe(RunStatus::Completed);
 });
+
+it('joins only the branches that actually reached it', function (): void {
+    $workflow = pathFlow($this, ['start' => pathText(), 'gate' => ['filter', ['path' => 'input.x', 'operator' => 'equals', 'value' => '1']], 'ok' => pathText('good'), 'merge' => ['join_paths', []]], [['start', 'gate'], ['start', 'ok'], ['gate', 'merge'], ['ok', 'merge']]);
+
+    $run = pathRun($this, $workflow, ['x' => '2']);
+
+    expect($run->status)->toBe(RunStatus::Completed)
+        ->and($run->output['merge']['arrived'])->toBe(['ok'])
+        ->and($run->output['merge']['count'])->toBe(1)
+        ->and(array_keys($run->output['merge']['results']))->toBe(['ok'])
+        ->and($run->output['merge']['skipped'])->toBe(['gate']);
+});

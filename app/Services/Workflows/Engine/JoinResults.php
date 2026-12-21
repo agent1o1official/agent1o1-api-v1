@@ -54,14 +54,15 @@ final class JoinResults
             return [];
         }
 
-        $sources = [];
+        $edges = [];
 
         foreach ($graph['edges'] as $edge) {
             if ($edge['to'] === $key && $edge['condition'] !== WorkflowEdge::ERROR_CONDITION) {
-                $sources[$edge['from']] = true;
+                $edges[$edge['from']][] = $edge;
             }
         }
 
+        $sources = array_map(fn (): bool => true, $edges);
         $nodeRuns = $run->nodeRuns()->whereIn('key', array_keys($sources))->get()->keyBy('key');
         $results = [];
         $arrived = [];
@@ -74,6 +75,12 @@ final class JoinResults
             $nodeRun = $nodeRuns->get($source);
 
             if ($nodeRun === null || $nodeRun->status === NodeRunStatus::Skipped) {
+                $skipped[] = $source;
+
+                continue;
+            }
+
+            if ($nodeRun->status === NodeRunStatus::Completed && ! array_any($edges[$source], fn (array $edge): bool => RunGraph::edgeTaken($edge, $nodeRun, $graph))) {
                 $skipped[] = $source;
 
                 continue;
