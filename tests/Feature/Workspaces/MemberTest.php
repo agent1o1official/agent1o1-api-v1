@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Workspaces\InvitedToWorkspace;
@@ -150,3 +152,16 @@ it('refuses an invitation when the workspace has no seat left for it', function 
 
     expect($workspace->roleOf($ada))->toBeNull();
 });
+
+it('refuses to delete a workspace whose subscription would keep renewing, until its end is scheduled', function (SubscriptionStatus $status): void {
+    $workspace = Workspace::factory()->create();
+    $subscription = Subscription::factory()->for($workspace)->create(['status' => $status, 'ends_at' => null]);
+    Passport::actingAs($workspace->owner);
+
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertStatus(409)->assertJsonPath('errors.code', 'active_subscription');
+    expect($workspace->fresh())->not->toBeNull()
+        ->and($workspace->members()->count())->toBe(1);
+
+    $subscription->update(['ends_at' => now()->addWeek()]);
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertSuccessful();
+})->with([SubscriptionStatus::Active, SubscriptionStatus::Trialing, SubscriptionStatus::PastDue]);

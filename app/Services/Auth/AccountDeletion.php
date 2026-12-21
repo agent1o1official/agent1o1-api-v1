@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
-use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Auth\User;
-use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceMember;
 
@@ -39,7 +37,7 @@ final readonly class AccountDeletion
                 $reasons[] = self::REASON_HAS_OTHER_MEMBERS;
             }
 
-            if (Subscription::query()->where('workspace_id', $workspace->id)->whereIn('status', [SubscriptionStatus::Active, SubscriptionStatus::Trialing, SubscriptionStatus::PastDue])->whereNull('ends_at')->exists()) {
+            if ($workspace->hasRenewingSubscription()) {
                 $reasons[] = self::REASON_ACTIVE_SUBSCRIPTION;
             }
 

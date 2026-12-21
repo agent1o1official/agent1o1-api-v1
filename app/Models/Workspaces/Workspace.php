@@ -181,6 +181,15 @@ class Workspace extends Model
         return $this->subscriptions()->whereIn('status', SubscriptionStatus::liveValues())->latest()->first();
     }
 
+    /** Determine if a subscription will renew: it is live and has no end scheduled. */
+    public function hasRenewingSubscription(): bool
+    {
+        return $this->subscriptions()
+            ->whereIn('status', [SubscriptionStatus::Active, SubscriptionStatus::Trialing, SubscriptionStatus::PastDue])
+            ->whereNull('ends_at')
+            ->exists();
+    }
+
     /** Get the subscription that currently entitles the workspace to its plan. */
     public function activeSubscription(): ?Subscription
     {
