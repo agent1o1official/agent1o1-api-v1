@@ -49,7 +49,7 @@ final readonly class AgentToolbox
         return [
             ...$this->named($turn, $agent),
             ...($conversation instanceof AgentConversation ? $this->forConversation($conversation, $mode) : []),
-            ...($conversation instanceof AgentConversation && $conversation->source !== ConversationSource::Eval ? $this->bySettings($conversation, $agent) : []),
+            ...($conversation instanceof AgentConversation && $conversation->source !== ConversationSource::Eval ? $this->bySettings($turn, $conversation, $agent) : []),
         ];
     }
 
@@ -93,7 +93,7 @@ final readonly class AgentToolbox
      *
      * @return list<Tool>
      */
-    private function bySettings(AgentConversation $conversation, AgentDefinition $agent): array
+    private function bySettings(Turn $turn, AgentConversation $conversation, AgentDefinition $agent): array
     {
         $settings = $agent->settings;
         $withMember = $conversation->source === ConversationSource::Test && $conversation->user instanceof User;
@@ -101,7 +101,7 @@ final readonly class AgentToolbox
         $skills = $agent->refsOf(AgentToolKind::Skill);
 
         return array_values(array_filter([
-            $settings->createFiles && $session instanceof Session ? new CreateFileTool($session) : null,
+            $settings->createFiles && $session instanceof Session ? new CreateFileTool($session, $turn) : null,
             ...($settings->followUps && $withMember ? [new ScheduleFollowUpTool($conversation), new ListFollowUpsTool($conversation), new CancelFollowUpTool($conversation)] : []),
             ...($settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? [new SearchPastChatsTool($conversation), new ReadPastChatTool($conversation)] : []),
             $settings->editInstructions && $withMember ? new UpdateInstructionsTool($conversation->agent) : null,

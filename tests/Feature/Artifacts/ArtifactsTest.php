@@ -5,10 +5,14 @@ declare(strict_types=1);
 use App\Actions\Artifacts\StoreArtifact;
 use App\Enums\Artifacts\ArtifactKind;
 use App\Enums\Artifacts\ArtifactOrigin;
+use App\Enums\Runtime\TurnStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
+use App\Models\Runtime\Session;
+use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Services\Runtime\TurnFiles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -113,4 +117,17 @@ it('keeps the previous version as the latest when moving the next one into place
 
     expect(Artifact::withTrashed()->where('group_id', $first->group_id)->orderByDesc('version')->first()?->id)->toBe($first->id)
         ->and(Storage::disk($disk)->allFiles("artifacts/{$this->workspace->id}/.incoming"))->toBe([]);
+});
+
+it('hands a file only to the turn that made it, even when a later turn was already waiting', function (): void {
+    $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->member->id, 'host' => 'fake_host']);
+    $turn = fn (): Turn => $session->turns()->create(['user_message_id' => $session->messages()->create(['role' => 'user', 'content' => 'x'])->id, 'status' => TurnStatus::Running]);
+    [$first, $queued] = [$turn(), $turn()];
+
+    resolve(StoreArtifact::class)->handle($this->workspace, 'report.md', 'text/markdown', '# Report', ArtifactOrigin::Made, metadata: ['session_id' => $session->id, 'turn_id' => $first->id]);
+
+    $files = resolve(TurnFiles::class);
+
+    expect($files->of($first))->toHaveCount(1)
+        ->and($files->of($queued))->toBe([]);
 });

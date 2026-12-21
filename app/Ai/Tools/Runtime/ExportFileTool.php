@@ -66,7 +66,7 @@ final readonly class ExportFileTool implements Tool
         $type = MimeTypes::getDefault()->getMimeTypes(mb_strtolower(pathinfo($filename, PATHINFO_EXTENSION)))[0] ?? 'application/octet-stream';
         $previous = Artifact::withTrashed()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
         $title = $request->filled('title') ? Str::limit($request->string('title')->toString(), 200, '') : null;
-        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'made_by' => $session->host, 'from' => $path]);
+        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'turn_id' => $this->turn->id, 'made_by' => $session->host, 'from' => $path]);
         event(new FileMade($session, $artifact));
 
         return json_encode(['artifact_id' => $artifact->id, 'filename' => $filename, 'version' => $artifact->version, 'bytes' => strlen($bytes)], JSON_THROW_ON_ERROR);

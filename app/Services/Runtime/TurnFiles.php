@@ -22,14 +22,9 @@ final readonly class TurnFiles
      */
     public function of(Turn $turn): array
     {
-        if ($turn->created_at === null) {
-            return [];
-        }
-
         return array_values(Artifact::query()
-            ->where('metadata->session_id', $turn->session_id)
+            ->where('metadata->turn_id', $turn->id)
             ->where('origin', ArtifactOrigin::Made)
-            ->where('created_at', '>=', $turn->created_at)
             ->oldest()
             ->get()
             ->groupBy('group_id')

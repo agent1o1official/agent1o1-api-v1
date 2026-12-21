@@ -80,7 +80,7 @@ final readonly class OrbToolbox
             new ReadKnowledgeTool($session),
             new SaveToKnowledgeTool($session),
             new SaveWorkTool($session),
-            new CreateFileTool($session),
+            new CreateFileTool($session, $turn),
             new WatchForReplyTool($session),
             new StopWatchingTool($session),
             new UseSkillTool($session),

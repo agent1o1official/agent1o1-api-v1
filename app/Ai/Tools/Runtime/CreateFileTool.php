@@ -9,6 +9,7 @@ use App\Enums\Artifacts\ArtifactOrigin;
 use App\Events\Runtime\FileMade;
 use App\Models\Artifacts\Artifact;
 use App\Models\Runtime\Session;
+use App\Models\Runtime\Turn;
 use App\Services\Artifacts\DocumentRenderer;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
@@ -26,7 +27,7 @@ final readonly class CreateFileTool implements Tool
     /** @var array<string, string> */
     private const array TEXT_TYPES = ['md' => 'text/markdown', 'txt' => 'text/plain', 'csv' => 'text/csv', 'json' => 'application/json', 'html' => 'text/html'];
 
-    public function __construct(private Session $session) {}
+    public function __construct(private Session $session, private Turn $turn) {}
 
     /** Get the tool's name. */
     public function name(): string
@@ -65,7 +66,7 @@ final readonly class CreateFileTool implements Tool
         $session = $this->session->loadMissing(['workspace', 'user']);
         $previous = Artifact::withTrashed()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
         $title = $request->filled('title') ? Str::limit($request->string('title')->toString(), 200, '') : null;
-        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'made_by' => $session->host]);
+        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'turn_id' => $this->turn->id, 'made_by' => $session->host]);
         event(new FileMade($session, $artifact));
 
         return json_encode(['artifact_id' => $artifact->id, 'filename' => $filename, 'version' => $artifact->version], JSON_THROW_ON_ERROR);
