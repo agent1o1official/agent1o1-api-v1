@@ -118,3 +118,14 @@ it('accepts 200 csv columns and rejects 201 before returning rows', function ():
 
     $node->execute($this->context, ['text' => $row(200)."\n".$row(201)]);
 })->throws(InvalidArgumentException::class, 'more than 200 columns');
+
+it('shows an iso date with its own offset in the selected timezone', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('date_time');
+    $config = ['operation' => 'format', 'timezone' => 'Asia/Kolkata', 'format' => 'H:i'];
+
+    $iso = $node->execute($this->context, [...$config, 'value' => '2026-03-01T14:30:00Z']);
+    $numeric = $node->execute($this->context, [...$config, 'value' => 1772375400]);
+
+    expect($iso['result'])->toBe('20:00')
+        ->and($iso)->toBe($numeric);
+});

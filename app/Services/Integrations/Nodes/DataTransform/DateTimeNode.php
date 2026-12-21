@@ -140,7 +140,7 @@ class DateTimeNode extends PureDataNode
         }
 
         try {
-            return CarbonImmutable::parse($value, $timezone);
+            return CarbonImmutable::parse($value, $timezone)->setTimezone($timezone);
         } catch (Throwable) {
             throw new InvalidArgumentException("\"{$value}\" isn't a date this step can read. Try 2026-03-01 or 2026-03-01T14:30:00Z.");
         }
