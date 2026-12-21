@@ -17,6 +17,7 @@ use App\Notifications\AppNotification;
 use App\Notifications\Auth\SecurityAlert;
 use App\Notifications\Billing\CreditsRunningLow;
 use App\Services\Notifications\NotificationLinks;
+use App\Services\Notifications\PreferenceResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Laravel\Passport\Passport;
@@ -164,4 +165,23 @@ it('lets someone unsubscribe from an email link without signing in, only once th
     $this->post($link)->assertOk()->assertSee('You are unsubscribed');
     $this->assertDatabaseHas('notification_preferences', ['user_id' => $this->admin->id, 'key' => 'workspace.member_invited', 'email' => false]);
     $this->get($link.'x')->assertForbidden();
+});
+
+it('keeps an inherited field when a first change sets only the other one', function (): void {
+    Passport::actingAs($this->admin);
+    $resolver = resolve(PreferenceResolver::class);
+    $event = NotificationType::AgentActionApprovalRequested;
+    $key = $event->value;
+
+    $this->putJson("/api/v1/workspaces/{$this->workspace->id}/notification-preferences", ['preferences' => [['key' => $key, 'in_app' => false]]])->assertOk();
+
+    $preference = $resolver->resolve($this->admin, $event, $this->workspace->id);
+    expect($preference->inApp)->toBeFalse()
+        ->and($preference->email)->toBe($event->definition()->defaultEmail);
+
+    $category = $event->definition()->category->preferenceKey();
+    $this->putJson("/api/v1/workspaces/{$this->workspace->id}/notification-preferences", ['preferences' => [['key' => $category, 'email' => false]]])->assertOk();
+    $this->putJson("/api/v1/workspaces/{$this->workspace->id}/notification-preferences", ['preferences' => [['key' => NotificationType::AgentChatNeedsAttention->value, 'in_app' => false]]])->assertOk();
+
+    expect($resolver->resolve($this->admin, NotificationType::AgentChatNeedsAttention, $this->workspace->id)->email)->toBeFalse();
 });
