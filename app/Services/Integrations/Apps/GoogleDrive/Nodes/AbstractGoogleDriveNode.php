@@ -194,6 +194,7 @@ abstract class AbstractGoogleDriveNode implements DeclaresEffect, Node
         return $this->get($context, '/files', $config, [
             'q' => $this->fileQuery($config, $modifiedAfter),
             'pageSize' => $config['page_size'] ?? 10,
+            'pageToken' => filled($config['page_token'] ?? null) ? $config['page_token'] : null,
             'orderBy' => $orderBy,
             'fields' => self::LIST_FIELDS,
             'supportsAllDrives' => 'true',

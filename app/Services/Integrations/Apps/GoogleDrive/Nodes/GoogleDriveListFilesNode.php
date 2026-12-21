@@ -41,6 +41,7 @@ class GoogleDriveListFilesNode extends AbstractGoogleDriveNode implements Suppor
                 ...$this->credentialFields(),
                 ...$this->fileFilterFields(),
                 'page_size' => Field::integer('Max results', null, 10, 1, 1000),
+                'page_token' => Field::advanced(Field::text('Page token', 'Carry on from the page a previous list ended with.')),
             ],
         ];
     }

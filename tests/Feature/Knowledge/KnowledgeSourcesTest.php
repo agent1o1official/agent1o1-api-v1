@@ -112,3 +112,30 @@ it('keeps a failed sync on the source with a reason the member can read', functi
     expect(KnowledgeSource::query()->findOrFail($id)->only(['last_error']))->toBe(['last_error' => 'The page answered with HTTP 500.'])
         ->and(KnowledgeSource::query()->findOrFail($id)->status->value)->toBe('failed');
 });
+
+it('carries a gmail source past a full first batch, and only moves its time once every page is read', function (): void {
+    config()->set('knowledge.sources.max_documents_per_sync', 2);
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'gmail')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'tok'], 'expires_at' => now()->addHour()]);
+    Http::fake([...fakeEmbeddings(), 'gmail.googleapis.com/*' => function (Request $request) {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+        if (str_ends_with($path, '/messages')) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return isset($query['pageToken']) ? Http::response(['messages' => [['id' => 'm3']]]) : Http::response(['messages' => [['id' => 'm1'], ['id' => 'm2']], 'nextPageToken' => 'page-2']);
+        }
+
+        $id = basename($path);
+
+        return Http::response(['id' => $id, 'payload' => ['mimeType' => 'text/plain', 'headers' => [['name' => 'Subject', 'value' => "Mail {$id}"], ['name' => 'From', 'value' => 'a@b.test']], 'body' => ['data' => rtrim(strtr(base64_encode("Body of {$id}"), '+/', '-_'), '=')]]]);
+    }]);
+
+    $id = $this->postJson($this->base, ['type' => 'gmail', 'name' => 'Inbox', 'config' => ['query' => 'is:starred']])->assertCreated()->json('data.source.id');
+    $source = KnowledgeSource::query()->findOrFail($id);
+    expect(json_decode((string) $source->sync_cursor, true)['page'])->toBe('page-2');
+
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+
+    expect(DocumentEmbedding::query()->where('knowledge_source_id', $id)->pluck('external_id')->sort()->values()->all())->toBe(['m1', 'm2', 'm3'])
+        ->and($source->refresh()->sync_cursor)->toMatch('/^\d+$/');
+});

@@ -14,6 +14,7 @@ use Throwable;
 /** Read the files in a folder, or whose names match, changed since the last sync, as text. */
 final class GoogleDriveReader implements KnowledgeReader
 {
+    use ReadsInPages;
     use ReadsThroughNodes;
 
     public function configRules(): array
@@ -24,10 +25,10 @@ final class GoogleDriveReader implements KnowledgeReader
         ];
     }
 
-    /** Read the changed files; a file that can't be exported as text is skipped. */
+    /** Read the changed files a page at a time; a file that can't be exported as text is skipped. */
     public function read(KnowledgeSource $source, int $limit): KnowledgeBatch
     {
-        $startedAt = now()->toRfc3339String();
+        $place = $this->place($source->sync_cursor, now()->toRfc3339String());
         $folder = Cast::string($source->config['folder_id'] ?? null);
         $name = Cast::string($source->config['name_contains'] ?? null);
         $query = implode(' and ', array_filter([
@@ -35,10 +36,11 @@ final class GoogleDriveReader implements KnowledgeReader
             "mimeType != 'application/vnd.google-apps.folder'",
             $folder !== '' ? "'{$folder}' in parents" : null,
             $name !== '' ? "name contains '".str_replace(['\\', "'"], ['', "\\'"], $name)."'" : null,
-            $source->sync_cursor !== null ? "modifiedTime > '{$source->sync_cursor}'" : null,
+            $place['since'] !== null ? "modifiedTime > '{$place['since']}'" : null,
         ]));
 
-        $files = Cast::rows($this->node($source, 'google_drive_list_files', ['query' => $query, 'page_size' => $limit])['files'] ?? []);
+        $listing = $this->node($source, 'google_drive_list_files', ['query' => $query, 'page_size' => $limit, 'page_token' => $place['page']]);
+        $files = Cast::rows($listing['files'] ?? []);
         $documents = [];
 
         foreach ($files as $file) {
@@ -51,6 +53,8 @@ final class GoogleDriveReader implements KnowledgeReader
             $documents[] = new KnowledgeDocument(Cast::string($file['id'] ?? ''), Cast::string($export['name'] ?? $file['name'] ?? '') ?: 'Untitled', Cast::string($export['content'] ?? ''), Cast::string($export['url'] ?? '') ?: null);
         }
 
-        return new KnowledgeBatch($documents, count($files) < $limit ? $startedAt : null);
+        $next = Cast::string($listing['nextPageToken'] ?? '');
+
+        return new KnowledgeBatch($documents, $this->cursorAfter($place, $next === '' ? null : $next));
     }
 }

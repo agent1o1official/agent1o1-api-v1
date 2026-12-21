@@ -45,6 +45,7 @@ class GmailListMessagesNode extends AbstractGmailNode implements SupportsTrigger
                 'label_ids' => Field::dynamic('Only in labels', 'gmail.labels', 'Only messages with all of these labels. Leave empty for the whole mailbox.', multiple: true, type: 'array'),
                 'include_spam_trash' => Field::advanced(Field::boolean('Include spam and trash')),
                 'max_results' => Field::integer('Max results', null, 10, 1, 500),
+                'page_token' => Field::advanced(Field::text('Page token', 'Carry on from the page a previous list ended with.')),
             ],
         ];
     }
@@ -55,6 +56,7 @@ class GmailListMessagesNode extends AbstractGmailNode implements SupportsTrigger
             'q' => $config['query'] ?? '',
             'maxResults' => $config['max_results'] ?? 10,
             'includeSpamTrash' => ($config['include_spam_trash'] ?? false) ? 'true' : null,
+            'pageToken' => $config['page_token'] ?? null,
         ], fn (mixed $value): bool => $value !== null && $value !== ''));
 
         // The label parameter repeats (`labelIds=A&labelIds=B`): Gmail ignores PHP's `labelIds[0]=A`.

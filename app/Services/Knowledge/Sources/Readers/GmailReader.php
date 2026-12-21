@@ -14,6 +14,7 @@ use App\Services\Integrations\Nodes\Cast;
 /** Read the emails under a label or matching a search, newer than the last sync. */
 final class GmailReader implements KnowledgeReader
 {
+    use ReadsInPages;
     use ReadsThroughNodes;
     use ShapesGmailMessages;
 
@@ -25,13 +26,14 @@ final class GmailReader implements KnowledgeReader
         ];
     }
 
-    /** Read the new emails; once fewer than the limit come back, the next sync starts from now. */
+    /** Read the new emails a page at a time; the next sync starts from now only once every page has been read. */
     public function read(KnowledgeSource $source, int $limit): KnowledgeBatch
     {
-        $startedAt = (string) now()->getTimestamp();
+        $place = $this->place($source->sync_cursor, (string) now()->getTimestamp());
         $label = trim(Cast::string($source->config['label'] ?? null));
-        $query = trim(($label !== '' ? 'label:'.preg_replace('/[\s\/]+/', '-', mb_strtolower($label)) : '').' '.Cast::string($source->config['query'] ?? null).($source->sync_cursor !== null ? " after:{$source->sync_cursor}" : ''));
-        $ids = array_filter(array_map(fn (array $message): string => Cast::string($message['id'] ?? ''), Cast::rows($this->node($source, 'gmail_list_messages', ['query' => $query, 'max_results' => $limit])['messages'] ?? [])));
+        $query = trim(($label !== '' ? 'label:'.preg_replace('/[\s\/]+/', '-', mb_strtolower($label)) : '').' '.Cast::string($source->config['query'] ?? null).($place['since'] !== null ? " after:{$place['since']}" : ''));
+        $listing = $this->node($source, 'gmail_list_messages', ['query' => $query, 'max_results' => $limit, 'page_token' => $place['page']]);
+        $ids = array_filter(array_map(fn (array $message): string => Cast::string($message['id'] ?? ''), Cast::rows($listing['messages'] ?? [])));
 
         $documents = array_map(function (string $id) use ($source): KnowledgeDocument {
             $message = $this->flatMessage($this->node($source, 'gmail_get_message', ['message_id' => $id]));
@@ -44,6 +46,8 @@ final class GmailReader implements KnowledgeReader
             );
         }, array_values($ids));
 
-        return new KnowledgeBatch($documents, count($documents) < $limit ? $startedAt : null);
+        $next = Cast::string($listing['nextPageToken'] ?? '');
+
+        return new KnowledgeBatch($documents, $this->cursorAfter($place, $next === '' ? null : $next));
     }
 }
