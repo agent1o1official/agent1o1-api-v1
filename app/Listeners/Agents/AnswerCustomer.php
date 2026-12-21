@@ -28,13 +28,21 @@ final readonly class AnswerCustomer
         $turn = $event->turn;
         $session = $turn->loadMissing('session')->session;
 
-        if ($session->host !== AgentHost::KEY || in_array($turn->status, [TurnStatus::Cancelled, TurnStatus::Running], true)) {
+        if ($session->host !== AgentHost::KEY || $turn->status === TurnStatus::Running) {
             return;
         }
 
         $conversation = AgentConversation::query()->with(['channelConversation', 'deployment'])->whereIn('source', [ConversationSource::Channel, ConversationSource::Trigger])->whereNotNull('channel_conversation_id')->find($session->host_id);
 
         if (! $conversation instanceof AgentConversation) {
+            return;
+        }
+
+        if ($turn->status === TurnStatus::Cancelled) {
+            if ($conversation->channelConversation !== null) {
+                $this->live->cancel($conversation->channelConversation, "agent:{$turn->id}");
+            }
+
             return;
         }
 

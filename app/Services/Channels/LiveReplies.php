@@ -127,6 +127,32 @@ final readonly class LiveReplies
         });
     }
 
+    /** Close a reply that was cancelled: forget what was held back, show nothing more, and end an open stream once. */
+    public function cancel(ChannelConversation $conversation, string $key): void
+    {
+        Cache::lock("live-reply:{$key}:lock", 30)->block(20, function () use ($conversation, $key): void {
+            if (Cache::has("live-reply:{$key}:done")) {
+                return;
+            }
+
+            Cache::put("live-reply:{$key}:done", true, self::KEPT_SECONDS);
+            Cache::forget("live-reply:{$key}:text");
+            $posted = Cast::string(Cache::pull("live-reply:{$key}:message"));
+            $streamed = Cache::pull("live-reply:{$key}:streamed");
+            $driver = $this->driver($conversation);
+
+            if ($posted === '' || ! is_string($streamed) || ! $driver instanceof StreamsMessages) {
+                return;
+            }
+
+            try {
+                $driver->stopStream($conversation, $posted);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
+    }
+
     /** Start a stream where the service streams replies itself; null to show the reply as a message instead. */
     private function startStream(ChannelConversation $conversation, string $text): ?string
     {
