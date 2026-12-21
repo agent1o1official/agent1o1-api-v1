@@ -291,7 +291,7 @@ final readonly class ReferralRewards
         $running = $this->runningGrant($workspace, $plan);
 
         if ($running instanceof PlanGrant) {
-            $running->update(['expires_at' => ($running->expires_at ?? now())->addDays($days)]);
+            $running->forceFill(['expires_at' => ($running->expires_at ?? now())->addDays($days), 'end_reminded_at' => null])->save();
 
             return $running;
         }
