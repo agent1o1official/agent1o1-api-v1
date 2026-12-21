@@ -146,6 +146,20 @@ it('drops the workspace back to free when stripe ends the subscription', functio
         ->and($this->workspace->fresh()?->currentPlan()?->slug)->toBe('free');
 });
 
+it('keeps a canceled stripe subscription canceled when an older active update arrives late', function (): void {
+    Notification::fake();
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_2', 'customer.subscription.deleted', $this->workspace));
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_3', 'customer.subscription.updated', $this->workspace))->assertOk();
+
+    expect(Subscription::query()->sole()->status)->toBe(SubscriptionStatus::Canceled)
+        ->and($this->workspace->fresh()?->currentPlan()?->slug)->toBe('free');
+
+    $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_4', 'customer.subscription.created', $this->workspace, ['id' => 'sub_456']));
+
+    expect(Subscription::query()->where('gateway_id', 'sub_456')->sole()->status)->toBe(SubscriptionStatus::Active);
+});
+
 it('forgets a customer stripe deleted and ends the subscriptions it took with it', function (): void {
     $this->postJson('/api/stripe/webhook', stripeSubscriptionEvent('evt_1', 'customer.subscription.created', $this->workspace));
 

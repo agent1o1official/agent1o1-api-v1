@@ -47,7 +47,9 @@ final readonly class ApplySubscriptionUpdate
             return null;
         }
 
-        $subscription = DB::transaction(function () use ($update, $workspace, $gatewayId): Subscription {
+        $stale = false;
+
+        $subscription = DB::transaction(function () use ($update, $workspace, $gatewayId, &$stale): Subscription {
             $customerId = $update->attributes['gateway_customer_id'];
 
             if ($customerId !== null) {
@@ -59,6 +61,13 @@ final readonly class ApplySubscriptionUpdate
 
             $subscription = Subscription::query()->where('gateway', $update->gateway)->where('gateway_id', $gatewayId)->lockForUpdate()->first()
                 ?? new Subscription(['workspace_id' => $workspace->id, 'gateway' => $update->gateway]);
+
+            // A canceled subscription stays canceled: a delayed snapshot from before the cancellation must not revive it.
+            if ($subscription->exists && $subscription->status === SubscriptionStatus::Canceled && $update->attributes['status'] !== SubscriptionStatus::Canceled) {
+                $stale = true;
+
+                return $subscription;
+            }
 
             $attributes = array_filter($update->attributes, fn (mixed $value, string $key): bool => $value !== null || $key === 'ends_at', ARRAY_FILTER_USE_BOTH);
 
@@ -77,6 +86,10 @@ final readonly class ApplySubscriptionUpdate
 
             return $subscription;
         });
+
+        if ($stale) {
+            return $subscription;
+        }
 
         $trialStarting = $existing?->status !== SubscriptionStatus::Trialing && $subscription->status === SubscriptionStatus::Trialing;
 
