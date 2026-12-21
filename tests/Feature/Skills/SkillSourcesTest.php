@@ -165,3 +165,25 @@ it('refuses changes while the repository syncs, and keeps skills as ordinary one
 
     expect($skill->refresh()->only(['skill_source_id', 'source_path', 'origin_url']))->toBe(['skill_source_id' => null, 'source_path' => null, 'origin_url' => 'https://github.com/acme/skills/tree/HEAD/triage']);
 });
+
+it('advances a synced skill\'s version when only its references change, and leaves an unchanged sync alone', function () use ($skillMd): void {
+    fakeGitHub($this, [
+        'sha1' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One.'), 'a/guide.md' => 'First guide', 'a/extra.md' => 'Extra']),
+        'sha2' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One.'), 'a/guide.md' => 'Revised guide', 'a/extra.md' => 'Extra']),
+        'sha3' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One.'), 'a/guide.md' => 'Revised guide']),
+    ]);
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills'])->assertCreated()->json('data.source.id');
+    $skill = Skill::query()->sole();
+    expect($skill->version)->toBe(1);
+
+    $this->github['head'] = 'sha2';
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+    expect($skill->refresh()->version)->toBe(2);
+
+    $this->postJson("{$this->base}/{$id}/sync", ['force' => true])->assertOk();
+    expect($skill->refresh()->version)->toBe(2);
+
+    $this->github['head'] = 'sha3';
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+    expect($skill->refresh()->version)->toBe(3);
+});
