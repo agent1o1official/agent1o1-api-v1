@@ -292,3 +292,21 @@ it('tells the apps the assistant\'s name and look before anyone signs in', funct
     $this->artisan('orb:brand-refresh')->assertSuccessful();
     Event::assertDispatched(BrandChanged::class, fn (BrandChanged $event): bool => $event->broadcastWith()['brand']['name'] === 'Nova');
 });
+
+it('keeps a brief reading from its last good run after a run that failed', function (): void {
+    syncSetup('connectors');
+    RuntimeAgent::fake(['Monday brief.', fn () => throw new RuntimeException('The model is down.'), 'Wednesday brief.']);
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['gmail']]])->assertCreated()->json('data.task.id'));
+
+    runDueTask($task);
+    $monday = $task->refresh()->last_run_at;
+    $this->travel(1)->days();
+    runDueTask($task->refresh());
+    expect(Run::query()->where('status', RunStatus::Failed)->count())->toBe(1)
+        ->and($task->refresh()->last_run_at?->equalTo($monday))->toBeTrue();
+
+    $this->travel(1)->days();
+    runDueTask($task->refresh());
+
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'changed since '.$monday?->utc()->toDateTimeString()));
+});

@@ -16,6 +16,7 @@ use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Tasks\TaskSchedules;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
+use Carbon\CarbonInterface;
 use Throwable;
 
 /**
@@ -26,6 +27,7 @@ final readonly class RunTask
     public function __construct(
         private TurnLoop $loop,
         private Threads $threads,
+        private RewindTaskCheckpoint $rewind,
     ) {}
 
     /**
@@ -39,6 +41,8 @@ final readonly class RunTask
     {
         $thread = $task->thread ?? $this->threadFor($task);
 
+        $startedAt = now();
+
         $run = Run::query()->create([
             'workspace_id' => $task->workspace_id,
             'runnable_type' => TaskSchedules::TARGET,
@@ -47,15 +51,16 @@ final readonly class RunTask
             'trigger_type' => $triggerType,
             'input' => $payload === [] ? null : $payload,
             'triggered_by' => $task->user_id,
-            'started_at' => now(),
+            'started_at' => $startedAt,
         ]);
         $prompt .= $this->sourceScope($task);
-        $task->forceFill(['last_run_at' => now(), 'options' => $this->advancedCursors($task)])->save();
+        $task->forceFill(['last_run_at' => $startedAt, 'options' => $this->advancedCursors($task, $startedAt)])->save();
 
         try {
             $this->loop->send($this->threads->session($thread), $prompt, $run->id);
         } catch (Throwable $e) {
             $run->update(['status' => RunStatus::Failed, 'error' => FailureMessage::for($e), 'finished_at' => now()]);
+            $this->rewind->handle($run);
 
             throw $e;
         }
@@ -102,7 +107,7 @@ final readonly class RunTask
      *
      * @return ?array<string, mixed>
      */
-    private function advancedCursors(Task $task): ?array
+    private function advancedCursors(Task $task, CarbonInterface $at): ?array
     {
         $sources = Cast::strings($task->options['sources'] ?? []);
 
@@ -113,7 +118,7 @@ final readonly class RunTask
         $cursors = array_intersect_key(Cast::array($task->options['cursors'] ?? []), array_flip($sources));
 
         foreach ($sources as $source) {
-            $cursors[$source] = now()->utc()->toDateTimeString();
+            $cursors[$source] = $at->utc()->toDateTimeString();
         }
 
         return [...$task->options ?? [], 'cursors' => $cursors];
