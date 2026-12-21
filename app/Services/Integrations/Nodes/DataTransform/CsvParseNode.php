@@ -252,7 +252,7 @@ class CsvParseNode extends PureDataNode
         $taken = [];
         $headers = [];
 
-        foreach (array_values($names) as $index => $name) {
+        foreach ($names as $index => $name) {
             $base = $name === '' ? 'column_'.($index + 1) : $name;
             $candidate = $base;
             $suffix = 2;

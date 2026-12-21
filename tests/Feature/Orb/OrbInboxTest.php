@@ -154,9 +154,9 @@ it('leaves a meeting unprepared when starting its brief fails, so the next attem
     RuntimeAgent::fake(['Prepared.']);
     $this->postJson("{$this->orb}/tasks", ['preset' => 'meeting_prep', 'options' => ['minutes_before' => 30]])->assertCreated();
     Exceptions::fake();
-    $failing = true;
-    Turn::creating(function () use (&$failing): void {
-        if ($failing) {
+    $attempts = 0;
+    Turn::creating(function () use (&$attempts): void {
+        if (++$attempts === 1) {
             throw new RuntimeException('The queue is down.');
         }
     });
@@ -165,7 +165,6 @@ it('leaves a meeting unprepared when starting its brief fails, so the next attem
     expect(MeetingPrep::query()->count())->toBe(0);
     $this->getJson("{$this->orb}/meetings")->assertJsonPath('data.meetings.0.prepared', false);
 
-    $failing = false;
     $this->artisan('orb:prepare-meetings')->assertSuccessful();
 
     expect(MeetingPrep::query()->sole()->run_id)->not->toBeNull();

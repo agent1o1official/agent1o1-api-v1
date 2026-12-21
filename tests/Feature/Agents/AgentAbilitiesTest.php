@@ -310,8 +310,8 @@ it('cuts a very long report in its email and points to the rest', function (): v
     $conversation = resolve(StartAgentConversation::class)->handle(ableAgent($this), $this->workspace->owner, ConversationSource::Test, onDraft: true);
     $long = str_repeat('a', AgentReport::MAX_EMAIL_CHARACTERS).'TAIL';
 
-    $cut = (string) (new AgentReport($conversation, $long, 'turn-1', 'Sales', false))->toMail($this->workspace->owner)->render();
-    $short = (string) (new AgentReport($conversation, 'All good.', 'turn-2', 'Sales', false))->toMail($this->workspace->owner)->render();
+    $cut = (string) new AgentReport($conversation, $long, 'turn-1', 'Sales', false)->toMail($this->workspace->owner)->render();
+    $short = (string) new AgentReport($conversation, 'All good.', 'turn-2', 'Sales', false)->toMail($this->workspace->owner)->render();
 
     expect($cut)->not->toContain('TAIL')->toContain('The report continues in the app.')
         ->and($short)->toContain('All good.')->not->toContain('The report continues');

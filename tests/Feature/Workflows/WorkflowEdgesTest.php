@@ -184,6 +184,6 @@ it('swaps a trigger for another at the plan limit, and refuses two at once witho
 
     expect(Trigger::query()->where('target_id', $workflow->id)->pluck('trigger_node_key')->all())->toBe(['second']);
 
-    expect(fn () => publishGraph($workflow, ...$graph('second', 'third')))->toThrow(PlanLimitExceeded::class);
+    expect(fn (): Workflow => publishGraph($workflow, ...$graph('second', 'third')))->toThrow(PlanLimitExceeded::class);
     expect(Trigger::query()->where('target_id', $workflow->id)->pluck('trigger_node_key')->all())->toBe(['second']);
 });

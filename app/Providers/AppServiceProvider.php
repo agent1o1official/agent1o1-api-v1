@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Listeners\Ai\ConsumeFallbackAllowance;
 use App\Models\Admin\AdminRecommendation;
 use App\Models\Admin\AlertEvent;
 use App\Models\Admin\AlertRule;
@@ -216,11 +217,13 @@ use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Ai\Events\AgentFailedOver;
 use Laravel\Passport\Bridge\RefreshTokenRepository;
 use Laravel\Passport\Passport;
 use League\OAuth2\Server\AuthorizationServer;
@@ -256,6 +259,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePlanLimits();
         $this->configureBillingSettings();
         Http::globalMiddleware(RetriesProviderConnections::middleware());
+        Event::listen(AgentFailedOver::class, ConsumeFallbackAllowance::class);
     }
 
     /**

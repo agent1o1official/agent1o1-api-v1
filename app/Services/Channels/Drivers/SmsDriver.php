@@ -218,7 +218,7 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
     {
         $stored = $message->deliveryId === null ? null : ChannelMessage::query()->find($message->deliveryId)?->payload['sent_parts'] ?? null;
 
-        return is_array($stored) ? array_map(Cast::string(...), $stored) : [];
+        return is_array($stored) ? array_values(array_map(Cast::string(...), $stored)) : [];
     }
 
     /**

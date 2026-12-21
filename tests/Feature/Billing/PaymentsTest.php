@@ -272,7 +272,7 @@ it('opens a razorpay checkout modal and confirms it from the signed payment', fu
 
 it('opens a dunning cycle when a razorpay renewal fails and tells admins once', function (): void {
     Notification::fake();
-    config()->set('payments.gateways.razorpay.webhook_secret', null);
+    config()->set('payments.gateways.razorpay.webhook_secret');
     Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp', 'status' => SubscriptionStatus::Active]);
     $pending = ['event' => 'subscription.pending', 'payload' => [
         'subscription' => ['entity' => ['id' => 'sub_rzp', 'plan_id' => 'plan_pro_monthly', 'status' => 'pending', 'customer_id' => 'cust_rzp', 'notes' => ['workspace_id' => $this->workspace->id]]],
@@ -288,7 +288,7 @@ it('opens a dunning cycle when a razorpay renewal fails and tells admins once', 
 });
 
 it('keeps a razorpay cancellation scheduled for the cycle end when a later webhook leaves it out', function (): void {
-    config()->set('payments.gateways.razorpay.webhook_secret', null);
+    config()->set('payments.gateways.razorpay.webhook_secret');
     $endsAt = now()->addWeek()->startOfSecond();
     $subscription = Subscription::factory()->for($this->workspace)->create(['plan_id' => $this->pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_rzp', 'status' => SubscriptionStatus::Active, 'ends_at' => $endsAt]);
 
@@ -359,7 +359,7 @@ it('reads a razorpay refund from the payment when the refund leaves its payment 
         'payload' => ['refund' => ['entity' => ['payment_id' => null]], 'payment' => ['entity' => ['id' => 'pay_9', 'customer_id' => 'cust_1']]],
     ]);
 
-    $events = app(RazorpayWebhookHandler::class)->events($delivery);
+    $events = resolve(RazorpayWebhookHandler::class)->events($delivery);
 
     expect($events)->toHaveCount(1)
         ->and($events[0])->toBeInstanceOf(PaymentReversed::class)

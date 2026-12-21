@@ -6,7 +6,6 @@ namespace App\Listeners\Ai;
 
 use App\Services\Ai\Routing\EndpointRateLimiter;
 use App\Services\Ai\Routing\PendingFallbacks;
-use Laravel\Ai\Events\AgentFailedOver;
 
 /** Charge a fallback endpoint's request allowance when a failed call is about to move on to it. */
 final readonly class ConsumeFallbackAllowance
@@ -19,10 +18,9 @@ final readonly class ConsumeFallbackAllowance
     /**
      * Handle the event.
      */
-    public function handle(AgentFailedOver $event): void
+    public function handle(): void
     {
         $next = $this->fallbacks->next();
-
         if ($next !== null && $next['workspaceId'] !== null) {
             $this->limiter->attempt($next['provider'], $next['workspaceId']);
         }

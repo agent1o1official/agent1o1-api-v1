@@ -6,7 +6,6 @@ use App\Data\Ai\SourcePreference;
 use App\Enums\Ai\AiProviderCredentialStatus;
 use App\Enums\Ai\PlatformKeyUsage;
 use App\Exceptions\Ai\ModelUnavailable;
-use App\Listeners\Ai\ConsumeFallbackAllowance;
 use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderCredential;
 use App\Models\Ai\AiProviderPause;
@@ -163,8 +162,7 @@ it('charges a backup endpoint only when a failed call moves on to it', function 
     expect($router->route($chain, $this->workspace->id, null))->toBe($chain)
         ->and($router->route($chain, $this->workspace->id, null))->toBe($chain);
 
-    $failover = new AgentFailedOver('invocation-1', Mockery::mock(Agent::class), Mockery::mock(Provider::class), 'a', ProviderOverloadedException::forProvider('primary-llm'));
-    resolve(ConsumeFallbackAllowance::class)->handle($failover);
+    event(new AgentFailedOver('invocation-1', Mockery::mock(Agent::class), Mockery::mock(Provider::class, fn ($provider) => $provider->shouldReceive('name')->andReturn('primary-llm')), 'a', ProviderOverloadedException::forProvider('primary-llm')));
 
     expect($router->route($chain, $this->workspace->id, null))->toBe(['primary-llm' => 'a']);
 });

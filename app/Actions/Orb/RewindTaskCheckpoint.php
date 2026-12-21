@@ -17,20 +17,22 @@ final readonly class RewindTaskCheckpoint
     /** Rewind it, unless a newer run has moved the checkpoint on since. */
     public function handle(Run $run): void
     {
-        if ($run->runnable_type !== TaskSchedules::TARGET || $run->started_at === null) {
+        $startedAt = $run->started_at;
+
+        if ($run->runnable_type !== TaskSchedules::TARGET || $startedAt === null) {
             return;
         }
 
-        DB::transaction(function () use ($run): void {
+        DB::transaction(function () use ($run, $startedAt): void {
             $task = Task::query()->whereKey($run->runnable_id)->lockForUpdate()->first();
 
-            if (! $task instanceof Task || $task->last_run_at?->equalTo($run->started_at) !== true) {
+            if (! $task instanceof Task || $task->last_run_at?->equalTo($startedAt) !== true) {
                 return;
             }
 
             $before = Run::query()->where('runnable_type', TaskSchedules::TARGET)->where('runnable_id', $task->id)->where('status', RunStatus::Completed)->latest('started_at')->first()?->started_at;
             $previous = $before?->utc();
-            $failedAt = $run->started_at->utc()->toDateTimeString();
+            $failedAt = $startedAt->utc()->toDateTimeString();
             $options = $task->options ?? [];
             $cursors = Cast::array($options['cursors'] ?? []);
 

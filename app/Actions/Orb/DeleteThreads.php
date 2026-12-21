@@ -39,7 +39,7 @@ final readonly class DeleteThreads
     public function handle(Builder $threads): int
     {
         $ids = (clone $threads)->pluck('id')->all();
-        $privateIds = (clone $threads)->where('kind', ThreadKind::Private)->pluck('id')->all();
+        $privateIds = Cast::strings((clone $threads)->where('kind', ThreadKind::Private)->pluck('id')->all());
         $sessionIds = Cast::strings((clone $threads)->whereNotNull('runtime_session_id')->pluck('runtime_session_id')->all());
         $files = [];
 

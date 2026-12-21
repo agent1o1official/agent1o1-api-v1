@@ -20,7 +20,7 @@ final class PendingFallbacks
      */
     public function remember(array $hops): void
     {
-        $this->pending = array_values($hops);
+        $this->pending = $hops;
     }
 
     /**

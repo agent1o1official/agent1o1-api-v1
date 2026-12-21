@@ -66,7 +66,7 @@ final readonly class ReceiveCustomerMessage
         }
 
         $files = $overLimit ? null : $this->files->collect($channel, $inbound, $channel->identity?->user);
-        $text = $files === null ? trim($asked['text'] ?? $inbound->text) : $files->text($asked['text'] ?? $inbound->text, namesFiles: true);
+        $text = $files?->text($asked['text'] ?? $inbound->text, namesFiles: true) ?? trim($asked['text'] ?? $inbound->text);
 
         if ($text === '') {
             return;

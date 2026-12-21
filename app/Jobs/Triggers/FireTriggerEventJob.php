@@ -128,7 +128,8 @@ final class FireTriggerEventJob implements ShouldQueue
         $this->event->increment('attempts');
 
         try {
-            $this->event->markFired(Run::query()->where('trigger_event_id', $this->event->id)->value('id') ?? $targets->start($trigger, $this->event->payload ?? [], $this->event->id));
+            $started = Run::query()->where('trigger_event_id', $this->event->id)->value('id');
+            $this->event->markFired(is_string($started) ? $started : $targets->start($trigger, $this->event->payload ?? [], $this->event->id));
             $breaker->recordSuccess($trigger);
         } catch (Throwable $e) {
             if ($this->event->refresh()->status !== TriggerEventStatus::Fired) {

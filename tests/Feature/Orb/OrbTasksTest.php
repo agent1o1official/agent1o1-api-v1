@@ -298,7 +298,7 @@ it('tells the apps the assistant\'s name and look before anyone signs in', funct
 
 it('keeps a brief reading from its last good run after a run that failed', function (): void {
     syncSetup('connectors');
-    RuntimeAgent::fake(['Monday brief.', fn () => throw new RuntimeException('The model is down.'), 'Wednesday brief.']);
+    RuntimeAgent::fake(['Monday brief.', fn (): never => throw new RuntimeException('The model is down.'), 'Wednesday brief.']);
     $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief', 'options' => ['sources' => ['gmail']]])->assertCreated()->json('data.task.id'));
 
     runDueTask($task);

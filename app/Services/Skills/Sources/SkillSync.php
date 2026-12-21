@@ -9,7 +9,6 @@ use App\Enums\Skills\SkillSourceStatus;
 use App\Exceptions\ApiException;
 use App\Exceptions\Skills\SkillPublishBlocked;
 use App\Models\Skills\Skill;
-use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillSource;
 use App\Services\Skills\Packages\SkillPackageParser;
 use Illuminate\Support\Facades\Cache;
@@ -85,7 +84,13 @@ final readonly class SkillSync
      */
     private function promptContent(Skill $skill): array
     {
-        return [$skill->instructions, $skill->references()->orderBy('sort_order')->get()->map(fn (SkillReference $reference): array => [$reference->title, $reference->content])->all()];
+        $references = [];
+
+        foreach ($skill->references()->orderBy('sort_order')->get() as $reference) {
+            $references[] = [$reference->title, $reference->content];
+        }
+
+        return [$skill->instructions, $references];
     }
 
     /**

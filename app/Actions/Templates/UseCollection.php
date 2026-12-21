@@ -9,6 +9,7 @@ use App\Enums\Templates\TemplateType;
 use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Templates\TemplateNotUsable;
 use App\Models\Auth\User;
+use App\Models\Templates\Template;
 use App\Models\Templates\TemplateCollection;
 use App\Models\Templates\TemplateCollectionItem;
 use App\Models\Workflows\Workflow;
@@ -42,8 +43,14 @@ final readonly class UseCollection
         }
 
         $all = $collection->items()->with('template')->get();
-        $gone = $all->filter(fn (TemplateCollectionItem $item): bool => $item->template === null)->map(fn (TemplateCollectionItem $item): array => ['template_id' => $item->template_id, 'reason' => 'This template has been deleted.'])->values()->all();
-        $items = $all->filter(fn (TemplateCollectionItem $item): bool => $item->template !== null && $item->template->isVisibleTo($workspace));
+        $gone = [];
+
+        foreach ($all as $item) {
+            if (! $item->getRelation('template') instanceof Template) {
+                $gone[] = ['template_id' => Cast::string($item->template_id), 'reason' => 'This template has been deleted.'];
+            }
+        }
+        $items = $all->filter(fn (TemplateCollectionItem $item): bool => $item->getRelation('template') instanceof Template && $item->template->isVisibleTo($workspace));
         [$pages, $others] = $items->partition(fn (TemplateCollectionItem $item): bool => $item->template->type === TemplateType::Page);
         $workflows = $others->filter(fn (TemplateCollectionItem $item): bool => $item->template->type === TemplateType::Workflow)->count();
         $agents = $others->count() - $workflows;

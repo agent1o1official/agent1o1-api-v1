@@ -191,14 +191,14 @@ it('puts an event back when another worker holds the workspace\'s capacity lock,
     expect($held->get())->toBeTrue();
 
     $job = new FireTriggerEventJob($event)->withFakeQueueInteractions();
-    app()->call([$job, 'handle']);
+    app()->call($job->handle(...));
 
     $job->assertReleased();
     expect($event->refresh()->status)->toBe(TriggerEventStatus::Queued);
 
     $held->release();
     $retry = new FireTriggerEventJob($event)->withFakeQueueInteractions();
-    app()->call([$retry, 'handle']);
+    app()->call($retry->handle(...));
 
     expect($event->refresh()->status)->toBe(TriggerEventStatus::Fired);
 });

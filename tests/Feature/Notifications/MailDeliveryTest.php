@@ -163,7 +163,7 @@ it('lets a retry send an email whose first attempt failed, then holds back a lat
 final class KeyedMailNotification extends AppNotification
 {
     /** Get a key that makes it send once. */
-    public function idempotencyKey(): ?string
+    public function idempotencyKey(): string
     {
         return 'approval:retry-1';
     }

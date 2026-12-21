@@ -274,12 +274,12 @@ class DataStoreNode implements DeclaresEffect, DeclaresOutputSchema, Node
         $find = fn (): ?WorkspaceDataEntry => WorkspaceDataEntry::query()->where('workspace_id', $workspaceId)->where('store', $store)->where('key', $key)->lockForUpdate()->first();
         $entry = $find();
 
-        if ($entry !== null && $entry->expires_at !== null && $entry->expires_at->isPast()) {
+        if ($entry instanceof WorkspaceDataEntry && $entry->expires_at !== null && $entry->expires_at->isPast()) {
             $entry->delete();
             $entry = null;
         }
 
-        if ($entry === null) {
+        if (! $entry instanceof WorkspaceDataEntry) {
             $this->assertRoom($workspaceId, $store, $key);
 
             WorkspaceDataEntry::query()->insertOrIgnore([
