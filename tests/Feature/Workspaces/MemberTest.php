@@ -165,3 +165,18 @@ it('refuses to delete a workspace whose subscription would keep renewing, until 
     $subscription->update(['ends_at' => now()->addWeek()]);
     $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertSuccessful();
 })->with([SubscriptionStatus::Active, SubscriptionStatus::Trialing, SubscriptionStatus::PastDue]);
+
+it('reuses a pending invitation for the same email, so a resend keeps one reservation and voids the older link', function (): void {
+    $workspace = Workspace::factory()->create();
+    $older = inviteAndGetToken($workspace, 'ada@example.com');
+    $newest = inviteAndGetToken($workspace, 'ada@example.com');
+
+    expect(WorkspaceInvitation::query()->count())->toBe(1);
+
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $older])->assertJsonPath('errors.token.0', 'This invitation is not valid.');
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $newest])->assertSuccessful();
+
+    expect($workspace->members()->where('user_id', $ada->id)->count())->toBe(1)
+        ->and(WorkspaceInvitation::query()->pending()->count())->toBe(0);
+});

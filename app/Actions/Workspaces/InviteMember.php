@@ -15,6 +15,7 @@ use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Workspaces\InvitedToWorkspace;
 use App\Notifications\Workspaces\MemberInvited;
 use App\Services\Billing\PlanLimits;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -42,17 +43,32 @@ final readonly class InviteMember
             throw ValidationException::withMessages(['email' => 'This person is already a member of the workspace.']);
         }
 
-        $this->planLimits->assertCanCreate($workspace, PlanLimit::Members);
-
         $token = Str::random(64);
 
-        $invitation = $workspace->invitations()->create([
-            'email' => $email,
-            'role' => $role,
-            'token_hash' => WorkspaceInvitation::hashToken($token),
-            'invited_by' => $inviter->id,
-            'expires_at' => now()->addDays(7),
-        ]);
+        $invitation = DB::transaction(function () use ($workspace, $email, $role, $inviter, $token): WorkspaceInvitation {
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+
+            $existing = $workspace->invitations()->pending()->where('email', $email)->latest()->first();
+
+            if ($existing === null || $existing->isExpired()) {
+                $this->planLimits->assertCanCreate($workspace, PlanLimit::Members);
+            }
+
+            $attributes = [
+                'role' => $role,
+                'token_hash' => WorkspaceInvitation::hashToken($token),
+                'invited_by' => $inviter->id,
+                'expires_at' => now()->addDays(7),
+            ];
+
+            if ($existing === null) {
+                return $workspace->invitations()->create(['email' => $email, ...$attributes]);
+            }
+
+            $existing->update($attributes);
+
+            return $existing;
+        });
 
         $this->recordAuditEvent->handle($workspace, AuditAction::InvitationCreated, $invitation, ['email' => $email, 'role' => $role->value]);
 
