@@ -49,7 +49,7 @@ final class PublicPageSubmissionController extends Controller
         }
 
         return ApiResponse::success([
-            'submission' => $submissions->result($submission, $page->contentFor($submission->variant) ?? $page->content, forMember: false),
+            'submission' => $submissions->result($submission, $page->contentFor($submission->variant) ?? $page->published_content ?? $page->content, forMember: false),
             'secret' => $secret,
         ], 'Run started.', 202);
     }
@@ -63,6 +63,6 @@ final class PublicPageSubmissionController extends Controller
         $found = PageSubmission::query()->where('page_id', $page->id)->whereKey($submission)->with('run')->first();
         abort_if(! $found instanceof PageSubmission || ! $submissions->secretMatches($found, $request->header(self::SECRET_HEADER)), 404);
 
-        return ApiResponse::success(['submission' => $submissions->result($found, $page->contentFor($found->variant) ?? $page->content, forMember: false)]);
+        return ApiResponse::success(['submission' => $submissions->result($found, $page->contentFor($found->variant) ?? $page->published_content ?? $page->content, forMember: false)]);
     }
 }

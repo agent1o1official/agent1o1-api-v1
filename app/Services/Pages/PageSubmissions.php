@@ -40,7 +40,7 @@ final readonly class PageSubmissions
         $outputs = [];
 
         if ($run instanceof Run && $run->status === RunStatus::Completed) {
-            foreach (PageSchema::shownOutputs($content) as $name) {
+            foreach ($submission->output_keys ?? PageSchema::shownOutputs($content) as $name) {
                 if (array_key_exists($name, $output)) {
                     $outputs[$name] = $output[$name];
                 }

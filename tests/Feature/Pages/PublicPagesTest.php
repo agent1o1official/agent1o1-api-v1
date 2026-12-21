@@ -150,3 +150,17 @@ it('keeps the workspace\'s plan to itself when its Playbooks are all busy', func
 
     $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(503)->assertJsonPath('message', 'This page can\'t run right now. Please try again later.');
 });
+
+it('keeps an old result to the outputs that were published when it was made, after a variant is removed and the draft edited', function (): void {
+    $this->page->forceFill(['published_variant_content' => $this->page->published_content, 'variant_content' => $this->page->content, 'variant_split' => 100])->save();
+    $response = $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']], ['X-Page-Visitor' => 'visitor-0002'])->assertStatus(202);
+    $submission = PageSubmission::query()->findOrFail($response->json('data.submission.id'));
+    expect($submission->variant)->toBe('b');
+
+    $draft = $this->page->content;
+    $draft['blocks'][] = ['id' => 'extra', 'type' => 'output', 'width' => 'full', 'props' => ['output_name' => 'internal']];
+    $this->page->forceFill(['published_variant_content' => null, 'variant_content' => null, 'variant_split' => 0, 'content' => $draft])->save();
+
+    $this->getJson("{$this->public}/submissions/{$submission->id}", ['X-Submission-Secret' => $response->json('data.secret')])
+        ->assertOk()->assertJsonPath('data.submission.outputs', ['greeting' => 'Hello Ana']);
+});

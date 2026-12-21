@@ -19,11 +19,12 @@ use Override;
  * @property bool $is_test
  * @property string $variant
  * @property ?array<string, mixed> $input
+ * @property ?list<string> $output_keys
  * @property-read Page $page
  * @property-read ?Run $run
  * @property-read ?User $user
  */
-#[Fillable(['workspace_id', 'page_id', 'run_id', 'user_id', 'visitor_hash', 'secret_hash', 'is_test', 'variant', 'input'])]
+#[Fillable(['workspace_id', 'page_id', 'run_id', 'user_id', 'visitor_hash', 'secret_hash', 'is_test', 'variant', 'input', 'output_keys'])]
 #[Hidden(['secret_hash', 'visitor_hash'])]
 class PageSubmission extends Model
 {
@@ -70,6 +71,6 @@ class PageSubmission extends Model
      */
     protected function casts(): array
     {
-        return ['is_test' => 'boolean', 'input' => 'array'];
+        return ['is_test' => 'boolean', 'input' => 'array', 'output_keys' => 'array'];
     }
 }

@@ -13,6 +13,7 @@ use App\Models\Pages\Page;
 use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Pages\PageSchema;
 use App\Services\Workflows\WorkflowInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -62,6 +63,7 @@ final readonly class SubmitPage
             'is_test' => $test,
             'variant' => $variant === 'b' ? 'b' : 'a',
             'input' => $input,
+            'output_keys' => PageSchema::shownOutputs($page->contentFor($variant === 'b' ? 'b' : 'a', published: ! $test) ?? $page->published_content ?? $page->content),
         ], $test);
 
         try {
