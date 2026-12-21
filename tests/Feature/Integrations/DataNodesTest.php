@@ -6,6 +6,7 @@ use App\Data\Integrations\NodeContext;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Integrations\WorkspaceDataEntry;
 use App\Models\Workspaces\Workspace;
+use App\Services\Artifacts\DocumentRenderer;
 use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Nodes\DataTransform\DataStoreNode;
 use App\Services\Integrations\Registry\NodeRegistry;
@@ -132,13 +133,11 @@ it('numbers the columns when there is no heading row and pads short rows', funct
 });
 
 it('reads an excel file, the named sheet and the first by default', function (): void {
-    $book = new Spreadsheet;
-    $book->getActiveSheet()->setTitle('People')->fromArray([['name', 'age'], ['Ada', 36]]);
-    $book->createSheet()->setTitle('Other')->fromArray([['x'], ['1']]);
-    $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'sheet-'.bin2hex(random_bytes(8));
-    new Xlsx($book)->save($path);
-    $base64 = base64_encode((string) file_get_contents($path));
-    File::delete($path);
+    $book = resolve(DocumentRenderer::class)->xlsx(json_encode(['sheets' => [
+        ['name' => 'People', 'rows' => [['name', 'age'], ['Ada', 36]]],
+        ['name' => 'Other', 'rows' => [['x'], ['1']]],
+    ]], JSON_THROW_ON_ERROR));
+    $base64 = base64_encode($book);
     $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     expect(runNode('csv_parse', ['file_base64' => $base64, 'mime_type' => $mime], $this->workspace)['rows'])->toBe([['name' => 'Ada', 'age' => 36]])
