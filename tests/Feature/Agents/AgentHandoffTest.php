@@ -11,6 +11,7 @@ use App\Enums\Orb\ThreadKind;
 use App\Enums\Runtime\MessageRole;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
+use App\Models\Agents\AgentDeployment;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Channels\ChannelAccount;
@@ -103,4 +104,18 @@ it('lets Orb answer a handed-over customer once the owner allows it, and hand qu
     Agent::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Draft only', 'slug' => 'draft-only']);
     $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'orb']);
     expect(array_map(fn (SubagentTarget $target): string => $target->name, resolve(OrbHost::class)->subagents($session)))->toBe(['shop-helper']);
+});
+
+it('still brings a customer\'s follow-up to the owner during a handoff when the deployment is past its credit limit', function (): void {
+    RuntimeAgent::fake([new ToolCall('c1', 'hand_off_to_owner', ['reason' => 'Wants a refund', 'summary' => 'Broken lamp']), 'A person will get back to you here.']);
+    ($this->customer)('m1', 'My lamp arrived broken');
+    $task = Task::query()->sole();
+    AgentDeployment::query()->update(['monthly_credit_limit' => 5]);
+    Turn::query()->update(['credits' => 50]);
+
+    ($this->customer)('m2', 'Any news?');
+
+    expect($task->thread?->messages()->where('content', 'Ana: Any news?')->count())->toBe(1)
+        ->and(Turn::query()->count())->toBe(1)
+        ->and(array_column($this->driver->sent, 'text'))->toBe(['A person will get back to you here.']);
 });

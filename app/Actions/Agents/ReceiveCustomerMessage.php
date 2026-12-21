@@ -48,7 +48,9 @@ final readonly class ReceiveCustomerMessage
             return;
         }
 
-        if ($deployment->isOverLimit()) {
+        $overLimit = $deployment->isOverLimit();
+
+        if ($overLimit && ! $this->hasHandoff($deployment, $channel)) {
             $this->fallback($deployment, $channel, $message);
 
             return;
@@ -63,8 +65,8 @@ final readonly class ReceiveCustomerMessage
             return;
         }
 
-        $files = $this->files->collect($channel, $inbound, $channel->identity?->user);
-        $text = $files->text($asked['text'] ?? $inbound->text, namesFiles: true);
+        $files = $overLimit ? null : $this->files->collect($channel, $inbound, $channel->identity?->user);
+        $text = $files === null ? trim($asked['text'] ?? $inbound->text) : $files->text($asked['text'] ?? $inbound->text, namesFiles: true);
 
         if ($text === '') {
             return;
@@ -73,7 +75,7 @@ final readonly class ReceiveCustomerMessage
         $conversation = $this->conversation($deployment, $agent, $channel, $inbound);
 
         if ($conversation->isHandedOff()) {
-            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files) ?: null]);
+            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files ?? []) ?: null]);
             $conversation->forceFill(['last_message_at' => now()])->save();
             event(new CustomerWroteDuringHandoff($conversation, $text));
 
@@ -81,10 +83,16 @@ final readonly class ReceiveCustomerMessage
         }
 
         try {
-            $this->send->handle($conversation, $text, attachments: [...$inbound->attachments, ...array_keys($files->files)]);
+            $this->send->handle($conversation, $text, attachments: [...$inbound->attachments, ...array_keys($files->files ?? [])]);
         } catch (InsufficientCredits) {
             $this->fallback($deployment, $channel, $message);
         }
+    }
+
+    /** Determine whether a person has the customer's conversation, which still reaches them when the agent is out of credits. */
+    private function hasHandoff(AgentDeployment $deployment, ChannelConversation $channel): bool
+    {
+        return AgentConversation::query()->where('deployment_id', $deployment->id)->where('channel_conversation_id', $channel->id)->whereNotNull('handed_off_at')->exists();
     }
 
     /** Find the customer's ongoing conversation, or start one on the agent's published version. */
