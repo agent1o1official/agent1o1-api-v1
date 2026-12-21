@@ -31,7 +31,7 @@ final class TemplateCollectionUseController extends Controller
         Gate::authorize('perform', [$workspace, Permission::TemplateView]);
         abort_unless($collection->isVisibleTo($workspace), 404);
 
-        foreach (array_unique($collection->items()->with('template')->get()->map(fn (TemplateCollectionItem $item): TemplateType => $item->template->type)->all(), SORT_REGULAR) as $type) {
+        foreach (array_unique($collection->items()->with('template')->get()->filter(fn (TemplateCollectionItem $item): bool => $item->template !== null)->map(fn (TemplateCollectionItem $item): TemplateType => $item->template->type)->all(), SORT_REGULAR) as $type) {
             Gate::authorize('perform', [$workspace, $type->createPermission()]);
         }
 

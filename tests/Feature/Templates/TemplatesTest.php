@@ -10,6 +10,7 @@ use App\Models\Billing\Plan;
 use App\Models\Pages\Page;
 use App\Models\Skills\Skill;
 use App\Models\Templates\Template;
+use App\Models\Templates\TemplateCollectionItem;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Pages\PageSchema;
@@ -159,4 +160,22 @@ it('makes nothing from a collection that would go past the plan\'s caps', functi
     $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertStatus(402);
 
     expect(Workflow::query()->where('workspace_id', $this->workspace->id)->count())->toBe(1);
+});
+
+it('still makes a collection after one of its templates is deleted, and drops the deleted item', function (): void {
+    $flow = $this->postJson("{$this->api}/workflows/{$this->workflow->id}/template")->json('data.template.id');
+    $page = Page::query()->findOrFail($this->postJson("{$this->api}/pages", ['workflow_id' => $this->workflow->id])->json('data.page.id'));
+    $form = $this->postJson("{$this->api}/pages/{$page->id}/template")->json('data.template.id');
+    $collection = $this->postJson("{$this->api}/template-collections", ['name' => 'Sales starter'])->assertCreated()->json('data.collection.id');
+    $this->postJson("{$this->api}/template-collections/{$collection}/items", ['template_id' => $form])->assertCreated();
+    $this->postJson("{$this->api}/template-collections/{$collection}/items", ['template_id' => $flow])->assertCreated();
+
+    $this->deleteJson("{$this->api}/templates/{$form}")->assertNoContent();
+
+    $result = $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertCreated()->json('data');
+    expect(array_column($result['made'], 'type'))->toBe(['workflow'])->and($result['skipped'])->toBe([]);
+
+    TemplateCollectionItem::query()->create(['collection_id' => $collection, 'template_id' => $form, 'position' => 9]);
+    $orphaned = $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertCreated()->json('data');
+    expect($orphaned['skipped'])->toBe([['template_id' => $form, 'reason' => 'This template has been deleted.']]);
 });

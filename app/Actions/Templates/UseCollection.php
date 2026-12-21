@@ -41,7 +41,9 @@ final readonly class UseCollection
             throw new TemplateNotUsable('That collection isn\'t available here.');
         }
 
-        $items = $collection->items()->with('template')->get()->filter(fn (TemplateCollectionItem $item): bool => $item->template->isVisibleTo($workspace));
+        $all = $collection->items()->with('template')->get();
+        $gone = $all->filter(fn (TemplateCollectionItem $item): bool => $item->template === null)->map(fn (TemplateCollectionItem $item): array => ['template_id' => $item->template_id, 'reason' => 'This template has been deleted.'])->values()->all();
+        $items = $all->filter(fn (TemplateCollectionItem $item): bool => $item->template !== null && $item->template->isVisibleTo($workspace));
         [$pages, $others] = $items->partition(fn (TemplateCollectionItem $item): bool => $item->template->type === TemplateType::Page);
         $workflows = $others->filter(fn (TemplateCollectionItem $item): bool => $item->template->type === TemplateType::Workflow)->count();
         $agents = $others->count() - $workflows;
@@ -52,20 +54,20 @@ final readonly class UseCollection
             }
         }
 
-        return DB::transaction(fn (): array => $this->make([...$others->all(), ...$pages->all()], $workspace, $user));
+        return DB::transaction(fn (): array => $this->make([...$others->all(), ...$pages->all()], $workspace, $user, $gone));
     }
 
     /**
      * Make each item in order.
      *
      * @param  list<TemplateCollectionItem>  $items
+     * @param  list<array{template_id: string, reason: string}>  $skipped
      *
      * @return array{made: list<array{type: string, id: string, name: string}>, skipped: list<array{template_id: string, reason: string}>}
      */
-    private function make(array $items, Workspace $workspace, User $user): array
+    private function make(array $items, Workspace $workspace, User $user, array $skipped): array
     {
         $made = [];
-        $skipped = [];
         $firstWorkflow = null;
 
         foreach ($items as $item) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
 use App\Actions\Templates\CreateTemplate;
+use App\Actions\Templates\DeleteTemplate;
 use App\Enums\Auth\JobRole;
 use App\Enums\Templates\TemplateType;
 use App\Enums\Workspaces\Permission;
@@ -88,11 +89,11 @@ final class TemplateController extends Controller
     }
 
     /** Delete one of the workspace's own. */
-    public function destroy(Workspace $workspace, Template $template): Response
+    public function destroy(Workspace $workspace, Template $template, DeleteTemplate $delete): Response
     {
         $this->authorizeOwn($workspace, $template);
 
-        $template->delete();
+        $delete->handle($template);
 
         return ApiResponse::noContent();
     }
