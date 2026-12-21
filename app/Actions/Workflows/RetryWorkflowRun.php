@@ -56,6 +56,10 @@ final readonly class RetryWorkflowRun
             throw RunNotContinuable::notRetryable();
         }
 
+        if ($run->parent_run_id !== null && $run->loop_index !== null) {
+            throw RunNotContinuable::loopItem();
+        }
+
         $graph = RunGraph::of($run);
 
         if ($fromNodeKey !== null && ! in_array($fromNodeKey, array_column($graph['nodes'], 'key'), true)) {

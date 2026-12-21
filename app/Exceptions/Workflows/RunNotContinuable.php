@@ -33,6 +33,12 @@ final class RunNotContinuable extends ApiException
         return new self('Only a workflow run can be retried.');
     }
 
+    /** Describe a run that is one item of a loop, which only makes sense inside its parent. */
+    public static function loopItem(): self
+    {
+        return new self('This run is one item of a loop. Retry the loop\'s run instead.');
+    }
+
     /** Get the HTTP status. */
     public function status(): int
     {

@@ -384,3 +384,14 @@ it('keeps the original deadline of a copied delay when retrying a failed branch'
 
     Queue::assertPushed(DispatchNextNodesJob::class, fn (DispatchNextNodesJob $job): bool => $job->settledNodeRunId === $slow->id && $job->delay instanceof DateTimeInterface && CarbonImmutable::instance($job->delay)->betweenIncluded(now()->addMinutes(58), now()->addMinutes(60)));
 });
+
+it('refuses to retry one item of a loop on its own, and leaves the finished parent as it was', function (): void {
+    $child = pathFlow($this, ['x' => pathText('{{ input.item }}')]);
+    $run = pathRun($this, pathFlow($this, ['each' => ['loop', ['items_path' => 'input.list', 'workflow_id' => $child->id]]]), ['list' => [1, 2]]);
+    $item = Run::query()->where('parent_run_id', $run->id)->where('loop_index', 0)->firstOrFail();
+    $runs = Run::query()->count();
+
+    $this->postJson("{$this->base}/runs/{$item->id}/retry")->assertStatus(409);
+
+    expect(Run::query()->count())->toBe($runs)->and($run->refresh()->status)->toBe(RunStatus::Completed);
+});
