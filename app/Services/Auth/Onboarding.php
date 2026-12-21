@@ -85,7 +85,7 @@ final readonly class Onboarding
             throw new OnboardingRefused('Buy a paid plan at checkout; onboarding moves on once it is active.');
         }
 
-        $this->advancePast($user, OnboardingStep::ChoosePlan);
+        $this->advancePast($user, OnboardingStep::ChoosePlan, planConfirmed: true);
 
         return $this->state($user);
     }
@@ -254,17 +254,23 @@ final readonly class Onboarding
     }
 
     /** Move past a step, out of the skipped list, never backwards. */
-    private function advancePast(User $user, OnboardingStep $step): void
+    private function advancePast(User $user, OnboardingStep $step, bool $planConfirmed = false): void
     {
         $user->forceFill(['onboarding_skipped_steps' => array_values(array_filter(array_map(fn (OnboardingStep $skipped): string => $skipped->value, $this->skipped($user)), fn (string $value): bool => $value !== $step->value))])->save();
-        $this->moveTo($user, $step->next() ?? $step);
+        $this->moveTo($user, $step->next() ?? $step, $planConfirmed);
         event(new OnboardingMoved($user, OnboardingMoved::STEP_COMPLETED, $step));
     }
 
-    /** Make a step current unless the member is already further on. */
-    private function moveTo(User $user, OnboardingStep $target): void
+    /** Make a step current unless the member is already further on; nothing carries them past an unchosen plan except choosing one. */
+    private function moveTo(User $user, OnboardingStep $target, bool $planConfirmed = false): void
     {
-        if ($target->ordinal() > $this->current($user)->ordinal()) {
+        $current = $this->current($user);
+
+        if (! $planConfirmed && $current->ordinal() <= OnboardingStep::ChoosePlan->ordinal() && $target->ordinal() > OnboardingStep::ChoosePlan->ordinal() && ! $this->hasPlan($user)) {
+            $target = $current;
+        }
+
+        if ($target->ordinal() > $current->ordinal()) {
             $user->forceFill(['onboarding_current_step' => $target->value])->save();
         }
     }

@@ -65,3 +65,15 @@ it('reminds a member who left onboarding unfinished once', function (): void {
     Notification::assertSentTimes(FinishOnboarding::class, 1);
     Notification::assertSentTo($this->user, FinishOnboarding::class);
 });
+
+it('does not count the plan as chosen when a later step is skipped first', function (): void {
+    Plan::factory()->create(['slug' => 'free', 'price_monthly' => 0, 'is_active' => true]);
+
+    $this->postJson('/api/v1/workspaces', ['name' => 'Acme'])->assertCreated();
+    $this->postJson('/api/v1/onboarding/continue', ['step' => 'create_workspace'])->assertOk();
+    $this->postJson('/api/v1/onboarding/skip', ['step' => 'connect_ai'])->assertOk()->assertJsonPath('data.current_step', 'role_selection');
+    $this->postJson('/api/v1/onboarding/complete')->assertUnprocessable();
+
+    $this->postJson('/api/v1/onboarding/plan', ['plan' => 'free'])->assertOk()->assertJsonPath('data.current_step', 'connect_ai');
+    $this->postJson('/api/v1/onboarding/complete')->assertOk()->assertJsonPath('data.completed', true);
+});
