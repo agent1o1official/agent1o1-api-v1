@@ -119,7 +119,7 @@ final readonly class RetryWorkflowRun
                 continue;
             }
 
-            $retry->nodeRuns()->create(['pending_advance' => $nodeRun->status !== NodeRunStatus::Skipped, ...$nodeRun->only(['key', 'type', 'input', 'status', 'output', 'usage', 'state', 'error', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at'])]);
+            $retry->nodeRuns()->create(['pending_advance' => $nodeRun->status !== NodeRunStatus::Skipped, 'carried_over' => true, ...$nodeRun->only(['key', 'type', 'input', 'status', 'output', 'usage', 'state', 'error', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at'])]);
         }
     }
 

@@ -34,7 +34,7 @@ use Override;
  * @property-read Run $run
  * @property-read ?CreditTransaction $creditTransaction
  */
-#[Fillable(['run_id', 'key', 'type', 'status', 'input', 'output', 'error', 'usage', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at', 'callback_token', 'callback_expires_at', 'state', 'pending_advance'])]
+#[Fillable(['run_id', 'key', 'type', 'status', 'input', 'output', 'error', 'usage', 'attempt', 'max_attempts', 'retry_delay_seconds', 'started_at', 'finished_at', 'callback_token', 'callback_expires_at', 'state', 'pending_advance', 'carried_over'])]
 class NodeRun extends Model
 {
     use HasUuids;
@@ -51,6 +51,7 @@ class NodeRun extends Model
         'max_attempts' => 1,
         'retry_delay_seconds' => 0,
         'pending_advance' => false,
+        'carried_over' => false,
     ];
 
     /** Tell live screens about each step and each change of status, and settle a step's charge when it first finishes. */
@@ -158,6 +159,7 @@ class NodeRun extends Model
             'max_attempts' => 'integer',
             'retry_delay_seconds' => 'integer',
             'pending_advance' => 'boolean',
+            'carried_over' => 'boolean',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
             'callback_expires_at' => 'datetime',

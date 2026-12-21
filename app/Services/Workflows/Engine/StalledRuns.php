@@ -69,7 +69,7 @@ final readonly class StalledRuns
                 return false;
             }
 
-            if ($step->status === NodeRunStatus::Failed && $step->run->retried_from_run_id === null) {
+            if ($step->status === NodeRunStatus::Failed && ! $step->carried_over) {
                 $this->failures->routeFailureOrFailRun($step->run, $step, RunGraph::of($step->run));
             } else {
                 DispatchNextNodesJob::afterSettling($step->run_id, $step->id);
@@ -102,7 +102,7 @@ final readonly class StalledRuns
     {
         $graph = RunGraph::of($run);
         $settled = $run->nodeRuns()->whereIn('status', [NodeRunStatus::Completed, NodeRunStatus::Failed])->oldest()->oldest('id')->get();
-        $fatal = $settled->first(fn (NodeRun $step): bool => $step->status === NodeRunStatus::Failed && $run->retried_from_run_id === null && ! RunGraph::handlesError($graph, $step->key) && ! RunGraph::carriesOn($graph, $step->key));
+        $fatal = $settled->first(fn (NodeRun $step): bool => $step->status === NodeRunStatus::Failed && ! $step->carried_over && ! RunGraph::handlesError($graph, $step->key) && ! RunGraph::carriesOn($graph, $step->key));
 
         if ($fatal instanceof NodeRun) {
             $this->failures->failRun($run, $fatal->error ?? 'A step failed.');

@@ -347,3 +347,23 @@ it('warns when branches running side by side meet in a plain step, and not when 
         ->and($warned(pathDraft($this, ['s' => $router, 'a' => pathText(), 'b' => pathText(), 'end' => pathText()], [['s', 'a', 'none'], ['s', 'b', 'default'], ['a', 'end'], ['b', 'end']])))->toBe([])
         ->and($warned(pathDraft($this, ['s' => pathText(), 'a' => pathText(), 'end' => pathText()], [['s', 'a', 'error'], ['s', 'end'], ['a', 'end']])))->toBe([]);
 });
+
+it('fails a retry over a step that fails afresh, while still allowing the failures it copied', function (): void {
+    $workflow = pathFlow($this, ['start' => pathText(), 'bad' => pathBroken(['continue_on_error' => true]), 'worse' => pathBroken()], [['start', 'bad'], ['bad', 'worse']]);
+    $first = pathRun($this, $workflow);
+    expect($first->status)->toBe(RunStatus::Failed);
+
+    $queue = Queue::getFacadeRoot();
+    Queue::fake();
+    $retry = Run::query()->findOrFail($this->postJson("{$this->base}/runs/{$first->id}/retry", ['from_node_key' => 'worse'])->assertStatus(202)->json('data.run.id'));
+    $copied = $retry->nodeRuns()->where('key', 'bad')->sole();
+    $fresh = $retry->nodeRuns()->where('key', 'worse')->sole();
+    expect($copied->carried_over)->toBeTrue()->and($fresh->carried_over)->toBeFalse();
+
+    $fresh->forceFill(['status' => NodeRunStatus::Failed, 'error' => 'Boom.', 'finished_at' => now(), 'pending_advance' => true])->save();
+    $this->travel(20)->minutes();
+    Queue::swap($queue);
+    $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
+
+    expect($retry->refresh()->status)->toBe(RunStatus::Failed);
+});
