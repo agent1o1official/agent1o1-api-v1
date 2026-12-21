@@ -34,7 +34,7 @@ final readonly class StartWorkflowRun
      * @throws InsufficientCredits
      * @throws TooManyRunningWorkflows
      */
-    public function handle(Workflow $workflow, array $input = [], ?User $triggeredBy = null, string $triggerType = 'manual', ?NodeRun $parentNode = null, ?int $loopIndex = null, ?string $entryNodeKey = null, array $breakpoints = []): Run
+    public function handle(Workflow $workflow, array $input = [], ?User $triggeredBy = null, string $triggerType = 'manual', ?NodeRun $parentNode = null, ?int $loopIndex = null, ?string $entryNodeKey = null, array $breakpoints = [], ?string $versionId = null): Run
     {
         if (! $workflow->isPublished()) {
             throw new WorkflowNotPublished;
@@ -51,7 +51,7 @@ final readonly class StartWorkflowRun
             'runnable_type' => Run::WORKFLOW_RUNNABLE,
             'runnable_id' => $workflow->id,
             'workflow_id' => $workflow->id,
-            'workflow_version_id' => $workflow->current_version_id,
+            'workflow_version_id' => $versionId ?? $workflow->current_version_id,
             'trigger_type' => $triggerType,
             'entry_node_key' => $entryNodeKey,
             'breakpoints' => $breakpoints === [] ? null : $breakpoints,

@@ -273,3 +273,21 @@ it('gives the slot up for as long as a delay lasts', function (): void {
     $this->travel(2)->hours();
     $this->postJson("{$this->base}/workflows/{$other->id}/runs", ['input' => []])->assertStatus(429);
 });
+
+it('runs every item of a loop on the child version its parent was published with', function (): void {
+    $parent = flow($this->workspace, [['key' => 'shout', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'one {{ input.item }}', '_loop' => ['items_path' => 'input.list']]]]);
+    $first = startFlow($this, $parent, ['list' => ['a']]);
+    $child = Workflow::query()->where('is_internal', true)->sole();
+    $original = $child->current_version_id;
+
+    resolve(ReplaceWorkflowGraph::class)->handle($parent, ['nodes' => [['key' => 'shout', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'two {{ input.item }}', '_loop' => ['items_path' => 'input.list']]]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($parent);
+    expect($child->refresh()->current_version_id)->not->toBe($original);
+
+    $retry = Run::query()->findOrFail($this->postJson("{$this->base}/runs/{$first->id}/retry")->assertStatus(202)->json('data.run.id'));
+    $items = Run::query()->where('parent_run_id', $retry->id)->get();
+
+    expect($items->pluck('workflow_version_id')->unique()->all())->toBe([$original])
+        ->and(json_encode($retry->refresh()->output['shout']['results']))->toContain('ONE A')
+        ->and(Run::query()->where('parent_run_id', startFlow($this, $parent->refresh(), ['list' => ['a']])->id)->value('workflow_version_id'))->toBe($child->current_version_id);
+});

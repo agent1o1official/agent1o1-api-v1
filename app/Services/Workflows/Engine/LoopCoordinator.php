@@ -75,6 +75,7 @@ final readonly class LoopCoordinator
         $started = $nodeRun->transitionFrom([NodeRunStatus::Running], ['state' => [
             'items' => $items,
             'workflow_id' => $child->id,
+            'workflow_version_id' => is_string($config['workflow_version_id'] ?? null) ? $config['workflow_version_id'] : null,
             'max_concurrent' => max(1, Cast::int($config['max_concurrent'] ?? 1)),
             'on_item_error' => Cast::string($config['on_item_error'] ?? 'fail_fast') ?: 'fail_fast',
             'queue' => array_keys($items),
@@ -205,7 +206,7 @@ final readonly class LoopCoordinator
     {
         while (($claim = $this->claimNext($nodeRun)) !== null) {
             $workflow = Workflow::query()->findOrFail($claim['workflow_id']);
-            $this->start->handle($workflow, ['item' => $claim['item'], 'index' => $claim['index']], triggerType: 'loop', parentNode: $nodeRun, loopIndex: $claim['index']);
+            $this->start->handle($workflow, ['item' => $claim['item'], 'index' => $claim['index']], triggerType: 'loop', parentNode: $nodeRun, loopIndex: $claim['index'], versionId: $claim['version_id']);
 
             if (! NodeRun::query()->whereKey($nodeRun->id)->where('status', NodeRunStatus::Running)->exists()) {
                 $this->canceller->cancelChildRunsOf($nodeRun);
@@ -218,7 +219,7 @@ final readonly class LoopCoordinator
     /**
      * Claim the next item, if one is left and there is room.
      *
-     * @return ?array{index: int, item: mixed, workflow_id: string}
+     * @return ?array{index: int, item: mixed, workflow_id: string, version_id: ?string}
      */
     private function claimNext(NodeRun $nodeRun): ?array
     {
@@ -244,7 +245,7 @@ final readonly class LoopCoordinator
             $state['started'] = $started + 1;
             $locked->forceFill(['state' => $state])->save();
 
-            return ['index' => $next, 'item' => $items[$next] ?? null, 'workflow_id' => Cast::string($state['workflow_id'] ?? '')];
+            return ['index' => $next, 'item' => $items[$next] ?? null, 'workflow_id' => Cast::string($state['workflow_id'] ?? ''), 'version_id' => is_string($state['workflow_version_id'] ?? null) ? $state['workflow_version_id'] : null];
         });
     }
 

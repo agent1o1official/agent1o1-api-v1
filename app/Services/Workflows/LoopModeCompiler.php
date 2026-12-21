@@ -10,6 +10,7 @@ use App\Contracts\Integrations\HandledByEngine;
 use App\Data\Workflows\ValidationIssue;
 use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Workflows\Workflow;
+use App\Models\Workflows\WorkflowVersion;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Illuminate\Support\Str;
@@ -59,11 +60,12 @@ final readonly class LoopModeCompiler
                 continue;
             }
 
-            $child = $this->syncChild($workflow, $node);
+            [$child, $version] = $this->syncChild($workflow, $node);
 
             $compiled[] = ['key' => $node['key'], 'type' => 'loop', 'config' => [
                 'items_path' => Cast::string($loop['items_path'] ?? ''),
                 'workflow_id' => $child->id,
+                'workflow_version_id' => $version->id,
                 'max_concurrent' => max(1, Cast::int($loop['max_concurrent'] ?? 1)),
                 'on_item_error' => Cast::string($loop['on_item_error'] ?? 'fail_fast') ?: 'fail_fast',
             ]];
@@ -108,11 +110,13 @@ final readonly class LoopModeCompiler
     }
 
     /**
-     * Keep the hidden child workflow holding just this step, published.
+     * Keep the hidden child workflow holding just this step, published, and get the version the loop is pinned to.
      *
      * @param  GraphNode  $node
+     *
+     * @return array{Workflow, WorkflowVersion}
      */
-    private function syncChild(Workflow $workflow, array $node): Workflow
+    private function syncChild(Workflow $workflow, array $node): array
     {
         $child = Workflow::query()->firstOrCreate(
             ['workspace_id' => $workflow->workspace_id, 'slug' => Str::slug("loop-{$workflow->id}-{$node['key']}")],
@@ -123,8 +127,8 @@ final readonly class LoopModeCompiler
         unset($config['_loop']);
 
         $this->replaceGraph->handle($child, ['nodes' => [['key' => 'item', 'type' => $node['type'], 'config' => $config]], 'edges' => []]);
-        resolve(PublishWorkflow::class)->handle($child);
+        $version = resolve(PublishWorkflow::class)->handle($child);
 
-        return $child;
+        return [$child, $version];
     }
 }

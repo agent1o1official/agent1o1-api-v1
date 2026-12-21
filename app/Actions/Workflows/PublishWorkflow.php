@@ -66,17 +66,11 @@ final readonly class PublishWorkflow
             throw new WorkflowInvalid($issues);
         }
 
-        $nodes = $this->loopMode->compile($workflow, array_map(fn (array $node): array => [
-            'key' => $node['key'],
-            'type' => $node['type'],
-            'config' => $node['config'],
-            ...(array_key_exists('pinned_data', $node) ? ['pinned_data' => $node['pinned_data']] : []),
-        ], $graph['nodes']));
-        $runnable = ['nodes' => $nodes, 'edges' => $graph['edges']];
         $previousNodes = Cast::rows($workflow->currentVersion->graph['nodes'] ?? []);
 
-        return DB::transaction(function () use ($workflow, $runnable, $editorGraph, $notes, $publisher, $previousNodes): WorkflowVersion {
+        return DB::transaction(function () use ($workflow, $graph, $editorGraph, $notes, $publisher, $previousNodes): WorkflowVersion {
             Workflow::query()->whereKey($workflow->id)->lockForUpdate()->first();
+            $runnable = ['nodes' => $this->compiledNodes($workflow, $graph), 'edges' => $graph['edges']];
             $version = $workflow->versions()->create([
                 'version' => Cast::int($workflow->versions()->max('version')) + 1,
                 'graph' => $runnable,
@@ -91,5 +85,24 @@ final readonly class PublishWorkflow
 
             return $version;
         });
+    }
+
+    /**
+     * Compile the graph's steps into what runs, loop children included.
+     *
+     * @param  Graph  $graph
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws WorkflowInvalid
+     */
+    private function compiledNodes(Workflow $workflow, array $graph): array
+    {
+        return $this->loopMode->compile($workflow, array_map(fn (array $node): array => [
+            'key' => $node['key'],
+            'type' => $node['type'],
+            'config' => $node['config'],
+            ...(array_key_exists('pinned_data', $node) ? ['pinned_data' => $node['pinned_data']] : []),
+        ], $graph['nodes']));
     }
 }
