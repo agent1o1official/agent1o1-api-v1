@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Data\Billing\OneTimePayment;
+use App\Enums\Billing\CreditPackStatus;
 use App\Enums\Billing\OneTimePurchase;
+use App\Enums\Billing\PlanGrantStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditPack;
+use App\Models\Billing\PaymentReversal;
 use App\Models\Billing\PlanGrant;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /** Hand over what a one-time payment bought: a credit pack's credits, or a lifetime plan. */
@@ -40,6 +44,24 @@ final readonly class FulfilOneTimePayment
             );
         }
 
+        $reference = $payment->paymentReference;
+
+        if ($reference === null) {
+            $this->settle($purchase, $payment, reversed: false);
+
+            return;
+        }
+
+        Cache::lock("payment-reference:{$payment->gateway->value}:{$reference}", 10)->block(5, function () use ($purchase, $payment, $reference): void {
+            $reversed = PaymentReversal::query()->where('gateway', $payment->gateway)->where('payment_reference', $reference)->exists();
+
+            $this->settle($purchase, $payment, $reversed);
+        });
+    }
+
+    /** Save the payment on the purchase, then activate it, or close it when the payment was refunded before it was confirmed. */
+    private function settle(CreditPack|PlanGrant $purchase, OneTimePayment $payment, bool $reversed): void
+    {
         $purchase->forceFill(array_filter([
             'gateway' => $payment->gateway,
             'payment_reference' => $payment->paymentReference,
@@ -47,8 +69,10 @@ final readonly class FulfilOneTimePayment
         ]))->save();
 
         match (true) {
+            $purchase instanceof CreditPack && ($reversed || $purchase->status === CreditPackStatus::Refunded) => $purchase->update(['status' => CreditPackStatus::Refunded]),
+            $purchase instanceof PlanGrant && ($reversed || $purchase->status === PlanGrantStatus::Revoked) => $purchase->update(['status' => PlanGrantStatus::Revoked]),
             $purchase instanceof CreditPack => $this->activateCreditPack->handle($purchase),
-            $purchase instanceof PlanGrant => $this->activatePlanGrant->handle($purchase),
+            default => $this->activatePlanGrant->handle($purchase),
         };
     }
 }

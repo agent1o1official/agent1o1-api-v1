@@ -7,15 +7,18 @@ namespace App\Actions\Billing;
 use App\Data\Billing\PaymentReversed;
 use App\Enums\Billing\CreditPackStatus;
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\PlanGrantStatus;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
 use App\Models\Billing\CreditPack;
+use App\Models\Billing\PaymentReversal;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Take back what a refunded or disputed payment bought.
@@ -33,6 +36,12 @@ final readonly class ReversePayment
     /** Revoke the plan grant and credit grants the payment paid for. */
     public function handle(PaymentReversed $reversal): void
     {
+        Cache::lock("payment-reference:{$reversal->gateway->value}:{$reversal->paymentReference}", 10)->block(5, fn () => $this->reverse($reversal));
+    }
+
+    /** Take back what the payment bought, and remember the reversal for a purchase confirmed after it. */
+    private function reverse(PaymentReversed $reversal): void
+    {
         $planGrants = PlanGrant::query()->where('payment_reference', $reversal->paymentReference)->get()
             ->each(fn (PlanGrant $grant) => $this->revokePlanGrant->handle($grant));
 
@@ -41,9 +50,29 @@ final readonly class ReversePayment
 
         $packs = CreditPack::query()->where('payment_reference', $reversal->paymentReference)->update(['status' => CreditPackStatus::Refunded]);
 
-        if ($planGrants->isEmpty() && $packs === 0 && $reversal->customerId !== null) {
+        if ($planGrants->isEmpty() && $packs === 0) {
+            PaymentReversal::query()->firstOrCreate(
+                ['gateway' => $reversal->gateway, 'payment_reference' => $reversal->paymentReference],
+                ['customer_id' => $reversal->customerId, 'reason' => $reversal->reason, 'partial' => $reversal->partial],
+            );
+        }
+
+        if ($planGrants->isEmpty() && $packs === 0 && $reversal->customerId !== null && ! $this->hasUnconfirmedPurchase($reversal->gateway, $reversal->customerId)) {
             $this->markReferralRefunded($reversal->gateway, $reversal->customerId, $reversal->partial);
         }
+    }
+
+    /** Determine if the customer has a purchase still waiting for its payment confirmation, which the refund may belong to. */
+    private function hasUnconfirmedPurchase(PaymentGateway $gateway, string $customerId): bool
+    {
+        $workspaceId = BillingCustomer::query()->where('gateway', $gateway)->where('gateway_customer_id', $customerId)->value('workspace_id');
+
+        if ($workspaceId === null) {
+            return false;
+        }
+
+        return CreditPack::query()->where('workspace_id', $workspaceId)->where('status', CreditPackStatus::Pending)->whereNull('payment_reference')->exists()
+            || PlanGrant::query()->where('workspace_id', $workspaceId)->where('status', PlanGrantStatus::Pending)->whereNull('payment_reference')->exists();
     }
 
     /** Note a refunded subscription payment on the payer's referral and take back what it earned, so nobody is rewarded for it; a partial refund only counts where the programme says so. */

@@ -98,6 +98,18 @@ it('takes a refunded pack back and turns what was spent into debt', function ():
         ->and(resolve(CreditGate::class)->available($this->workspace))->toBe(15000);
 });
 
+it('keeps a pack refunded when the refund arrives before the checkout confirmation', function (): void {
+    subscribeToPro($this->workspace);
+    $pack = $this->workspace->creditPacks()->create(['pack_key' => 'small', 'credits_amount' => 1000, 'price_cents' => 900, 'currency' => 'usd']);
+
+    $this->postJson('/api/stripe/webhook', ['id' => 'evt_1', 'type' => 'charge.refunded', 'data' => ['object' => ['payment_intent' => 'pi_123']]])->assertOk();
+    $this->postJson('/api/stripe/webhook', paidCheckoutEvent('evt_2', 'credit_pack', $pack->id))->assertOk();
+    $this->postJson('/api/stripe/webhook', paidCheckoutEvent('evt_3', 'credit_pack', $pack->id))->assertOk();
+
+    expect($pack->fresh()?->status)->toBe(CreditPackStatus::Refunded)
+        ->and(resolve(CreditGate::class)->available($this->workspace))->toBe(15000);
+});
+
 it('puts the workspace on a plan it bought for life', function (): void {
     config()->set('billing.intervals.lifetime', true);
     Plan::query()->where('slug', 'pro')->update(['stripe_price_id_lifetime' => 'price_pro_lifetime', 'enabled_intervals' => null]);

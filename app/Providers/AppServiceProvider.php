@@ -81,6 +81,7 @@ use App\Models\Billing\Experiment;
 use App\Models\Billing\ExperimentAssignment;
 use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\OverageInvoice;
+use App\Models\Billing\PaymentReversal;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\PlanPriceHistory;
@@ -292,6 +293,7 @@ class AppServiceProvider extends ServiceProvider
             'credit_transaction' => CreditTransaction::class,
             'credit_grant_allocation' => CreditGrantAllocation::class,
             'processed_webhook_event' => ProcessedWebhookEvent::class,
+            'payment_reversal' => PaymentReversal::class,
             'credit_pack_definition' => CreditPackDefinition::class,
             'credit_pack' => CreditPack::class,
             'plan_grant' => PlanGrant::class,
