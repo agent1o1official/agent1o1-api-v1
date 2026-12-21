@@ -114,6 +114,12 @@ final class FireTriggerEventJob implements ShouldQueue
             return;
         }
 
+        if (! $targets->canRun($trigger)) {
+            $this->event->finish(TriggerEventStatus::Skipped, 'Target is not runnable any more.');
+
+            return;
+        }
+
         if ($perMinute > 0) {
             RateLimiter::hit($rateKey, 60);
         }

@@ -15,6 +15,7 @@ use App\Enums\Workspaces\Role;
 use App\Events\Orb\BrandChanged;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
+use App\Jobs\Triggers\FireTriggerEventJob;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Orb\Task;
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -324,4 +326,23 @@ it('keeps a trigger the breaker switched off disabled through ordinary edits, un
     $this->patchJson("{$this->base}/tasks/{$task->id}", ['status' => 'active'])->assertOk();
 
     expect($trigger->refresh()->is_active)->toBeTrue()->and($trigger->disabled_reason)->toBeNull()->and($trigger->consecutive_failure_count)->toBe(0);
+});
+
+it('does not start queued work for a task whose schedules were paused after it was queued, while a one-time reminder still fires', function (): void {
+    RuntimeAgent::fake(['Reminded.']);
+    $recurring = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['title' => 'Water the plants', 'schedule' => ['cron' => '0 9 * * *']])->json('data.task.id'));
+    $reminder = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['title' => 'Call Sam', 'schedule' => ['run_once_at' => now()->addMinutes(5)->toIso8601String()]])->json('data.task.id'));
+    Queue::fake();
+    runDueTask($recurring);
+    runDueTask($reminder);
+    $events = TriggerEvent::query()->with('trigger')->get()->keyBy(fn (TriggerEvent $event): string => $event->trigger->target_id);
+    $this->postJson("{$this->base}/schedules/pause")->assertOk();
+
+    foreach ($events as $event) {
+        app()->call([new FireTriggerEventJob($event)->withFakeQueueInteractions(), 'handle']);
+    }
+
+    expect($events[$recurring->id]->refresh()->status)->toBe(TriggerEventStatus::Skipped)
+        ->and($events[$reminder->id]->refresh()->status)->toBe(TriggerEventStatus::Fired)
+        ->and(Run::query()->count())->toBe(1);
 });
