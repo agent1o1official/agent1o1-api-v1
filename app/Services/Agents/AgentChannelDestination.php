@@ -72,6 +72,20 @@ final readonly class AgentChannelDestination implements ChannelDestination, Stop
         $place = $this->commands->place($conversation);
         $scoped = $place === null ? null : AgentDeployment::query()->with('agent')->where('channel_account_id', $conversation->account_id)->whereJsonContains('places', $place)->first();
 
-        return $scoped ?? AgentDeployment::query()->with('agent')->find($conversation->destination_id ?? $conversation->account->destination_id);
+        return $scoped ?? $this->named($conversation) ?? $this->accountDefault($conversation);
+    }
+
+    /** Get the deployment the conversation names, which is gone once it has been removed. */
+    private function named(ChannelConversation $conversation): ?AgentDeployment
+    {
+        return $conversation->destination_id === null ? null : AgentDeployment::query()->with('agent')->find($conversation->destination_id);
+    }
+
+    /** Get the account's current default, for a conversation whose own deployment was removed or never named one. */
+    private function accountDefault(ChannelConversation $conversation): ?AgentDeployment
+    {
+        $account = $conversation->account;
+
+        return $account->destination === self::KEY && $account->destination_id !== null ? AgentDeployment::query()->with('agent')->find($account->destination_id) : null;
     }
 }

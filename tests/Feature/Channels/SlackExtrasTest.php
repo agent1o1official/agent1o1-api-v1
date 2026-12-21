@@ -11,6 +11,7 @@ use App\Models\Agents\AgentPlaceChoice;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
 use App\Models\Runtime\Message;
@@ -316,4 +317,24 @@ it('lets a second agent answer only in the channels it is given, with the defaul
     $this->deleteJson("{$this->api}/agent-deployments/{$default}")->assertStatus(422);
     $this->deleteJson("{$this->api}/agent-deployments/{$scoped}")->assertNoContent();
     $this->deleteJson("{$this->api}/agent-deployments/{$default}")->assertNoContent();
+});
+
+it('keeps the default agent when a scoped one is removed, and reaches a replacement default from existing threads', function (): void {
+    RuntimeAgent::fake(['One.', 'Two.', 'Three.']);
+    $deploy = fn (Agent $agent, array $body = []) => $this->postJson("{$this->api}/agents/{$agent->id}/deployments", ['channel_account_id' => $this->account->id, ...$body]);
+
+    $default = $this->account->refresh()->destination_id;
+    $scoped = $deploy($this->agents[1], ['places' => ['C2']])->assertCreated()->json('data.deployment.id');
+    $this->deleteJson("{$this->api}/agent-deployments/{$scoped}")->assertNoContent();
+
+    expect($this->account->refresh()->destination)->toBe('agent')->and($this->account->destination_id)->toBe($default);
+
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> hello']);
+    $this->deleteJson("{$this->api}/agent-deployments/{$default}")->assertNoContent();
+    $replacement = $deploy($this->agents[1])->assertCreated()->json('data.deployment.id');
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '2.0', 'thread_ts' => '1.0', 'text' => '<@UBOT> hello again']);
+
+    expect(ChannelConversation::query()->count())->toBe(1)
+        ->and(AgentConversation::query()->oldest('id')->pluck('agent_id')->all())->toBe([$this->agents[0]->id, $this->agents[1]->id])
+        ->and($this->account->refresh()->destination_id)->toBe($replacement);
 });

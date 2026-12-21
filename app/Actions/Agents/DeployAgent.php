@@ -103,7 +103,7 @@ final readonly class DeployAgent
         }
 
         DB::transaction(function () use ($deployment): void {
-            ChannelAccount::query()->whereKey($deployment->channel_account_id)->where('destination', AgentChannelDestination::KEY)->update(['destination' => null, 'destination_id' => null]);
+            ChannelAccount::query()->whereKey($deployment->channel_account_id)->where('destination', AgentChannelDestination::KEY)->where('destination_id', $deployment->id)->update(['destination' => null, 'destination_id' => null]);
             $deployment->delete();
         });
     }
