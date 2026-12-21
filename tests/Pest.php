@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Data\Integrations\NodeContext;
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
@@ -12,6 +13,7 @@ use App\Models\Billing\Plan;
 use App\Models\Workspaces\Workspace;
 use App\Services\Admin\Auth\SuperAdminTokens;
 use App\Services\Admin\Setup\SetupSyncer;
+use App\Services\Integrations\Registry\NodeRegistry;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\ClientRepository;
 use PragmaRX\Google2FA\Google2FA;
@@ -138,4 +140,19 @@ function stepUp(SuperAdmin $admin, array $payload = []): array
 function syncSetup(string ...$datasets): void
 {
     resolve(SetupSyncer::class)->sync(array_values($datasets), force: true);
+}
+
+/**
+ * Run one node in a workspace, as a workflow step would, and get its output.
+ *
+ * @param  array<string, mixed>  $config
+ * @param  array<string, mixed>  $input  What the run and earlier steps produced, under input and nodes.
+ *
+ * @return array<string, mixed>
+ */
+function runNode(string $type, array $config, ?Workspace $workspace = null, array $input = []): array
+{
+    $workspace ??= Workspace::factory()->create();
+
+    return resolve(NodeRegistry::class)->resolve($type)->execute(new NodeContext($workspace->id, $workspace->owner_id, (string) str()->uuid(), $input), $config);
 }

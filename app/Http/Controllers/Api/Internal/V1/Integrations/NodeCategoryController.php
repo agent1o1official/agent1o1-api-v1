@@ -18,10 +18,10 @@ use Illuminate\Http\Request;
 /** Show the node categories, with whether the user pinned each. */
 final class NodeCategoryController extends Controller
 {
-    /** List the categories and how many nodes each has, optionally with the nodes. */
+    /** List the categories and how many listed nodes each has, optionally with the nodes. */
     public function index(Request $request, #[CurrentUser] User $user, NodeCatalog $catalog): JsonResponse
     {
-        $nodes = $catalog->entries()->groupBy('category');
+        $nodes = $catalog->byCategory();
 
         $categories = NodeCategory::query()
             ->withExists(['pinnedByUsers as is_pinned' => fn (Builder $query): Builder => $query->whereKey($user->id)])
@@ -29,7 +29,7 @@ final class NodeCategoryController extends Controller
             ->get()
             ->map(fn (NodeCategory $category): array => [
                 ...NodeCategoryResource::make($category)->resolve(),
-                'nodes_count' => $nodes->get($category->slug)?->count() ?? 0,
+                'nodes_count' => $nodes->get($category->slug)?->where('listed', true)->count() ?? 0,
                 ...$request->boolean('include_nodes') ? ['nodes' => $nodes->get($category->slug)?->values() ?? []] : [],
             ]);
 
@@ -40,12 +40,12 @@ final class NodeCategoryController extends Controller
     public function show(NodeCategory $nodeCategory, #[CurrentUser] User $user, NodeCatalog $catalog): JsonResponse
     {
         $nodeCategory->loadExists(['pinnedByUsers as is_pinned' => fn (Builder $query): Builder => $query->whereKey($user->id)]);
-        $nodes = $catalog->entries(category: $nodeCategory->slug);
+        $nodes = $catalog->inCategory($nodeCategory->slug);
 
         return ApiResponse::success([
             'category' => NodeCategoryResource::make($nodeCategory),
             'nodes' => $nodes,
-            'nodes_count' => $nodes->count(),
+            'nodes_count' => $nodes->where('listed', true)->count(),
         ]);
     }
 }

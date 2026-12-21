@@ -17,11 +17,12 @@ final readonly class CustomNodeController
 {
     public function __construct(private CatalogAdmin $catalog) {}
 
-    /** List them, newest first. */
+    /** List them, newest first, also only the switched-on or switched-off ones. */
     public function index(AdminRequest $request): JsonResponse
     {
         $page = CustomNode::query()->with('workspace')
             ->when($request->filled('workspace_id'), fn (Builder $query): Builder => $query->where('workspace_id', $request->string('workspace_id')->toString()))
+            ->when($request->filled('active'), fn (Builder $query): Builder => $query->where('is_active', $request->boolean('active')))
             ->latest()->paginate($request->perPage());
 
         return ApiResponse::success(['data' => array_values(array_map(fn (CustomNode $node): array => [...$node->only(['id', 'type', 'name', 'is_active', 'created_at']), 'workspace' => $node->workspace?->only(['id', 'name'])], $page->items())), 'total' => $page->total()]);

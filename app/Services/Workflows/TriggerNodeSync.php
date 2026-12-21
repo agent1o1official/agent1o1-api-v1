@@ -66,7 +66,7 @@ final readonly class TriggerNodeSync
             $previous[Cast::string($node['key'] ?? '')] = Cast::array($node['config'] ?? []);
         }
 
-        $existing = Trigger::query()->where('target_type', 'workflow')->where('target_id', $workflow->id)->whereNotNull('trigger_node_key')->get()->keyBy('trigger_node_key');
+        $existing = Trigger::query()->with('workspace')->where('target_type', 'workflow')->where('target_id', $workflow->id)->whereNotNull('trigger_node_key')->get()->keyBy('trigger_node_key');
         $plans = [];
 
         foreach ($nodes as $node) {

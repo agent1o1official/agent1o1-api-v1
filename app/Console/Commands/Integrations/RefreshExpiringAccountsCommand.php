@@ -22,6 +22,7 @@ final class RefreshExpiringAccountsCommand extends Command
         $count = 0;
 
         ConnectorCredential::query()
+            ->with('connector')
             ->whereHas('connector', fn (Builder $query): Builder => $query->where('is_active', true))
             ->whereNotNull('expires_at')
             ->whereBetween('expires_at', [now()->subDay(), now()->addMinutes((int) $this->option('minutes'))])

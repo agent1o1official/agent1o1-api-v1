@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\DescribesAccount;
 use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Channels\PresentsProfile;
 use App\Contracts\Channels\SendsFiles;
 use App\Contracts\Channels\ShowsActivity;
+use App\Data\Channels\AccountProfile;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -22,6 +25,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\Telegram\TelegramFormat;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\ConnectionException;
@@ -40,7 +44,7 @@ use Throwable;
  * the group is one conversation (a forum topic its own); with answers_groups
  * off in the account's settings it stays quiet in groups altogether.
  */
-final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, SendsFiles, ShowsActivity
+final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, PresentsProfile, SendsFiles, ShowsActivity
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -79,7 +83,7 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
             throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
         }
 
-        $this->describe($token);
+        $this->present($account);
         $account->settings = [...$account->settings ?? [], 'username' => Cast::string($bot->json('result.username'))];
 
         return new ConnectedAccount(Cast::string($bot->json('result.id')), '@'.Cast::string($bot->json('result.username')));
@@ -89,23 +93,51 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     public function repoint(ChannelAccount $account, string $webhookUrl): void
     {
         $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => false]);
-        $this->describe($account->credential('token') ?? '');
+        $this->present($account);
     }
 
-    /** Give the bot its command menu and description; a bot that refuses keeps working without them. */
-    private function describe(string $token): void
+    /** Give the bot its command menu, and the description of what answers it, else the platform's; a bot that refuses keeps working without them. */
+    public function present(ChannelAccount $account): void
     {
+        $token = $account->credential('token') ?? '';
+        $destination = resolve(ChannelDestinations::class)->find($account->destination);
+        $profile = $destination instanceof DescribesAccount ? $destination->profile($account) : null;
+
         try {
             $this->call($token, 'setMyCommands', ['commands' => [
                 ['command' => 'help', 'description' => 'What you can send'],
                 ['command' => 'stop', 'description' => 'Stop the reply being written'],
                 ['command' => 'link', 'description' => 'Link your account'],
             ]]);
-            $this->call($token, 'setMyDescription', ['description' => Cast::string(config('channels.telegram.description'))]);
-            $this->call($token, 'setMyShortDescription', ['short_description' => Str::limit(Cast::string(config('channels.telegram.short_description')), 120, '')]);
+            $this->call($token, 'setMyDescription', ['description' => Str::limit($this->description($profile), 512, '')]);
+            $this->call($token, 'setMyShortDescription', ['short_description' => Str::limit($this->shortDescription($profile), 120, '')]);
         } catch (Throwable $exception) {
             report($exception);
         }
+    }
+
+    /** Get the text a new chat with the bot shows. */
+    private function description(?AccountProfile $profile): string
+    {
+        if (! $profile instanceof AccountProfile) {
+            return Cast::string(config('channels.telegram.description'));
+        }
+
+        $about = trim($profile->description ?? '');
+
+        return ($about !== '' ? "{$profile->name}: {$about}" : "I'm {$profile->name}, an AI agent.")."\n\nAsk me anything: type, or send a voice message, a photo or a document.";
+    }
+
+    /** Get the line the bot's profile shows. */
+    private function shortDescription(?AccountProfile $profile): string
+    {
+        if (! $profile instanceof AccountProfile) {
+            return Cast::string(config('channels.telegram.short_description'));
+        }
+
+        $about = trim($profile->description ?? '');
+
+        return $about !== '' ? $about : "{$profile->name}, an AI agent.";
     }
 
     /** Remove the webhook. */

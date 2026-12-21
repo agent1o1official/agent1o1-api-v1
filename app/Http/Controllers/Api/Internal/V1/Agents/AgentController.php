@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Agents;
 
 use App\Actions\Agents\CreateAgent;
 use App\Actions\Agents\TrashAgent;
+use App\Actions\Agents\UpdateAgent;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Agents\AgentRequest;
@@ -69,7 +70,7 @@ final class AgentController extends Controller
     }
 
     /** Change its draft. */
-    public function update(AgentRequest $request, Workspace $workspace, Agent $agent): JsonResponse
+    public function update(AgentRequest $request, Workspace $workspace, Agent $agent, UpdateAgent $updateAgent): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentManage]);
         abort_if($agent->workspace_id !== $workspace->id, 404);
@@ -77,11 +78,7 @@ final class AgentController extends Controller
         /** @var array<string, mixed> $changes */
         $changes = $request->validated();
 
-        if (is_array($changes['settings'] ?? null)) {
-            $changes['settings'] = [...$agent->settings ?? [], ...$changes['settings']];
-        }
-
-        $agent->update($changes);
+        $updateAgent->handle($agent, $changes);
 
         return ApiResponse::success(['agent' => AgentResource::make($agent->load(['tools', 'currentVersion']))], 'Saved.');
     }
