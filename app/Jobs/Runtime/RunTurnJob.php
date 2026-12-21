@@ -24,6 +24,7 @@ final class RunTurnJob implements ShouldQueue
         $lane = config('queue.lanes.ai');
         $this->onQueue(is_string($lane) ? $lane : null);
         $this->onConnection(config()->string('queue.long_running_connection'));
+        $this->afterCommit();
     }
 
     /** Run the turn. */

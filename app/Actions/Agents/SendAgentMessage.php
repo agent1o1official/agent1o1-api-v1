@@ -12,14 +12,16 @@ use App\Models\Agents\AgentConversation;
 use App\Models\Artifacts\Artifact;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
+use App\Services\Billing\Credits\CreditGate;
 use App\Services\Runtime\Loop\TurnLoop;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /** Send a message into an agent conversation and get the turn answering it; a turn made for a run settles that run, and a message can take an earlier one's place. */
 final readonly class SendAgentMessage
 {
-    public function __construct(private TurnLoop $loop) {}
+    public function __construct(private TurnLoop $loop, private CreditGate $credits) {}
 
     /**
      * Send it, with the files that came with it.
@@ -42,11 +44,16 @@ final readonly class SendAgentMessage
         $names = $attachments === [] ? '' : Artifact::query()->whereKey($attachments)->where('workspace_id', $session->workspace_id)->pluck('filename')->implode(', ');
         $text = trim($text.($names === '' || str_contains($text, '(Files attached: ') ? '' : "\n\n(Files attached: {$names})"));
 
-        if ($replacing !== null) {
-            $this->replace($session, $replacing);
-        }
+        $this->credits->assertCanSpend($session->workspace, countHolds: false);
 
-        $turn = $this->loop->send($session, $text, $runId, $attachments, $skillId === null ? null : ['skill_id' => $skillId]);
+        $turn = DB::transaction(function () use ($session, $text, $runId, $attachments, $skillId, $replacing): Turn {
+            if ($replacing !== null) {
+                $this->replace($session, $replacing);
+            }
+
+            return $this->loop->send($session, $text, $runId, $attachments, $skillId === null ? null : ['skill_id' => $skillId]);
+        });
+
         $conversation->forceFill(['last_message_at' => now(), 'title' => $conversation->title ?? $session->refresh()->title])->save();
 
         return $turn;

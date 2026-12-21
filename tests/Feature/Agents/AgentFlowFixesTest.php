@@ -19,6 +19,8 @@ use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
+use App\Models\Billing\CreditGrant;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
@@ -316,4 +318,17 @@ it('warns when an app step runs on someone\'s own account, or on none that custo
 
     ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $gmail, 'scope' => ConnectorCredentialScope::Team, 'name' => 'Team', 'data' => ['access_token' => 'y']]);
     $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated()->assertJsonPath('data.warnings', []);
+});
+
+it('keeps the original messages current when an edit is refused for credits', function (): void {
+    RuntimeAgent::fake(['Paris.']);
+    $chat = flowDraftChat($this, ['text' => 'Capital of France?']);
+    $first = Message::query()->where('content', 'Capital of France?')->sole();
+    UsagePeriod::query()->update(['credits_limit' => 0]);
+    CreditGrant::query()->delete();
+
+    flowSay($this, $chat, ['text' => 'Capital of Italy?', 'replaces_message_id' => $first->id])->assertStatus(402);
+
+    $this->getJson("{$this->api}/runtime/sessions/{$chat->runtime_session_id}")->assertJsonCount(2, 'data.session.messages')->assertJsonPath('data.session.messages.0.content', 'Capital of France?');
+    expect(Turn::query()->count())->toBe(1);
 });
