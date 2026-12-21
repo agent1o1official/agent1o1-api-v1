@@ -36,9 +36,8 @@ final readonly class ForceDeleteAgent
         $sessions = fn (): Builder => Session::query()->where('workspace_id', $agent->workspace_id)->where('host', AgentHost::KEY)
             ->where(fn (Builder $query): Builder => $query->where('host_id', $agent->id)->orWhereIn('host_id', AgentConversation::query()->where('agent_id', $agent->id)->pluck('id')));
         $calls = ToolCall::query()->whereIn('session_id', $sessions()->select('id'))->whereNotNull('approval_id')->select('approval_id');
-        $this->approvals->handle(Approval::query()->whereIn('id', $calls), ApprovalStatus::Withdrawn, 'The agent was deleted.');
 
-        $pages = DB::transaction(function () use ($agent, $sessions): array {
+        $pages = DB::transaction(function () use ($agent, $sessions, $calls): array {
             $pages = [];
 
             foreach (AgentDeployment::query()->with('channelAccount.workspace')->where('agent_id', $agent->id)->get() as $deployment) {
@@ -50,6 +49,7 @@ final readonly class ForceDeleteAgent
                 }
             }
 
+            $this->approvals->handle(Approval::query()->whereIn('id', $calls), ApprovalStatus::Withdrawn, 'The agent was deleted.');
             Trigger::query()->where('workspace_id', $agent->workspace_id)->where('target_type', AgentTriggerTarget::TYPE)->where('target_id', $agent->id)->get()->each->delete();
             Memory::query()->where('workspace_id', $agent->workspace_id)->where('scope', "agent:{$agent->id}")->delete();
             $sessions()->delete();

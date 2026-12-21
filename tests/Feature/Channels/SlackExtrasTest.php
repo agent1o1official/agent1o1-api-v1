@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
 use App\Enums\Approvals\ApprovalStatus;
+use App\Events\Approvals\ApprovalResolved;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentPlaceChoice;
@@ -22,6 +23,7 @@ use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
@@ -337,4 +339,17 @@ it('keeps the default agent when a scoped one is removed, and reaches a replacem
     expect(ChannelConversation::query()->count())->toBe(1)
         ->and(AgentConversation::query()->oldest('id')->pluck('agent_id')->all())->toBe([$this->agents[0]->id, $this->agents[1]->id])
         ->and($this->account->refresh()->destination_id)->toBe($replacement);
+});
+
+it('leaves an agent\'s pending approvals alone when its permanent deletion is refused', function (): void {
+    RuntimeAgent::fake([new ToolCall('q1', 'ask_user', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]), 'Let me know.']);
+    slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> upgrade me']);
+    $this->postJson("{$this->api}/agents/{$this->agents[1]->id}/deployments", ['channel_account_id' => $this->account->id, 'places' => ['C2']])->assertCreated();
+    Event::fake([ApprovalResolved::class]);
+
+    $this->deleteJson("{$this->api}/agents/{$this->agents[0]->id}")->assertNoContent();
+    $this->deleteJson("{$this->api}/agents/{$this->agents[0]->id}/force")->assertStatus(422);
+
+    expect(Approval::query()->sole()->status)->toBe(ApprovalStatus::Pending);
+    Event::assertNotDispatched(ApprovalResolved::class);
 });

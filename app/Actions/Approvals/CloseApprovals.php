@@ -8,12 +8,13 @@ use App\Enums\Approvals\ApprovalStatus;
 use App\Events\Approvals\ApprovalResolved;
 use App\Models\Approvals\Approval;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /** Close pending approvals nobody decided: past their expiry, or withdrawn because their work stopped. */
 final readonly class CloseApprovals
 {
     /**
-     * Close each matching pending approval once, announcing it, and count them.
+     * Close each matching pending approval once, announcing it once any surrounding transaction commits, and count them.
      *
      * @param  Builder<Approval>  $query
      */
@@ -31,7 +32,7 @@ final readonly class CloseApprovals
 
             if ($claimed === 1) {
                 $closed++;
-                event(new ApprovalResolved($approval->refresh()));
+                DB::afterCommit(fn () => event(new ApprovalResolved($approval->refresh())));
             }
         }
 
