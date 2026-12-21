@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Orb;
 
+use App\Actions\Orb\DeleteThreads;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -81,13 +82,12 @@ final class ThreadController extends Controller
     }
 
     /** Delete a topic and its messages. */
-    public function destroy(Workspace $workspace, Thread $thread, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Thread $thread, #[CurrentUser] User $user, DeleteThreads $delete): Response
     {
         $this->authorizeThread($workspace, $thread, $user);
         abort_if($thread->kind === ThreadKind::Main, 422, 'The main thread can\'t be deleted.');
 
-        $thread->runtimeSession?->delete();
-        $thread->delete();
+        $delete->handle(Thread::query()->whereKey($thread->id));
 
         return ApiResponse::noContent();
     }

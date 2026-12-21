@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands\Orb;
 
+use App\Actions\Orb\DeleteThreads;
 use App\Enums\Orb\ThreadKind;
 use App\Models\Orb\Thread;
 use Illuminate\Console\Attributes\Description;
@@ -16,14 +17,12 @@ use Illuminate\Console\Command;
 final class ForgetPrivateChatsCommand extends Command
 {
     /** Execute the console command. */
-    public function handle(): int
+    public function handle(DeleteThreads $delete): int
     {
         $forgotten = 0;
 
         foreach (Thread::query()->where('kind', ThreadKind::Private)->where('expires_at', '<=', now())->lazyById(100) as $thread) {
-            $thread->runtimeSession?->delete();
-            $thread->delete();
-            $forgotten++;
+            $forgotten += $delete->handle(Thread::query()->whereKey($thread->id));
         }
 
         $this->components->info("Forgot {$forgotten} private chats.");

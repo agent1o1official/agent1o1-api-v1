@@ -2,19 +2,32 @@
 
 declare(strict_types=1);
 
+use App\Actions\Artifacts\StoreArtifact;
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Artifacts\ArtifactOrigin;
+use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
+use App\Events\Approvals\ApprovalResolved;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Approvals\Approval;
+use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
+use App\Models\Runs\Run;
 use App\Models\Runtime\Memory;
 use App\Models\Runtime\Message as RuntimeMessage;
 use App\Models\Runtime\Session;
+use App\Models\Runtime\ToolCall as ToolCallRecord;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Orb\Capabilities\OrbToolbox;
+use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Passport\Passport;
@@ -86,4 +99,41 @@ it('shows what Orb remembers about the member, forgets one thing, and resets it 
     $this->deleteJson("{$this->base}/memories")->assertUnprocessable();
     $this->deleteJson("{$this->base}/memories", ['confirm' => true])->assertOk()->assertJsonPath('data.forgotten', 1);
     expect(Memory::query()->count())->toBe(1)->and(Memory::query()->sole()->user_id)->toBe($member->id);
+});
+
+it('withdraws a pending decision and cancels a running task when its chat history is deleted', function (): void {
+    RuntimeAgent::fake(['Hi.']);
+    $this->postJson("{$this->base}/messages", ['text' => 'Hello'])->assertCreated();
+    $session = Session::query()->sole();
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['title' => 'Taxes', 'schedule' => ['cron' => '0 9 * * *']])->json('data.task.id'));
+    $run = Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => TaskSchedules::TARGET, 'runnable_id' => $task->id, 'status' => RunStatus::Running, 'triggered_by' => $this->workspace->owner_id, 'started_at' => now()]);
+    $turn = Turn::query()->sole();
+    $turn->forceFill(['run_id' => $run->id])->save();
+    $approval = Approval::query()->create(['workspace_id' => $this->workspace->id, 'source' => 'orb_action', 'title' => 'Send it?', 'requested_at' => now()]);
+    ToolCallRecord::query()->create(['session_id' => $session->id, 'turn_id' => $turn->id, 'tool_call_id' => 'c1', 'tool' => 'send_note', 'arguments' => [], 'status' => 'awaiting_approval', 'approval_id' => $approval->id]);
+    Event::fake([ApprovalResolved::class]);
+
+    $this->deleteJson("{$this->base}/history", ['confirm' => true])->assertOk();
+
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Withdrawn)
+        ->and($run->refresh()->status)->toBe(RunStatus::Cancelled);
+    Event::assertDispatched(ApprovalResolved::class);
+});
+
+it('removes what was uploaded into a private chat with it, keeping files that were already in the workspace', function (): void {
+    Storage::fake(config()->string('artifacts.disk'));
+    RuntimeAgent::fake(['Got it.']);
+    $existing = resolve(StoreArtifact::class)->handle($this->workspace, 'old.md', 'text/markdown', 'kept', ArtifactOrigin::Uploaded, $this->workspace->owner);
+    $private = $this->postJson("{$this->base}/threads", ['private' => true])->assertCreated()->json('data.thread.id');
+
+    $this->post("{$this->base}/messages", ['text' => 'See these', 'topic_id' => $private, 'attachments' => [$existing->id], 'files' => [UploadedFile::fake()->createWithContent('secret.txt', 'plans')]], ['Accept' => 'application/json'])->assertCreated();
+    $secret = Artifact::query()->where('filename', 'secret.txt')->sole();
+    expect(Storage::disk($secret->disk)->exists($secret->path))->toBeTrue();
+
+    $this->travel(25)->hours();
+    $this->artisan('orb:forget-private-chats')->assertSuccessful();
+
+    expect(Artifact::withTrashed()->where('filename', 'secret.txt')->exists())->toBeFalse()
+        ->and(Storage::disk($secret->disk)->exists($secret->path))->toBeFalse()
+        ->and(Artifact::query()->whereKey($existing->id)->exists())->toBeTrue();
 });
