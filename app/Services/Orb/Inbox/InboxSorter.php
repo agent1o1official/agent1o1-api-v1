@@ -21,6 +21,7 @@ use App\Services\Ai\Catalog\WorkspaceModels;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Orb\Style\StyleProfiles;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
@@ -40,6 +41,8 @@ final readonly class InboxSorter
     public const int PER_CHECK = 25;
 
     private const int LOOK_AT = 100;
+
+    private const int MOST_LOOKED_AT = 500;
 
     public function __construct(
         private Inboxes $inboxes,
@@ -62,7 +65,7 @@ final readonly class InboxSorter
             $this->credits->assertCanSpend($inbox->workspace);
             $mailbox = $this->inboxes->open($inbox);
             $this->inboxes->syncLabels($inbox, $mailbox);
-            $ids = $mailbox->newMessageIds(($inbox->last_checked_at ?? $inbox->enabled_at ?? $startedAt)->subMinute(), self::LOOK_AT);
+            [$ids, $complete] = $this->visibleIds($inbox, $mailbox, ($inbox->last_checked_at ?? $inbox->enabled_at ?? $startedAt)->subMinute());
         } catch (Throwable $exception) {
             $inbox->update(['last_error' => Str::limit($exception->getMessage(), 500, '')]);
 
@@ -77,9 +80,34 @@ final readonly class InboxSorter
             $this->sort($inbox, $mailbox, $id);
         }
 
-        $inbox->update(['last_checked_at' => count($new) > count($now) ? $inbox->last_checked_at : $startedAt, 'last_error' => null]);
+        $caughtUp = $complete && count($new) <= count($now);
+
+        $inbox->update(['last_checked_at' => $caughtUp ? $startedAt : $inbox->last_checked_at, 'last_error' => null]);
 
         return count($now);
+    }
+
+    /**
+     * Get the ids of mail since a moment, asking for more until the whole window is in sight or the ceiling is reached.
+     *
+     * The window is complete only when the mailbox returned fewer ids than were asked for, so the check point never moves past mail that was out of sight.
+     *
+     * @return array{list<string>, bool}
+     */
+    private function visibleIds(Inbox $inbox, Mailbox $mailbox, CarbonInterface $since): array
+    {
+        $limit = self::LOOK_AT;
+
+        while (true) {
+            $ids = $mailbox->newMessageIds($since, $limit);
+            $complete = count($ids) < $limit;
+
+            if ($complete || $limit >= self::MOST_LOOKED_AT || $inbox->messages()->whereIn('provider_message_id', $ids)->count() < count($ids)) {
+                return [$ids, $complete];
+            }
+
+            $limit = min(self::MOST_LOOKED_AT, $limit + self::LOOK_AT);
+        }
     }
 
     /** Sort one email. */

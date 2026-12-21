@@ -198,3 +198,29 @@ it('limits how often the inbox is switched on, but not other changes', function 
     $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertTooManyRequests();
     $this->patchJson("{$this->orb}/inbox", ['draft_replies' => false])->assertOk();
 });
+
+it('sorts every message of a burst past the first hundred, however many checks it takes', function (): void {
+    $ids = array_map(fn (int $number): string => sprintf('m%03d', $number), range(1, 101));
+    Http::fake(function (HttpRequest $request) use ($ids) {
+        $path = str_replace('/gmail/v1/users/me', '', (string) parse_url($request->url(), PHP_URL_PATH));
+
+        return match (true) {
+            $path === '/profile' => Http::response(['emailAddress' => 'me@acme.test']),
+            $path === '/labels' && $request->method() === 'GET' => Http::response(['labels' => []]),
+            $path === '/labels' => Http::response(['id' => 'Label_'.hash('crc32b', (string) $request['name'])]),
+            $path === '/messages' => Http::response(['messages' => array_map(fn (string $id): array => ['id' => $id], array_slice($ids, 0, (int) $request['maxResults']))]),
+            str_ends_with($path, '/modify') => Http::response(['id' => 'x']),
+            default => Http::response(['id' => basename($path), 'threadId' => 't1', 'internalDate' => (string) now()->addMinute()->getTimestampMs(), 'labelIds' => ['INBOX'], 'payload' => ['mimeType' => 'text/plain', 'body' => ['data' => rtrim(strtr(base64_encode('Hello'), '+/', '-_'), '=')], 'headers' => [['name' => 'From', 'value' => 'a@b.test'], ['name' => 'Subject', 'value' => 'Hi']]]]),
+        };
+    });
+    InboxClassifierAgent::fake(array_fill(0, 120, ['labels' => [], 'needs_reply' => false]));
+    ($this->connect)('gmail');
+
+    $this->patchJson("{$this->orb}/inbox", ['enabled' => true])->assertOk();
+
+    foreach (range(1, 6) as $pass) {
+        $this->artisan('orb:sort-inboxes')->assertSuccessful();
+    }
+
+    expect(InboxMessage::query()->count())->toBe(101)->and(InboxMessage::query()->where('provider_message_id', 'm101')->exists())->toBeTrue();
+});
