@@ -12,6 +12,7 @@ use App\Exceptions\Orb\OrbUnavailable;
 use App\Models\Artifacts\Artifact;
 use App\Models\Orb\Message;
 use App\Models\Orb\Thread;
+use App\Services\Billing\Credits\CreditGate;
 use App\Services\Orb\Delivery;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
@@ -30,6 +31,7 @@ final readonly class ReceiveMessage
         private TurnLoop $loop,
         private Delivery $delivery,
         private Threads $threads,
+        private CreditGate $credits,
     ) {}
 
     /**
@@ -43,6 +45,8 @@ final readonly class ReceiveMessage
         if (! $incoming->workspace->allows($incoming->user, Permission::AssistantUse)) {
             throw new OrbUnavailable('You can\'t use Orb in this workspace.');
         }
+
+        $this->credits->assertCanSpend($incoming->workspace, countHolds: false);
 
         $thread = $this->thread($incoming);
         $files = $this->files($incoming);

@@ -9,6 +9,7 @@ use App\Enums\Workspaces\Role;
 use App\Events\Orb\MessageCreated;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Orb\Message;
@@ -16,6 +17,7 @@ use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
+use App\Services\Orb\Threads;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -114,4 +116,15 @@ it('says so in the thread when Orb could not answer', function (): void {
 
     $reply = Message::query()->where('role', MessageRole::Orb)->sole();
     expect($reply->failed)->toBeTrue()->and($reply->content)->not->toBe('');
+});
+
+it('leaves the thread untouched when a message is refused for credits', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'credits_monthly' => 0]);
+    $thread = resolve(Threads::class)->main($this->workspace->id, $this->workspace->owner_id);
+    $thread->forceFill(['reply_to_conversation_id' => null])->save();
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Hello?'])->assertStatus(402);
+
+    expect($thread->messages()->count())->toBe(0)->and(Session::query()->count())->toBe(0);
 });
