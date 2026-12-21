@@ -63,7 +63,7 @@ final readonly class RevenueInsights
         $firstPaid = [];
 
         foreach ($this->ledger->rows() as $row) {
-            if ($row['mrr'] > 0 && $row['billable_from']->lte($now)) {
+            if ($this->ledger->hasPaidBy($row, $now)) {
                 $current = $firstPaid[$row['workspace_id']] ?? null;
                 $firstPaid[$row['workspace_id']] = $current === null || $row['billable_from']->lt($current) ? $row['billable_from'] : $current;
             }
@@ -99,11 +99,11 @@ final readonly class RevenueInsights
         $byPlan = [];
 
         foreach ($this->ledger->rows() as $row) {
-            if ($row['mrr'] <= 0 || $row['billable_from']->gt($now)) {
+            if (! $this->ledger->hasPaidBy($row, $now)) {
                 continue;
             }
 
-            $months = $row['billable_from']->diffInMonths($row['ended_at'] ?? $now, true);
+            $months = $row['billable_from']->diffInMonths($this->ledger->earnedUntil($row, $now));
             $byPlan[$row['plan']][] = ['months' => $months, 'revenue' => (int) round($row['mrr'] * $months), 'mrr' => $row['mrr'], 'ended' => $row['ended_at'] !== null && $row['ended_at']->lte($now)];
         }
 
@@ -169,7 +169,7 @@ final readonly class RevenueInsights
         $now = CarbonImmutable::now();
         $users = User::query()->where('created_at', '>=', $now->subDays($days))->get(['id', 'created_at']);
         $firstRuns = Run::query()->where('status', RunStatus::Completed)->whereIn('triggered_by', $users->pluck('id'))
-            ->groupBy('triggered_by')->selectRaw('triggered_by, min(created_at) as first_run')->toBase()->pluck('first_run', 'triggered_by');
+            ->groupBy('triggered_by')->selectRaw('triggered_by, min(coalesce(finished_at, updated_at)) as first_run')->toBase()->pluck('first_run', 'triggered_by');
         $horizons = [];
 
         foreach (['24h' => 1, '7d' => 7, '30d' => 30] as $label => $horizon) {

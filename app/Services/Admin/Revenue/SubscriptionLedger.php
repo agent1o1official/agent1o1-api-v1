@@ -67,6 +67,28 @@ final class SubscriptionLedger
         return array_values(array_filter($this->rows(), fn (array $row): bool => $row['mrr'] > 0 && $row['billable_from']->lte($at) && ($row['ended_at'] === null || $row['ended_at']->gt($at))));
     }
 
+    /**
+     * Get the end of what a subscription has earned by a moment: its end or the moment itself, whichever is earlier.
+     *
+     * @param  Row  $row
+     */
+    public function earnedUntil(array $row, CarbonInterface $now): CarbonImmutable
+    {
+        $now = CarbonImmutable::instance($now);
+
+        return $row['ended_at'] !== null && $row['ended_at']->lt($now) ? $row['ended_at'] : $now;
+    }
+
+    /**
+     * Determine if a subscription has paid for any time by a moment: its billable interval is not empty or reversed.
+     *
+     * @param  Row  $row
+     */
+    public function hasPaidBy(array $row, CarbonInterface $now): bool
+    {
+        return $row['mrr'] > 0 && $row['billable_from']->lt($this->earnedUntil($row, $now));
+    }
+
     /** Get the monthly recurring revenue at a moment. */
     public function mrrAt(CarbonInterface $at): int
     {
