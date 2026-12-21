@@ -28,7 +28,7 @@ final class KnowledgeDocumentController extends Controller
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 
         $source = $request->string('source')->toString();
-        $text = $this->knowledgeBase->readDocument($workspace, $source, $request->filled('collection') ? $request->string('collection')->toString() : null, $user, excludeArtifactCollections: true);
+        $text = $this->knowledgeBase->readDocument($workspace, $source, $request->filled('collection') ? $request->string('collection')->toString() : null, $user, excludeArtifactCollections: true, private: $request->has('private') ? $request->boolean('private') : null, externalId: $request->filled('external_id') ? $request->string('external_id')->toString() : null);
 
         abort_if($text === null, 404, 'No document found for that source.');
 

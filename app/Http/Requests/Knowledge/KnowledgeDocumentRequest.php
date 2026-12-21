@@ -21,6 +21,7 @@ final class KnowledgeDocumentRequest extends FormRequest
             'source' => ['required', 'string', 'max:255'],
             'collection' => ['nullable', 'string', 'max:255'],
             'private' => ['sometimes', 'boolean'],
+            'external_id' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

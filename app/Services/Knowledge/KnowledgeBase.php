@@ -178,29 +178,44 @@ final readonly class KnowledgeBase
     }
 
     /**
-     * Read a whole document back as text, cut off at MAX_DOCUMENT_CHARACTERS; null when there is none.
+     * Read one document back as text, cut off at MAX_DOCUMENT_CHARACTERS; null when there is none.
+     *
+     * Documents sharing a title, such as a member's private copy beside the shared one, or two emails with one subject, are
+     * never joined: the first is read, shared before private, or the one the owner scope and id name.
      *
      * @param  string|list<string>|null  $collection
      */
-    public function readDocument(Workspace $workspace, string $source, string|array|null $collection = null, ?User $viewer = null, bool $excludeArtifactCollections = false): ?string
+    public function readDocument(Workspace $workspace, string $source, string|array|null $collection = null, ?User $viewer = null, bool $excludeArtifactCollections = false, ?bool $private = null, ?string $externalId = null): ?string
     {
-        $rows = $this->visible($this->scopedTo($workspace, $collection), $viewer)
+        $rows = match (true) {
+            $private === true && $viewer instanceof User => $this->visible($this->scopedTo($workspace, $collection), $viewer, includeShared: false),
+            $private === true => $this->scopedTo($workspace, $collection)->whereRaw('1 = 0'),
+            $private === false => $this->scopedTo($workspace, $collection)->shared(),
+            default => $this->visible($this->scopedTo($workspace, $collection), $viewer),
+        };
+
+        $rows = $rows
             ->when($excludeArtifactCollections, fn (Builder $builder): Builder => $builder->excludingArtifactCollections())
+            ->when($externalId !== null, fn (Builder $builder): Builder => $builder->where('external_id', $externalId))
             ->where('source', $source)
             ->orderBy('collection')
+            ->orderByRaw('owner_id is not null')
+            ->orderBy('owner_id')
+            ->orderBy('external_id')
             ->orderBy('chunk_index')
             ->orderBy('id')
-            ->select(['collection', 'chunk_text'])
+            ->select(['collection', 'owner_id', 'external_id', 'chunk_text'])
             ->cursor();
 
         $parts = [];
         $length = 0;
-        $documentCollection = null;
+        $document = null;
 
         foreach ($rows as $row) {
-            $documentCollection ??= $row->collection;
+            $key = [$row->collection, $row->owner_id, $row->external_id];
+            $document ??= $key;
 
-            if ($row->collection !== $documentCollection) {
+            if ($key !== $document) {
                 break;
             }
 

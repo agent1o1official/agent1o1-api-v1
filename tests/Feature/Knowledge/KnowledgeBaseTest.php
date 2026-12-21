@@ -11,6 +11,7 @@ use App\Models\Billing\CreditTransaction;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Knowledge\KnowledgeBase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -122,4 +123,22 @@ it('saves to and searches the knowledge base from workflow steps, and answers fr
         ->and($found['context'])->toContain('Refunds are paid within 14 days.')
         ->and($answer)->toMatchArray(['answer' => 'Within 14 days.', 'found' => true, 'result' => 'answered'])
         ->and($answer['sources'][0]['label'])->toBe('Refund policy');
+});
+
+it('reads one document, never one joined from private and shared copies or emails that share a subject', function (): void {
+    $this->postJson($this->base, ['text' => 'Shared copy.', 'source' => 'Notes'])->assertCreated();
+    knowledgeMember($this->workspace);
+    $this->postJson($this->base, ['text' => 'My private copy.', 'source' => 'Notes', 'private' => true])->assertCreated();
+
+    $this->getJson("{$this->base}/document?source=Notes&private=1")->assertOk()->assertJsonPath('data.text', 'My private copy.');
+    $this->getJson("{$this->base}/document?source=Notes&private=0")->assertOk()->assertJsonPath('data.text', 'Shared copy.');
+    $this->getJson("{$this->base}/document?source=Notes")->assertOk()->assertJsonPath('data.text', 'Shared copy.');
+
+    $knowledge = resolve(KnowledgeBase::class);
+    $knowledge->ingest($this->workspace, 'First email.', 'Quote?', 'inbox', externalId: 'msg-1');
+    $knowledge->ingest($this->workspace, 'Second email.', 'Quote?', 'inbox', externalId: 'msg-2');
+
+    Passport::actingAs($this->workspace->owner);
+    $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox&external_id=msg-2")->assertOk()->assertJsonPath('data.text', 'Second email.');
+    $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox")->assertOk()->assertJsonPath('data.text', 'First email.');
 });
