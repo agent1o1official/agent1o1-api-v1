@@ -135,7 +135,7 @@ it('reads an excel file, the named sheet and the first by default', function ():
     $book = new Spreadsheet;
     $book->getActiveSheet()->setTitle('People')->fromArray([['name', 'age'], ['Ada', 36]]);
     $book->createSheet()->setTitle('Other')->fromArray([['x'], ['1']]);
-    $path = (string) tempnam(sys_get_temp_dir(), 'x');
+    $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'sheet-'.bin2hex(random_bytes(8));
     new Xlsx($book)->save($path);
     $base64 = base64_encode((string) file_get_contents($path));
     File::delete($path);
