@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Internal\V1\Orb\AppController;
 use App\Http\Controllers\Api\Internal\V1\Orb\BrandController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ChatHistoryController;
 use App\Http\Controllers\Api\Internal\V1\Orb\DecisionAllowController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Api\Internal\V1\Orb\PrivacySettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ProactiveSettingsController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ReplyWatchController;
 use App\Http\Controllers\Api\Internal\V1\Orb\RuleController;
+use App\Http\Controllers\Api\Internal\V1\Orb\RuleToolController;
 use App\Http\Controllers\Api\Internal\V1\Orb\ScheduledTasksPauseController;
 use App\Http\Controllers\Api\Internal\V1\Orb\StyleController;
 use App\Http\Controllers\Api\Internal\V1\Orb\StyleRestoreController;
@@ -77,7 +79,9 @@ Route::prefix('workspaces/{workspace}/orb')->whereUuid('workspace')->middleware(
     Route::get('decisions', [DecisionController::class, 'index'])->name('decisions.index');
     Route::post('decisions/{approval}/allow', [DecisionAllowController::class, 'store'])->whereUuid('approval')->name('decisions.allow');
     Route::post('decisions/{approval}/decline', [DecisionDeclineController::class, 'store'])->whereUuid('approval')->name('decisions.decline');
+    Route::get('rules/tools', [RuleToolController::class, 'index'])->name('rules.tools');
     Route::apiResource('rules', RuleController::class)->except('show')->whereUuid('rule');
+    Route::get('apps', [AppController::class, 'index'])->name('apps.index');
     Route::get('settings/delivery', [DeliverySettingsController::class, 'show'])->name('settings.delivery.show');
     Route::put('settings/delivery', [DeliverySettingsController::class, 'update'])->name('settings.delivery.update');
     Route::get('settings/privacy', [PrivacySettingsController::class, 'show'])->name('settings.privacy.show');
