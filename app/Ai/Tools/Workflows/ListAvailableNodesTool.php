@@ -34,7 +34,7 @@ final class ListAvailableNodesTool extends BuilderTool
             'name' => $node->name,
             'description' => $node->description,
             'category' => $node->category,
-        ], resolve(NodeRegistry::class)->descriptors()));
+        ], array_values(array_filter(resolve(NodeRegistry::class)->descriptors(), fn (NodeDescriptor $node): bool => $node->listed))));
     }
 
     /**

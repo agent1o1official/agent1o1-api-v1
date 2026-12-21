@@ -7,7 +7,7 @@ namespace App\Services\Integrations\Nodes\TriggersEvents;
 use App\Services\Integrations\Registry\AsNode;
 
 /** Marks where a manual run starts; kept so workflows that hold one still save and run. */
-#[AsNode(type: 'manual_trigger', category: 'triggers-events', icon: 'play')]
+#[AsNode(type: 'manual_trigger', category: 'triggers-events', icon: 'play', listed: false)]
 final class ManualTriggerNode extends TriggerNode
 {
     /** Get the node's name. */
