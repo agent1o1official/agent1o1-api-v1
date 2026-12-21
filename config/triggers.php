@@ -405,6 +405,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Capacity Lock
+    |--------------------------------------------------------------------------
+    |
+    | Limits are checked, the event claimed and its run started under one lock
+    | per workspace. `wait_seconds` is how long a worker waits for it;
+    | `expire_after_seconds` frees a lock whose worker died.
+    |
+    */
+
+    'capacity_lock' => [
+        'expire_after_seconds' => (int) env('TRIGGERS_CAPACITY_LOCK_EXPIRE_AFTER_SECONDS', 30),
+        'wait_seconds' => (int) env('TRIGGERS_CAPACITY_LOCK_WAIT_SECONDS', 10),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Fire Lock
     |--------------------------------------------------------------------------
     |

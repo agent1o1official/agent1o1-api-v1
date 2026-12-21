@@ -16,6 +16,7 @@ use App\Notifications\Triggers\TriggerDisabled;
 use App\Services\Triggers\TriggerBreaker;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -180,4 +181,24 @@ it('fails an event once retries are spent and switches the trigger off after too
     $trigger->forceFill(['trigger_node_key' => 'start'])->save();
     $this->deleteJson("{$this->base}/{$trigger->id}")->assertUnprocessable();
     $this->patchJson("{$this->base}/{$trigger->id}", ['config' => []])->assertJsonValidationErrors('config');
+});
+
+it('puts an event back when another worker holds the workspace\'s capacity lock, instead of racing it for the last slot', function (): void {
+    config()->set('triggers.capacity_lock.wait_seconds', 0);
+    $trigger = makeTrigger($this, ['config' => ['max_concurrent_runs' => 1]]);
+    $event = TriggerEvent::query()->create(['trigger_id' => $trigger->id, 'source' => TriggerType::Webhook, 'payload' => []]);
+    $held = Cache::lock("trigger-capacity:{$this->workspace->id}", 30);
+    expect($held->get())->toBeTrue();
+
+    $job = new FireTriggerEventJob($event)->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertReleased();
+    expect($event->refresh()->status)->toBe(TriggerEventStatus::Queued);
+
+    $held->release();
+    $retry = new FireTriggerEventJob($event)->withFakeQueueInteractions();
+    app()->call([$retry, 'handle']);
+
+    expect($event->refresh()->status)->toBe(TriggerEventStatus::Fired);
 });

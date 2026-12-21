@@ -11,9 +11,11 @@ use App\Services\Triggers\TriggerBreaker;
 use App\Services\Triggers\TriggerIntake;
 use App\Services\Triggers\TriggerTargets;
 use DateTimeInterface;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
@@ -71,8 +73,24 @@ final class FireTriggerEventJob implements ShouldQueue
         return now()->addHour();
     }
 
-    /** Claim the event and start its run. */
+    /**
+     * Claim the event and start its run.
+     *
+     * The limits are checked, the event claimed and the run started under one lock for the workspace, so two events
+     * of one trigger can't both see room that only one of them may take.
+     */
     public function handle(TriggerIntake $intake, TriggerTargets $targets, TriggerBreaker $breaker): void
+    {
+        try {
+            Cache::lock("trigger-capacity:{$this->event->trigger->workspace_id}", config()->integer('triggers.capacity_lock.expire_after_seconds'))
+                ->block(config()->integer('triggers.capacity_lock.wait_seconds'), fn () => $this->fire($intake, $targets, $breaker));
+        } catch (LockTimeoutException) {
+            $this->release(config()->integer('triggers.concurrency_release_seconds'));
+        }
+    }
+
+    /** Check the limits, claim the event and start its run. */
+    private function fire(TriggerIntake $intake, TriggerTargets $targets, TriggerBreaker $breaker): void
     {
         $this->event->refresh();
         $trigger = $this->event->trigger;
