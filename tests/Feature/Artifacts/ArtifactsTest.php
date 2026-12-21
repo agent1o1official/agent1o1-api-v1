@@ -100,3 +100,17 @@ it('stores made work for what it belongs to, with its sources, as a file a model
     Passport::actingAs($this->member);
     $this->getJson("{$this->base}?subject_type=workspace&subject_id={$this->workspace->id}")->assertJsonCount(1, 'data')->assertJsonPath('data.0.version', 2);
 });
+
+it('keeps the previous version as the latest when moving the next one into place throws', function (): void {
+    $store = resolve(StoreArtifact::class);
+    $first = $store->handle($this->workspace, 'plan.md', 'text/markdown', 'one', ArtifactOrigin::Made);
+    $disk = config()->string('artifacts.disk');
+    $failing = Mockery::mock(Storage::disk($disk))->makePartial();
+    $failing->shouldReceive('move')->andThrow(new RuntimeException('The bucket is unreachable.'));
+    Storage::set($disk, $failing);
+
+    expect(fn () => $store->handle($this->workspace, 'plan.md', 'text/markdown', 'two', ArtifactOrigin::Made, groupId: $first->group_id))->toThrow(RuntimeException::class, 'The bucket is unreachable.');
+
+    expect(Artifact::withTrashed()->where('group_id', $first->group_id)->orderByDesc('version')->first()?->id)->toBe($first->id)
+        ->and(Storage::disk($disk)->allFiles("artifacts/{$this->workspace->id}/.incoming"))->toBe([]);
+});

@@ -67,11 +67,7 @@ final readonly class StoreArtifact
         try {
             $artifact = $this->createVersion($workspace, $filename, $mimeType, $contents, $disk, $origin, $createdBy, $title, $kind, $groupId, $subject, $sources, $metadata);
 
-            if (! Storage::disk($disk)->move($staging, $artifact->path)) {
-                $artifact->forceDelete();
-
-                throw new RuntimeException("Could not store [{$filename}].");
-            }
+            $this->publish($artifact, $disk, $staging, $filename);
         } catch (Throwable $exception) {
             Storage::disk($disk)->delete($staging);
 
@@ -79,6 +75,34 @@ final readonly class StoreArtifact
         }
 
         return $artifact;
+    }
+
+    /**
+     * Move the staged bytes into place, or take the new version back so the group keeps its previous latest file.
+     *
+     * @throws Throwable
+     */
+    private function publish(Artifact $artifact, string $disk, string $staging, string $filename): void
+    {
+        try {
+            if (Storage::disk($disk)->move($staging, $artifact->path)) {
+                return;
+            }
+
+            $failure = new RuntimeException("Could not store [{$filename}].");
+        } catch (Throwable $exception) {
+            $failure = $exception;
+        }
+
+        $artifact->forceDelete();
+
+        try {
+            Storage::disk($disk)->delete($artifact->path);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        throw $failure;
     }
 
     /**
