@@ -15,8 +15,9 @@ final class DeliveryGate
     public function allows(AppNotification $notification, string $destination): bool
     {
         $idempotencyKey = $notification->idempotencyKey();
+        $owner = $this->owner($notification);
 
-        if ($idempotencyKey !== null && ! Cache::add("notifications:gate:once:{$idempotencyKey}:{$destination}", true, now()->addDay())) {
+        if ($idempotencyKey !== null && ! Cache::add("notifications:gate:once:{$idempotencyKey}:{$destination}", $owner, now()->addDay())) {
             return false;
         }
 
@@ -24,6 +25,33 @@ final class DeliveryGate
         $grouping = $notification->type->definition()->grouping;
 
         return $groupKey === null || ! $grouping instanceof NotificationGrouping
-            || Cache::add("notifications:gate:group:{$groupKey}:{$destination}", true, now()->addMinutes($grouping->windowMinutes));
+            || Cache::add("notifications:gate:group:{$groupKey}:{$destination}", $owner, now()->addMinutes($grouping->windowMinutes));
+    }
+
+    /** Give back what the notification claimed for the destination, so a retry after a failed send is not held back as a repeat. */
+    public function release(AppNotification $notification, string $destination): void
+    {
+        $owner = $this->owner($notification);
+        $keys = [];
+
+        if ($notification->idempotencyKey() !== null) {
+            $keys[] = "notifications:gate:once:{$notification->idempotencyKey()}:{$destination}";
+        }
+
+        if ($notification->groupKey() !== null) {
+            $keys[] = "notifications:gate:group:{$notification->groupKey()}:{$destination}";
+        }
+
+        foreach ($keys as $key) {
+            if (Cache::get($key) === $owner) {
+                Cache::forget($key);
+            }
+        }
+    }
+
+    /** Get who holds a claim: the notification itself, so only it can give the claim back. */
+    private function owner(AppNotification $notification): string
+    {
+        return $notification->id ?? spl_object_hash($notification);
     }
 }

@@ -6,6 +6,9 @@ namespace App\Listeners\Notifications;
 
 use App\Actions\Notifications\RecordMailDelivery;
 use App\Enums\Notifications\DeliveryStatus;
+use App\Models\Auth\User;
+use App\Notifications\AppNotification;
+use App\Services\Notifications\DeliveryGate;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Throwable;
 
@@ -13,7 +16,7 @@ use Throwable;
 final readonly class RecordFailedMail
 {
     /** Create a new listener instance. */
-    public function __construct(private RecordMailDelivery $record) {}
+    public function __construct(private RecordMailDelivery $record, private DeliveryGate $gate) {}
 
     /** Handle the event; an error here is only reported, so the email's own failure is the one the queue sees. */
     public function handle(NotificationFailed $event): void
@@ -25,6 +28,10 @@ final readonly class RecordFailedMail
         }
 
         $exception = $event->data['exception'] ?? null;
+
+        if ($event->notification instanceof AppNotification) {
+            $this->gate->release($event->notification, 'mail:'.($notifiable instanceof User ? $notifiable->id : 'anonymous'));
+        }
 
         try {
             $this->record->handle($notifiable, $event->notification, DeliveryStatus::Failed, $exception instanceof Throwable ? $exception->getMessage() : 'Sending failed.');

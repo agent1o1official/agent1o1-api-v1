@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use App\Enums\Notifications\DeliveryStatus;
+use App\Enums\Notifications\NotificationType;
 use App\Models\Auth\User;
+use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\MailDelivery;
+use App\Notifications\AppNotification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -136,3 +139,32 @@ it('records nothing for notifications that are not emails', function (): void {
     expect($inbox->received)->toHaveCount(1)
         ->and(MailDelivery::query()->count())->toBe(0);
 });
+
+it('lets a retry send an email whose first attempt failed, then holds back a later duplicate', function (): void {
+    $user = User::factory()->create(['email' => 'sam@example.com']);
+    AccountNotificationPreference::query()->create(['user_id' => $user->id, 'key' => NotificationType::AgentActionApprovalRequested->value, 'in_app' => false, 'email' => true]);
+    $make = fn (): AppNotification => new KeyedMailNotification(NotificationType::AgentActionApprovalRequested, 'Approval needed', 'Please decide.');
+    $notification = $make();
+    $notification->id = (string) Str::uuid();
+    breakMail();
+
+    expect(fn () => $user->notify($notification))->toThrow(TransportException::class);
+
+    config()->set('mail.default', 'array');
+    $user->notify($notification);
+    $duplicate = $make();
+    $duplicate->id = (string) Str::uuid();
+    $user->notify($duplicate);
+
+    expect(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(1);
+});
+
+/** A notification that sends once per key, for checking the delivery gate. */
+final class KeyedMailNotification extends AppNotification
+{
+    /** Get a key that makes it send once. */
+    public function idempotencyKey(): ?string
+    {
+        return 'approval:retry-1';
+    }
+}
