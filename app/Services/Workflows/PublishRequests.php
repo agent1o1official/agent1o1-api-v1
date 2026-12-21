@@ -50,14 +50,16 @@ final readonly class PublishRequests
         throw_unless($workspace->requiresPublishApproval(), PublishReviewRefused::class, 'This workspace publishes changes directly, so there is nothing to request.');
         throw_if($workflow->isPublished() && ! $workflow->has_unpublished_changes, PublishReviewRefused::class, "There's nothing to review: the draft is the same as the live version.");
 
-        $graph = $workflow->draftGraph();
-        $issues = $this->validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id, $workflow->id);
+        $publishRequest = DB::transaction(function () use ($workflow, $requester, $notes): WorkflowPublishRequest {
+            Workflow::query()->whereKey($workflow->id)->lockForUpdate()->firstOrFail();
 
-        if ($issues !== []) {
-            throw new WorkflowInvalid($issues);
-        }
+            $graph = $workflow->draftGraph();
+            $issues = $this->validator->issues($graph['nodes'], $graph['edges'], $workflow->workspace_id, $workflow->id);
 
-        $publishRequest = DB::transaction(function () use ($workflow, $requester, $notes, $graph): WorkflowPublishRequest {
+            if ($issues !== []) {
+                throw new WorkflowInvalid($issues);
+            }
+
             $workflow->publishRequests()->where('status', PublishRequestStatus::Pending)->lockForUpdate()->update(['status' => PublishRequestStatus::Superseded]);
 
             return $workflow->publishRequests()->create([
@@ -67,7 +69,7 @@ final readonly class PublishRequests
                 'notes' => filled($notes) ? $notes : null,
                 'graph' => $graph,
                 'editor_graph' => $workflow->editorGraph(),
-                'graph_fingerprint' => $workflow->graphFingerprint(),
+                'graph_fingerprint' => Workflow::fingerprintOf($graph),
                 'base_version_id' => $workflow->current_version_id,
             ]);
         });
@@ -92,7 +94,7 @@ final readonly class PublishRequests
             $workflow = $locked->workflow;
             $version = $this->publish->publishGraph($workflow, $locked->graph, $locked->editor_graph, $locked->notes, $locked->requester ?? $reviewer);
 
-            if ($workflow->graphFingerprint() !== $locked->graph_fingerprint) {
+            if ($workflow->publishFingerprint() !== $locked->graph_fingerprint) {
                 $workflow->forceFill(['has_unpublished_changes' => true])->save();
             }
 

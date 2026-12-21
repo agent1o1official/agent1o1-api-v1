@@ -102,3 +102,25 @@ it('refuses a request when review is off or the draft is invalid', function (): 
     $this->putJson("{$this->base}/workflows/{$this->workflow->id}/graph", ['nodes' => [['key' => 'x', 'type' => 'nope', 'config' => [], 'position' => ['x' => 0, 'y' => 0]]], 'edges' => []])->assertOk();
     $this->postJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests")->assertUnprocessable();
 });
+
+it('keeps a pin changed after review out of the approved version, and the draft open for another review', function (): void {
+    $this->workspace->forceFill(['require_publish_approval' => true])->save();
+    $node = $this->workflow->nodes()->sole();
+    $pin = fn (string $value) => $this->postJson("{$this->base}/workflows/{$this->workflow->id}/nodes/{$node->id}/pin", ['data' => ['title' => $value]])->assertOk();
+
+    $pin('A');
+    Passport::actingAs($this->editor);
+    $id = $this->postJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests")->assertCreated()->json('data.publish_request.id');
+
+    Passport::actingAs($this->workspace->owner);
+    $pin('B');
+    $this->getJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests")->assertJsonPath('data.pending.draft_changed_since', true);
+    $this->postJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests/{$id}/approve")->assertOk();
+
+    $workflow = $this->workflow->fresh();
+    expect($workflow->currentVersion->graph['nodes'][0]['pinned_data'])->toBe(['title' => 'A'])
+        ->and($workflow->has_unpublished_changes)->toBeTrue();
+
+    Passport::actingAs($this->editor);
+    $this->postJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests")->assertCreated();
+});

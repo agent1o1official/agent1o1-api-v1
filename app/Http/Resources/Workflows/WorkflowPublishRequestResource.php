@@ -46,7 +46,7 @@ final class WorkflowPublishRequestResource extends JsonResource
             'review_notes' => $this->review_notes,
             'base_version' => $this->whenLoaded('baseVersion', fn (): ?array => $this->version($this->baseVersion)),
             'published_version' => $this->whenLoaded('publishedVersion', fn (): ?array => $this->version($this->publishedVersion)),
-            'draft_changed_since' => $this->when($comparable, fn (): bool => $this->workflow->graphFingerprint() !== $this->graph_fingerprint),
+            'draft_changed_since' => $this->when($comparable, fn (): bool => $this->workflow->publishFingerprint() !== $this->graph_fingerprint),
             'live_version_changed_since' => $this->when($comparable, fn (): bool => $this->workflow->current_version_id !== $this->base_version_id),
             'can_review' => $user instanceof User && $this->isPending() && resolve(PublishRequests::class)->canReview($publishRequest, $user),
             'can_withdraw' => $user instanceof User && $this->isPending() && $this->requested_by === $user->id,

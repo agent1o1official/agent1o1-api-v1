@@ -194,8 +194,22 @@ class Workflow extends Model
     /** Get a hash of the draft as an author sees it, independent of row order, so a later save by someone else can be noticed. */
     public function graphFingerprint(): string
     {
-        $graph = $this->editorGraph();
+        return self::fingerprintOf($this->editorGraph());
+    }
 
+    /** Get a hash of the draft as it would run, pinned data included, so a change to only a pin is noticed too. */
+    public function publishFingerprint(): string
+    {
+        return self::fingerprintOf($this->draftGraph());
+    }
+
+    /**
+     * Get a hash of a graph that doesn't depend on the order of its rows.
+     *
+     * @param  Graph  $graph
+     */
+    public static function fingerprintOf(array $graph): string
+    {
         usort($graph['nodes'], fn (array $first, array $second): int => $first['key'] <=> $second['key']);
         usort($graph['edges'], fn (array $first, array $second): int => json_encode($first, JSON_THROW_ON_ERROR) <=> json_encode($second, JSON_THROW_ON_ERROR));
 

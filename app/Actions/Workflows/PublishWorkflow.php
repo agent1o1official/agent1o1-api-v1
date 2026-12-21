@@ -40,7 +40,11 @@ final readonly class PublishWorkflow
             throw new PublishReviewRefused('This workspace reviews changes before they go live. Ask for a review instead.');
         }
 
-        return $this->publishGraph($workflow, $workflow->draftGraph(), $workflow->editorGraph(), $notes, $publisher);
+        return DB::transaction(function () use ($workflow, $notes, $publisher): WorkflowVersion {
+            Workflow::query()->whereKey($workflow->id)->lockForUpdate()->firstOrFail();
+
+            return $this->publishGraph($workflow, $workflow->draftGraph(), $workflow->editorGraph(), $notes, $publisher);
+        });
     }
 
     /**
