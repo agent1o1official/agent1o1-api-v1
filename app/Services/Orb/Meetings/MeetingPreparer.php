@@ -30,6 +30,8 @@ use Throwable;
  */
 final readonly class MeetingPreparer
 {
+    private const int ABANDONED_AFTER_MINUTES = 10;
+
     public function __construct(private UpcomingMeetings $meetings, private RunTask $run, private CreateTask $create) {}
 
     /** Prepare every meeting that is near, getting how many. */
@@ -61,15 +63,30 @@ final readonly class MeetingPreparer
     {
         $prep = MeetingPrep::query()->firstOrCreate(['task_id' => $task->id, 'event_key' => $meeting->key()], ['title' => $meeting->title, 'starts_at' => $meeting->startsAt]);
 
-        if (! $prep->wasRecentlyCreated) {
+        if (! $prep->wasRecentlyCreated && ! $this->reclaim($prep)) {
             return null;
         }
 
         $timezone = $task->user->timezoneIn($task->workspace);
-        $run = $this->run->handle($task, 'schedule', ['meeting' => $meeting->title, 'starts_at' => $meeting->startsAt->toIso8601String()], "Prepare me for this meeting.\n\n{$meeting->describe($timezone)}");
+
+        try {
+            $run = $this->run->handle($task, 'schedule', ['meeting' => $meeting->title, 'starts_at' => $meeting->startsAt->toIso8601String()], "Prepare me for this meeting.\n\n{$meeting->describe($timezone)}");
+        } catch (Throwable $exception) {
+            $prep->delete();
+
+            throw $exception;
+        }
+
         $prep->update(['run_id' => $run->id]);
 
         return $run;
+    }
+
+    /** Take over a reservation whose attempt never started a run and was left behind, once nobody could still be at it. */
+    private function reclaim(MeetingPrep $prep): bool
+    {
+        return $prep->run_id === null
+            && MeetingPrep::query()->whereKey($prep->id)->whereNull('run_id')->where('updated_at', '<', now()->subMinutes(self::ABANDONED_AFTER_MINUTES))->update(['updated_at' => now()]) === 1;
     }
 
     /** Get the member's Meeting prep task, made on first use. */

@@ -46,7 +46,7 @@ final class MeetingController extends Controller
             return ApiResponse::error('Your calendar couldn\'t be read. Try again in a moment, or reconnect it in Apps.', 502);
         }
 
-        $prepared = MeetingPrep::query()->whereIn('event_key', array_map(fn (Meeting $meeting): string => $meeting->key(), $upcoming))->whereIn('task_id', Task::query()->where('workspace_id', $workspace->id)->where('user_id', $user->id)->select('id'))->pluck('event_key')->all();
+        $prepared = MeetingPrep::query()->whereNotNull('run_id')->whereIn('event_key', array_map(fn (Meeting $meeting): string => $meeting->key(), $upcoming))->whereIn('task_id', Task::query()->where('workspace_id', $workspace->id)->where('user_id', $user->id)->select('id'))->pluck('event_key')->all();
 
         return ApiResponse::success(['connected' => true, 'meetings' => array_map(fn (Meeting $meeting): array => [
             'key' => $meeting->key(),

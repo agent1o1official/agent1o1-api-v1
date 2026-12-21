@@ -16,9 +16,11 @@ use App\Models\Orb\Inbox;
 use App\Models\Orb\InboxMessage;
 use App\Models\Orb\MeetingPrep;
 use App\Models\Orb\Task;
+use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Passport\Passport;
@@ -144,6 +146,29 @@ it('prepares each outside meeting once, shortly before it, and spends nothing wh
     expect(collect($meetings)->firstWhere('title', 'Call client')['prepared'])->toBeTrue()->and($later['prepared'])->toBeFalse();
     $this->postJson("{$this->orb}/meetings/prepare", ['key' => $later['key']])->assertAccepted();
     expect(MeetingPrep::query()->count())->toBe(2)->and(Task::query()->count())->toBe(1);
+});
+
+it('leaves a meeting unprepared when starting its brief fails, so the next attempt still prepares it', function (): void {
+    ($this->connect)('google_calendar');
+    Http::fake(['www.googleapis.com/calendar/*' => Http::response(['items' => [['id' => 'client', 'status' => 'confirmed', 'summary' => 'Call client', 'start' => ['dateTime' => now()->addMinutes(20)->toRfc3339String()], 'attendees' => [['email' => 'me@acme.test', 'self' => true], ['email' => 'sam@client.test']]]]])]);
+    RuntimeAgent::fake(['Prepared.']);
+    $this->postJson("{$this->orb}/tasks", ['preset' => 'meeting_prep', 'options' => ['minutes_before' => 30]])->assertCreated();
+    Exceptions::fake();
+    $failing = true;
+    Turn::creating(function () use (&$failing): void {
+        if ($failing) {
+            throw new RuntimeException('The queue is down.');
+        }
+    });
+
+    $this->artisan('orb:prepare-meetings')->assertSuccessful();
+    expect(MeetingPrep::query()->count())->toBe(0);
+    $this->getJson("{$this->orb}/meetings")->assertJsonPath('data.meetings.0.prepared', false);
+
+    $failing = false;
+    $this->artisan('orb:prepare-meetings')->assertSuccessful();
+
+    expect(MeetingPrep::query()->sole()->run_id)->not->toBeNull();
 });
 
 it('opens a chat about an email from its suggested reply, only for the member\'s own mail', function (): void {
