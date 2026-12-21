@@ -15,10 +15,12 @@ use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
 use App\Services\Auth\Timezones;
 use App\Services\Billing\PlanLimits;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Keep a workflow's triggers in step with the graph being published.
@@ -65,29 +67,36 @@ final readonly class TriggerNodeSync
         }
 
         $existing = Trigger::query()->where('target_type', 'workflow')->where('target_id', $workflow->id)->whereNotNull('trigger_node_key')->get()->keyBy('trigger_node_key');
-        $kept = [];
+        $plans = [];
 
         foreach ($nodes as $node) {
             $key = Cast::string($node['key'] ?? '');
-            $config = Cast::array($node['config'] ?? []);
             $trigger = $existing->get($key);
-            $row = $this->rowFor($workflow, $key, Cast::string($node['type'] ?? ''), $config, $trigger, $actor);
+            $row = $this->rowFor($workflow, $key, Cast::string($node['type'] ?? ''), Cast::array($node['config'] ?? []), $trigger, $actor);
 
-            if ($row === null) {
-                continue;
-            }
-
-            $kept[] = $key;
-            $wasOn = array_key_exists($key, $previous) ? $this->isOn($row['switch'], $previous[$key]) : null;
-
-            $this->upsert($workflow, $key, $row, $wasOn, $trigger, $actor);
-        }
-
-        foreach ($existing as $key => $trigger) {
-            if (! in_array($key, $kept, true)) {
-                $trigger->delete();
+            if ($row !== null) {
+                $wasOn = array_key_exists($key, $previous) ? $this->isOn($row['switch'], $previous[$key]) : null;
+                $plans[] = ['key' => $key, 'row' => $row, 'wasOn' => $wasOn, 'trigger' => $trigger];
             }
         }
+
+        DB::transaction(function () use ($workflow, $existing, $plans, $actor): void {
+            Workspace::query()->whereKey($workflow->workspace_id)->lockForUpdate()->firstOrFail();
+
+            $kept = array_column($plans, 'key');
+
+            foreach ($existing as $key => $trigger) {
+                if (! in_array($key, $kept, true)) {
+                    $trigger->delete();
+                }
+            }
+
+            usort($plans, fn (array $first, array $second): int => (int) $first['row']['active'] <=> (int) $second['row']['active']);
+
+            foreach ($plans as $plan) {
+                $this->upsert($workflow, $plan['key'], $plan['row'], $plan['wasOn'], $plan['trigger'], $actor);
+            }
+        });
     }
 
     /**

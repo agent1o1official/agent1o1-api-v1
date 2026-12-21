@@ -7,6 +7,7 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerType;
+use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
@@ -167,4 +168,22 @@ it('keeps a restored workflow\'s triggers paused when the plan has no room for t
 
     $trigger = Trigger::query()->where('target_id', $first->id)->sole();
     expect($trigger->is_active)->toBeFalse()->and($trigger->disabled_reason)->toBeNull();
+});
+
+it('swaps a trigger for another at the plan limit, and refuses two at once without changing the live ones', function (): void {
+    config()->set('billing.default_plan', 'free');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['active_triggers' => 1]]);
+    $workflow = blankWorkflow($this->workspace);
+    $graph = fn (string ...$triggers): array => [
+        [...array_map(fn (string $key): array => ['key' => $key, 'type' => 'schedule_trigger', 'config' => ['cron' => '0 9 * * *']], $triggers), ['key' => 'greet', 'type' => 'string', 'config' => ['operation' => 'uppercase', 'text' => 'hi']]],
+        array_map(fn (string $key): array => ['from' => $key, 'to' => 'greet'], $triggers),
+    ];
+
+    publishGraph($workflow, ...$graph('first'));
+    publishGraph($workflow, ...$graph('second'));
+
+    expect(Trigger::query()->where('target_id', $workflow->id)->pluck('trigger_node_key')->all())->toBe(['second']);
+
+    expect(fn () => publishGraph($workflow, ...$graph('second', 'third')))->toThrow(PlanLimitExceeded::class);
+    expect(Trigger::query()->where('target_id', $workflow->id)->pluck('trigger_node_key')->all())->toBe(['second']);
 });
