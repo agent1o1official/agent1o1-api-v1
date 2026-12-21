@@ -18,8 +18,12 @@ use Illuminate\Support\Str;
  */
 final readonly class ChannelOutbox
 {
-    /** Queue a message, getting its log entry; a key already used returns the first send. */
-    public function send(ChannelConversation $conversation, OutgoingMessage $message, ?string $idempotencyKey = null): ChannelMessage
+    /**
+     * Queue a message, getting its log entry; a key already used returns the first send.
+     *
+     * A message meant for one member carries them, so it is held back if they have unlinked from the chat by the time it would go.
+     */
+    public function send(ChannelConversation $conversation, OutgoingMessage $message, ?string $idempotencyKey = null, ?string $forMemberId = null): ChannelMessage
     {
         $logged = ChannelMessage::query()->firstOrCreate(
             ['idempotency_key' => 'out:'.($idempotencyKey ?? (string) Str::uuid7())],
@@ -29,7 +33,7 @@ final readonly class ChannelOutbox
                 'direction' => MessageDirection::Outbound,
                 'status' => ChannelMessageStatus::Queued,
                 'text' => $message->text,
-                'payload' => $message->toArray(),
+                'payload' => [...$message->toArray(), ...($forMemberId === null ? [] : ['member_id' => $forMemberId])],
             ],
         );
 
@@ -45,7 +49,7 @@ final readonly class ChannelOutbox
      *
      * @param  list<Artifact>  $files
      */
-    public function sendFiles(ChannelConversation $conversation, array $files, string $idempotencyKey): void
+    public function sendFiles(ChannelConversation $conversation, array $files, string $idempotencyKey, ?string $forMemberId = null): void
     {
         foreach ($files as $file) {
             $logged = ChannelMessage::query()->firstOrCreate(
@@ -56,7 +60,7 @@ final readonly class ChannelOutbox
                     'direction' => MessageDirection::Outbound,
                     'status' => ChannelMessageStatus::Queued,
                     'text' => $file->filename,
-                    'payload' => ['text' => '', 'buttons' => [], 'artifact_id' => $file->id],
+                    'payload' => ['text' => '', 'buttons' => [], 'artifact_id' => $file->id, ...($forMemberId === null ? [] : ['member_id' => $forMemberId])],
                 ],
             );
 

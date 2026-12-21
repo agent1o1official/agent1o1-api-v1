@@ -55,11 +55,11 @@ final readonly class Delivery
         $conversation = $this->routes->for($message);
 
         if ($conversation instanceof ChannelConversation) {
-            $this->outbox->send($conversation, $this->cards->render($message, $this->channels->for($conversation->loadMissing('account')->account->kind)->capabilities()->maxTextLength), "orb:{$message->id}");
+            $this->outbox->send($conversation, $this->cards->render($message, $this->channels->for($conversation->loadMissing('account')->account->kind)->capabilities()->maxTextLength), "orb:{$message->id}", $message->thread->user_id);
             $turn = $message->runtime_turn_id === null ? null : Turn::query()->find($message->runtime_turn_id);
 
             if ($turn instanceof Turn && ! $message->failed) {
-                $this->outbox->sendFiles($conversation, $this->files->of($turn), "orb:{$message->id}");
+                $this->outbox->sendFiles($conversation, $this->files->of($turn), "orb:{$message->id}", $message->thread->user_id);
             }
         }
 

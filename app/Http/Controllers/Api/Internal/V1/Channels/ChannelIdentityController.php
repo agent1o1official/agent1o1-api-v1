@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Channels;
 
+use App\Actions\Channels\UnlinkChannelIdentity;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -35,12 +36,12 @@ final class ChannelIdentityController extends Controller
     }
 
     /** Unlink one: the member's own, or any for someone who manages channels. */
-    public function destroy(Workspace $workspace, ChannelIdentity $identity, #[CurrentUser] User $user): JsonResponse
+    public function destroy(Workspace $workspace, ChannelIdentity $identity, #[CurrentUser] User $user, UnlinkChannelIdentity $unlink): JsonResponse
     {
         abort_if($identity->account->workspace_id !== $workspace->id, 404);
         Gate::authorize('perform', [$workspace, $identity->user_id === $user->id ? Permission::ChannelView : Permission::ChannelManage]);
 
-        $identity->forceFill(['user_id' => null, 'linked_at' => null])->save();
+        $unlink->handle($identity);
 
         return ApiResponse::success([], 'Unlinked.');
     }

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
+use App\Data\Channels\OutgoingMessage;
 use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Channels\ChannelMessageStatus;
+use App\Jobs\Channels\SendChannelMessageJob;
 use App\Jobs\Channels\SendPushJob;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
@@ -14,12 +17,15 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\Device;
 use App\Models\Orb\Message;
+use App\Models\Orb\Thread;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
+use App\Services\Channels\ChannelOutbox;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeActionTool;
@@ -130,4 +136,23 @@ it('treats each person in a shared chat as themselves, never as whoever spoke fi
     expect(Message::query()->where('content', 'Send Sam the note')->exists())->toBeFalse()
         ->and(Approval::query()->count())->toBe(0)
         ->and(array_column($this->driver->sent, 'text'))->toContain('Link your account first: in the app, open Settings → Channels, get a code, and send "link CODE" here.');
+});
+
+it('stops sending to a chat once its member is unlinked, even for work queued before and a later link to someone else', function (): void {
+    RuntimeAgent::fake(['Hi there.']);
+    ($this->say)('u1', ['text' => 'Hello']);
+    $conversation = ChannelConversation::query()->sole();
+    $identity = $conversation->identity;
+    $sent = count($this->driver->sent);
+    Queue::fake();
+
+    $queued = resolve(ChannelOutbox::class)->send($conversation, new OutgoingMessage('Your brief is ready.'), 'unlink-test', $this->workspace->owner_id);
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/channels/identities/{$identity->id}")->assertOk();
+    $other = User::factory()->create();
+    $identity->forceFill(['user_id' => $other->id, 'linked_at' => now()])->save();
+    app()->call([new SendChannelMessageJob($queued->id), 'handle']);
+
+    expect($queued->refresh()->status)->toBe(ChannelMessageStatus::Failed)
+        ->and(count($this->driver->sent))->toBe($sent)
+        ->and(Thread::query()->where('user_id', $this->workspace->owner_id)->whereNotNull('reply_to_conversation_id')->exists())->toBeFalse();
 });

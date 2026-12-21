@@ -35,7 +35,7 @@ final readonly class DeliveryRoutes
             }
         }
 
-        return $thread->replyTo;
+        return $thread->reply_to_conversation_id === null ? null : $this->conversations($thread->workspace_id, $thread->user_id)->find($thread->reply_to_conversation_id);
     }
 
     /**

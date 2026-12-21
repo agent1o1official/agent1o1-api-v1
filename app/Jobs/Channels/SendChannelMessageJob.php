@@ -53,6 +53,14 @@ final class SendChannelMessageJob implements ShouldQueue
             return;
         }
 
+        $memberId = $message->payload['member_id'] ?? null;
+
+        if (is_string($memberId) && $conversation->loadMissing('identity')->identity?->user_id !== $memberId) {
+            $message->forceFill(['status' => ChannelMessageStatus::Failed, 'error' => 'The member is no longer linked to this chat.'])->save();
+
+            return;
+        }
+
         $message->increment('attempts');
         $driver = $channels->for($message->account->kind);
         $artifactId = $message->payload['artifact_id'] ?? null;
