@@ -28,11 +28,11 @@ final readonly class CredentialTokens
     ) {}
 
     /**
-     * Get the account's access token or API key.
+     * Get the account's access token or API key, and count it as used unless told not to.
      *
      * @throws ConnectorFailed
      */
-    public function accessToken(ConnectorCredential $credential): string
+    public function accessToken(ConnectorCredential $credential, bool $markUsed = true): string
     {
         if ($this->expiresSoon($credential)) {
             $credential = $this->refresh($credential);
@@ -44,7 +44,9 @@ final readonly class CredentialTokens
             throw new ConnectorFailed("\"{$credential->name}\" has no usable access token. Reconnect it in Apps.");
         }
 
-        $credential->forceFill(['last_used_at' => now()])->saveQuietly();
+        if ($markUsed) {
+            $credential->forceFill(['last_used_at' => now()])->saveQuietly();
+        }
 
         return $token;
     }

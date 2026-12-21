@@ -29,14 +29,16 @@ final class OAuthConnectionController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::ConnectorManage]);
 
+        $connector = Connector::query()->findOrFail($request->string('connector_id')->toString());
+
         $reconnecting = $request->filled('connector_credential_id')
-            ? ConnectorCredential::query()->whereBelongsTo($workspace)->visibleTo($user)->findOrFail($request->string('connector_credential_id')->toString())
+            ? ConnectorCredential::query()->whereBelongsTo($workspace)->whereBelongsTo($connector)->visibleTo($user)->findOrFail($request->string('connector_credential_id')->toString())
             : null;
 
         return ApiResponse::success($startOAuthConnection->handle(
             $workspace,
             $user,
-            Connector::query()->findOrFail($request->string('connector_id')->toString()),
+            $connector,
             $request->string('name')->toString(),
             $request->string('redirect_uri')->toString(),
             $request->enum('scope', ConnectorCredentialScope::class) ?? ConnectorCredentialScope::Team,

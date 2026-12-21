@@ -29,7 +29,7 @@ final readonly class AccountChecker
         $appName = $credential->connector->name;
 
         try {
-            $token = $credential->connector->isOAuth() ? $this->tokens->accessToken($credential) : $this->key($credential);
+            $token = $credential->connector->isOAuth() ? $this->tokens->accessToken($credential, markUsed: false) : $this->key($credential);
         } catch (ConnectorFailed $exception) {
             return new AccountCheck(false, $exception->getMessage(), rejected: true);
         }

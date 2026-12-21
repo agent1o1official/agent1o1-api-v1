@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Integrations;
 
 use App\Actions\Workspaces\RecordAuditEvent;
+use App\Data\Integrations\AccountCheck;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
 use App\Events\Integrations\AccountConnected;
@@ -25,6 +26,7 @@ final readonly class CompleteOAuthConnection
     public function __construct(
         private OAuthTokens $oauth,
         private RecordAuditEvent $recordAuditEvent,
+        private TestConnectedAccount $testConnectedAccount,
     ) {}
 
     /**
@@ -65,6 +67,8 @@ final readonly class CompleteOAuthConnection
                 'expires_at' => $this->oauth->expiresAt($body),
             ]);
 
+            $this->learnAccount($reconnecting);
+
             return $reconnecting;
         }
 
@@ -82,6 +86,18 @@ final readonly class CompleteOAuthConnection
 
         event(new AccountConnected($credential));
 
+        $this->learnAccount($credential);
+
         return $credential;
+    }
+
+    /**
+     * Check the account to learn whose it is, so it can be told apart from the workspace's others.
+     *
+     * The connection has already worked, so a failing check never undoes it.
+     */
+    private function learnAccount(ConnectorCredential $credential): void
+    {
+        rescue(fn (): AccountCheck => $this->testConnectedAccount->handle($credential));
     }
 }
