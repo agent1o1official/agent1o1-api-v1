@@ -6,6 +6,7 @@ use App\Data\Ai\SourcePreference;
 use App\Enums\Ai\AiProviderCredentialStatus;
 use App\Enums\Ai\PlatformKeyUsage;
 use App\Exceptions\Ai\ModelUnavailable;
+use App\Listeners\Ai\ConsumeFallbackAllowance;
 use App\Models\Ai\AiEndpoint;
 use App\Models\Ai\AiProviderCredential;
 use App\Models\Ai\AiProviderPause;
@@ -16,6 +17,10 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Routing\AiRouter;
 use App\Services\Ai\Routing\SourceId;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Events\AgentFailedOver;
+use Laravel\Ai\Exceptions\ProviderOverloadedException;
+use Laravel\Ai\Providers\Provider;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -147,4 +152,19 @@ it('saves the models a workspace offers and the source it picks, and shows them 
 
     $this->deleteJson("{$base}/model-preferences/{$this->model->id}")->assertOk()->assertJsonPath('data.preference.selected_source', 'auto');
     expect(array_key_first(routeClaude($this->workspace)))->toStartWith('byok-');
+});
+
+it('charges a backup endpoint only when a failed call moves on to it', function (): void {
+    AiEndpoint::query()->create(['slug' => 'primary-llm', 'name' => 'Primary', 'base_url' => 'http://primary.test/v1']);
+    AiEndpoint::query()->create(['slug' => 'backup-llm', 'name' => 'Backup', 'base_url' => 'http://backup.test/v1', 'total_requests_per_minute' => 1]);
+    $router = resolve(AiRouter::class);
+    $chain = ['primary-llm' => 'a', 'backup-llm' => 'b'];
+
+    expect($router->route($chain, $this->workspace->id, null))->toBe($chain)
+        ->and($router->route($chain, $this->workspace->id, null))->toBe($chain);
+
+    $failover = new AgentFailedOver('invocation-1', Mockery::mock(Agent::class), Mockery::mock(Provider::class), 'a', ProviderOverloadedException::forProvider('primary-llm'));
+    resolve(ConsumeFallbackAllowance::class)->handle($failover);
+
+    expect($router->route($chain, $this->workspace->id, null))->toBe(['primary-llm' => 'a']);
 });

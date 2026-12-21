@@ -42,6 +42,7 @@ final readonly class AiRouter
         private EndpointRateLimiter $limiter,
         private PriceGate $priceGate,
         private AiProviderTokenRefresher $refresher,
+        private PendingFallbacks $fallbacks,
     ) {}
 
     /**
@@ -107,27 +108,34 @@ final readonly class AiRouter
         );
 
         $result = [];
+        $pending = [];
         $busyFor = 0;
 
         foreach ($plan['hops'] as $hop) {
-            if ($hop['credential'] !== null) {
-                $name = $this->keys->register($hop['credential']->id);
+            $name = $hop['credential'] !== null ? $this->keys->register($hop['credential']->id) : $hop['provider'];
 
-                if ($name !== null) {
-                    $result[$name] = $hop['model'];
-                }
-
+            if ($name === null) {
                 continue;
             }
 
-            $wait = $this->limiter->attempt($hop['provider'], $workspaceId);
+            if ($hop['credential'] === null) {
+                $wait = $result === [] ? $this->limiter->attempt($hop['provider'], $workspaceId) : $this->limiter->wait($hop['provider'], $workspaceId);
 
-            if ($wait === null) {
-                $result[$hop['provider']] = $hop['model'];
-            } else {
-                $busyFor = max($busyFor, $wait);
+                if ($wait !== null) {
+                    $busyFor = max($busyFor, $wait);
+
+                    continue;
+                }
             }
+
+            if ($result !== []) {
+                $pending[] = ['provider' => $name, 'workspaceId' => $hop['credential'] === null ? $workspaceId : null];
+            }
+
+            $result[$name] = $hop['model'];
         }
+
+        $this->fallbacks->remember($pending);
 
         if ($result !== []) {
             return $result;
