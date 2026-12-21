@@ -57,7 +57,7 @@ final readonly class TurnLoop
 
         /** @var Turn $turn */
         $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content, $runId, $attachments, $meta): Turn {
-            $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->where('status', TurnStatus::Waiting)->exists();
+            $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->whereIn('status', [TurnStatus::Waiting, TurnStatus::AwaitingApproval])->exists();
             $message = $session->messages()->create(['role' => MessageRole::User, 'content' => $content, 'attachments' => $attachments === [] ? null : $attachments, 'meta' => $meta]);
             $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
@@ -177,10 +177,15 @@ final readonly class TurnLoop
         return $sessions->filter(fn (Session $session): bool => $this->startNext($session) instanceof Turn)->count();
     }
 
-    /** Close the session's paused turns when the member moves on, withdrawing what they were waiting on. */
+    /** Close the session's paused turns when the member moves on, withdrawing what they were still waiting on; one already decided is left to be resumed. */
     private function abandonPaused(Session $session): void
     {
         foreach ($session->turns()->with('session')->where('status', TurnStatus::AwaitingApproval)->get() as $paused) {
+            // A paused turn whose calls are all decided is about to be resumed; closing it would drop an action the person approved.
+            if (! $paused->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
+                continue;
+            }
+
             $this->withdraw($paused, 'The person moved on before deciding.');
             $paused->forceFill(['status' => TurnStatus::Completed, 'finished_at' => now()])->save();
             $this->changed($paused);

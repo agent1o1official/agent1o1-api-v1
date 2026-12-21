@@ -11,6 +11,7 @@ use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Approvals\ApprovalRequested;
+use App\Jobs\Runtime\ResumeTurnJob;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
 use App\Models\Runs\Run;
@@ -24,6 +25,7 @@ use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
@@ -145,4 +147,25 @@ it('offers bound integration steps as tools, keeping fixed settings out of the m
     $output = (string) $tool->handle(new Request(['rows' => [['a' => 1], ['a' => 2]], 'operation' => 'dedupe', 'count' => 5]));
 
     expect($output)->toStartWith('<untrusted_content source="tool:table">')->and($output)->toContain('"row_count":1');
+});
+
+it('runs an approved action once, before a follow-up that arrived while its resume was still queued', function (): void {
+    RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'Waiting.', 'Sent it to Sam.', 'Noted.']);
+    $paused = resolve(TurnLoop::class)->send($this->session, 'Send Sam a note');
+    $queue = Queue::getFacadeRoot();
+    Queue::fake();
+
+    resolve(ResolveApproval::class)->handle(ToolCall::query()->sole()->approval, true, $this->workspace->owner);
+    $followUp = resolve(TurnLoop::class)->send($this->session, 'Also remind me tomorrow');
+
+    expect($paused->refresh()->status)->toBe(TurnStatus::AwaitingApproval)
+        ->and($followUp->status)->toBe(TurnStatus::Waiting)
+        ->and(FakeSendTool::$sent)->toBe(0);
+
+    Queue::swap($queue);
+    app()->call([new ResumeTurnJob($paused->id), 'handle']);
+
+    expect(FakeSendTool::$sent)->toBe(1)
+        ->and($paused->refresh()->status)->toBe(TurnStatus::Completed)
+        ->and($followUp->refresh()->status)->toBe(TurnStatus::Completed);
 });
