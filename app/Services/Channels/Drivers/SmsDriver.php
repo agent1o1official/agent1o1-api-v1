@@ -19,6 +19,7 @@ use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Exceptions\Channels\InvalidChannelSignature;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelMessage;
 use App\Services\Channels\PlatformSms;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\PendingRequest;
@@ -184,9 +185,13 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
         $body = $message->text.($message->buttons === [] ? '' : "\n\nReply: ".implode(' / ', array_map(fn (Button $button): string => $button->label, $message->buttons)));
         $signature = $this->platform->isPlatform($account) ? Cast::string(config('channels.sms.platform.signature')) : '';
         $body .= $signature === '' ? '' : "\n{$signature}";
-        $sid = '';
+        $sent = $this->sentParts($message);
 
-        foreach ($this->parts($body) as $part) {
+        foreach ($this->parts($body) as $index => $part) {
+            if (isset($sent[$index])) {
+                continue;
+            }
+
             $response = $this->api($account)->asForm()->post($this->base($account).'Messages.json', [
                 'From' => $this->credential($account, 'phone_number'),
                 'To' => Cast::string(($conversation->context ?? [])['to'] ?? null),
@@ -197,10 +202,35 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
                 throw new RuntimeException('Twilio refused the message: '.Cast::string($response->json('message') ?? "HTTP {$response->status()}"));
             }
 
-            $sid = Cast::string($response->json('sid'));
+            $sent[$index] = Cast::string($response->json('sid'));
+            $this->rememberSentParts($message, $sent);
         }
 
-        return $sid;
+        return Cast::string(end($sent));
+    }
+
+    /**
+     * Get the accepted parts of a message a first attempt got partly through, by position, so a retry carries on after them.
+     *
+     * @return array<int, string>
+     */
+    private function sentParts(OutgoingMessage $message): array
+    {
+        $stored = $message->deliveryId === null ? null : ChannelMessage::query()->find($message->deliveryId)?->payload['sent_parts'] ?? null;
+
+        return is_array($stored) ? array_map(Cast::string(...), $stored) : [];
+    }
+
+    /**
+     * Record the provider ids of the parts accepted so far on the message's log row.
+     *
+     * @param  array<int, string>  $sent
+     */
+    private function rememberSentParts(OutgoingMessage $message, array $sent): void
+    {
+        $logged = $message->deliveryId === null ? null : ChannelMessage::query()->find($message->deliveryId);
+
+        $logged?->forceFill(['payload' => [...$logged->payload ?? [], 'sent_parts' => $sent]])->save();
     }
 
     /**

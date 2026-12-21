@@ -63,7 +63,7 @@ final class SendChannelMessageJob implements ShouldQueue
             return;
         }
 
-        $externalId = $driver->send($conversation, OutgoingMessage::fromArray($message->payload ?? []));
+        $externalId = $driver->send($conversation, OutgoingMessage::fromArray($message->payload ?? [], $message->id));
 
         $message->forceFill(['status' => ChannelMessageStatus::Sent, 'external_message_id' => $externalId, 'error' => null])->save();
         $thread = $driver instanceof PostsToPlaces ? $driver->afterFirstPost($conversation, $externalId) : null;

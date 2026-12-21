@@ -13,6 +13,7 @@ final readonly class OutgoingMessage
     public function __construct(
         public string $text,
         public array $buttons = [],
+        public ?string $deliveryId = null,
     ) {}
 
     /**
@@ -26,11 +27,11 @@ final readonly class OutgoingMessage
     }
 
     /**
-     * Rebuild one from the message log.
+     * Rebuild one from the message log; the log row's id lets a driver remember how far a send got.
      *
      * @param  array<mixed>  $stored
      */
-    public static function fromArray(array $stored): self
+    public static function fromArray(array $stored, ?string $deliveryId = null): self
     {
         $buttons = [];
 
@@ -40,6 +41,6 @@ final readonly class OutgoingMessage
             }
         }
 
-        return new self(is_string($stored['text'] ?? null) ? $stored['text'] : '', $buttons);
+        return new self(is_string($stored['text'] ?? null) ? $stored['text'] : '', $buttons, $deliveryId);
     }
 }

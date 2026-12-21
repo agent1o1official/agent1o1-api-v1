@@ -3,15 +3,21 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Runtime\TurnStatus;
+use App\Jobs\Channels\SendChannelMessageJob;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Billing\Plan;
 use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
+use App\Models\Channels\ChannelMessage;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
@@ -121,4 +127,23 @@ it('answers !help and !link, and stops Orb\'s running reply on !stop', function 
 
     textOrb($this, '!STOP', 'SM4');
     expect(textsSent()[3])->toBe('Stopped.')->and($turn->refresh()->cancel_requested_at)->not->toBeNull();
+});
+
+it('resumes a multipart text at the part that failed, so a retry does not resend the ones Twilio took', function (): void {
+    $conversation = ChannelConversation::query()->create(['workspace_id' => $this->workspace->id, 'account_id' => $this->account->id, 'thread_key' => '+15550123', 'context' => ['to' => '+15550123']]);
+    $message = ChannelMessage::query()->create(['account_id' => $this->account->id, 'conversation_id' => $conversation->id, 'direction' => 'out', 'idempotency_key' => 'k1', 'status' => 'queued', 'text' => 'long', 'payload' => ['text' => str_repeat('All about your week. ', 120)]]);
+    Http::swap(new HttpFactory);
+    Http::fake(['api.twilio.com/*' => Http::sequence()->push(['sid' => 'SM1'])->push(['message' => 'Queue is full'], 400)->push(['sid' => 'SM2'])]);
+
+    expect(fn () => new SendChannelMessageJob($message->id)->handle(resolve(ChannelManager::class)))->toThrow(RuntimeException::class);
+    new SendChannelMessageJob($message->id)->handle(resolve(ChannelManager::class));
+
+    $texts = textsSent();
+    expect($texts)->toHaveCount(3)
+        ->and($texts[0])->toEndWith('(1/2)')
+        ->and($texts[1])->toEndWith('(2/2)')
+        ->and($texts[2])->toBe($texts[1])
+        ->and($message->refresh()->status)->toBe(ChannelMessageStatus::Sent)
+        ->and($message->external_message_id)->toBe('SM2')
+        ->and($message->payload['sent_parts'])->toBe(['SM1', 'SM2']);
 });
