@@ -11,6 +11,7 @@ use App\Models\Pages\PageEvent;
 use App\Models\Pages\PageSubmission;
 use App\Models\Runs\Run;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Engine\RunWaiting;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,6 +30,11 @@ use Illuminate\Support\Str;
  */
 final readonly class PageInsights
 {
+    /**
+     * Create a new service instance.
+     */
+    public function __construct(private RunWaiting $waiting) {}
+
     public const string VISITOR_HEADER = 'X-Page-Visitor';
 
     /** @var array<string, list<RunStatus>> */
@@ -153,7 +159,11 @@ final readonly class PageInsights
             ->when(filled($filters['from'] ?? null), fn (Builder $query): Builder => $query->where('created_at', '>=', CarbonImmutable::parse(Cast::string($filters['from'] ?? ''))->startOfDay()))
             ->when(filled($filters['to'] ?? null), fn (Builder $query): Builder => $query->where('created_at', '<=', CarbonImmutable::parse(Cast::string($filters['to'] ?? ''))->endOfDay()))
             ->when($statuses !== null, fn (Builder $query): Builder => $query->where(function (Builder $query) use ($status, $statuses): void {
-                $query->whereHas('run', fn (Builder $run): Builder => $run->whereIn('status', $statuses ?? []));
+                $query->whereHas('run', fn (Builder $run) => match ($status) {
+                    'waiting' => $this->waiting->constrain($run),
+                    'running' => $run->whereIn('status', $statuses ?? [])->whereNot(fn (Builder $waiting) => $this->waiting->constrain($waiting)),
+                    default => $run->whereIn('status', $statuses ?? []),
+                });
 
                 if ($status === 'failed') {
                     $query->orWhereNull('run_id');

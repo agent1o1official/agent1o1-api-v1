@@ -10,6 +10,7 @@ use App\Models\Pages\PageSubmission;
 use App\Models\Runs\Run;
 use App\Models\Workflows\WorkflowVersion;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Engine\RunWaiting;
 
 /**
  * Read back what a page may show of a submission's run.
@@ -19,6 +20,11 @@ use App\Services\Integrations\Nodes\Cast;
  */
 final readonly class PageSubmissions
 {
+    /**
+     * Create a new service instance.
+     */
+    public function __construct(private RunWaiting $waiting) {}
+
     /** Determine whether a secret reads a submission's result. */
     public function secretMatches(PageSubmission $submission, ?string $secret): bool
     {
@@ -68,6 +74,10 @@ final readonly class PageSubmissions
     /** Get the run's state as a page shows it. */
     private function state(?Run $run): string
     {
+        if ($run instanceof Run && $this->waiting->isWaiting($run)) {
+            return 'waiting';
+        }
+
         return match ($run?->status) {
             RunStatus::Completed => 'completed',
             RunStatus::AwaitingApproval, RunStatus::AwaitingCallback => 'waiting',

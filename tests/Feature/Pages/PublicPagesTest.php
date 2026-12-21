@@ -6,6 +6,7 @@ use App\Actions\Pages\CreatePage;
 use App\Actions\Pages\PublishPage;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
@@ -163,4 +164,25 @@ it('keeps an old result to the outputs that were published when it was made, aft
 
     $this->getJson("{$this->public}/submissions/{$submission->id}", ['X-Submission-Secret' => $response->json('data.secret')])
         ->assertOk()->assertJsonPath('data.submission.outputs', ['greeting' => 'Hello Ana']);
+});
+
+it('shows a submission as waiting when only blocked branches remain, and as running while another branch still works', function (): void {
+    $submit = fn () => $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']]);
+    $secret = $submit()->json('data.secret');
+    $submission = PageSubmission::query()->latest('id')->firstOrFail();
+    $run = $submission->run;
+    $read = fn (): ?string => $this->getJson("{$this->public}/submissions/{$submission->id}", ['X-Submission-Secret' => $secret])->json('data.submission.state');
+    $listed = fn (string $status): int => count($this->getJson("{$this->api}/pages/{$this->page->id}/submissions?status={$status}")->assertOk()->json('data.submissions'));
+    Passport::actingAs($this->workspace->owner);
+
+    $run->nodeRuns()->delete();
+    $run->forceFill(['status' => RunStatus::Running, 'finished_at' => null])->save();
+    $run->nodeRuns()->create(['key' => 'ask', 'type' => 'human_approval', 'input' => [], 'status' => NodeRunStatus::AwaitingApproval]);
+    $busy = $run->nodeRuns()->create(['key' => 'work', 'type' => 'string', 'input' => [], 'status' => NodeRunStatus::Running]);
+
+    expect($read())->toBe('running')->and($listed('running'))->toBe(1)->and($listed('waiting'))->toBe(0);
+
+    $busy->forceFill(['status' => NodeRunStatus::Completed, 'finished_at' => now()])->save();
+
+    expect($read())->toBe('waiting')->and($listed('waiting'))->toBe(1)->and($listed('running'))->toBe(0);
 });
