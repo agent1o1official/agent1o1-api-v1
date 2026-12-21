@@ -9,6 +9,8 @@ use App\Enums\Agents\EvalResultStatus;
 use App\Enums\Agents\EvalRunStatus;
 use App\Enums\Agents\ReflectionRunStatus;
 use App\Models\Agents\Agent;
+use App\Models\Agents\AgentEvalCase;
+use App\Models\Agents\AgentEvalResult;
 use App\Models\Agents\AgentEvalRun;
 use App\Models\Agents\AgentReflectionRun;
 use App\Models\Ai\ModelCatalog;
@@ -128,4 +130,34 @@ it('runs suites on each publish and tells managers when a new version does worse
         ->and($runs[0]->regressed)->toBeFalse()->and($runs[0]->passed)->toBe(1)->and($runs[0]->version?->version)->toBe(1)
         ->and($runs[1]->regressed)->toBeTrue()->and($runs[1]->version?->version)->toBe(2);
     Notification::assertSentTo($this->workspace->owner, AgentEvalRegressed::class);
+});
+
+it('finishes a run only once every case is graded, so two passing cases both count', function (): void {
+    $suite = suiteWith($this, [
+        ['name' => 'Greets', 'input' => 'hi', 'assertions' => [['type' => 'contains', 'value' => 'hello']]],
+        ['name' => 'Thanks', 'input' => 'thanks', 'assertions' => [['type' => 'contains', 'value' => 'welcome']]],
+    ]);
+    RuntimeAgent::fake(['hello there', 'you are welcome']);
+
+    $run = AgentEvalRun::query()->findOrFail($this->postJson("{$this->api}/agent-eval-suites/{$suite}/runs", ['draft' => true])->json('data.run.id'));
+
+    expect($run->status)->toBe(EvalRunStatus::Completed)->and($run->passed)->toBe(2)->and($run->failed)->toBe(0);
+});
+
+it('keeps a run\'s results as graded when its case is edited or deleted afterwards', function (): void {
+    $suite = suiteWith($this, [['name' => 'Greets', 'input' => 'hi', 'assertions' => [['type' => 'contains', 'value' => 'hello']]]]);
+    $case = AgentEvalCase::query()->sole();
+    RuntimeAgent::fake(['hello there']);
+    $runId = $this->postJson("{$this->api}/agent-eval-suites/{$suite}/runs", ['draft' => true])->json('data.run.id');
+
+    $this->patchJson("{$this->api}/agent-eval-cases/{$case->id}", ['input' => 'something else', 'assertions' => [['type' => 'contains', 'value' => 'never']]])->assertOk();
+    $this->deleteJson("{$this->api}/agent-eval-cases/{$case->id}")->assertNoContent();
+
+    $result = AgentEvalResult::query()->sole();
+    expect($result->case_input)->toBe('hi')->and($result->case_assertions)->toBe([['type' => 'contains', 'value' => 'hello']]);
+    $this->getJson("{$this->api}/agent-eval-runs/{$runId}")->assertOk()
+        ->assertJsonPath('data.run.passed', 1)
+        ->assertJsonCount(1, 'data.run.results')
+        ->assertJsonPath('data.run.results.0.case_name', 'Greets')
+        ->assertJsonPath('data.run.results.0.status', 'passed');
 });

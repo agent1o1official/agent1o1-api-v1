@@ -37,6 +37,7 @@ final class EvalRunResource extends JsonResource
             'regressed' => $this->regressed,
             'results' => $this->whenLoaded('results', fn (): array => $this->results->map(fn (AgentEvalResult $result): array => [
                 'case_id' => $result->case_id,
+                'case_name' => $result->case_name,
                 'status' => $result->status->value,
                 'output' => $result->output,
                 'tool_calls' => $result->tool_calls ?? [],

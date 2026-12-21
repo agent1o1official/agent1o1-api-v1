@@ -17,11 +17,12 @@ use Override;
  * @property EvalResultStatus $status
  * @property ?list<string> $tool_calls
  * @property ?list<array{type: string, value: string, passed: bool, reason: ?string}> $assertions
+ * @property ?list<array{type: string, value: string}> $case_assertions
  * @property-read AgentEvalRun $run
  * @property-read AgentEvalCase $case
  * @property-read ?AgentConversation $conversation
  */
-#[Fillable(['eval_run_id', 'case_id', 'conversation_id', 'status', 'output', 'tool_calls', 'assertions', 'error'])]
+#[Fillable(['eval_run_id', 'case_id', 'conversation_id', 'status', 'output', 'tool_calls', 'assertions', 'error', 'case_name', 'case_input', 'case_assertions'])]
 class AgentEvalResult extends Model
 {
     use HasUuids;
@@ -47,7 +48,7 @@ class AgentEvalResult extends Model
      */
     public function case(): BelongsTo
     {
-        return $this->belongsTo(AgentEvalCase::class, 'case_id');
+        return $this->belongsTo(AgentEvalCase::class, 'case_id')->withTrashed();
     }
 
     /**
@@ -71,6 +72,7 @@ class AgentEvalResult extends Model
             'status' => EvalResultStatus::class,
             'tool_calls' => 'array',
             'assertions' => 'array',
+            'case_assertions' => 'array',
         ];
     }
 }

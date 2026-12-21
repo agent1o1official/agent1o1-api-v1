@@ -70,8 +70,15 @@ final readonly class EvalRuns
             return $run->refresh();
         }
 
-        foreach ($cases as $case) {
-            $this->startCase($run, $case, $user, $version);
+        $results = $cases->map(fn (AgentEvalCase $case): AgentEvalResult => $run->results()->create([
+            'case_id' => $case->id,
+            'case_name' => $case->name,
+            'case_input' => $case->input,
+            'case_assertions' => $this->assertions($case),
+        ]));
+
+        foreach ($results as $result) {
+            $this->startCase($run, $result, $user, $version);
         }
 
         return $run->refresh();
@@ -95,7 +102,7 @@ final readonly class EvalRuns
 
         $answer = Cast::string(Message::query()->whereKey($turn->reply_message_id)->value('content'));
         $toolCalls = $this->toolCalls($turn);
-        $graded = $this->grader->grade($result->run, $this->host->model($turn->session), $result->case->input, $answer, $toolCalls, $this->assertions($result->case));
+        $graded = $this->grader->grade($result->run, $this->host->model($turn->session), Cast::string($result->case_input ?? $result->case->input), $answer, $toolCalls, $result->case_assertions ?? $this->assertions($result->case));
         $passed = $graded !== [] && array_all($graded, fn (array $assertion): bool => $assertion['passed']);
 
         $result->update(['status' => $passed ? EvalResultStatus::Passed : EvalResultStatus::Failed, 'output' => $answer, 'tool_calls' => $toolCalls, 'assertions' => $graded]);
@@ -133,7 +140,7 @@ final readonly class EvalRuns
     /** Finish the run once every case is graded. */
     public function settle(AgentEvalRun $run): void
     {
-        if ($run->results()->where('status', EvalResultStatus::Running)->exists()) {
+        if ($run->results()->where('status', EvalResultStatus::Running)->exists() || $run->results()->count() < $run->total) {
             return;
         }
 
@@ -141,14 +148,12 @@ final readonly class EvalRuns
     }
 
     /** Start one case, recording an error for it when it can't start. */
-    private function startCase(AgentEvalRun $run, AgentEvalCase $case, ?User $user, ?AgentVersion $version): void
+    private function startCase(AgentEvalRun $run, AgentEvalResult $result, ?User $user, ?AgentVersion $version): void
     {
-        $result = $run->results()->create(['case_id' => $case->id]);
-
         try {
-            $conversation = $this->start->handle($run->agent, $user, ConversationSource::Eval, onDraft: ! $version instanceof AgentVersion, title: "Eval: {$case->name}", version: $version);
+            $conversation = $this->start->handle($run->agent, $user, ConversationSource::Eval, onDraft: ! $version instanceof AgentVersion, title: 'Eval: '.Cast::string($result->case_name), version: $version);
             $result->update(['conversation_id' => $conversation->id]);
-            $this->send->handle($conversation, $case->input);
+            $this->send->handle($conversation, Cast::string($result->case_input));
         } catch (Throwable $e) {
             report($e);
             $result->update(['status' => EvalResultStatus::Errored, 'error' => FailureMessage::for($e)]);
