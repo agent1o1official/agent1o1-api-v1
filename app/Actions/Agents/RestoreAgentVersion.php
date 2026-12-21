@@ -12,7 +12,12 @@ use Illuminate\Support\Facades\DB;
 /** Put an earlier version back into the agent's draft, to edit or publish again; the published version is unchanged until then. */
 final readonly class RestoreAgentVersion
 {
-    /** Restore it. */
+    /**
+     * Create a new action instance.
+     */
+    public function __construct(private RefreshAgentProfiles $profiles) {}
+
+    /** Restore it; the accounts it answers on show the restored description. */
     public function handle(Agent $agent, AgentVersion $version): Agent
     {
         $snapshot = $version->snapshot;
@@ -26,6 +31,10 @@ final readonly class RestoreAgentVersion
                 'settings' => [...$agent->settings ?? [], ...Cast::array($snapshot['settings'] ?? [])],
                 'description' => is_string($snapshot['description'] ?? null) ? $snapshot['description'] : $agent->description,
             ])->save();
+
+            if ($agent->wasChanged('description')) {
+                $this->profiles->handle($agent);
+            }
 
             $agent->tools()->delete();
 
