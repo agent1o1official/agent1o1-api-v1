@@ -129,3 +129,16 @@ it('shows an iso date with its own offset in the selected timezone', function ()
     expect($iso['result'])->toBe('20:00')
         ->and($iso)->toBe($numeric);
 });
+
+it('starts a counter or list from a locked row, adding to it and restarting once it expires', function (): void {
+    $node = resolve(NodeRegistry::class)->resolve('data_store');
+
+    $node->execute($this->context, ['operation' => 'increment', 'key' => 'hits', 'amount' => 2, 'expires_in_days' => 1]);
+    expect($node->execute($this->context, ['operation' => 'increment', 'key' => 'hits', 'amount' => 3])['value'])->toBe(5);
+
+    $node->execute($this->context, ['operation' => 'append', 'key' => 'seen', 'value' => 'a']);
+    expect($node->execute($this->context, ['operation' => 'append', 'key' => 'seen', 'value' => 'b'])['value'])->toBe(['a', 'b']);
+
+    $this->travel(2)->days();
+    expect($node->execute($this->context, ['operation' => 'increment', 'key' => 'hits', 'amount' => 1])['value'])->toBe(1);
+});

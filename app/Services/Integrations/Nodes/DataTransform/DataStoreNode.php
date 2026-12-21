@@ -218,27 +218,15 @@ class DataStoreNode implements DeclaresEffect, DeclaresOutputSchema, Node
         $amount = $config['amount'] ?? 1;
 
         return DB::transaction(function () use ($workspaceId, $store, $key, $amount, $config): array {
-            $entry = WorkspaceDataEntry::query()->where('workspace_id', $workspaceId)->where('store', $store)->where('key', $key)->lockForUpdate()->first();
+            $entry = $this->lockedEntry($workspaceId, $store, $key, 0, $config);
 
-            if ($entry !== null && $entry->expires_at !== null && $entry->expires_at->isPast()) {
-                $entry->delete();
-                $entry = null;
-            }
-
-            if ($entry !== null && ! is_numeric($entry->value)) {
+            if (! is_numeric($entry->value)) {
                 throw new RuntimeException("“{$key}” holds something that is not a number, so it cannot be added to.");
             }
 
-            if ($entry === null) {
-                $this->assertRoom($workspaceId, $store, $key);
-            }
+            $next = $entry->value + $amount;
 
-            $next = ($entry->value ?? 0) + $amount;
-
-            WorkspaceDataEntry::query()->updateOrCreate(
-                ['workspace_id' => $workspaceId, 'store' => $store, 'key' => $key],
-                ['value' => $next, 'expires_at' => $entry->expires_at ?? $this->expiry($config)],
-            );
+            $entry->update(['value' => $next]);
 
             return ['value' => $next];
         });
@@ -254,22 +242,13 @@ class DataStoreNode implements DeclaresEffect, DeclaresOutputSchema, Node
         $item = $this->value($config);
 
         return DB::transaction(function () use ($workspaceId, $store, $key, $item, $config): array {
-            $entry = WorkspaceDataEntry::query()->where('workspace_id', $workspaceId)->where('store', $store)->where('key', $key)->lockForUpdate()->first();
+            $entry = $this->lockedEntry($workspaceId, $store, $key, [], $config);
 
-            if ($entry !== null && $entry->expires_at !== null && $entry->expires_at->isPast()) {
-                $entry->delete();
-                $entry = null;
-            }
-
-            if ($entry !== null && ! is_array($entry->value)) {
+            if (! is_array($entry->value)) {
                 throw new RuntimeException("“{$key}” does not hold a list, so nothing can be added to it.");
             }
 
-            if ($entry === null) {
-                $this->assertRoom($workspaceId, $store, $key);
-            }
-
-            $list = [...Cast::array($entry->value ?? []), $item];
+            $list = [...$entry->value, $item];
 
             if (count($list) > self::MAX_LIST_ITEMS) {
                 throw new RuntimeException('That list is full ('.number_format(self::MAX_LIST_ITEMS).' items). Start a new one, or remove old items.');
@@ -277,13 +256,47 @@ class DataStoreNode implements DeclaresEffect, DeclaresOutputSchema, Node
 
             $this->assertSize($list);
 
-            WorkspaceDataEntry::query()->updateOrCreate(
-                ['workspace_id' => $workspaceId, 'store' => $store, 'key' => $key],
-                ['value' => $list, 'expires_at' => $entry->expires_at ?? $this->expiry($config)],
-            );
+            $entry->update(['value' => $list]);
 
             return ['value' => $list, 'count' => count($list)];
         });
+    }
+
+    /**
+     * Lock the key's entry, first creating it with a starting value when it is missing or expired.
+     *
+     * Creating ignores a row another worker just made, so two first writes meet on the same locked row.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function lockedEntry(string $workspaceId, string $store, string $key, mixed $initial, array $config): WorkspaceDataEntry
+    {
+        $find = fn (): ?WorkspaceDataEntry => WorkspaceDataEntry::query()->where('workspace_id', $workspaceId)->where('store', $store)->where('key', $key)->lockForUpdate()->first();
+        $entry = $find();
+
+        if ($entry !== null && $entry->expires_at !== null && $entry->expires_at->isPast()) {
+            $entry->delete();
+            $entry = null;
+        }
+
+        if ($entry === null) {
+            $this->assertRoom($workspaceId, $store, $key);
+
+            WorkspaceDataEntry::query()->insertOrIgnore([
+                'id' => (string) Str::uuid7(),
+                'workspace_id' => $workspaceId,
+                'store' => $store,
+                'key' => $key,
+                'value' => json_encode($initial, JSON_THROW_ON_ERROR),
+                'expires_at' => $this->expiry($config)?->format('Y-m-d H:i:s'),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $entry = $find() ?? throw new RuntimeException("“{$key}” could not be saved.");
+        }
+
+        return $entry;
     }
 
     /**
