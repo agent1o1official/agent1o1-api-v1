@@ -47,11 +47,12 @@ class TypeformListFormsNode extends AbstractTypeformNode
         $limit = $this->limit($config, 50);
         $forms = [];
         $page = 1;
+        $size = min(200, $limit);
 
         do {
             $result = (array) $this->typeform($context, $config, 'GET', '/forms', query: [
                 'page' => $page,
-                'page_size' => min(200, $limit - count($forms)),
+                'page_size' => $size,
                 'search' => filled($config['search'] ?? null) ? Cast::string($config['search']) : null,
                 'workspace_id' => filled($config['workspace_id'] ?? null) ? Cast::string($config['workspace_id']) : null,
                 'sort_by' => 'created_at',

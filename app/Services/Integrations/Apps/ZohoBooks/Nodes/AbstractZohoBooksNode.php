@@ -110,10 +110,10 @@ abstract class AbstractZohoBooksNode implements DeclaresEffect, Node
     {
         $records = [];
         $page = 1;
+        $size = min(200, $limit);
 
         do {
-            $want = min(200, $limit - count($records));
-            $response = $this->booksResponse($context, $config, 'GET', $path, [...$query, 'page' => $page, 'per_page' => $want]);
+            $response = $this->booksResponse($context, $config, 'GET', $path, [...$query, 'page' => $page, 'per_page' => $size]);
 
             $this->assertOk($response);
 

@@ -319,3 +319,19 @@ it('refuses a stripe publishable key and marks test mode', function (): void {
         ->assertJsonPath('data.result.ok', true)
         ->assertJsonPath('data.connector_credential.account_label', 'Acme (test mode)');
 });
+
+it('lists typeform forms with one page size so pages never overlap', function (): void {
+    connectApp($this->workspace, 'typeform');
+    $forms = fn (int $from, int $to): array => array_map(fn (int $id): array => ['id' => (string) $id, 'title' => "Form {$id}"], range($from, $to));
+
+    Http::fake(fn (Request $request) => Http::response(match ((int) ($request->data()['page'] ?? 1)) {
+        1 => ['items' => $forms(1, 200), 'page_count' => 2, 'total_items' => 300],
+        default => ['items' => $forms(201, 300), 'page_count' => 2, 'total_items' => 300],
+    }));
+
+    $output = resolve(NodeRegistry::class)->resolve('typeform_list_forms')->execute(new NodeContext($this->workspace->id), ['limit' => 250]);
+
+    expect(array_column($output['forms'], 'id'))->toBe(array_map(strval(...), range(1, 250)));
+    Http::assertSentCount(2);
+    Http::assertNotSent(fn (Request $request): bool => ($request->data()['page_size'] ?? null) !== 200);
+});
