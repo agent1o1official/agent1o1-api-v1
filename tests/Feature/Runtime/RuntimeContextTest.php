@@ -115,3 +115,24 @@ it('summarizes a long session into a recap the next turns are told about', funct
         ->and($this->session->messages()->where('compacted_into_id', $recap->id)->count())->toBe(4);
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'They asked three questions.') && count($prompt->agent->messages()) === 2);
 });
+
+it('pairs each reply with its own question when messages queued behind a running turn', function (): void {
+    $ask = fn (string $text): array => (function () use ($text): array {
+        $message = $this->session->messages()->create(['role' => MessageRole::User, 'content' => $text]);
+        $turn = $this->session->turns()->create(['user_message_id' => $message->id, 'status' => TurnStatus::Waiting]);
+        $message->forceFill(['turn_id' => $turn->id])->save();
+
+        return [$message, $turn];
+    })();
+    [$a, $turnA] = $ask('Question A');
+    [$b, $turnB] = $ask('Question B');
+    [$c] = $ask('Question C');
+    $this->session->messages()->create(['turn_id' => $turnA->id, 'role' => MessageRole::Assistant, 'content' => 'Answer A']);
+
+    $forB = array_map(fn (object $message): string => $message->content, resolve(Transcript::class)->for($this->session, 100_000, $b->id));
+    $this->session->messages()->create(['turn_id' => $turnB->id, 'role' => MessageRole::Assistant, 'content' => 'Answer B']);
+    $forC = array_map(fn (object $message): string => $message->content, resolve(Transcript::class)->for($this->session, 100_000, $c->id));
+
+    expect($forB)->toBe(['Question A', 'Answer A'])
+        ->and($forC)->toBe(['Question A', 'Answer A', 'Question B', 'Answer B']);
+});

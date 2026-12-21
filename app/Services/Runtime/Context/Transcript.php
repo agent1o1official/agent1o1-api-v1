@@ -62,21 +62,35 @@ final readonly class Transcript
         }
 
         $window = array_reverse($kept);
-        $files = $this->files->forHistory($window, $session->workspace_id, $budgetTokens - $used);
+        $inputs = $this->inputsOf($session, $window, $excludeMessageId);
+        $known = [];
+
+        foreach ([...$window, ...array_merge([], ...array_values($inputs))] as $message) {
+            $known[$message->id] = $message;
+        }
+
+        $files = $this->files->forHistory(array_values($known), $session->workspace_id, $budgetTokens - $used);
         $messages = [];
+        $asked = [];
         $count = count($window);
 
         foreach ($window as $index => $message) {
-            $next = $window[$index + 1] ?? null;
-
             if ($message->role !== MessageRole::Assistant) {
-                if ($next === null || $next->role !== MessageRole::Assistant) {
-                    continue;
+                $next = $window[$index + 1] ?? null;
+
+                if ($message->turn_id === null && $next !== null && $next->role === MessageRole::Assistant) {
+                    $messages[] = new UserMessage($message->content, $files[$message->id] ?? []);
                 }
 
-                $messages[] = new UserMessage($message->content, $files[$message->id] ?? []);
-
                 continue;
+            }
+
+            if ($message->turn_id !== null && ! isset($asked[$message->turn_id])) {
+                $asked[$message->turn_id] = true;
+
+                foreach ($inputs[$message->turn_id] ?? [] as $input) {
+                    $messages[] = new UserMessage($input->content, $files[$input->id] ?? []);
+                }
             }
 
             if ($messages === [] && $index < $count) {
@@ -87,6 +101,34 @@ final readonly class Transcript
         }
 
         return $messages;
+    }
+
+    /**
+     * Get what each answered turn was asked, by turn, so a reply is read with its own question and a message still waiting for its turn is left out.
+     *
+     * @param  list<SessionMessage>  $window
+     *
+     * @return array<string, list<SessionMessage>>
+     */
+    private function inputsOf(Session $session, array $window, ?string $excludeMessageId): array
+    {
+        $turnIds = array_values(array_unique(array_filter(array_map(fn (SessionMessage $message): ?string => $message->role === MessageRole::Assistant ? $message->turn_id : null, $window))));
+
+        if ($turnIds === []) {
+            return [];
+        }
+
+        $inputs = [];
+
+        $found = $session->messages()->current()->whereIn('role', [MessageRole::User, MessageRole::Decision])->whereIn('turn_id', $turnIds)->whereNull('compacted_into_id')
+            ->when($excludeMessageId !== null, fn (Builder $query): Builder => $query->whereKeyNot($excludeMessageId))
+            ->oldest()->oldest('id')->get();
+
+        foreach ($found as $input) {
+            $inputs[Cast::string($input->turn_id)][] = $input;
+        }
+
+        return $inputs;
     }
 
     /**
