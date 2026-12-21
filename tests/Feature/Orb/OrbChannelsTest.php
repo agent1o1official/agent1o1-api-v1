@@ -13,6 +13,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\Device;
+use App\Models\Orb\Message;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
@@ -117,4 +118,16 @@ it('links a Telegram account from a one-tap start link', function (): void {
     $this->postJson(route('hooks.channels', ['account' => $this->account->id, 'secret' => $this->account->webhook_secret]), ['messages' => [['id' => 'n1', 'from' => 'new-tg', 'chat' => 'chat-new', 'text' => "/start {$code}"]]], ['X-Fake-Signature' => 'ok'])->assertOk();
 
     expect(ChannelIdentity::query()->where('external_user_id', 'new-tg')->value('user_id'))->toBe($this->workspace->owner_id);
+});
+
+it('treats each person in a shared chat as themselves, never as whoever spoke first', function (): void {
+    RuntimeAgent::fake(['Hi owner.']);
+    $speak = fn (string $id, string $from, string $text) => $this->postJson(route('hooks.channels', ['account' => $this->account->id, 'secret' => $this->account->webhook_secret]), ['messages' => [['id' => $id, 'from' => $from, 'chat' => 'chat-shared', 'text' => $text]]], ['X-Fake-Signature' => 'ok'])->assertOk();
+
+    $speak('s1', 'owner-tg', 'Hello');
+    $speak('s2', 'stranger-tg', 'Send Sam the note');
+
+    expect(Message::query()->where('content', 'Send Sam the note')->exists())->toBeFalse()
+        ->and(Approval::query()->count())->toBe(0)
+        ->and(array_column($this->driver->sent, 'text'))->toContain('Link your account first: in the app, open Settings → Channels, get a code, and send "link CODE" here.');
 });

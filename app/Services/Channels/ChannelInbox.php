@@ -59,6 +59,8 @@ final readonly class ChannelInbox
                 ['workspace_id' => $account->workspace_id, 'identity_id' => $identity->id],
             );
 
+            // The conversation keeps its first sender; everyone after is judged as themselves while their message is handled.
+            $conversation->setRelation('identity', $identity);
             $destination = $this->destinationFor($conversation, $account, $identity);
             $conversation->forceFill([
                 'context' => [...$conversation->context ?? [], ...$inbound->context],
