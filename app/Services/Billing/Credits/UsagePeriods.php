@@ -45,6 +45,8 @@ final readonly class UsagePeriods
     public function sync(Workspace $workspace): UsagePeriod
     {
         return DB::transaction(function () use ($workspace): UsagePeriod {
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+
             $current = $this->covering($workspace, lock: true);
             $subscription = $workspace->activeSubscription();
             [$windowStart] = $this->window($subscription, CarbonImmutable::now());

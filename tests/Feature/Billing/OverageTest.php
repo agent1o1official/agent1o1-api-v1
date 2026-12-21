@@ -17,6 +17,7 @@ use App\Notifications\Billing\OutOfCredits;
 use App\Notifications\Billing\OverageCapReached;
 use App\Services\Billing\Credits\CreditGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
 use Stripe\ApiRequestor;
@@ -134,4 +135,24 @@ it('saves custom thresholds sorted', function (): void {
         ->assertOk()
         ->assertJsonPath('data.credit_notifications.thresholds', [50, 90])
         ->assertJsonPath('data.credit_notifications.out_of_credits_enabled', false);
+});
+
+it('counts overage against the period as it stands after the workspace lock', function (): void {
+    $this->workspace->forceFill(['credit_overage_enabled' => true, 'credit_overage_limit' => 100])->save();
+    spend($this->workspace, 4500);
+
+    $bumped = false;
+    UsagePeriod::retrieved(function (UsagePeriod $period) use (&$bumped): void {
+        if (! $bumped) {
+            $bumped = true;
+            DB::table('usage_periods')->where('id', $period->id)->update(['overage_credits_used' => 80]);
+        }
+    });
+
+    spend($this->workspace, 80);
+
+    $period = UsagePeriod::query()->where('workspace_id', $this->workspace->id)->sole();
+
+    expect($period->overage_credits_used)->toBe(100)
+        ->and($this->workspace->fresh()?->credit_debt)->toBe(60);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditOverage;
 use App\Services\Billing\Credits\CreditWallet;
@@ -32,10 +33,11 @@ final readonly class DeductCredits
     /** Spend the credits from the workspace's grants and record the charge. */
     public function handle(Workspace $workspace, int $credits, Model $chargedFor, ?string $reason = null): CreditTransaction
     {
-        $period = $this->usagePeriods->current($workspace);
+        $current = $this->usagePeriods->current($workspace);
 
-        $transaction = DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason, $period): CreditTransaction {
+        $transaction = DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason, $current): CreditTransaction {
             $locked = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            $period = UsagePeriod::query()->whereKey($current->id)->lockForUpdate()->firstOrFail();
 
             $existing = CreditTransaction::query()
                 ->where('source_type', $chargedFor->getMorphClass())
@@ -82,7 +84,7 @@ final readonly class DeductCredits
             return $transaction;
         });
 
-        $this->notifyCreditUsage->handle($workspace, $period->refresh());
+        $this->notifyCreditUsage->handle($workspace, $current->refresh());
 
         return $transaction;
     }
