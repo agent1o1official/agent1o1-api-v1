@@ -317,3 +317,14 @@ it('suggests rewritten instructions from the agent and its tools without saving 
     AgentInstructionsAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'Requested change: Be more polite') && str_contains($prompt->prompt, 'Answer support questions.'));
     expect($agent->refresh()->instructions)->toBe('Answer support questions.');
 });
+
+it('pages through agents that share one timestamp without skipping any', function (): void {
+    $ids = collect(range(1, 51))->map(fn (): string => makeAgent($this)->id);
+    Agent::query()->update(['updated_at' => now()]);
+
+    $first = $this->getJson($this->base)->assertOk();
+    $second = $this->getJson($this->base.'?cursor='.$first->json('meta.next_cursor'))->assertOk();
+    $seen = [...array_column($first->json('data'), 'id'), ...array_column($second->json('data'), 'id')];
+
+    expect($seen)->toHaveCount(51)->and(collect($seen)->unique()->sort()->values()->all())->toBe($ids->sort()->values()->all());
+});

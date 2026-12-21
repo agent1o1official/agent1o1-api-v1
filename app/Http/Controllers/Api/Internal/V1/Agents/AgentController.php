@@ -41,6 +41,7 @@ final class AgentController extends Controller
             ->when($request->filled('tag_id'), fn (Builder $query): Builder => $query->whereHas('tags', fn (Builder $tags): Builder => $tags->whereKey($request->string('tag_id')->toString())))
             ->with(['currentVersion', 'tags'])
             ->latest('updated_at')
+            ->latest('id')
             ->cursorPaginate(self::PER_PAGE);
 
         return ApiResponse::cursorPaginated(AgentResource::collection($agents));

@@ -42,6 +42,7 @@ final class PageController extends Controller
             ->when($request->filled('workflow_id'), fn (Builder $query): Builder => $query->where('workflow_id', $request->string('workflow_id')->toString()))
             ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
             ->latest('updated_at')
+            ->latest('id')
             ->cursorPaginate(self::PER_PAGE);
 
         return ApiResponse::cursorPaginated(PageResource::collection($pages));

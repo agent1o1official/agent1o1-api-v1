@@ -164,3 +164,14 @@ it('counts a member starting a live page in the app', function (): void {
 
     expect(PageEvent::query()->where('page_id', $page->id)->where('type', PageEvent::START)->count())->toBe(1);
 });
+
+it('pages through pages that share one timestamp without skipping any', function (): void {
+    $ids = collect(range(1, 51))->map(fn (): string => makePage($this)->id);
+    Page::query()->update(['updated_at' => now()]);
+
+    $first = $this->getJson("{$this->api}/pages")->assertOk();
+    $second = $this->getJson("{$this->api}/pages?cursor=".$first->json('meta.next_cursor'))->assertOk();
+    $seen = [...array_column($first->json('data'), 'id'), ...array_column($second->json('data'), 'id')];
+
+    expect($seen)->toHaveCount(51)->and(collect($seen)->unique()->sort()->values()->all())->toBe($ids->sort()->values()->all());
+});
