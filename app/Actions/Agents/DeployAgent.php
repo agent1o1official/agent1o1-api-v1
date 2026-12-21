@@ -6,6 +6,7 @@ namespace App\Actions\Agents;
 
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Agents\DeploymentRefused;
+use App\Jobs\Channels\RefreshAccountProfileJob;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Auth\User;
@@ -55,7 +56,7 @@ final readonly class DeployAgent
             $this->checkPlaces($account, $places, $others);
         }
 
-        return DB::transaction(function () use ($agent, $account, $user, $settings, $places): AgentDeployment {
+        $deployment = DB::transaction(function () use ($agent, $account, $user, $settings, $places): AgentDeployment {
             $deployment = AgentDeployment::query()->create([...$settings, 'workspace_id' => $agent->workspace_id, 'agent_id' => $agent->id, 'channel_account_id' => $account->id, 'places' => $places === [] ? null : $places, 'created_by' => $user?->id]);
 
             if ($places === []) {
@@ -64,6 +65,12 @@ final readonly class DeployAgent
 
             return $deployment;
         });
+
+        if ($places === []) {
+            dispatch(new RefreshAccountProfileJob($account->id));
+        }
+
+        return $deployment;
     }
 
     /**
@@ -106,5 +113,9 @@ final readonly class DeployAgent
             ChannelAccount::query()->whereKey($deployment->channel_account_id)->where('destination', AgentChannelDestination::KEY)->update(['destination' => null, 'destination_id' => null]);
             $deployment->delete();
         });
+
+        if ($deployment->isDefault()) {
+            dispatch(new RefreshAccountProfileJob($deployment->channel_account_id));
+        }
     }
 }

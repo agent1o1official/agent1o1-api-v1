@@ -220,7 +220,7 @@ final readonly class BuilderAssistant
     /** List the node types for a prompt. */
     private function catalog(): string
     {
-        return "Node types you can use:\n".implode("\n", array_map(fn (NodeDescriptor $node): string => "- {$node->type} ({$node->category}): {$node->name}; {$node->description}", $this->nodes->descriptors()));
+        return "Node types you can use:\n".implode("\n", array_map(fn (NodeDescriptor $node): string => "- {$node->type} ({$node->category}): {$node->name}; {$node->description}", array_filter($this->nodes->descriptors(), fn (NodeDescriptor $node): bool => $node->listed)));
     }
 
     /** List the known output fields of the draft's steps, or null when none is known. */

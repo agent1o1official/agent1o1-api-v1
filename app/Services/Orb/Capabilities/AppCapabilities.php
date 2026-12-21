@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Orb\Capabilities;
 
+use App\Data\Orb\OrbApp;
 use App\Data\Runtime\NodeBinding;
 use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Registry\NodeRegistry;
@@ -55,6 +57,24 @@ final readonly class AppCapabilities
     public function appNames(Session $session): array
     {
         return array_values($this->accounts($session->workspace_id, $session->user_id)->map(fn (ConnectorCredential $account): string => $account->connector->name)->sort()->all());
+    }
+
+    /**
+     * Get every active app, each with the account Orb would use in it for the member.
+     *
+     * @return list<OrbApp>
+     */
+    public function apps(string $workspaceId, string $userId): array
+    {
+        $accounts = $this->accounts($workspaceId, $userId);
+
+        return array_values(Connector::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Connector $connector): OrbApp => new OrbApp($connector, $accounts->get($connector->key)))
+            ->all());
     }
 
     /**

@@ -56,7 +56,7 @@ final readonly class OrbToolbox
     public function tools(Turn $turn): array
     {
         $session = $turn->session;
-        $task = Task::query()->where('thread_id', $session->host_id)->first();
+        $task = $session->host_id === null ? null : Task::query()->where('workspace_id', $session->workspace_id)->where('thread_id', $session->host_id)->first();
         if (Thread::query()->whereKey($session->host_id)->where('kind', ThreadKind::Private)->exists()) {
             return [new SearchKnowledgeTool($session), new ReadKnowledgeTool($session), new UseSkillTool($session)];
         }

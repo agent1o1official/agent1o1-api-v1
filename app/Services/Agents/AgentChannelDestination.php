@@ -7,8 +7,10 @@ namespace App\Services\Agents;
 use App\Actions\Agents\ReceiveCustomerMessage;
 use App\Actions\Runtime\StopSessions;
 use App\Contracts\Channels\ChannelDestination;
+use App\Contracts\Channels\DescribesAccount;
 use App\Contracts\Channels\StopsReplies;
 use App\Contracts\Channels\SuggestsNames;
+use App\Data\Channels\AccountProfile;
 use App\Data\Channels\InboundMessage;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
@@ -19,7 +21,7 @@ use App\Models\Channels\ChannelMessage;
 use App\Services\Integrations\Nodes\Cast;
 
 /** Deployed agents as where a channel account's messages go: the account names its deployment. */
-final readonly class AgentChannelDestination implements ChannelDestination, StopsReplies, SuggestsNames
+final readonly class AgentChannelDestination implements ChannelDestination, DescribesAccount, StopsReplies, SuggestsNames
 {
     public const string KEY = 'agent';
 
@@ -29,6 +31,14 @@ final readonly class AgentChannelDestination implements ChannelDestination, Stop
     public function key(): string
     {
         return self::KEY;
+    }
+
+    /** Present the account as its default agent, by the agent's name and description. */
+    public function profile(ChannelAccount $account): ?AccountProfile
+    {
+        $agent = $account->destination_id === null ? null : AgentDeployment::query()->with('agent')->find($account->destination_id)?->agent;
+
+        return $agent instanceof Agent ? new AccountProfile($agent->name, $agent->description) : null;
     }
 
     /** Stop the agent's reply in this conversation. */

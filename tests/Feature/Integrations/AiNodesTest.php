@@ -9,6 +9,7 @@ use App\Models\Ai\WorkspaceModelSettings;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Usage\CreditMeter;
+use App\Services\Integrations\Nodes\AiAutomation\AiNode;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -80,4 +81,152 @@ it('speaks text on the platform audio provider and logs it as audio', function (
     expect($output['file']['mime_type'])->toBe('audio/mpeg')
         ->and($output['usage']['provider'])->toBe('openai')
         ->and(AiCallEvent::query()->sole()->kind->value)->toBe('audio');
+});
+
+/** Determine whether a request to Anthropic carried the text in its prompt or instructions. */
+function claudeWasAsked(string ...$texts): void
+{
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'api.anthropic.com') && array_all($texts, fn (string $text): bool => str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $text)));
+}
+
+it('runs the provider and model an older step names when it has no catalogue model', function (): void {
+    claudeSays('ok');
+
+    $output = resolve(NodeRegistry::class)->resolve('ask_ai')->execute($this->context, ['prompt' => 'Say hi', 'provider' => 'anthropic', 'model' => 'claude-legacy']);
+
+    expect($output['text'])->toBe('ok');
+    Http::assertSent(fn (Request $request): bool => $request['model'] === 'claude-legacy');
+});
+
+it('runs the catalogue model a step names through its route', function (): void {
+    claudeSays('ok');
+
+    resolve(NodeRegistry::class)->resolve('ask_ai')->execute($this->context, ['prompt' => 'Say hi', 'model_catalog_slug' => 'claude']);
+
+    Http::assertSent(fn (Request $request): bool => $request['model'] === 'claude-x');
+});
+
+it('describes every ai step in ai automation with its usage as output', function (): void {
+    foreach (['ask_ai', 'ai_classify', 'ai_extract', 'ai_summarize', 'ai_translate', 'ai_sentiment', 'ai_rewrite', 'ai_score'] as $type) {
+        $node = resolve(NodeRegistry::class)->descriptor($type);
+
+        expect(resolve(NodeRegistry::class)->resolve($type))->toBeInstanceOf(AiNode::class)
+            ->and($node?->category)->toBe('ai-automation')
+            ->and($node->outputSchema['properties'] ?? [])->toHaveKey('usage');
+    }
+});
+
+it('reads a json reply even when the model wraps it in a code fence or preamble', function (): void {
+    expect(AiNode::decodeJson("```json\n{\"a\": 1}\n```"))->toBe(['a' => 1])
+        ->and(AiNode::decodeJson('Sure! Here you go: {"a": {"b": 2}} Hope that helps.'))->toBe(['a' => ['b' => 2]])
+        ->and(AiNode::decodeJson('[1, 2]'))->toBeNull()
+        ->and(AiNode::decodeJson('not json'))->toBeNull();
+});
+
+it('fails ask ai in json mode when the reply is not json', function (): void {
+    claudeSays('Sorry, I cannot.');
+
+    expect(fn (): array => resolve(NodeRegistry::class)->resolve('ask_ai')->execute($this->context, ['prompt' => 'Hi', 'response_format' => 'json', 'model_catalog_slug' => 'claude']))->toThrow(RuntimeException::class);
+});
+
+it('classifies into one of the categories it was given, and needs at least two', function (): void {
+    claudeSays('{"label": "Billing", "confidence": 0.93, "reason": "Mentions a double charge."}');
+    $classify = resolve(NodeRegistry::class)->resolve('ai_classify');
+
+    expect($classify->execute($this->context, ['text' => 'I was charged twice this month', 'categories' => ['billing', 'bug', 'how-to'], 'model_catalog_slug' => 'claude']))
+        ->toMatchArray(['label' => 'billing', 'result' => 'billing', 'confidence' => 0.93])
+        ->and(fn (): array => $classify->execute($this->context, ['text' => 'hello', 'categories' => ['only'], 'model_catalog_slug' => 'claude']))->toThrow(RuntimeException::class, 'at least two categories');
+    claudeWasAsked('billing, bug, how-to', 'charged twice');
+});
+
+it('allows other only when asked', function (): void {
+    claudeSays('{"label": "other", "confidence": 0.4}');
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_classify')->execute($this->context, ['text' => 'hello', 'categories' => ['a', 'b'], 'allow_other' => true, 'model_catalog_slug' => 'claude'])['label'])->toBe('other');
+});
+
+it('extracts each field on its own and names the ones the text lacks', function (): void {
+    claudeSays('{"name": "Ada", "company": "Initech", "phone": ""}');
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_extract')->execute($this->context, [
+        'text' => 'Hi, I am Ada from Initech. Please send the quote.',
+        'fields' => ['name' => 'the sender', 'company' => 'their company', 'phone' => 'their phone number'],
+        'model_catalog_slug' => 'claude',
+    ]))->toMatchArray([
+        'name' => 'Ada',
+        'company' => 'Initech',
+        'phone' => null,
+        'data' => ['name' => 'Ada', 'company' => 'Initech', 'phone' => null],
+        'missing' => ['phone'],
+    ]);
+});
+
+it('refuses extract field names that clash with its own output or are not safe keys', function (array $fields, string $message): void {
+    expect(fn (): array => resolve(NodeRegistry::class)->resolve('ai_extract')->execute($this->context, ['text' => 'x', 'fields' => $fields, 'model_catalog_slug' => 'claude']))->toThrow(RuntimeException::class, $message);
+
+    Http::assertNothingSent();
+})->with([
+    'clashes' => [['usage' => 'the usage'], 'own output'],
+    'unsafe' => [['bad name' => 'x'], 'letters, numbers and underscores'],
+    'none' => [[], 'at least one field'],
+]);
+
+it('summarizes in the chosen style and length', function (): void {
+    claudeSays("  The summary.  \n");
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_summarize')->execute($this->context, ['text' => 'A long report.', 'style' => 'executive', 'length' => 'short', 'focus' => 'risks', 'model_catalog_slug' => 'claude'])['summary'])->toBe('The summary.');
+    claudeWasAsked('executive summary', '2 to 3 sentences', 'risks');
+});
+
+it('translates and reports the language', function (): void {
+    claudeSays('Hola {{name}}');
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_translate')->execute($this->context, ['text' => 'Hello {{name}}', 'target_language' => 'Spanish', 'tone' => 'formal', 'model_catalog_slug' => 'claude']))
+        ->toMatchArray(['translation' => 'Hola {{name}}', 'target_language' => 'Spanish']);
+    claudeWasAsked('into Spanish', 'formal');
+});
+
+it('reads sentiment, clamps the score and falls back to neutral for an unknown value', function (): void {
+    claudeSays('{"sentiment": "Positive", "score": 4, "emotions": ["Delight", "joy", "pride", "extra"], "reason": "Enthusiastic."}', '{"sentiment": "ecstatic", "score": -9}');
+    $sentiment = resolve(NodeRegistry::class)->resolve('ai_sentiment');
+
+    expect($sentiment->execute($this->context, ['text' => 'Love it', 'model_catalog_slug' => 'claude']))->toMatchArray(['sentiment' => 'positive', 'result' => 'positive', 'score' => 1.0, 'emotions' => ['delight', 'joy', 'pride']])
+        ->and($sentiment->execute($this->context, ['text' => 'meh', 'model_catalog_slug' => 'claude']))->toMatchArray(['sentiment' => 'neutral', 'score' => -1.0]);
+});
+
+it('rewrites with the chosen goal', function (): void {
+    claudeSays('Your order is delayed, and we apologise.');
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_rewrite')->execute($this->context, ['text' => 'ur order is late sorry', 'goal' => 'formal', 'audience' => 'enterprise buyers', 'model_catalog_slug' => 'claude'])['text'])
+        ->toBe('Your order is delayed, and we apologise.');
+    claudeWasAsked('formal tone', 'enterprise buyers');
+});
+
+it('turns a score into a verdict by fixed thresholds, not by what the model says', function (int $score, string $verdict): void {
+    claudeSays((string) json_encode(['score' => $score, 'strengths' => ['Senior'], 'gaps' => ['No budget']]));
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_score')->execute($this->context, ['text' => 'A lead', 'criteria' => 'Is a decision maker', 'model_catalog_slug' => 'claude']))
+        ->toMatchArray(['score' => min($score, 10), 'max_score' => 10, 'verdict' => $verdict, 'result' => $verdict, 'strengths' => ['Senior'], 'gaps' => ['No budget']]);
+})->with([
+    'strong' => [8, 'strong'],
+    'edge of strong' => [7, 'strong'],
+    'moderate' => [5, 'moderate'],
+    'edge of weak' => [4, 'moderate'],
+    'weak' => [3, 'weak'],
+    'above the scale is capped' => [14, 'strong'],
+]);
+
+it('scores on the scale and thresholds the member sets', function (): void {
+    claudeSays('{"score": 80}');
+
+    expect(resolve(NodeRegistry::class)->resolve('ai_score')->execute($this->context, ['text' => 'A lead', 'criteria' => 'x', 'max_score' => 100, 'strong_from' => 90, 'weak_below' => 50, 'model_catalog_slug' => 'claude']))
+        ->toMatchArray(['score' => 80, 'percent' => 80, 'verdict' => 'moderate']);
+});
+
+it('refuses empty or oversized text instead of calling the model', function (): void {
+    expect(fn (): array => resolve(NodeRegistry::class)->resolve('ai_summarize')->execute($this->context, ['text' => "   \n"]))->toThrow(InvalidArgumentException::class, 'is empty')
+        ->and(fn (): array => resolve(NodeRegistry::class)->resolve('ai_summarize')->execute($this->context, ['text' => str_repeat('a', 100001)]))->toThrow(InvalidArgumentException::class, 'too long')
+        ->and(fn (): array => resolve(NodeRegistry::class)->resolve('ask_ai')->execute($this->context, ['prompt' => ' ']))->toThrow(InvalidArgumentException::class, 'is empty');
+
+    Http::assertNothingSent();
 });

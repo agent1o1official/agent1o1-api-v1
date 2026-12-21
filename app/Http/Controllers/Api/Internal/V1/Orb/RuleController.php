@@ -49,6 +49,7 @@ final class RuleController extends Controller
             $request->filled('destination') ? $request->string('destination')->toString() : null,
             $recipients,
             $request->enum('effect', RuleEffect::class) ?? RuleEffect::Allow,
+            $request->toolEffect(),
         );
 
         return ApiResponse::created(['rule' => RuleResource::make($rule)], 'Rule saved.');

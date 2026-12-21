@@ -25,6 +25,7 @@ use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Notifications\Billing\PlanEnding;
 use App\Notifications\Billing\ReferralJoined;
 use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
@@ -296,6 +297,30 @@ it('adds plan time, stacks it, and gives credits instead to someone already on a
 
     expect(PlanGrant::query()->count())->toBe(1)
         ->and(CreditGrant::query()->where('source', CreditGrantSource::Referral)->sole()->amount)->toBe(75);
+});
+
+it('reminds once before earned plan time ends, and again after more time extends it', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 2]);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+    $this->artisan('billing:remind-ending')->assertSuccessful();
+    $this->artisan('billing:remind-ending')->assertSuccessful();
+
+    Notification::assertSentToTimes($this->referrer, PlanEnding::class, 1);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+
+    expect(PlanGrant::query()->sole()->end_reminded_at)->toBeNull();
+
+    $this->travel(2)->days();
+    $this->artisan('billing:remind-ending')->assertSuccessful();
+    $this->artisan('billing:remind-ending')->assertSuccessful();
+
+    Notification::assertSentToTimes($this->referrer, PlanEnding::class, 2);
 });
 
 it('follows a rule\'s own dates, hold, plan conditions and share of the plan price', function (): void {

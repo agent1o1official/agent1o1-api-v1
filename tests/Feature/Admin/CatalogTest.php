@@ -5,11 +5,13 @@ declare(strict_types=1);
 use App\Enums\Admin\SuperAdminRole;
 use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Integrations\Connector;
+use App\Models\Integrations\CustomNode;
 use App\Models\Integrations\NodeCategory;
 use App\Models\Templates\Template;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Registry\NodeCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
 
@@ -64,7 +66,7 @@ it('files apps under functions and vendors, moves them, flags a node and undoes 
     expect($gmail->refresh()->sort_order)->toBeGreaterThan($other->refresh()->sort_order);
 
     $this->patchJson(CATALOG_API."/app-categories/{$gmail->id}/nodes/gmail_add_label", ['status' => 'hidden', 'note' => 'Broken upstream', 'reason' => 'Labels API is failing'], $this->headers)->assertOk();
-    expect(resolve(NodeCatalog::class)->entries('gmail')->pluck('type'))->not->toContain('gmail_add_label');
+    expect(resolve(NodeCatalog::class)->entries('gmail')->firstWhere('type', 'gmail_add_label'))->toMatchArray(['listed' => false, 'flag' => 'hidden']);
 
     $show = $this->getJson(CATALOG_API."/app-categories/{$gmail->id}", $this->headers)->assertOk()->assertJsonPath('data.vendor', 'google');
     $bulk = collect($show->json('data.history'))->firstWhere('action', 'catalog.app.bulk_updated');
@@ -95,4 +97,20 @@ it('hides a platform template from workspaces and shows it again, and lists work
     $this->postJson(CATALOG_API."/templates/{$platform->id}/publish", ['reason' => 'Fixed it up'], $this->headers)->assertOk();
     expect($platform->refresh()->hidden_at)->toBeNull()
         ->and(Template::query()->whereNull('workspace_id')->count())->toBe(1);
+});
+
+it('lists workspaces\' custom nodes by state and switches one off for its workspace, audited', function (): void {
+    $workspace = Workspace::factory()->create();
+    $category = NodeCategory::query()->create(['slug' => 'custom-x', 'name' => 'Custom']);
+    $node = CustomNode::query()->create(['workspace_id' => $workspace->id, 'category_id' => $category->id, 'type' => 'custom_lookup', 'name' => 'Lookup', 'config_schema' => []]);
+    CustomNode::query()->create(['workspace_id' => $workspace->id, 'category_id' => $category->id, 'type' => 'custom_old', 'name' => 'Old', 'config_schema' => [], 'is_active' => false]);
+
+    $this->getJson(CATALOG_API.'/custom-nodes?active=1', $this->headers)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $node->id);
+
+    $this->patchJson(CATALOG_API."/custom-nodes/{$node->id}", ['is_active' => false, 'reason' => 'Calls a blocked host'], $this->headers)->assertOk()->assertJsonPath('data.is_active', false);
+    expect(SuperAdminAuditLog::query()->where('action', 'catalog.custom_node.updated')->count())->toBe(1);
+    $this->getJson(CATALOG_API.'/custom-nodes?active=0', $this->headers)->assertOk()->assertJsonPath('data.total', 2);
+
+    Passport::actingAs($workspace->owner);
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/nodes/custom")->assertOk()->assertJsonCount(0, 'data.nodes');
 });

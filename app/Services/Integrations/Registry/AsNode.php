@@ -10,7 +10,9 @@ use ReflectionClass;
 /**
  * Mark a class as a node, with the type saved in workflows and the category it is listed under.
  *
- * A type never changes once released: saved workflows refer to it.
+ * A type never changes once released: saved workflows refer to it. A retired
+ * one is marked not listed, so it is no longer offered but saved workflows
+ * that hold it still render.
  */
 #[Attribute(Attribute::TARGET_CLASS)]
 final readonly class AsNode
@@ -19,6 +21,7 @@ final readonly class AsNode
         public string $type,
         public string $category,
         public ?string $icon = null,
+        public bool $listed = true,
     ) {}
 
     /**
