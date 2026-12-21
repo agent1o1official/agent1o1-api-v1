@@ -8,12 +8,15 @@ use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Billing\CreditGrant;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
 
@@ -106,4 +109,27 @@ it('shrinks the allowance back once a fixed-term plan grant runs out', function 
 
     expect($grant->refresh()->status)->toBe(PlanGrantStatus::Expired)
         ->and(resolve(UsagePeriods::class)->current($workspace->refresh())->credits_limit)->not->toBe($pro->credits_monthly);
+});
+
+it('keeps the spendable allowance when the plan is resized twice in one period', function (): void {
+    $workspace = Workspace::factory()->create();
+    $pro = Plan::query()->where('slug', 'pro')->firstOrFail();
+    $periods = resolve(UsagePeriods::class);
+    $wallet = resolve(CreditWallet::class);
+
+    $pro->update(['credits_monthly' => 100]);
+    resolve(ActivatePlanGrant::class)->handle(PlanGrant::query()->create(['workspace_id' => $workspace->id, 'plan_id' => $pro->id, 'source' => PlanGrantSource::Manual, 'status' => PlanGrantStatus::Pending, 'price_cents' => 0, 'currency' => 'USD']));
+    $period = $periods->current($workspace);
+
+    DB::transaction(fn () => $wallet->spend(Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail(), 20));
+
+    foreach ([200, 300] as $credits) {
+        $pro->update(['credits_monthly' => $credits]);
+        $periods->sync(Workspace::query()->findOrFail($workspace->id));
+    }
+
+    $active = CreditGrant::query()->where('usage_period_id', $period->id)->whereNull('revoked_at');
+
+    expect($active->count())->toBe(1)
+        ->and((int) $active->sum('remaining'))->toBe(280);
 });

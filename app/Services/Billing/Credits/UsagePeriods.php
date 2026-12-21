@@ -150,7 +150,7 @@ final readonly class UsagePeriods
         }
 
         $spent = $current === null ? 0 : $current->amount - $current->remaining;
-        $version = $this->allowanceGrants($period)->count() + 1;
+        $version = $this->allowanceHistory($period)->count() + 1;
 
         if ($current !== null) {
             $this->wallet->revoke($current, "Allowance changed to {$credits}");
@@ -186,10 +186,19 @@ final readonly class UsagePeriods
      */
     private function allowanceGrants(UsagePeriod $period): Builder
     {
+        return $this->allowanceHistory($period)->whereNull('revoked_at');
+    }
+
+    /**
+     * Query every allowance grant the period ever had, revoked ones included.
+     *
+     * @return Builder<CreditGrant>
+     */
+    private function allowanceHistory(UsagePeriod $period): Builder
+    {
         return CreditGrant::query()
             ->where('usage_period_id', $period->id)
-            ->whereIn('source', [CreditGrantSource::Plan, CreditGrantSource::Free, CreditGrantSource::Trial])
-            ->whereNull('revoked_at');
+            ->whereIn('source', [CreditGrantSource::Plan, CreditGrantSource::Free, CreditGrantSource::Trial]);
     }
 
     /**
