@@ -34,7 +34,7 @@ final readonly class StartWorkflowRun
      * @throws InsufficientCredits
      * @throws TooManyRunningWorkflows
      */
-    public function handle(Workflow $workflow, array $input = [], ?User $triggeredBy = null, string $triggerType = 'manual', ?NodeRun $parentNode = null, ?int $loopIndex = null, ?string $entryNodeKey = null, array $breakpoints = [], ?string $versionId = null): Run
+    public function handle(Workflow $workflow, array $input = [], ?User $triggeredBy = null, string $triggerType = 'manual', ?NodeRun $parentNode = null, ?int $loopIndex = null, ?string $entryNodeKey = null, array $breakpoints = [], ?string $versionId = null, ?string $triggerEventId = null): Run
     {
         if (! $workflow->isPublished()) {
             throw new WorkflowNotPublished;
@@ -60,6 +60,7 @@ final readonly class StartWorkflowRun
             'parent_run_id' => $parentNode?->run_id,
             'parent_node_id' => $parentNode?->id,
             'loop_index' => $loopIndex,
+            'trigger_event_id' => $triggerEventId,
         ])->markRunning();
 
         $run = $parentNode instanceof NodeRun ? $create() : $this->slots->claim($workflow->workspace, $create);

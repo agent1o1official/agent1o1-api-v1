@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Triggers;
 
 use App\Enums\Triggers\TriggerEventStatus;
+use App\Models\Runs\Run;
 use App\Models\Triggers\TriggerEvent;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Triggers\TriggerBreaker;
@@ -127,7 +128,7 @@ final class FireTriggerEventJob implements ShouldQueue
         $this->event->increment('attempts');
 
         try {
-            $this->event->markFired($targets->start($trigger, $this->event->payload ?? []));
+            $this->event->markFired(Run::query()->where('trigger_event_id', $this->event->id)->value('id') ?? $targets->start($trigger, $this->event->payload ?? [], $this->event->id));
             $breaker->recordSuccess($trigger);
         } catch (Throwable $e) {
             if ($this->event->refresh()->status !== TriggerEventStatus::Fired) {

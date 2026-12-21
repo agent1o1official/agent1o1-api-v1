@@ -77,7 +77,7 @@ final readonly class OrbTaskTriggerTarget implements ForgivesMissedRuns, Private
      *
      * @throws TriggerTargetMissing
      */
-    public function start(Trigger $trigger, array $payload): string
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string
     {
         $task = $this->task($trigger) ?? throw new TriggerTargetMissing($trigger->id);
         $slot = Cast::string($payload['scheduled_at'] ?? '');

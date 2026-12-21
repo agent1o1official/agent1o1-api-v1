@@ -48,7 +48,7 @@ final class FakeTriggerTarget implements TriggerTarget
         return Run::query()->where('runnable_id', $trigger->target_id)->whereIn('status', [RunStatus::Pending, RunStatus::Running])->count();
     }
 
-    public function start(Trigger $trigger, array $payload): string
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string
     {
         return Run::query()->create(['workspace_id' => $trigger->workspace_id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => $trigger->target_id, 'status' => RunStatus::Completed, 'input' => $payload, 'output' => ['echo' => $payload['name'] ?? null], 'finished_at' => now()])->id;
     }

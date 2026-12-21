@@ -39,7 +39,7 @@ use Override;
  * @property-read Workspace $workspace
  * @property-read ?Run $parentRun
  */
-#[Fillable(['workspace_id', 'runnable_type', 'runnable_id', 'workflow_id', 'workflow_version_id', 'parent_run_id', 'parent_node_id', 'loop_index', 'environment_id', 'status', 'trigger_type', 'input', 'output', 'error', 'triggered_by', 'started_at', 'finished_at', 'retried_from_run_id', 'agent_context', 'entry_node_key', 'breakpoints', 'step_through'])]
+#[Fillable(['workspace_id', 'runnable_type', 'runnable_id', 'workflow_id', 'workflow_version_id', 'parent_run_id', 'parent_node_id', 'loop_index', 'environment_id', 'status', 'trigger_type', 'input', 'output', 'error', 'triggered_by', 'started_at', 'finished_at', 'retried_from_run_id', 'trigger_event_id', 'agent_context', 'entry_node_key', 'breakpoints', 'step_through'])]
 class Run extends Model
 {
     use HasUuids;

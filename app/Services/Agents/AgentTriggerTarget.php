@@ -87,7 +87,7 @@ final readonly class AgentTriggerTarget implements ChecksTargetConfig, TriggerTa
      *
      * @throws TriggerTargetMissing
      */
-    public function start(Trigger $trigger, array $payload): string
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string
     {
         $agent = $this->agent($trigger) ?? throw new TriggerTargetMissing($trigger->id);
         $followUp = AgentFollowUps::of($trigger);

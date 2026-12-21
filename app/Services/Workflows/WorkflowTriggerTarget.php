@@ -61,11 +61,11 @@ final readonly class WorkflowTriggerTarget implements TriggerTarget
      *
      * @throws TriggerTargetMissing
      */
-    public function start(Trigger $trigger, array $payload): string
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string
     {
         $workflow = $this->workflow($trigger) ?? throw new TriggerTargetMissing($trigger->id);
 
-        return $this->start->handle($workflow, $payload, $trigger->actingUser(), $trigger->type->value, entryNodeKey: $trigger->trigger_node_key)->id;
+        return $this->start->handle($workflow, $payload, $trigger->actingUser(), $trigger->type->value, entryNodeKey: $trigger->trigger_node_key, triggerEventId: $eventId)->id;
     }
 
     /**

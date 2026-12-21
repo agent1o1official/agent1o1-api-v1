@@ -36,9 +36,11 @@ interface TriggerTarget
     /**
      * Start the target with an event's payload and get the new run's id.
      *
+     * The event's id lets a target remember which run an event started, so firing it again after an interruption finds that run.
+     *
      * @param  array<string, mixed>  $payload
      */
-    public function start(Trigger $trigger, array $payload): string;
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string;
 
     /**
      * Get the validation rules for the config keys only this kind of target has.

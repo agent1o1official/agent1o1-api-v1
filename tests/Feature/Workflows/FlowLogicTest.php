@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Actions\Workflows\StartWorkflowRun;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Triggers\TriggerEventStatus;
+use App\Enums\Triggers\TriggerType;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Approvals\Approval;
@@ -14,6 +17,8 @@ use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
+use App\Models\Triggers\Trigger;
+use App\Models\Triggers\TriggerEvent;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Workflows\Engine\RunGraph;
@@ -290,4 +295,24 @@ it('runs every item of a loop on the child version its parent was published with
     expect($items->pluck('workflow_version_id')->unique()->all())->toBe([$original])
         ->and(json_encode($retry->refresh()->output['shout']['results']))->toContain('ONE A')
         ->and(Run::query()->where('parent_run_id', startFlow($this, $parent->refresh(), ['list' => ['a']])->id)->value('workflow_version_id'))->toBe($child->current_version_id);
+});
+
+it('starts a Playbook once for a trigger event, however often recovery picks the event up', function (): void {
+    $workflow = flow($this->workspace, [say('a', 'x')]);
+    $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Webhook, 'config' => [], 'created_by' => $this->workspace->owner_id, 'is_active' => true]);
+    $event = TriggerEvent::query()->create(['trigger_id' => $trigger->id, 'source' => TriggerType::Webhook, 'status' => TriggerEventStatus::Running, 'payload' => []]);
+    $queue = Queue::getFacadeRoot();
+    Queue::fake();
+    $started = resolve(StartWorkflowRun::class)->handle($workflow, [], null, 'webhook', triggerEventId: $event->id);
+
+    $this->travel(20)->minutes();
+    Queue::swap($queue);
+    foreach ([1, 2] as $attempt) {
+        TriggerEvent::query()->whereKey($event->id)->update(['status' => TriggerEventStatus::Running, 'updated_at' => now()->subMinutes(20)]);
+        $this->artisan('triggers:retry-stuck')->assertSuccessful();
+    }
+
+    expect(Run::query()->where('workflow_id', $workflow->id)->where('trigger_type', 'webhook')->count())->toBe(1)
+        ->and($event->refresh()->status)->toBe(TriggerEventStatus::Fired)
+        ->and($event->run_id)->toBe($started->id);
 });

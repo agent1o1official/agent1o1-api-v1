@@ -70,10 +70,10 @@ final class TriggerTargets
      *
      * @throws TriggerTargetMissing
      */
-    public function start(Trigger $trigger, array $payload): string
+    public function start(Trigger $trigger, array $payload, ?string $eventId = null): string
     {
         $target = $this->find($trigger->target_type) ?? throw new TriggerTargetMissing($trigger->id);
 
-        return $target->start($trigger, $payload);
+        return $target->start($trigger, $payload, $eventId);
     }
 }
