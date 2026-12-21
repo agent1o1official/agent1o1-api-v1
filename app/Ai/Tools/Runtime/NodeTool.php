@@ -151,7 +151,7 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     private function type(array $property, JsonSchema $schema): Type
     {
         $type = match ($property['type'] ?? null) {
-            'object' => $schema->object(array_map(fn (mixed $nested): Type => $this->type(Cast::array($nested), $schema), Cast::array($property['properties'] ?? []))),
+            'object' => $schema->object($this->objectTypes($property, $schema)),
             'array' => $schema->array()->items(isset($property['items']) ? $this->type(Cast::array($property['items']), $schema) : $schema->string()),
             'integer' => $schema->integer(),
             'number' => $schema->number(),
@@ -166,6 +166,26 @@ final readonly class NodeTool implements ActsWithEffect, Tool
         $description = implode(': ', array_filter([Cast::string($property['title'] ?? null), Cast::string($property['description'] ?? null)]));
 
         return $description === '' ? $type : $type->description($description);
+    }
+
+    /**
+     * Turn an object field's properties into tool parameter types, keeping which of them it requires.
+     *
+     * @param  array<string, mixed>  $property
+     *
+     * @return array<string, Type>
+     */
+    private function objectTypes(array $property, JsonSchema $schema): array
+    {
+        $required = Cast::strings($property['required'] ?? []);
+        $types = [];
+
+        foreach (Cast::array($property['properties'] ?? []) as $key => $nested) {
+            $type = $this->type(Cast::array($nested), $schema);
+            $types[(string) $key] = in_array((string) $key, $required, true) ? $type->required() : $type;
+        }
+
+        return $types;
     }
 
     /**
