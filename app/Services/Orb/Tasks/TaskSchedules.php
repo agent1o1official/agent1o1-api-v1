@@ -49,7 +49,7 @@ final readonly class TaskSchedules
             return;
         }
 
-        $this->triggerFor($task, TriggerType::Schedule)->fill(['config' => [...$config, 'if_already_running' => 'skip'], 'is_active' => $task->isActive()])->save();
+        $this->triggerFor($task, TriggerType::Schedule)->forceFill(['config' => [...$config, 'if_already_running' => 'skip'], ...$this->state($task)])->save();
     }
 
     /**
@@ -81,7 +81,7 @@ final readonly class TaskSchedules
             'config' => $type === TriggerType::Webhook ? [] : array_filter(['node_type' => $event['node_type'] ?? null, 'node_config' => $event['node_config'] ?? [], 'poll_interval_minutes' => $event['poll_interval_minutes'] ?? null], fn (mixed $value): bool => $value !== null),
             'credential_id' => $type === TriggerType::Polling ? $event['credential_id'] ?? null : null,
             'token' => $type->usesToken() ? $trigger->token ?? Trigger::generateToken() : null,
-            'is_active' => $task->isActive(),
+            ...$this->state($task),
         ])->save();
     }
 
@@ -143,10 +143,46 @@ final readonly class TaskSchedules
         $task->setRelation('trigger', null);
     }
 
-    /** Switch the schedule or event on while the task is active and off otherwise. */
-    public function sync(Task $task): void
+    /**
+     * Follow a change of the task's list: off with the task, on again with it.
+     *
+     * A trigger the failure breaker switched off stays off through ordinary edits, such as a new title;
+     * it comes back only when the member puts the task back on the Active list or sets its schedule or event again.
+     *
+     * @throws PlanLimitExceeded
+     */
+    public function sync(Task $task, bool $reactivated = false): void
     {
-        $task->trigger?->update(['is_active' => $task->isActive()]);
+        $trigger = $task->trigger;
+
+        if (! $trigger instanceof Trigger) {
+            return;
+        }
+
+        if (! $task->isActive()) {
+            $trigger->update(['is_active' => false]);
+
+            return;
+        }
+
+        if ($trigger->is_active || ($trigger->disabled_reason !== null && ! $reactivated)) {
+            return;
+        }
+
+        $this->limits->assertCanCreate($task->workspace, PlanLimit::ActiveTriggers);
+        $trigger->forceFill($this->state($task))->save();
+    }
+
+    /**
+     * Get what a trigger's switch and failure record should be for a task: on with its list, with the breaker's record cleared when it comes on.
+     *
+     * @return array<string, mixed>
+     */
+    private function state(Task $task): array
+    {
+        return $task->isActive()
+            ? ['is_active' => true, 'consecutive_failure_count' => 0, 'consecutive_skip_count' => 0, 'disabled_reason' => null]
+            : ['is_active' => false];
     }
 
     /**

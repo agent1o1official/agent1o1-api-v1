@@ -9,6 +9,7 @@ use App\Enums\Orb\MessageKind;
 use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Triggers\TriggerDisabledReason;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Orb\BrandChanged;
@@ -309,4 +310,18 @@ it('keeps a brief reading from its last good run after a run that failed', funct
     runDueTask($task->refresh());
 
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'changed since '.$monday?->utc()->toDateTimeString()));
+});
+
+it('keeps a trigger the breaker switched off disabled through ordinary edits, until the task is put back on the list', function (): void {
+    $task = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", ['preset' => 'brief'])->assertCreated()->json('data.task.id'));
+    $trigger = $task->trigger()->firstOrFail();
+    $trigger->forceFill(['is_active' => false, 'disabled_reason' => TriggerDisabledReason::Failures, 'consecutive_failure_count' => 5])->save();
+
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['title' => 'Renamed', 'quiet' => true])->assertOk();
+    expect($trigger->refresh()->is_active)->toBeFalse()->and($trigger->disabled_reason)->toBe(TriggerDisabledReason::Failures);
+
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['status' => 'saved'])->assertOk();
+    $this->patchJson("{$this->base}/tasks/{$task->id}", ['status' => 'active'])->assertOk();
+
+    expect($trigger->refresh()->is_active)->toBeTrue()->and($trigger->disabled_reason)->toBeNull()->and($trigger->consecutive_failure_count)->toBe(0);
 });

@@ -49,6 +49,8 @@ final readonly class UpdateTask
                 $task->options = [...$changes['options'], 'cursors' => $cursors];
             }
 
+            $reactivated = $status === TaskStatus::Active && $task->status !== TaskStatus::Active;
+
             if ($status instanceof TaskStatus && $status !== $task->status) {
                 $task->status = $status;
                 $task->completed_at = $status === TaskStatus::Done ? now() : null;
@@ -61,7 +63,7 @@ final readonly class UpdateTask
                 $task->thread?->update(['title' => $task->title]);
             }
 
-            $this->schedules->sync($task);
+            $this->schedules->sync($task, $reactivated);
 
             if (array_key_exists('schedule', $changes)) {
                 $this->schedules->apply($task, $changes['schedule']);
