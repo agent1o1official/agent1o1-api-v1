@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Actions\Workflows\StartWorkflowRun;
+use App\Contracts\Integrations\SendsToModel;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
+use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Approvals\Approval;
@@ -327,4 +329,34 @@ it('keeps secret values out of an approval', function (): void {
     startFlow($this, $workflow);
 
     expect(Approval::query()->sole()->only(['title', 'summary']))->toBe(['title' => 'Use [redacted]?', 'summary' => 'Key: [redacted]']);
+});
+
+it('refuses to publish an AI step that uses a secret, but not a plain variable', function (): void {
+    Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_123']);
+    Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'REGION', 'value' => 'eu-west', 'is_secret' => false]);
+    $step = fn (string $text): array => [['key' => 'sum', 'type' => 'ai_summarize', 'config' => ['text' => $text]]];
+
+    expect(fn () => flow($this->workspace, $step('{{ secrets.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
+        ->and(fn () => flow($this->workspace, $step('{{ vars.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
+        ->and(flow($this->workspace, $step('{{ vars.REGION }}'))->current_version_id)->not->toBeNull();
+});
+
+it('stops an already published AI step once its variable becomes a secret', function (): void {
+    $secret = Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_123', 'is_secret' => false]);
+    $workflow = flow($this->workspace, [['key' => 'sum', 'type' => 'ai_summarize', 'config' => ['text' => '{{ secrets.API_TOKEN }}']]]);
+    $secret->update(['is_secret' => true]);
+
+    $run = startFlow($this, $workflow);
+
+    expect(NodeRun::query()->where('run_id', $run->id)->sole()->error)->toContain(SendsToModel::REFUSAL);
+});
+
+it("keeps a secret out of the loop's error", function (): void {
+    Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_123']);
+    $child = flow($this->workspace, [say('shout', 'hi')]);
+    $workflow = flow($this->workspace, [['key' => 'each', 'type' => 'loop', 'config' => ['workflow_id' => $child->id, 'items_path' => '{{ secrets.API_TOKEN }}']]]);
+
+    $run = startFlow($this, $workflow);
+
+    expect(NodeRun::query()->where('run_id', $run->id)->where('key', 'each')->sole()->error)->toContain('[redacted]')->not->toContain('tok_live_123');
 });

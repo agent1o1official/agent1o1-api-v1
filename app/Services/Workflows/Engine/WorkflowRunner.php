@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Workflows\Engine;
 
 use App\Actions\Approvals\RequestApproval;
+use App\Contracts\Integrations\SendsToModel;
 use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Approvals\NewApproval;
 use App\Data\Integrations\NodeContext;
@@ -12,6 +13,7 @@ use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Integrations\StepAwaitsCallback;
+use App\Exceptions\Workflows\InvalidNodeInput;
 use App\Exceptions\Workflows\RunNotContinuable;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Approvals\Approval;
@@ -111,7 +113,8 @@ final readonly class WorkflowRunner
             'human_approval' => $this->pauseForApproval($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
             'wait' => $this->pauseForWait($nodeRun, $config),
             'subflow' => $this->subWorkflows->start($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
-            'loop' => $this->loops->start($run, $nodeRun, $config, $context),
+            // The items path is quoted in the loop's error when it leads nowhere.
+            'loop' => $this->loops->start($run, $nodeRun, [...$config, 'items_path' => $this->redactor->redact($config['items_path'] ?? null, $secrets->sensitiveValues())], $context),
             default => $this->executeNode($run, $nodeRun, $node, $config, $graph, $context, $secrets),
         };
     }
@@ -248,6 +251,11 @@ final readonly class WorkflowRunner
             $this->budget->assertWithin($run);
 
             $contract = $this->nodes->resolve($nodeRun->type);
+
+            if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
             $typed = $this->caster->cast($contract->configSchema(), EditorMetadata::strip($node['config']), $config);
 
             $output = $contract instanceof SupportsTriggerMode && $run->entry_node_key === $nodeRun->key

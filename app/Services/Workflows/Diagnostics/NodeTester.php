@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Workflows\Diagnostics;
 
 use App\Contracts\Integrations\HandledByEngine;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Integrations\NodeContext;
 use App\Data\Workflows\ValidationIssue;
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Workflows\InvalidNodeInput;
 use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Auth\User;
 use App\Models\Runs\NodeRun;
@@ -94,6 +96,11 @@ final readonly class NodeTester
 
         try {
             $secrets->assertComplete();
+
+            if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
             $resolved = $this->templates->resolve($config, [...$context, ...$secrets->context()]);
             $output = $contract->execute(new NodeContext($workflow->workspace_id, $user?->id, $run->id, $context), $this->caster->cast($contract->configSchema(), $config, Cast::array($resolved)));
             $output = $this->redactor->redact($output, $secrets->sensitiveValues());
