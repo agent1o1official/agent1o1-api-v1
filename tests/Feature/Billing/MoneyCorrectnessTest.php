@@ -184,3 +184,13 @@ it('reminds again after a cancellation is resumed and made a second time', funct
 
     expect($subscription->fresh()?->end_reminded_at)->toBeNull();
 });
+
+it('ignores a late snapshot of an earlier billing cycle', function (): void {
+    $subscription = subscribeForCycle($this->workspace);
+    $late = subscriptionSnapshot('evt_old_cycle', $subscription, 'past_due');
+    $late['data']['object']['current_period_start'] = $subscription->current_period_starts_at?->subMonth()->getTimestamp();
+
+    $this->postJson('/api/stripe/webhook', $late)->assertOk();
+
+    expect($subscription->fresh()?->status)->toBe(SubscriptionStatus::Active);
+});

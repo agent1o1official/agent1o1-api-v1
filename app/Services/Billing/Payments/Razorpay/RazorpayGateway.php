@@ -60,7 +60,9 @@ final readonly class RazorpayGateway implements PaymentDriver
      *
      * An unfinished earlier checkout for the same choice is reused; one for another choice is cancelled first.
      * One Razorpay has already closed, such as a trial left unauthorised past its start, is replaced.
+     * One the customer already authorised blocks another checkout until its webhook or confirmation arrives.
      *
+     * @throws BillingRequestRejected
      * @throws PaymentGatewayFailed
      */
     public function checkoutSubscription(SubscriptionCheckout $checkout): CheckoutSession
@@ -73,7 +75,14 @@ final readonly class RazorpayGateway implements PaymentDriver
             ->first();
 
         if ($pending !== null) {
-            $closed = in_array($this->client->get("subscriptions/{$pending->gateway_id}")['status'] ?? null, ['expired', 'cancelled', 'completed'], true);
+            $status = $this->client->get("subscriptions/{$pending->gateway_id}")['status'] ?? null;
+
+            // The customer may have paid before the webhook arrived, so it must not be cancelled or paid again.
+            if (in_array($status, ['authenticated', 'active', 'pending'], true)) {
+                throw new BillingRequestRejected('Your last checkout is still being confirmed. Try again in a moment.', 409);
+            }
+
+            $closed = in_array($status, ['expired', 'cancelled', 'completed'], true);
 
             if (! $closed && $pending->gateway_price === $razorpayPlanId) {
                 return $this->modal($pending->gateway_id, $checkout);

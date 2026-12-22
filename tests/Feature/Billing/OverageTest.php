@@ -33,10 +33,11 @@ beforeEach(function (): void {
         'POST /v1/invoices' => ['id' => 'in_1', 'object' => 'invoice'],
         'POST /v1/invoices/in_1/finalize' => ['id' => 'in_1', 'object' => 'invoice', 'status' => 'open'],
         'POST /v1/invoices/in_1/pay' => ['id' => 'in_1', 'object' => 'invoice', 'status' => 'paid'],
+        'GET /v1/subscriptions/sub_overage' => ['id' => 'sub_overage', 'object' => 'subscription', 'default_payment_method' => 'pm_saved'],
     ]);
 
     $this->workspace = Workspace::factory()->create();
-    Subscription::factory()->for($this->workspace)->create(['plan_id' => Plan::query()->where('slug', 'starter')->value('id'), 'current_period_starts_at' => now()->startOfMonth(), 'current_period_ends_at' => now()->startOfMonth()->addMonth()]);
+    Subscription::factory()->for($this->workspace)->create(['gateway_id' => 'sub_overage', 'plan_id' => Plan::query()->where('slug', 'starter')->value('id'), 'current_period_starts_at' => now()->startOfMonth(), 'current_period_ends_at' => now()->startOfMonth()->addMonth()]);
     $this->workspace->billingCustomers()->create(['gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_123']);
     Passport::actingAs($this->workspace->owner);
 });
@@ -103,6 +104,7 @@ it('bills overage once its period has ended, and only once', function (): void {
 
     expect($invoice->status)->toBe('paid')
         ->and($invoice->amount_cents)->toBe(650)
+        ->and(collect($this->stripe->requests)->first(fn (array $request): bool => str_ends_with($request['url'], '/pay'))['params']['payment_method'] ?? null)->toBe('pm_saved')
         ->and(UsagePeriod::query()->where('overage_credits_used', '>', 0)->sole()->overage_credits_billed)->toBe(1000);
 });
 

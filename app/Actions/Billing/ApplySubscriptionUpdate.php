@@ -22,6 +22,7 @@ use App\Notifications\Billing\SubscriptionRenewed;
 use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\PaymentManager;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +53,9 @@ final readonly class ApplySubscriptionUpdate
         $stale = false;
 
         $subscription = DB::transaction(function () use ($update, $workspace, $gatewayId, &$stale): Subscription {
+            // A new subscription has no row to lock yet, so events arriving together wait on the workspace.
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->value('id');
+
             $customerId = $update->attributes['gateway_customer_id'];
 
             if ($customerId !== null) {
@@ -65,7 +69,7 @@ final readonly class ApplySubscriptionUpdate
                 ?? new Subscription(['workspace_id' => $workspace->id, 'gateway' => $update->gateway]);
 
             // Gateways deliver events out of order, and a delayed snapshot must not undo a newer one.
-            if ($subscription->exists && $this->isOutdated($subscription, $update->attributes['status'])) {
+            if ($subscription->exists && $this->isOutdated($subscription, $update->attributes['status'], $update->attributes['current_period_starts_at'])) {
                 $stale = true;
 
                 return $subscription;
@@ -109,13 +113,18 @@ final readonly class ApplySubscriptionUpdate
     }
 
     /** Determine whether an update is older news than what is already saved. */
-    private function isOutdated(Subscription $saved, SubscriptionStatus $reported): bool
+    private function isOutdated(Subscription $saved, SubscriptionStatus $reported, ?CarbonImmutable $periodStart): bool
     {
         $ended = [SubscriptionStatus::Canceled, SubscriptionStatus::IncompleteExpired];
 
         // An ended subscription stays ended.
         if (in_array($saved->status, $ended, true)) {
             return ! in_array($reported, $ended, true);
+        }
+
+        // A billing cycle only moves forward, so a snapshot of an earlier one was delivered late; an ending still counts.
+        if (! in_array($reported, $ended, true) && $periodStart !== null && $saved->current_period_starts_at?->gt($periodStart) === true) {
+            return true;
         }
 
         // A subscription never goes back to awaiting its first payment, unless its trial has run out.

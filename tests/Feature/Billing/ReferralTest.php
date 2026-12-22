@@ -27,6 +27,7 @@ use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralVisit;
 use App\Models\Billing\Subscription;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PlanEnding;
 use App\Notifications\Billing\ReferralJoined;
@@ -703,4 +704,15 @@ it('exports the link a person joined through', function (): void {
     $referral = joinWith($this->code->code);
 
     expect(resolve(ReferralPersonalData::class)->personalData($referral->referred)['referrals']['joined_through_a_link'])->toHaveCount(1);
+});
+
+it('sizes the allowance to the plan given as reward time at once', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3, 'price_monthly' => 2000, 'credits_monthly' => 9000]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30]);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+
+    expect(UsagePeriod::query()->where('workspace_id', $this->home->id)->latest('starts_at')->first()?->credits_limit)->toBe(9000);
 });

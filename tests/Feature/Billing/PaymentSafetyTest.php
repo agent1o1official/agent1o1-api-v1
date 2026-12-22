@@ -209,3 +209,17 @@ it('says why stripe refused a refund instead of calling the payment unknown', fu
     expect(fn () => resolve(GatewayRefunds::class)->refund($this->workspace, 'pi_1', null))
         ->toThrow(AdminRefused::class, 'Stripe refused the refund: Charge has already been refunded.');
 });
+
+it('does not cancel a razorpay checkout the customer already authorised', function (): void {
+    Plan::query()->where('slug', 'pro')->update(['razorpay_plan_id_monthly' => 'plan_pro_monthly']);
+    $pro = Plan::query()->where('slug', 'pro')->sole();
+    $paid = Subscription::factory()->for($this->workspace)->create(['plan_id' => $pro->id, 'gateway' => PaymentGateway::Razorpay, 'gateway_id' => 'sub_paid', 'gateway_price' => 'plan_old', 'status' => SubscriptionStatus::Incomplete]);
+    Http::fake(['api.razorpay.com/v1/subscriptions/sub_paid' => Http::response(['id' => 'sub_paid', 'status' => 'active'])]);
+    Passport::actingAs($this->workspace->owner);
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/billing/subscription/checkout", ['plan_id' => $pro->id, 'interval' => 'monthly', 'gateway' => 'razorpay'])
+        ->assertConflict();
+
+    expect($paid->refresh()->status)->toBe(SubscriptionStatus::Incomplete);
+    Http::assertNotSent(fn ($request): bool => str_ends_with((string) $request->url(), '/cancel'));
+});

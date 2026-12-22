@@ -349,7 +349,8 @@ final readonly class ReferralRewards
         }
 
         $grant = PlanGrant::query()->create(['workspace_id' => $workspace->id, 'plan_id' => $plan->id, 'source' => PlanGrantSource::Referral, 'status' => PlanGrantStatus::Active, 'price_cents' => 0, 'currency' => config()->string('payments.currency'), 'granted_at' => now(), 'expires_at' => now()->addDays($days)]);
-        $this->periods->sync($workspace);
+        // A fresh model, since this one remembers the plan it had before the grant.
+        $this->periods->sync(Workspace::query()->findOrFail($workspace->id));
 
         return $grant;
     }
