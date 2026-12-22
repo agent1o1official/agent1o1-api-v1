@@ -106,7 +106,7 @@ final class ReferralRewardCommand extends Command
             'workspace_id' => $workspaceId,
             'reward_type' => $type->value,
             'credits' => $this->text('credits'),
-            'plan_id' => $this->text('plan') === null ? null : $this->planId((string) $this->text('plan')),
+            'plan_id' => $this->text('plan') === null ? null : $this->planId($this->text('plan')),
             'duration_days' => $this->text('days'),
             'amount_cents' => $this->text('invoice-cents'),
             'trial_days' => $this->text('trial-days'),

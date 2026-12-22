@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Integrations\Nodes;
 
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 use RuntimeException;
 
 /**
@@ -39,7 +39,7 @@ final class PresenceTracker
      *
      * @throws RuntimeException when there are too many items to keep track of
      */
-    public static function track(array $present, ?array $state, ?Carbon $now = null): array
+    public static function track(array $present, ?array $state, ?CarbonInterface $now = null): array
     {
         $now ??= now();
         $limit = max(1, config()->integer('triggers.removal.max_tracked'));
