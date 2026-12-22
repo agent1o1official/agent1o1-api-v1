@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -28,6 +29,9 @@ use Illuminate\Support\Str;
 class ChangelogEntry extends Model
 {
     use HasUuids;
+
+    /** Where an entry can be on its way to readers. */
+    public const array STATUSES = ['draft', 'scheduled', 'published', 'archived'];
 
     /** The categories an entry can have, with what readers see for each. */
     public const array CATEGORIES = [
@@ -52,6 +56,16 @@ class ChangelogEntry extends Model
         }
 
         return $slug;
+    }
+
+    /**
+     * Get who has read the entry.
+     *
+     * @return HasMany<ChangelogRead, $this>
+     */
+    public function reads(): HasMany
+    {
+        return $this->hasMany(ChangelogRead::class);
     }
 
     /** Get what readers see for the category. */

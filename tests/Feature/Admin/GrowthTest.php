@@ -12,6 +12,7 @@ use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Notifications\ChangelogEntry;
+use App\Models\Notifications\ChangelogRead;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Notifications\InboxChannel;
@@ -348,4 +349,20 @@ it('shows a member with a working sign-in the changelog entries meant for member
     Auth::forgetGuards();
 
     $this->withToken($token)->getJson('/api/v1/changelog')->assertOk()->assertJsonPath('data.data.0.slug', 'members-only')->assertJsonPath('data.data.0.is_read', false);
+});
+
+it('filters the admin changelog by status, category and words, with how many people read each entry', function (): void {
+    $live = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Faster runs', 'version' => '2.4', 'summary' => 'S', 'body' => 'B', 'category' => 'fix', 'status' => 'published', 'published_at' => now()->subDay()]);
+    ChangelogEntry::query()->create(['slug' => 'draft', 'title' => '100% new', 'summary' => 'S', 'body' => 'B', 'category' => 'feature', 'status' => 'draft']);
+    ChangelogRead::query()->create(['changelog_entry_id' => $live->id, 'user_id' => $this->member->id, 'read_at' => now()]);
+
+    $list = fn (string $query) => $this->getJson("/api/super-admin/v1/changelog?{$query}", $this->headers);
+
+    $list('status=draft')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'draft')->assertJsonPath('data.data.0.reads_count', 0);
+    $list('category=fix')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live')->assertJsonPath('data.data.0.reads_count', 1);
+    $list('q=faster')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live');
+    $list('q=2.4')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live');
+    $list('q=%25')->assertOk()->assertJsonMissing(['slug' => 'live']);
+    $list('status=rumour&category=rumour')->assertJsonValidationErrors(['status', 'category']);
+    $this->getJson("/api/super-admin/v1/changelog/{$live->id}", $this->headers)->assertOk()->assertJsonPath('data.reads_count', 1);
 });
