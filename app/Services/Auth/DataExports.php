@@ -55,6 +55,13 @@ final readonly class DataExports
                 fclose($stream);
             }
 
+            // The account may have been deleted while the file was being made, and nothing else would remove it.
+            if (DataExport::query()->whereKey($export->id)->doesntExist()) {
+                Storage::disk($disk)->delete($path);
+
+                return;
+            }
+
             $export->update(['status' => DataExportStatus::Ready, 'disk' => $disk, 'path' => $path, 'size' => filesize($temporary) ?: null, 'expires_at' => now()->addDays(config()->integer('auth.data_exports.keep_days'))]);
         } catch (Throwable $exception) {
             $export->update(['status' => DataExportStatus::Failed]);
