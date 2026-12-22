@@ -15,9 +15,7 @@ use App\Models\Auth\User;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
 use App\Models\Workspaces\Workspace;
-use App\Rules\Artifacts\MessageFiles;
-use App\Services\Artifacts\StoreMessageFiles;
-use App\Services\Integrations\Nodes\Cast;
+use App\Services\Artifacts\CollectMessageFiles;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -34,14 +32,12 @@ final class BuilderMessageController extends Controller
     }
 
     /** Send a message, getting the pending reply. */
-    public function store(StoreBuilderMessageRequest $request, Workspace $workspace, WorkflowBuilderSession $session, #[CurrentUser] User $user, SendBuilderMessage $send, StoreMessageFiles $storeFiles): JsonResponse
+    public function store(StoreBuilderMessageRequest $request, Workspace $workspace, WorkflowBuilderSession $session, #[CurrentUser] User $user, SendBuilderMessage $send, CollectMessageFiles $files): JsonResponse
     {
         $this->authorizeSession($workspace, $session);
 
         /** @var ?array{nodes?: list<string>, credentials?: list<string>} $context */
         $context = $request->filled('context') ? $request->array('context') : null;
-
-        $files = $storeFiles->handle($workspace, $user, MessageFiles::uploaded($request));
 
         $reply = $send->handle(
             $session,
@@ -50,7 +46,7 @@ final class BuilderMessageController extends Controller
             $request->enum('mode', BuilderMessageMode::class) ?? BuilderMessageMode::Build,
             $context,
             $request->filled('model_catalog_id') ? $request->string('model_catalog_id')->toString() : null,
-            [...Cast::strings($request->input('attachments') ?? []), ...$files],
+            $files->handle($request, $workspace, $user),
         );
 
         return ApiResponse::created(['message' => BuilderMessageResource::make($reply)], 'Message sent.');
