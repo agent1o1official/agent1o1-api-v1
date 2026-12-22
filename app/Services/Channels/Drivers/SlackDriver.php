@@ -32,6 +32,7 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Services\Channels\LinkPreviews;
 use App\Services\Integrations\Nodes\Cast;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
@@ -372,7 +373,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
     public function memberFor(ChannelAccount $account, string $slackUserId): ?User
     {
         try {
-            $email = Cast::string($this->call($account->credential('bot_token') ?? '', 'users.info', ['user' => $slackUserId])->json('user.profile.email'));
+            $email = Cast::string($this->read($account->credential('bot_token') ?? '', 'users.info', ['user' => $slackUserId])->json('user.profile.email'));
         } catch (RuntimeException) {
             return null;
         }
@@ -562,7 +563,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
         try {
             $canvas = Cast::string($this->call($token, 'canvases.create', ['title' => $title, 'document_content' => ['type' => 'markdown', 'markdown' => $text]])->json('canvas_id'));
             $this->call($token, 'canvases.access.set', ['canvas_id' => $canvas, 'access_level' => 'read', 'channel_ids' => [$channel]]);
-            $link = Cast::string(Http::withToken($token)->timeout(15)->get(self::API.'files.info', ['file' => $canvas])->json('file.permalink'));
+            $link = Cast::string($this->read($token, 'files.info', ['file' => $canvas])->json('file.permalink'));
         } catch (RuntimeException) {
             return null;
         }
@@ -606,8 +607,28 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
      */
     private function call(string $token, string $method, array $parameters = []): Response
     {
+        return $this->accepted($method, fn (): Response => Http::withToken($token)->timeout(15)->asJson()->post(self::API.$method, $parameters));
+    }
+
+    /**
+     * Call a Web API method that reads, refusing what it didn't accept; Slack ignores a JSON body on these.
+     *
+     * @param  array<string, string|int>  $parameters
+     */
+    private function read(string $token, string $method, array $parameters): Response
+    {
+        return $this->accepted($method, fn (): Response => Http::withToken($token)->timeout(15)->get(self::API.$method, $parameters));
+    }
+
+    /**
+     * Get the answer to a call, refusing one that failed: Slack answers 200 and says so in the body.
+     *
+     * @param  Closure(): Response  $call
+     */
+    private function accepted(string $method, Closure $call): Response
+    {
         try {
-            $response = Http::withToken($token)->timeout(15)->asJson()->post(self::API.$method, $parameters);
+            $response = $call();
         } catch (ConnectionException) {
             throw new RuntimeException("Slack couldn't be reached ({$method}).");
         }
@@ -626,7 +647,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
      */
     public function places(ChannelAccount $account): array
     {
-        $response = $this->call($account->credential('bot_token') ?? '', 'conversations.list', ['types' => 'public_channel,private_channel', 'exclude_archived' => true, 'limit' => 500]);
+        $response = $this->read($account->credential('bot_token') ?? '', 'conversations.list', ['types' => 'public_channel,private_channel', 'exclude_archived' => 'true', 'limit' => 500]);
 
         return array_map(fn (array $channel): array => [
             'id' => Cast::string($channel['id'] ?? null),
