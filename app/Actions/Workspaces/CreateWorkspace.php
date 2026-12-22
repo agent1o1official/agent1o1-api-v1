@@ -7,8 +7,10 @@ namespace App\Actions\Workspaces;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /** Create a workspace and make its creator the owner. */
 final readonly class CreateWorkspace
@@ -16,7 +18,7 @@ final readonly class CreateWorkspace
     /** Create the workspace, add the owner as a member, and switch them into it. */
     public function handle(User $owner, string $name, string $timezone = 'UTC'): Workspace
     {
-        return DB::transaction(function () use ($owner, $name, $timezone): Workspace {
+        $create = fn (): Workspace => DB::transaction(function () use ($owner, $name, $timezone): Workspace {
             $workspace = Workspace::query()->create([
                 'name' => $name,
                 'slug' => $this->uniqueSlug($name),
@@ -30,6 +32,9 @@ final readonly class CreateWorkspace
 
             return $workspace;
         });
+
+        // Someone else can take the slug between the check and the insert, so choose again.
+        return retry(3, $create, 0, fn (Throwable $exception): bool => $exception instanceof UniqueConstraintViolationException);
     }
 
     /** Make a slug from the name that no workspace, even a deleted one, has used. */
