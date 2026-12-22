@@ -149,6 +149,7 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
      */
     private function unseen(Trigger $trigger, PolledItems $polled): array
     {
+        /** @param  array<string, mixed>  $item */
         $idOf = fn (array $item): string => TriggerIntake::deliveryKey(($polled->idOf)($item));
         $ids = array_map($idOf, $polled->items);
         $seen = [];

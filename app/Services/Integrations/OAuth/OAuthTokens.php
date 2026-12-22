@@ -8,7 +8,6 @@ use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\Connector;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -32,7 +31,7 @@ final class OAuthTokens
     {
         try {
             return $this->request($connector, ['code' => $code, 'redirect_uri' => $redirectUri, 'grant_type' => 'authorization_code'], 'exchange');
-        } catch (ConnectionException|RequestException) {
+        } catch (ConnectionException) {
             throw new ConnectorFailed("{$connector->name} is not answering right now. Please start connecting again in a moment.");
         }
     }
@@ -43,6 +42,7 @@ final class OAuthTokens
      * @return array<string, mixed>
      *
      * @throws ConnectorFailed
+     * @throws ConnectionException
      */
     public function refresh(Connector $connector, string $refreshToken): array
     {
@@ -87,6 +87,7 @@ final class OAuthTokens
      * @return array<string, mixed>
      *
      * @throws ConnectorFailed
+     * @throws ConnectionException
      */
     private function request(Connector $connector, array $params, string $operation): array
     {

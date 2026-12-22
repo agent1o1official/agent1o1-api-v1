@@ -74,7 +74,11 @@ final readonly class IdempotentSuperAdminRequest
         }
     }
 
-    /** Get the answer already given for the key, if the key has one. */
+    /**
+     * Get the answer already given for the key, if the key has one.
+     *
+     * @phpstan-impure
+     */
     private function replay(Request $request, string $cacheKey, string $fingerprint): ?Response
     {
         $stored = Cast::array(Cache::get($cacheKey));
