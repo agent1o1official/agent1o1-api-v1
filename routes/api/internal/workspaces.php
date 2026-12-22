@@ -52,7 +52,7 @@ Route::middleware('auth:api')->group(function (): void {
             Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
             Route::get('invitations', [InvitationController::class, 'index'])->name('invitations.index');
-            Route::post('invitations', [InvitationController::class, 'store'])->name('invitations.store');
+            Route::post('invitations', [InvitationController::class, 'store'])->middleware('throttle:20,1,invitations')->name('invitations.store');
             Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereUuid('invitation')->name('invitations.destroy');
         });
     });
