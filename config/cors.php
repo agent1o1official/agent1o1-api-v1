@@ -19,6 +19,8 @@ return [
     | while the panel is switched on (`config/super_admin_security.php`
     | documents the variable).
     |
+    | `Retry-After` is exposed so the apps can tell people how long to wait.
+    |
     */
 
     'paths' => ['api/*'],
@@ -37,7 +39,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['Retry-After'],
 
     'max_age' => 0,
 
