@@ -77,7 +77,7 @@ final readonly class SaveWorkTool implements Tool
 
         $artifact = resolve(StoreArtifact::class)->handle(
             $session->workspace,
-            Str::slug($title).'.'.$format[1],
+            (Str::slug($title) ?: 'untitled').'.'.$format[1],
             $format[0],
             $request->string('content')->toString(),
             ArtifactOrigin::Made,
