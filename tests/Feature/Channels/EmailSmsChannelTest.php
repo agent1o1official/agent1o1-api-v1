@@ -152,3 +152,36 @@ it('connects a Twilio number, reads signed texts, and replies from the same numb
     expect($logged->refresh()->external_message_id)->toBe('SM9');
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'Messages.json') && $request['To'] === '+15550123' && $request['From'] === '+15550100' && str_contains($request['Body'], 'Reply: Hours'));
 });
+
+it('refuses an account the platform\'s shared address', function (): void {
+    config()->set('channels.email', [...config()->array('channels.email'), 'platform_address' => 'orb', 'platform_aliases' => ['hi']]);
+
+    foreach (['orb', 'hi'] as $local) {
+        $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'credentials' => ['local_part' => $local]])->assertUnprocessable();
+    }
+
+    expect(ChannelAccount::query()->count())->toBe(0);
+});
+
+it('never answers mail a machine sent', function (): void {
+    $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
+    $url = route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token';
+    $spf = ['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=sam@example.com;'];
+    $mail = ['FromFull' => ['Email' => 'sam@example.com'], 'ToFull' => [['Email' => 'support@in.example.test']], 'TextBody' => 'I am away.'];
+
+    $this->postJson($url, [...$mail, 'MessageID' => 'm-1', 'Headers' => [$spf, ['Name' => 'Auto-Submitted', 'Value' => 'auto-replied']]])->assertOk();
+    $this->postJson($url, [...$mail, 'MessageID' => 'm-2', 'Headers' => [$spf, ['Name' => 'Precedence', 'Value' => 'bulk']]])->assertOk();
+
+    expect($this->destination->received)->toBe([]);
+});
+
+it('checks a Twilio signature over the fields as posted, spaces and all', function (): void {
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'sms', 'name' => 'Text line', 'external_id' => '+15550100', 'destination' => 'fake_destination', 'credentials' => ['account_sid' => 'AC'.str_repeat('a', 32), 'auth_token' => str_repeat('t', 32), 'phone_number' => '+15550100'], 'webhook_secret' => str_repeat('w', 64)]);
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    $fields = ['Body' => 'Hello there ', 'From' => '+15550123', 'MessageSid' => 'SM1'];
+    $signature = base64_encode(hash_hmac('sha1', $url.'BodyHello there From+15550123MessageSidSM1', str_repeat('t', 32), true));
+
+    $this->call('POST', $url, $fields, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_TWILIO_SIGNATURE' => $signature], http_build_query($fields))->assertOk();
+
+    expect(array_column($this->destination->received, 'text'))->toBe(['Hello there']);
+});

@@ -251,7 +251,13 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     {
         $token = $account->credential('token') ?? '';
         $path = Cast::string($this->call($token, 'getFile', ['file_id' => $file->ref])->json('result.file_path'));
-        $response = Http::timeout(30)->get("https://api.telegram.org/file/bot{$token}/{$path}");
+
+        try {
+            $response = Http::timeout(30)->get("https://api.telegram.org/file/bot{$token}/{$path}");
+        } catch (ConnectionException) {
+            // The client's own message names the URL, and so the bot's token, which must not reach the logs.
+            throw new RuntimeException("Telegram couldn't be reached (file).");
+        }
 
         return $path !== '' && $response->successful() ? $response->body() : throw new RuntimeException("Telegram wouldn't give the file: HTTP {$response->status()}.");
     }

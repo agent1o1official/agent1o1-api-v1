@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Knowledge;
 
+use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Models\Auth\User;
 use App\Models\Knowledge\KnowledgeSource;
 use App\Services\Knowledge\Sources\KnowledgeReaders;
 use Illuminate\Support\Facades\Validator;
@@ -24,7 +26,7 @@ final readonly class UpdateKnowledgeSource
      *
      * @throws ValidationException
      */
-    public function handle(KnowledgeSource $source, array $data): KnowledgeSource
+    public function handle(KnowledgeSource $source, array $data, User $user): KnowledgeSource
     {
         $rules = ['name' => ['sometimes', 'string', 'max:120']];
 
@@ -36,6 +38,13 @@ final readonly class UpdateKnowledgeSource
 
         $source->fill(array_intersect_key($data, array_flip(['name', 'config'])));
         $configChanged = $source->isDirty('config');
+        $credential = $source->credential;
+
+        // Choosing what is read through someone's personal account is theirs alone.
+        if ($configChanged && $credential?->scope === ConnectorCredentialScope::Personal && $credential->created_by !== $user->id) {
+            throw ValidationException::withMessages(['config' => "This source reads through another member's personal account, so only they can change what it reads."]);
+        }
+
         $source->save();
 
         if ($configChanged) {

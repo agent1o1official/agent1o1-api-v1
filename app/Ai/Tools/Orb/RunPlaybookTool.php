@@ -13,6 +13,7 @@ use App\Models\Runtime\Session;
 use App\Models\Workflows\Workflow;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
@@ -89,6 +90,8 @@ final readonly class RunPlaybookTool implements ActsWithEffect, Tool
         return new ActionPreview(
             title: 'Run the Playbook "'.($workflow->name ?? 'unknown').'"',
             summary: $workflow?->description,
+            // Names the Playbook, so a rule saved from this card covers only this one.
+            destination: $workflow instanceof Workflow ? "{$workflow->name} ({$workflow->id})" : null,
             contentPreview: $input === [] ? null : (json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: null),
         );
     }
@@ -96,7 +99,7 @@ final readonly class RunPlaybookTool implements ActsWithEffect, Tool
     /** Find a published Playbook in the member's workspace. */
     private function workflow(string $id): ?Workflow
     {
-        return Workflow::query()->where('workspace_id', $this->session->workspace_id)->visible()->whereNotNull('current_version_id')->find($id);
+        return Str::isUuid($id) ? Workflow::query()->where('workspace_id', $this->session->workspace_id)->visible()->whereNotNull('current_version_id')->find($id) : null;
     }
 
     /**

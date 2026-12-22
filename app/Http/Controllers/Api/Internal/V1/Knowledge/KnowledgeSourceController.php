@@ -65,7 +65,7 @@ final class KnowledgeSourceController extends Controller
         /** @var array<string, mixed> $data */
         $data = $request->only(['name', 'config']);
 
-        return ApiResponse::success(['source' => KnowledgeSourceResource::make($update->handle($knowledgeSource, $data))], 'Saved.');
+        return ApiResponse::success(['source' => KnowledgeSourceResource::make($update->handle($knowledgeSource, $data, $user))], 'Saved.');
     }
 
     /** Remove a source and its documents. */

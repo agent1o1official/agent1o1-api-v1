@@ -27,6 +27,8 @@ final readonly class StartWorkflowRun
     /**
      * Start it: from one trigger step when given, with breakpoints only on a manual top-level run.
      *
+     * A child run is for the same person as its parent, so its steps use the same accounts.
+     *
      * @param  array<string, mixed>  $input
      * @param  list<string>  $breakpoints
      *
@@ -56,7 +58,7 @@ final readonly class StartWorkflowRun
             'entry_node_key' => $entryNodeKey,
             'breakpoints' => $breakpoints === [] ? null : $breakpoints,
             'input' => $input,
-            'triggered_by' => $triggeredBy?->id,
+            'triggered_by' => $triggeredBy->id ?? $parentNode?->run->triggered_by,
             'parent_run_id' => $parentNode?->run_id,
             'parent_node_id' => $parentNode?->id,
             'loop_index' => $loopIndex,

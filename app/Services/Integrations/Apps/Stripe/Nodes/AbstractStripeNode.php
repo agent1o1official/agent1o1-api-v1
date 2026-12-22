@@ -411,12 +411,18 @@ abstract class AbstractStripeNode implements DeclaresEffect, Node
     }
 
     /**
+     * Get the key that makes Stripe do a write once: the one typed in, or else one for this step of the run, so a retried step is not paid twice.
+     *
      * @param  array<string, mixed>  $config
      */
-    protected function idempotencyKey(array $config): ?string
+    protected function idempotencyKey(NodeContext $context, array $config): ?string
     {
         $key = trim(Cast::string($config['idempotency_key'] ?? ''));
 
-        return $key === '' ? null : substr($key, 0, 255);
+        if ($key !== '') {
+            return substr($key, 0, 255);
+        }
+
+        return $context->stepRunId === null ? null : "agent1o1-step-{$context->stepRunId}";
     }
 }

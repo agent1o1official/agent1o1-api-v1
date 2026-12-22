@@ -139,3 +139,34 @@ it('carries a gmail source past a full first batch, and only moves its time once
     expect(DocumentEmbedding::query()->where('knowledge_source_id', $id)->pluck('external_id')->sort()->values()->all())->toBe(['m1', 'm2', 'm3'])
         ->and($source->refresh()->sync_cursor)->toMatch('/^\d+$/');
 });
+
+it('stores a page in another character set as UTF-8, and refuses a file', function (): void {
+    Http::fake([...fakeEmbeddings(),
+        'docs.example.com/latin' => Http::response("Caf\xE9 hours.", 200, ['Content-Type' => 'text/plain; charset=ISO-8859-1']),
+        'docs.example.com/file' => Http::response('%PDF-1.7 binary', 200, ['Content-Type' => 'application/pdf']),
+    ]);
+
+    $this->postJson($this->base, ['type' => 'url', 'name' => 'Latin', 'config' => ['url' => 'https://docs.example.com/latin']])->assertCreated();
+    expect(DocumentEmbedding::query()->sole()->chunk_text)->toBe('Café hours.');
+
+    $id = $this->postJson($this->base, ['type' => 'url', 'name' => 'File', 'config' => ['url' => 'https://docs.example.com/file']])->assertCreated()->json('data.source.id');
+    expect(KnowledgeSource::query()->findOrFail($id)->status->value)->toBe('failed');
+});
+
+it('keeps what a personal account reads to its owner, and stops once they leave', function (): void {
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'admin']);
+    $credential = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'slack')->sole()->id, 'name' => 'Own', 'data' => ['access_token' => 'xoxb-2'], 'scope' => 'personal', 'created_by' => $member->id]);
+    Http::fake([...fakeEmbeddings(), 'slack.com/api/conversations.history*' => Http::response(['ok' => true, 'messages' => []])]);
+
+    Passport::actingAs($member);
+    $id = $this->postJson($this->base, ['type' => 'slack', 'name' => 'Engineering', 'credential_id' => $credential->id, 'config' => ['channel' => 'C123']])->assertCreated()->json('data.source.id');
+
+    Passport::actingAs($this->workspace->owner);
+    $this->patchJson("{$this->base}/{$id}", ['config' => ['channel' => 'C999']])->assertJsonValidationErrors('config');
+
+    $this->workspace->members()->where('user_id', $member->id)->sole()->delete();
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk();
+
+    expect(KnowledgeSource::query()->findOrFail($id)->last_error)->toContain('left the workspace');
+});

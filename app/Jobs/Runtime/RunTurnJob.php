@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs\Runtime;
 
+use App\Enums\Runtime\TurnStatus;
 use App\Models\Runtime\Turn;
 use App\Services\Runtime\Loop\TurnRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -42,7 +43,8 @@ final class RunTurnJob implements ShouldQueue
     {
         $turn = Turn::query()->find($this->turnId);
 
-        if ($turn instanceof Turn && ! $turn->status->isFinished()) {
+        // A turn paused for approval or waiting its turn has no worker to lose.
+        if ($turn instanceof Turn && in_array($turn->status, TurnStatus::inFlight(), true)) {
             resolve(TurnRunner::class)->failLost($turn);
         }
     }

@@ -46,7 +46,7 @@ class Run extends Model
 
     public const string WORKFLOW_RUNNABLE = 'workflow';
 
-    public const string AGENT_RUNNABLE = 'agent_session';
+    public const string AGENT_RUNNABLE = 'agent_conversation';
 
     /**
      * The model's default values for attributes.

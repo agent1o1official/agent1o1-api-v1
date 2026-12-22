@@ -64,7 +64,7 @@ class StripeCreateCheckoutSessionNode extends AbstractStripeNode
             'customer' => $this->optionalId($config, 'customer_id', 'cus', 'customer id'),
             'customer_email' => blank($config['customer_id'] ?? null) ? (filled($config['customer_email'] ?? null) ? Cast::string($config['customer_email']) : null) : null,
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 
     /**

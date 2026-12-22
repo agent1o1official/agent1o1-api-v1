@@ -67,6 +67,11 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
         $local = $account->credential('local_part') ?? Str::lower(Str::random(10));
         $address = "{$local}@{$domain}";
 
+        // The shared address belongs to the platform; an account holding it would receive every member's mail to Orb.
+        if ($this->platformEmail->isAddress($address)) {
+            throw new ChannelConnectFailed('That address is reserved. Pick another.');
+        }
+
         return new ConnectedAccount($address, $address);
     }
 
@@ -124,7 +129,7 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
 
         $files = array_values(array_map(fn (array $file): ChannelFile => new ChannelFile('email', Cast::string($file['Name'] ?? 'attachment'), isset($file['ContentType']) ? Cast::string($file['ContentType']) : null, isset($file['ContentLength']) ? Cast::int($file['ContentLength']) : null, (string) base64_decode(Cast::string($file['Content']), true)), array_filter(Cast::rows($request->input('Attachments', [])), fn (array $file): bool => filled($file['Content'] ?? null) && blank($file['ContentID'] ?? null))));
 
-        if ($email === '' || ($text === '' && $files === []) || $email === $account->external_id) {
+        if ($email === '' || ($text === '' && $files === []) || $email === $account->external_id || $this->isAutomatic($email, $request)) {
             return [];
         }
 
@@ -147,6 +152,18 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
             context: ['to' => $email, 'subject' => Cast::string($request->input('Subject')), 'in_reply_to' => $this->headerValue($request, 'Message-ID') ?? $messageId, 'references' => $this->headerValue($request, 'References') ?? ''],
             files: $files,
         )];
+    }
+
+    /** Determine whether a machine sent the mail, such as an out-of-office or a bounce, as answering one can loop for ever. */
+    private function isAutomatic(string $sender, Request $request): bool
+    {
+        $submitted = Str::lower(trim($this->headerValue($request, 'Auto-Submitted') ?? ''));
+        $precedence = Str::lower(trim($this->headerValue($request, 'Precedence') ?? ''));
+
+        return ($submitted !== '' && $submitted !== 'no')
+            || in_array($precedence, ['bulk', 'junk', 'auto_reply'], true)
+            || $this->headerValue($request, 'X-Autoreply') !== null
+            || Str::startsWith($sender, ['mailer-daemon@', 'postmaster@']);
     }
 
     /** Get the subject to put before the body of a mail that starts a thread, as it often carries the question; a reply's subject only repeats it. */
@@ -194,6 +211,9 @@ final readonly class EmailDriver implements ChannelDriver, RoutesByPayload
                 ->subject($subject === '' ? 'Re: your message' : (str_starts_with(Str::lower($subject), 're:') ? $subject : "Re: {$subject}"));
             $headers = $mail->getSymfonyMessage()->getHeaders();
             $headers->addIdHeader('Message-ID', $id);
+            // Tell other mail systems not to answer this automatically.
+            $headers->addTextHeader('Auto-Submitted', 'auto-replied');
+            $headers->addTextHeader('X-Auto-Response-Suppress', 'All');
 
             if ($inReplyTo !== '') {
                 $headers->addTextHeader('In-Reply-To', $inReplyTo);

@@ -82,6 +82,11 @@ final readonly class SignInWithProvider
             throw ValidationException::withMessages(['email' => 'The provider did not share an email address.']);
         }
 
+        // An address the provider has not checked could be anyone's, including another account's.
+        if (! $providerUser->emailVerified) {
+            throw ValidationException::withMessages(['email' => 'The provider has not verified this email address.']);
+        }
+
         $user = User::query()->where('email', $email)->first();
         $isNewAccount = $user === null;
 

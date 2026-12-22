@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Skills\Sources;
 
 use App\Data\Skills\SkillPackage;
+use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Skills\SkillSourceStatus;
 use App\Exceptions\ApiException;
 use App\Exceptions\Skills\SkillPublishBlocked;
+use App\Models\Auth\User;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillSource;
 use App\Services\Skills\Packages\SkillPackageParser;
@@ -120,6 +122,8 @@ final readonly class SkillSync
         $source->forceFill(['status' => SkillSourceStatus::Syncing, 'last_error' => null])->save();
 
         try {
+            $this->assertAccountStillBelongs($source);
+
             if ($source->fork_request !== null && ! resolve(SkillForks::class)->complete($source)) {
                 return;
             }
@@ -156,6 +160,21 @@ final readonly class SkillSync
         } catch (Throwable $e) {
             report($e);
             $source->forceFill(['status' => $e instanceof SkillPublishBlocked ? SkillSourceStatus::CannotPublish : SkillSourceStatus::Failed, 'last_error' => Str::limit(self::failure($e), 500)])->save();
+        }
+    }
+
+    /**
+     * Stop a source using the personal account of someone who has left the workspace.
+     *
+     * @throws RuntimeException
+     */
+    private function assertAccountStillBelongs(SkillSource $source): void
+    {
+        $credential = $source->credential;
+        $owner = $credential?->scope === ConnectorCredentialScope::Personal ? User::query()->find($credential->created_by) : null;
+
+        if ($owner !== null && ! $source->workspace->isMember($owner)) {
+            throw new RuntimeException('The member whose GitHub account this uses has left the workspace. Choose another account.');
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Channels;
 
 use App\Actions\Workspaces\RecordAuditEvent;
+use App\Contracts\Channels\ChannelDriver;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -14,6 +15,8 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelAvailability;
 use App\Services\Channels\ChannelManager;
+use App\Services\Channels\Drivers\TelegramDriver;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -58,17 +61,48 @@ final readonly class ConnectChannelAccount
 
         $connected = $driver->connect($account, route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]));
 
-        if (ChannelAccount::query()->where('kind', $kind)->where('external_id', $connected->externalId)->exists()) {
-            $driver->disconnect($account);
+        $this->assertNotConnected($driver, $kind, $connected->externalId);
 
-            throw new ChannelConnectFailed("This {$kind->label()} account is already connected to a workspace. Disconnect it there first.");
+        try {
+            return DB::transaction(function () use ($account, $connected, $workspace): ChannelAccount {
+                $account->forceFill(['external_id' => $connected->externalId, 'name' => $account->name !== '' ? $account->name : ($connected->name ?? $account->kind->label())])->save();
+                $this->audit->handle($workspace, AuditAction::ChannelAccountConnected, $account, ['kind' => $account->kind->value, 'name' => $account->name]);
+
+                return $account;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            // Another request connected it in the meantime.
+            $this->assertNotConnected($driver, $kind, $connected->externalId);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Refuse an account already connected, pointing the service back at it, as checking the new credentials moved its webhook.
+     *
+     * @throws ChannelConnectFailed
+     */
+    private function assertNotConnected(ChannelDriver $driver, ChannelKind $kind, string $externalId): void
+    {
+        $existing = ChannelAccount::query()->where('kind', $kind)->where('external_id', $externalId)->first();
+
+        if (! $existing instanceof ChannelAccount) {
+            return;
         }
 
-        return DB::transaction(function () use ($account, $connected, $workspace): ChannelAccount {
-            $account->forceFill(['external_id' => $connected->externalId, 'name' => $account->name !== '' ? $account->name : ($connected->name ?? $account->kind->label())])->save();
-            $this->audit->handle($workspace, AuditAction::ChannelAccountConnected, $account, ['kind' => $account->kind->value, 'name' => $account->name]);
+        $url = route('hooks.channels', ['account' => $existing->id, 'secret' => $existing->webhook_secret]);
+        rescue(function () use ($driver, $existing, $url): void {
+            // Telegram's repoint keeps the updates waiting for the bot, which connecting would drop.
+            if ($driver instanceof TelegramDriver) {
+                $driver->repoint($existing, $url);
 
-            return $account;
+                return;
+            }
+
+            $driver->connect($existing, $url);
         });
+
+        throw new ChannelConnectFailed("This {$kind->label()} account is already connected to a workspace. Disconnect it there first.");
     }
 }

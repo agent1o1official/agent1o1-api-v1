@@ -60,6 +60,6 @@ class StripeCreateInvoiceNode extends AbstractStripeNode
             'days_until_due' => $method === 'send_invoice' ? $this->amount($config, 'days_until_due', 'The days until due') : null,
             ...$this->filled($config, ['description']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

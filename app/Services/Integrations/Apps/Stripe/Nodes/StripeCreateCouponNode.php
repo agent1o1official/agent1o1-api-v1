@@ -81,6 +81,6 @@ class StripeCreateCouponNode extends AbstractStripeNode
             ...$this->filled($config, ['name']),
             'max_redemptions' => filled($config['max_redemptions'] ?? null) ? $this->amount($config, 'max_redemptions', 'The most uses') : null,
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

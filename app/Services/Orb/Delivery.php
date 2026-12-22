@@ -40,13 +40,14 @@ final readonly class Delivery
     /** Show a changed message, such as a decided card, in the member's apps. */
     public function update(Message $message): void
     {
-        event(new MessageUpdated($message));
+        rescue(fn () => event(new MessageUpdated($message)));
     }
 
     /** Deliver a message. */
     public function send(Message $message): void
     {
-        event(new MessageCreated($message));
+        // The broadcast is sent at once, and an unreachable socket server must not stop the message being handled.
+        rescue(fn () => event(new MessageCreated($message)));
 
         if ($message->role !== MessageRole::Orb || trim($message->content) === '') {
             return;

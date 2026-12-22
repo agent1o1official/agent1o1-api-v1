@@ -37,7 +37,7 @@ Artisan::command('inspire', function (): void {
 */
 
 Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
-Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverlapping();
+Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverlapping(120);
 
 /*
 |--------------------------------------------------------------------------
@@ -50,11 +50,11 @@ Schedule::command('data-exports:expire')->hourly()->onOneServer()->withoutOverla
 */
 
 Schedule::command('billing:bill-overage')->dailyAt('03:00')->onOneServer()->withoutOverlapping();
-Schedule::command('billing:expire-plan-grants')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('billing:sync-ended-trials')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping();
+Schedule::command('billing:expire-plan-grants')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('billing:sync-ended-trials')->hourly()->onOneServer()->withoutOverlapping(120);
+Schedule::command('billing:remind-ending')->hourly()->onOneServer()->withoutOverlapping(120);
 Schedule::command('billing:margin-check')->dailyAt('05:15')->onOneServer()->withoutOverlapping();
-Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping();
+Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping(120);
 
 /*
 |--------------------------------------------------------------------------
@@ -65,7 +65,7 @@ Schedule::command('credits:expire')->hourly()->onOneServer()->withoutOverlapping
 |
 */
 
-Schedule::command('referrals:advance')->everyTenMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('referrals:advance')->everyTenMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -77,10 +77,10 @@ Schedule::command('referrals:advance')->everyTenMinutes()->onOneServer()->withou
 |
 */
 
-Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('connectors:check')->hourly()->onOneServer()->withoutOverlapping(120);
+Schedule::command('connectors:refresh-expiring')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('ai-credentials:check')->hourly()->onOneServer()->withoutOverlapping(120);
+Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -91,8 +91,8 @@ Schedule::command('ai-credentials:refresh-tokens')->everyFiveMinutes()->onOneSer
 |
 */
 
-Schedule::command('knowledge:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('knowledge:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -104,7 +104,7 @@ Schedule::command('skills:sync-sources')->everyFifteenMinutes()->onOneServer()->
 */
 
 Schedule::command('notifications:send-summaries')->dailyAt(config()->string('notifications.digest.send_at'))->onOneServer()->withoutOverlapping();
-Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapping();
+Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapping(120);
 
 /*
 |--------------------------------------------------------------------------
@@ -115,9 +115,9 @@ Schedule::command('onboarding:remind')->hourly()->onOneServer()->withoutOverlapp
 |
 */
 
-Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping();
+Schedule::command('ai-usage:rollup')->hourlyAt(5)->onOneServer()->withoutOverlapping(120);
 Schedule::command('model:prune', ['--model' => [AiCallEvent::class, InboxNotification::class, NotificationDelivery::class, MailDelivery::class, ChannelMessage::class, ReferralVisit::class, Forecast::class]])->daily()->onOneServer()->withoutOverlapping();
-Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -139,7 +139,7 @@ Schedule::command('artifacts:prune')->dailyAt('04:10')->onOneServer()->withoutOv
 |
 */
 
-Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping();
+Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOverlapping(10);
 
 /*
 |--------------------------------------------------------------------------
@@ -152,11 +152,11 @@ Schedule::command('approvals:expire')->everyMinute()->onOneServer()->withoutOver
 |
 */
 
-Schedule::command('triggers:run-due')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('triggers:retry-stuck')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('triggers:renew-watches')->everyTenMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('triggers:collect-watches')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->withoutOverlapping();
+Schedule::command('triggers:run-due')->everyMinute()->onOneServer()->withoutOverlapping(10);
+Schedule::command('triggers:retry-stuck')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('triggers:renew-watches')->everyTenMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('triggers:collect-watches')->hourly()->onOneServer()->withoutOverlapping(120);
+Schedule::command('triggers:flush-batches')->everyMinute()->onOneServer()->withoutOverlapping(10);
 Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->withoutOverlapping();
 
 /*
@@ -168,8 +168,8 @@ Schedule::command('triggers:prune-events')->dailyAt('03:30')->onOneServer()->wit
 |
 */
 
-Schedule::command('workflows:expire-waits')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('workflows:fail-stuck-steps')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('workflows:expire-waits')->everyMinute()->onOneServer()->withoutOverlapping(10);
+Schedule::command('workflows:fail-stuck-steps')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
 Schedule::command('workflows:archive-idle-builder-sessions')->daily()->onOneServer()->withoutOverlapping();
 
 /*
@@ -182,9 +182,9 @@ Schedule::command('workflows:archive-idle-builder-sessions')->daily()->onOneServ
 |
 */
 
-Schedule::command('agents:run-due-reflections')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('agents:fail-stuck-work')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('agents:run-due-reflections')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('agents:fail-stuck-work')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -196,10 +196,10 @@ Schedule::command('runtime:fail-stale-turns')->everyFiveMinutes()->onOneServer()
 |
 */
 
-Schedule::command('orb:prepare-meetings')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('orb:check-reply-watches')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
-Schedule::command('orb:forget-private-chats')->hourly()->onOneServer()->withoutOverlapping();
-Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+Schedule::command('orb:prepare-meetings')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('orb:check-reply-watches')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(30);
+Schedule::command('orb:forget-private-chats')->hourly()->onOneServer()->withoutOverlapping(120);
+Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30);
 
 /*
 |--------------------------------------------------------------------------
@@ -214,18 +214,18 @@ Schedule::command('orb:sort-inboxes')->everyFiveMinutes()->onOneServer()->withou
 Schedule::command('super-admin:audit-verify')->dailyAt('03:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:revenue-snapshot')->dailyAt('23:55')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:record-forecasts')->dailyAt('00:20')->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
-Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:health-snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping(30)->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:alerts-evaluate')->everyMinute()->onOneServer()->withoutOverlapping(10)->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:backup')->dailyAt(config()->string('backups.nightly_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled'));
-Schedule::command('super-admin:backup')->hourlyAt(15)->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('backups.enabled') && config()->boolean('backups.hourly'));
-Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:recommend')->hourlyAt(35)->onOneServer()->withoutOverlapping();
+Schedule::command('super-admin:backup')->hourlyAt(15)->onOneServer()->withoutOverlapping(120)->when(fn (): bool => config()->boolean('backups.enabled') && config()->boolean('backups.hourly'));
+Schedule::command('super-admin:growth-due')->everyMinute()->onOneServer()->withoutOverlapping(10);
+Schedule::command('super-admin:watch-channels')->everyMinute()->onOneServer()->withoutOverlapping(10);
+Schedule::command('super-admin:recommend')->hourlyAt(35)->onOneServer()->withoutOverlapping(120);
 Schedule::command('super-admin:alerts-prune')->dailyAt('04:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:alerts-digest')->dailyAt('07:30')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:operations-digest')->dailyAt(config()->string('super_admin.operations_digest_at'))->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:referrals-digest')->dailyAt('08:00')->onOneServer()->withoutOverlapping();
-Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
+Schedule::command('super-admin:experiments-guard')->hourly()->onOneServer()->withoutOverlapping(120)->when(fn (): bool => config()->boolean('super_admin.enabled'));
 Schedule::command('super-admin:weekly-briefing')->weeklyOn(1, '08:00')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->boolean('super_admin.enabled'));
 
 /*

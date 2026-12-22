@@ -13,6 +13,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelMessage;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 /** Log the messages a webhook carried, once per provider event, and route each on the queue. */
 final readonly class ReceiveChannelMessages
@@ -45,7 +46,15 @@ final readonly class ReceiveChannelMessages
 
             if ($logged->wasRecentlyCreated) {
                 $received++;
-                dispatch(new RouteInboundMessageJob($logged->id, $inbound->withFiles(array_map($this->keep(...), $inbound->files))));
+
+                try {
+                    dispatch(new RouteInboundMessageJob($logged->id, $inbound->withFiles(array_map($this->keep(...), $inbound->files))));
+                } catch (Throwable $exception) {
+                    // Let the service's retry bring it back, rather than treat it as already received.
+                    $logged->delete();
+
+                    throw $exception;
+                }
             }
         }
 

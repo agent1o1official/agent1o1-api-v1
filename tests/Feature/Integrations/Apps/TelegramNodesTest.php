@@ -27,6 +27,7 @@ use App\Services\Triggers\Push\WatchManager;
 use App\Services\Triggers\TriggerStatus;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -150,6 +151,16 @@ describe('telegram nodes', function (): void {
         expect(telegramSent('sendMessage')['reply_markup'])->toBe(['keyboard' => [[['text' => 'Yes'], ['text' => 'No']]], 'resize_keyboard' => true, 'one_time_keyboard' => true]);
 
         expect(fn (): array => $node->execute($run, telegramConfig(['chat_id' => '1', 'text' => 'x', 'buttons' => [['text' => 'Big', 'callback_data' => str_repeat('d', 65)]]])))->toThrow(InvalidArgumentException::class, '64 bytes');
+    });
+
+    it('keeps the bot token out of the error when Telegram cannot be reached', function (): void {
+        Http::swap(new Factory);
+        Http::fake(['api.telegram.org/*' => fn (): never => throw new ConnectionException('cURL error 28 for https://api.telegram.org/bot'.TELEGRAM_TOKEN.'/sendMessage')]);
+
+        expect(fn (): array => (new TelegramSendMessageNode)->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x'])))
+            ->toThrow(function (RuntimeException $exception): void {
+                expect($exception->getMessage())->toBe('Telegram could not be reached. Try again in a moment.');
+            });
     });
 
     it('turns Telegram\'s refusal into an error that says what it said', function (): void {

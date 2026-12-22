@@ -7,6 +7,7 @@ namespace App\Services\Runs;
 use App\Enums\Billing\Feature;
 use App\Models\Runs\Run;
 use App\Models\Runs\RunShare;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Decide what a run's public link may be and find the link a token opens. */
 final readonly class RunShares
@@ -32,13 +33,16 @@ final readonly class RunShares
         return (bool) $run->workspace->currentPlan()?->hasFeature(Feature::RemoveBranding);
     }
 
-    /** Find the link a token opens, or null for one that is unknown, revoked or expired. */
+    /** Find the link a token opens, or null for one that is unknown, revoked or expired, or whose workspace is suspended or deleted. */
     public function findActive(string $token): ?RunShare
     {
         if (strlen($token) !== self::TOKEN_LENGTH || ! ctype_alnum($token)) {
             return null;
         }
 
-        return RunShare::query()->active()->where('token', $token)->with('run.workspace')->first();
+        return RunShare::query()->active()->where('token', $token)
+            ->whereHas('run.workspace', fn (Builder $workspaces): Builder => $workspaces->whereNull('suspended_at'))
+            ->with('run.workspace')
+            ->first();
     }
 }

@@ -173,7 +173,7 @@ it('reads a whole earlier chat of the person\'s by its id, and nobody else\'s', 
     RuntimeAgent::fake([new ToolCall('r1', 'read_past_chat', ['chat_id' => $earlier['id']]), new ToolCall('r2', 'read_past_chat', ['chat_id' => $stranger->id]), 'Pune.']);
     talk($this, $agent, 'Where was the launch?');
 
-    $results = ToolCallRecord::query()->oldest()->get()->map(fn (ToolCallRecord $record): string => (string) $record->getAttribute('result'));
+    $results = ToolCallRecord::query()->oldest()->oldest('id')->get()->map(fn (ToolCallRecord $record): string => (string) $record->getAttribute('result'));
     expect($results[0])->toContain('venue is Pune')->toContain('Noted: the launch is in May.')
         ->and($results[1])->toBe('No earlier chat of yours with this person has that id.');
 });
@@ -197,7 +197,7 @@ it('changes its own draft and skills only when allowed', function (): void {
 
 it('keeps the skill tools from a person who cannot manage skills', function (): void {
     RuntimeAgent::fake(['Hello.']);
-    $agent = ableAgent($this, ['edit_skills' => true]);
+    $agent = ableAgent($this, ['edit_skills' => true, 'edit_instructions' => true]);
     $conversation = talk($this, $agent);
     $member = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
@@ -205,7 +205,7 @@ it('keeps the skill tools from a person who cannot manage skills', function (): 
 
     $tools = collect(resolve(AgentToolbox::class)->tools(Turn::query()->where('session_id', $conversation['runtime_session_id'])->firstOrFail(), resolve(AgentSnapshots::class)->fromDraft($agent), AgentAutonomy::Autopilot))->map->name()->all();
 
-    expect($tools)->not->toContain('create_skill')->not->toContain('import_skills');
+    expect($tools)->not->toContain('create_skill')->not->toContain('import_skills')->not->toContain('update_instructions');
 });
 
 it('searches the web when every provider can, at the agent\'s own temperature', function (): void {

@@ -101,12 +101,13 @@ final readonly class AgentToolbox
         $session = $conversation->runtimeSession;
         $skills = $agent->refsOf(AgentToolKind::Skill);
         $editsSkills = $settings->editSkills && $withMember && $conversation->workspace->allows($conversation->user, Permission::AgentSkillManage);
+        $editsInstructions = $settings->editInstructions && $withMember && $conversation->workspace->allows($conversation->user, Permission::AgentManage);
 
         return array_values(array_filter([
             $settings->createFiles && $session instanceof Session ? new CreateFileTool($session, $turn) : null,
             ...($settings->followUps && $withMember ? [new ScheduleFollowUpTool($conversation), new ListFollowUpsTool($conversation), new CancelFollowUpTool($conversation)] : []),
             ...($settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? [new SearchPastChatsTool($conversation), new ReadPastChatTool($conversation)] : []),
-            $settings->editInstructions && $withMember ? new UpdateInstructionsTool($conversation->agent) : null,
+            $editsInstructions ? new UpdateInstructionsTool($conversation->agent) : null,
             ...($editsSkills ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
         ]));
     }

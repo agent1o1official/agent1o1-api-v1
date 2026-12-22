@@ -82,7 +82,7 @@ final class RouteProviderEventJob implements ShouldQueue
         foreach ($subscriptions->lazyById(100) as $subscription) {
             $trigger = $subscription->trigger;
 
-            if (! $trigger->is_active || $trigger->workspace->isSuspended()) {
+            if (! $trigger->is_active || $trigger->workspaceIsClosed()) {
                 continue;
             }
 

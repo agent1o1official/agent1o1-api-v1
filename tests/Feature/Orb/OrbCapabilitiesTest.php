@@ -107,7 +107,7 @@ it('finds and runs a published Playbook as the member once they allow it, and ch
     $this->postJson("{$this->base}/messages", ['text' => 'Run the greeting for Sam'])->assertCreated();
 
     $approval = Approval::query()->sole();
-    expect($approval->title)->toBe('Run the Playbook "Greet"')->and($approval->content_preview)->toContain('"name": "Sam"')->and(Run::query()->count())->toBe(0);
+    expect($approval->title)->toBe('Run the Playbook "Greet"')->and($approval->content_preview)->toContain('"name": "Sam"')->and($approval->destination)->toBe("Greet ({$workflow->id})")->and(Run::query()->count())->toBe(0);
 
     $this->postJson("{$this->base}/decisions/{$approval->id}/allow")->assertOk();
 

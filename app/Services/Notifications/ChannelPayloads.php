@@ -22,7 +22,8 @@ final class ChannelPayloads
         $text = trim(implode("\n", array_filter(["*{$title}*", $body, $actionUrl])));
 
         return match ($type) {
-            ChannelType::Slack => ['text' => $text],
+            // Slack reads angle brackets as commands, so a title could otherwise ping the whole channel.
+            ChannelType::Slack => ['text' => str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text)],
             ChannelType::Discord => ['content' => Str::limit(str_replace('*', '**', $text), 1990), 'allowed_mentions' => ['parse' => []]],
             ChannelType::Webhook => [
                 'id' => (string) Str::uuid7(),

@@ -382,8 +382,10 @@ final readonly class StripeGateway implements PaymentDriver
             return $this->stripe->invoices->finalizeInvoice($invoice->id);
         });
 
+        $paymentMethod = $this->subscriptionPaymentMethod($workspace);
+
         try {
-            $this->stripe->invoices->pay($invoice->id);
+            $this->stripe->invoices->pay($invoice->id, array_filter(['payment_method' => $paymentMethod]));
         } catch (ApiErrorException $exception) {
             // A lost answer can follow a successful charge, which must not be billed again.
             try {
@@ -398,6 +400,31 @@ final readonly class StripeGateway implements PaymentDriver
         }
 
         return $invoice->id;
+    }
+
+    /** Get the card the workspace's subscription is charged to, which Checkout saves there and not as the customer's default. */
+    private function subscriptionPaymentMethod(Workspace $workspace): ?string
+    {
+        $subscription = $workspace->subscriptions()
+            ->where('gateway', PaymentGateway::Stripe)
+            ->whereNotIn('status', [SubscriptionStatus::Incomplete, SubscriptionStatus::IncompleteExpired])
+            ->latest()
+            ->first();
+
+        if ($subscription === null) {
+            return null;
+        }
+
+        try {
+            $paymentMethod = $this->stripe->subscriptions->retrieve($subscription->gateway_id)->default_payment_method ?? null;
+        } catch (ApiErrorException $exception) {
+            // Stripe still tries the customer's own default.
+            report($exception);
+
+            return null;
+        }
+
+        return is_string($paymentMethod) ? $paymentMethod : $paymentMethod?->id;
     }
 
     /**

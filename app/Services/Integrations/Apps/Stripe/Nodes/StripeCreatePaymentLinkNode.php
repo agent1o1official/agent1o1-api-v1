@@ -48,7 +48,7 @@ class StripeCreatePaymentLinkNode extends AbstractStripeNode
         return $this->stripe($context, $config, 'POST', '/payment_links', [
             'line_items' => $this->lineItems($config),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 
     /**

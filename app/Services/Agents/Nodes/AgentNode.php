@@ -108,6 +108,11 @@ final readonly class AgentNode implements DeclaresEffect, DeclaresOutputSchema, 
      */
     public function execute(NodeContext $context, array $config): array
     {
+        // Only a run can wait for the reply; as a tool it would leave the agent working unseen, and able to call itself without end.
+        if ($context->runId === null) {
+            throw new RuntimeException('The Agent step only works inside a Playbook.');
+        }
+
         $agent = Agent::query()->where('workspace_id', $context->workspaceId)->find(Cast::string($config['agent_id'] ?? '')) ?? throw new RuntimeException('That agent does not exist in this workspace.');
         $prompt = trim(Cast::string($config['prompt'] ?? data_get($context->input, 'input.message', '')));
 

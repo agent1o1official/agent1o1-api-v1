@@ -63,6 +63,25 @@ final readonly class SafeHttp
     }
 
     /**
+     * Get the public addresses of a host someone typed in, to connect to it over another protocol than HTTP.
+     *
+     * @return list<string>
+     *
+     * @throws InvalidArgumentException when the host can't be resolved, or points to a private or reserved address
+     */
+    public function publicAddresses(string $host): array
+    {
+        $host = strtolower(trim($host, " \t\r\n[]"));
+        $resolved = $this->resolve('https://'.(str_contains($host, ':') ? "[{$host}]" : $host));
+
+        if ($resolved['host'] !== $host) {
+            throw new InvalidArgumentException('That is not a valid host name.');
+        }
+
+        return $resolved['ips'];
+    }
+
+    /**
      * POST JSON to a URL.
      *
      * @param  array<string, mixed>  $payload
@@ -143,13 +162,13 @@ final readonly class SafeHttp
     }
 
     /**
-     * Download a URL into a file, such as a video to upload elsewhere.
+     * Download a URL into a file, such as a video to upload elsewhere, stopping once it passes the size limit.
      *
      * @throws InvalidArgumentException
      */
-    public function download(string $url, string $path, int $timeoutSeconds = 60): Response
+    public function download(string $url, string $path, int $timeoutSeconds = 60, int $maxBytes = self::MAX_RESPONSE_BYTES): Response
     {
-        return $this->pinned($url, [], $timeoutSeconds)->sink($path)->get($url);
+        return $this->pinned($url, [], $timeoutSeconds)->withOptions($this->capped($maxBytes))->sink($path)->get($url);
     }
 
     /**
@@ -172,20 +191,20 @@ final readonly class SafeHttp
     }
 
     /**
-     * Get the options that stop reading an answer once it is larger than MAX_RESPONSE_BYTES.
+     * Get the options that stop reading an answer once it is larger than the limit.
      *
      * @return array<string, mixed>
      */
-    private function capped(): array
+    private function capped(int $maxBytes = self::MAX_RESPONSE_BYTES): array
     {
         return [
-            'on_headers' => function (ResponseInterface $response): void {
-                if ((int) $response->getHeaderLine('Content-Length') > self::MAX_RESPONSE_BYTES) {
+            'on_headers' => function (ResponseInterface $response) use ($maxBytes): void {
+                if ((int) $response->getHeaderLine('Content-Length') > $maxBytes) {
                     throw new InvalidArgumentException('The answer is too large.');
                 }
             },
-            'progress' => function (int $downloadTotal, int $downloaded): void {
-                if ($downloaded > self::MAX_RESPONSE_BYTES) {
+            'progress' => function (int $downloadTotal, int $downloaded) use ($maxBytes): void {
+                if ($downloaded > $maxBytes) {
                     throw new InvalidArgumentException('The answer is too large.');
                 }
             },

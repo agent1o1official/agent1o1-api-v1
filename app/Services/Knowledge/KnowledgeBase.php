@@ -78,7 +78,8 @@ final readonly class KnowledgeBase
         bool $replaceSource = false,
         ?int $revision = null,
     ): Collection {
-        $chunks = $this->chunk($text);
+        $source = $source === null ? null : mb_substr(self::storable($source), 0, 255);
+        $chunks = $this->chunk(self::storable($text));
 
         if ($chunks === []) {
             return new Collection;
@@ -117,6 +118,14 @@ final readonly class KnowledgeBase
         /** @var Collection<int, DocumentEmbedding> */
         return Cache::lock('knowledge-ingest:'.hash('sha256', "{$workspace->id}|{$collection}|{$ownerId}|{$source}"), 120)
             ->block(60, fn (): Collection => DB::transaction($store));
+    }
+
+    /**
+     * Make text safe to store and queue: PostgreSQL refuses NUL bytes, and a job payload refuses invalid UTF-8.
+     */
+    public static function storable(string $text): string
+    {
+        return str_replace("\0", '', mb_scrub($text, 'UTF-8'));
     }
 
     /**

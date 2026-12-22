@@ -40,10 +40,11 @@ final class PageSubmissionExportController extends Controller
                 return;
             }
 
-            fputcsv($out, ['Submitted at', 'Status', 'Person', 'Version', 'Test run', 'Run time (s)', ...array_map(fn (array $field): string => $field['label'] !== '' ? $field['label'] : $field['key'], $fields), ...$outputs], escape: '\\');
+            fputcsv($out, array_map($this->cell(...), ['Submitted at', 'Status', 'Person', 'Version', 'Test run', 'Run time (s)', ...array_map(fn (array $field): string => $field['label'] !== '' ? $field['label'] : $field['key'], $fields), ...$outputs]), escape: '');
 
             foreach ($query->lazy(500) as $submission) {
-                fputcsv($out, $this->row($submission, $fields, $outputs), escape: '\\');
+                // No escape character: with one, a quote after a backslash is left single and the rest of the value becomes new cells.
+                fputcsv($out, $this->row($submission, $fields, $outputs), escape: '');
             }
 
             fclose($out);
@@ -67,7 +68,7 @@ final class PageSubmissionExportController extends Controller
         return [
             $submission->created_at?->toIso8601String() ?? '',
             $run->status->value ?? 'failed',
-            $submission->user->name ?? 'Visitor',
+            $this->cell($submission->user->name ?? 'Visitor'),
             strtoupper($submission->variant),
             $submission->is_test ? 'yes' : 'no',
             $run?->started_at !== null && $run->finished_at !== null ? (string) (int) $run->started_at->diffInSeconds($run->finished_at) : '',

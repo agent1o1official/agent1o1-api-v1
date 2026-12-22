@@ -36,7 +36,7 @@ final class ActiveCampaignAccountCheck implements ChecksAccount
             return new AccountCheck(false, $exception->getMessage());
         }
 
-        $response = Http::acceptJson()->timeout(10)->withHeaders(['Api-Token' => $token])->get("{$root}/users/me");
+        $response = Http::acceptJson()->timeout(10)->withoutRedirecting()->withHeaders(['Api-Token' => $token])->get("{$root}/users/me");
 
         return AccountCheck::fromResponse($response, $credential->connector->name, $response->json('user.email') ?? rtrim($url, '/'));
     }

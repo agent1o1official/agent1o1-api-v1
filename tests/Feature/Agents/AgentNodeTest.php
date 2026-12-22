@@ -104,3 +104,10 @@ it('fails routing when the workspace has no agents', function (): void {
     expect(fn (): array => resolve(NodeRegistry::class)->resolve('ai_route_to_agent')->execute(new NodeContext($empty->id, $empty->owner_id, (string) Str::uuid()), ['task' => 'Help me', 'model_catalog_slug' => 'personal-assistant']))
         ->toThrow(RuntimeException::class, 'no agents to choose from');
 });
+
+it('starts no agent outside a Playbook run', function (): void {
+    $ask = fn (): array => resolve(NodeRegistry::class)->resolve('agent')->execute(new NodeContext($this->workspace->id, $this->workspace->owner_id), ['agent_id' => $this->agent->id, 'prompt' => 'hi']);
+
+    expect($ask)->toThrow(RuntimeException::class, 'only works inside a Playbook')
+        ->and(AgentConversation::query()->count())->toBe(0);
+});

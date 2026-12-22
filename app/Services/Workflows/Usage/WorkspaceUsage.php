@@ -51,7 +51,7 @@ final readonly class WorkspaceUsage
         $daily = [];
         $durations = [];
 
-        foreach ($runs()->get(['created_at', 'status', 'started_at', 'finished_at']) as $run) {
+        foreach ($runs()->select(['created_at', 'status', 'started_at', 'finished_at'])->cursor() as $run) {
             $day = $run->created_at?->toDateString() ?? '';
             $daily[$day] ??= ['runs' => 0, 'completed' => 0, 'failed' => 0];
             $daily[$day]['runs']++;
@@ -104,7 +104,7 @@ final readonly class WorkspaceUsage
         $daily = [];
         $topups = [];
 
-        foreach ($spent()->get(['created_at', 'credits']) as $charge) {
+        foreach ($spent()->select(['created_at', 'credits'])->cursor() as $charge) {
             $day = $charge->created_at?->toDateString() ?? '';
             $daily[$day] = ($daily[$day] ?? 0) + Cast::int($charge->getAttribute('credits'));
         }

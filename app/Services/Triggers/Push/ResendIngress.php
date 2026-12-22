@@ -28,7 +28,7 @@ class ResendIngress extends AbstractTokenIngress
         }
 
         return [[
-            'event_id' => (string) ($request->header('svix-id') ?: hash('sha256', $request->getContent())),
+            'event_id' => $this->routingKey($request).':'.($request->header('svix-id') ?: hash('sha256', $request->getContent())),
             'event_type' => $type,
             'routing_key' => $this->routingKey($request),
             'payload' => ['type' => $type, 'id' => $request->json('data.email_id') ?? $request->json('data.id')],

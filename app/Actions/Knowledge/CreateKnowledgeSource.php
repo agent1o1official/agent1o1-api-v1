@@ -34,7 +34,8 @@ final readonly class CreateKnowledgeSource
     {
         Validator::make($data, [
             'name' => ['required', 'string', 'max:120'],
-            'collection' => ['nullable', 'string', 'max:100'],
+            // Collection names appear in URLs, and the "artifacts:" prefix is kept for agents' exported files.
+            'collection' => ['nullable', 'string', 'max:100', 'not_regex:/\/|^artifacts:/i'],
             'credential_id' => ['nullable', 'string'],
             'config' => ['nullable', 'array'],
             ...$this->readers->for($type)->configRules(),

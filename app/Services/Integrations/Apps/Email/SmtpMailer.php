@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Integrations\Apps\Email;
 
+use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Nodes\Cast;
 use InvalidArgumentException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\Email;
 use Throwable;
 
@@ -21,9 +23,12 @@ class SmtpMailer
     /**
      * An SMTP connection to the account's server (not opened until used).
      *
+     * The server must have a public address, and the connection is pinned to it,
+     * so these settings can't be used to reach our own network.
+     *
      * @param  array<string, mixed>  $account
      *
-     * @throws InvalidArgumentException when the settings are incomplete
+     * @throws InvalidArgumentException when the settings are incomplete or the server is not public
      */
     public function transport(array $account): EsmtpTransport
     {
@@ -34,6 +39,10 @@ class SmtpMailer
             throw new InvalidArgumentException('The SMTP account needs a host and a port. Edit the connection in Apps.');
         }
 
+        $addresses = resolve(SafeHttp::class)->publicAddresses($host);
+        // Only one address is pinned, so prefer IPv4, which every server network can reach.
+        $address = array_find($addresses, fn (string $ip): bool => ! str_contains($ip, ':')) ?? $addresses[0];
+
         $encryption = strtolower(trim(Cast::string($account['encryption'] ?? '')));
 
         // "ssl" is a connection that is encrypted from the first byte (port 465). "tls" asks
@@ -43,6 +52,14 @@ class SmtpMailer
             'tls', 'none' => false,
             default => null,
         });
+
+        $stream = $transport->getStream();
+
+        if ($stream instanceof SocketStream) {
+            // The certificate is still checked against the name typed in, not the pinned address.
+            $stream->setHost(str_contains($address, ':') ? "[{$address}]" : $address);
+            $stream->setStreamOptions(['ssl' => ['peer_name' => $host]]);
+        }
 
         if ($encryption === 'none') {
             $transport->setAutoTls(false);

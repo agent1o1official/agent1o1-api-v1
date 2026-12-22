@@ -29,7 +29,7 @@ class MailgunIngress extends AbstractTokenIngress
         }
 
         return [[
-            'event_id' => Cast::string(($data['id'] ?? hash('sha256', $request->getContent()))),
+            'event_id' => $this->routingKey($request).':'.Cast::string(($data['id'] ?? hash('sha256', $request->getContent()))),
             'event_type' => 'mailgun.'.$event,
             'routing_key' => $this->routingKey($request),
             'payload' => ['event' => $event, 'recipient' => $data['recipient'] ?? null],

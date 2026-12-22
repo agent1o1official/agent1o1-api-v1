@@ -146,6 +146,27 @@ class Approval extends Model
         return $role->has($this->source->permission());
     }
 
+    /** Determine whether a member may see it: an Orb action is private to the member whose Orb asked, and to the owner. */
+    public function isVisibleTo(User $user): bool
+    {
+        return $this->source !== ApprovalSource::OrbAction || $this->canBeDecidedBy($user);
+    }
+
+    /**
+     * Keep the ones a member may see.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user, Workspace $workspace): void
+    {
+        if ($workspace->roleOf($user) === Role::Owner) {
+            return;
+        }
+
+        $query->where(fn (Builder $query): Builder => $query->where('source', '!=', ApprovalSource::OrbAction)->orWhereJsonContains('approver_ids', $user->id));
+    }
+
     /**
      * Keep the ones still waiting.
      *

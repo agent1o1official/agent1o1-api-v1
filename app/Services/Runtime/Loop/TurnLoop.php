@@ -8,6 +8,7 @@ use App\Actions\Approvals\CloseApprovals;
 use App\Actions\Runtime\SettleTurnRun;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\MessageRole;
+use App\Enums\Runtime\SubagentTaskStatus;
 use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnChanged;
@@ -17,6 +18,7 @@ use App\Exceptions\Runtime\TurnNotCancellable;
 use App\Jobs\Runtime\RunTurnJob;
 use App\Models\Approvals\Approval;
 use App\Models\Runtime\Session;
+use App\Models\Runtime\SubagentTask;
 use App\Models\Runtime\Turn;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Runtime\Hosts\SessionHosts;
@@ -104,7 +106,7 @@ final readonly class TurnLoop
     }
 
     /**
-     * Stop a turn: a waiting, queued or paused one at once, a running one at its next check; turns waiting behind it are dropped too.
+     * Stop a turn: a waiting, queued or paused one at once, a running one at its next check; turns waiting behind it are dropped too, and so is the work its session handed to sub-agents.
      *
      * @throws TurnNotCancellable
      */
@@ -128,7 +130,33 @@ final readonly class TurnLoop
             event(new TurnFinished($stopped));
         }
 
+        // Dropping a message that was only waiting leaves the running turn, and its sub-agents, alone.
+        if ($turn->status !== TurnStatus::Waiting) {
+            $this->cancelSubagents($turn->session_id);
+        }
+
         return $turn->refresh();
+    }
+
+    /** Stop what sub-agents are still doing for a session, so nothing keeps acting or spending after it was stopped. */
+    private function cancelSubagents(string $sessionId): void
+    {
+        $turns = Turn::query()
+            ->whereIn('session_id', Session::query()->where('parent_session_id', $sessionId)->select('id'))
+            ->whereIn('status', [TurnStatus::Waiting, TurnStatus::Queued, TurnStatus::Running, TurnStatus::AwaitingApproval])
+            ->whereNull('cancel_requested_at')
+            ->get();
+
+        foreach ($turns as $turn) {
+            $this->cancel($turn);
+        }
+
+        // A running child settles its own task when it stops; the others never run again, so their tasks end here.
+        SubagentTask::query()
+            ->where('parent_session_id', $sessionId)
+            ->whereIn('status', [SubagentTaskStatus::Running, SubagentTaskStatus::AwaitingApproval])
+            ->whereNotIn('session_id', Turn::query()->where('status', TurnStatus::Running)->select('session_id'))
+            ->update(['status' => SubagentTaskStatus::Failed, 'error' => 'The person stopped it.', 'finished_at' => now(), 'updated_at' => now()]);
     }
 
     /** Close a paused turn with the outcomes of its decisions, and answer them in a new turn. */

@@ -13,6 +13,7 @@ use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 use Throwable;
@@ -47,6 +48,8 @@ final class SocialLoginController extends Controller
                 email: (string) $socialUser->getEmail(),
                 name: $socialUser->getName() ?? $socialUser->getNickname() ?? (string) $socialUser->getEmail(),
                 avatar: $socialUser->getAvatar(),
+                // Google says so itself; GitHub only ever hands over a verified address.
+                emailVerified: ! $socialUser instanceof AbstractUser || ($socialUser->getRaw()['email_verified'] ?? null) !== false,
             ));
         } catch (Throwable $e) {
             report($e);

@@ -19,5 +19,6 @@ final readonly class NodeContext
         public ?string $userId = null,
         public ?string $runId = null,
         public array $input = [],
+        public ?string $stepRunId = null,
     ) {}
 }

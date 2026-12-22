@@ -86,7 +86,7 @@ final class FireTriggerEventJob implements ShouldQueue
             Cache::lock("trigger-capacity:{$this->event->trigger->workspace_id}", config()->integer('triggers.capacity_lock.expire_after_seconds'))
                 ->block(config()->integer('triggers.capacity_lock.wait_seconds'), fn () => $this->fire($intake, $targets, $breaker));
         } catch (LockTimeoutException) {
-            $this->release(config()->integer('triggers.concurrency_release_seconds'));
+            $this->wait(config()->integer('triggers.concurrency_release_seconds'));
         }
     }
 
@@ -96,8 +96,8 @@ final class FireTriggerEventJob implements ShouldQueue
         $this->event->refresh();
         $trigger = $this->event->trigger;
 
-        if ($this->event->status === TriggerEventStatus::Queued && $intake->atConcurrencyLimit($trigger)) {
-            $this->release(config()->integer('triggers.concurrency_release_seconds'));
+        if ($this->event->status === TriggerEventStatus::Queued && ! $trigger->workspaceIsClosed() && $intake->atConcurrencyLimit($trigger)) {
+            $this->wait(config()->integer('triggers.concurrency_release_seconds'));
 
             return;
         }
@@ -106,12 +106,18 @@ final class FireTriggerEventJob implements ShouldQueue
         $rateKey = "trigger-rate:{$trigger->id}";
 
         if ($perMinute > 0 && $this->event->status === TriggerEventStatus::Queued && RateLimiter::tooManyAttempts($rateKey, $perMinute)) {
-            $this->release(max(1, RateLimiter::availableIn($rateKey)));
+            $this->wait(max(1, RateLimiter::availableIn($rateKey)));
 
             return;
         }
 
         if (! $this->event->claim()) {
+            return;
+        }
+
+        if ($trigger->workspaceIsClosed()) {
+            $this->event->finish(TriggerEventStatus::Skipped, 'The workspace is suspended.');
+
             return;
         }
 
@@ -138,6 +144,13 @@ final class FireTriggerEventJob implements ShouldQueue
 
             throw $e;
         }
+    }
+
+    /** Put the job back for later, marking the event as waiting so it isn't queued a second time as stuck. */
+    private function wait(int $seconds): void
+    {
+        $this->event->touch();
+        $this->release($seconds);
     }
 
     /** Mark the event failed once retries are spent, counting it toward the breaker if it was ever tried. */

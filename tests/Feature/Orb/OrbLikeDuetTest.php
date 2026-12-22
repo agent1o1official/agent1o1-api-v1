@@ -17,6 +17,7 @@ use App\Events\Integrations\AccountConnected;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Orb\Message as OrbMessage;
@@ -171,6 +172,17 @@ it('sets up the brief and check-ins once when the member connects their email, a
     $this->getJson("{$this->base}/settings/proactive")->assertJsonPath('data.proactive.check_ins', true);
     expect(Task::query()->count())->toBe(2);
 });
+
+it('connects the account even when the plan has no room for the brief and check-ins', function (int $room): void {
+    syncSetup('connectors');
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['active_triggers' => $room]]);
+
+    event(new AccountConnected(orbApp($this, 'gmail')));
+
+    expect(Task::query()->count())->toBe($room)
+        ->and(OrbMessage::query()->count())->toBe($room)
+        ->and(OrbSettings::query()->sole()->proactive_started_at === null)->toBe($room === 0);
+})->with([0, 1]);
 
 it('tells the app an account was connected with a key', function (): void {
     syncSetup('connectors');

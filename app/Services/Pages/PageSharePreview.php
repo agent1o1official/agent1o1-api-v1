@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Pages;
 
+use App\Enums\Pages\PageAccess;
 use App\Enums\Pages\PageBlockType;
 use App\Models\Pages\Page;
 use App\Services\Integrations\Nodes\Cast;
@@ -11,6 +12,8 @@ use Illuminate\Support\Str;
 
 /**
  * What a link to a page shows when pasted into a chat app or a post: the title, description and image of its card, as the owner set them or else worked out from the live page.
+ *
+ * The card needs no password, so a password page's blocks are never read for it.
  *
  * @phpstan-type Preview array{title: string, description: string, image_url: ?string, theme_color: string, site_name: string, noindex: bool}
  */
@@ -27,11 +30,12 @@ final readonly class PageSharePreview
     {
         $content = $page->published_content ?? $page->content;
         $workspace = $page->workspace->name;
+        $blocks = $page->access === PageAccess::Password ? [] : PageSchema::flatten($content['blocks']);
 
         return [
             'title' => filled($page->share_title) ? Cast::string($page->share_title) : $page->name,
-            'description' => filled($page->share_description) ? Cast::string($page->share_description) : ($this->firstParagraph(PageSchema::flatten($content['blocks'])) ?? "A page by {$workspace}. Fill it in to get your result in moments."),
-            'image_url' => filled($page->share_image_url) ? Cast::string($page->share_image_url) : $this->image($content),
+            'description' => filled($page->share_description) ? Cast::string($page->share_description) : ($this->firstParagraph($blocks) ?? "A page by {$workspace}. Fill it in to get your result in moments."),
+            'image_url' => filled($page->share_image_url) ? Cast::string($page->share_image_url) : $this->image($content['theme'], $blocks),
             'theme_color' => Cast::string($content['theme']['accent'] ?? ''),
             'site_name' => $workspace,
             'noindex' => $page->hide_from_search,
@@ -63,16 +67,17 @@ final readonly class PageSharePreview
     /**
      * Get the page's cover or first image.
      *
-     * @param  array{blocks: array<int, array{id: string, type: string, width: string, props: array<string, mixed>, children?: array<int, mixed>}>, theme: array<string, mixed>}  $content
+     * @param  array<string, mixed>  $theme
+     * @param  array<int, array<string, mixed>>  $blocks
      */
-    private function image(array $content): ?string
+    private function image(array $theme, array $blocks): ?string
     {
-        if (filled($content['theme']['cover_url'] ?? null)) {
-            return Cast::string($content['theme']['cover_url']);
+        if (filled($theme['cover_url'] ?? null)) {
+            return Cast::string($theme['cover_url']);
         }
 
-        foreach (PageSchema::flatten($content['blocks']) as $block) {
-            $url = Cast::string($block['props']['url'] ?? '');
+        foreach ($blocks as $block) {
+            $url = Cast::string(Cast::array($block['props'] ?? null)['url'] ?? '');
 
             if ($block['type'] === PageBlockType::Image->value && $url !== '') {
                 return $url;

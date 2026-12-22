@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
@@ -160,11 +160,12 @@ class Artifact extends Model
     #[Scope]
     protected function latestVersions(Builder $query): void
     {
-        $query->joinSub(
-            self::query()->selectRaw('group_id as latest_group, MAX(version) as latest_version')->groupBy('group_id'),
-            'latest',
-            fn (JoinClause $join): JoinClause => $join->on('artifacts.group_id', '=', 'latest.latest_group')->on('artifacts.version', '=', 'latest.latest_version'),
-        )->select('artifacts.*');
+        // Looked up per row on the (group_id, version) index, so a listing never groups every workspace's files.
+        $query->whereNotExists(fn (QueryBuilder $newer): QueryBuilder => $newer
+            ->from('artifacts as newer')
+            ->whereColumn('newer.group_id', 'artifacts.group_id')
+            ->whereColumn('newer.version', '>', 'artifacts.version')
+            ->whereNull('newer.deleted_at'));
     }
 
     /**

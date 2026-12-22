@@ -71,10 +71,11 @@ final readonly class ChannelCards
             $task === '' ? null : "For the task \"{$task}\"",
             Cast::string($card['summary'] ?? '') ?: null,
             blank($card['destination'] ?? null) ? null : 'Where: '.Cast::string($card['destination']),
+            // Services cut long cards from the end, so the warning comes before the recipients and the content.
+            $flagged,
             $recipients === [] ? null : 'To: '.implode(', ', $recipients),
             $content === '' ? null : "\n".Str::limit($content, self::CONTENT_CHARS),
             $reason === '' ? null : "\nOrb recommends: {$reason}",
-            $flagged,
         ]);
 
         return new OutgoingMessage(implode("\n", $lines), [

@@ -10,6 +10,8 @@ use App\Data\Orb\NewTask;
 use App\Enums\Orb\MessageRole;
 use App\Enums\Orb\TaskPreset;
 use App\Enums\Orb\TaskStatus;
+use App\Exceptions\Billing\PlanLimitExceeded;
+use App\Exceptions\Orb\TaskChangeRefused;
 use App\Models\Auth\User;
 use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
@@ -45,14 +47,29 @@ final readonly class ProactiveTasks
             return;
         }
 
-        foreach ($missing as $preset) {
-            $this->create->handle(new NewTask($user, $workspace, preset: $preset));
+        $made = 0;
+
+        try {
+            foreach ($missing as $preset) {
+                $this->create->handle(new NewTask($user, $workspace, preset: $preset));
+                $made++;
+            }
+        } catch (PlanLimitExceeded|TaskChangeRefused) {
+            // This runs inside the account connection, which a full plan must not fail.
+        }
+
+        if ($made === 0) {
+            OrbSettings::query()->where('workspace_id', $workspace->id)->where('user_id', $user->id)->update(['proactive_started_at' => null]);
+
+            return;
         }
 
         $thread = $this->threads->main($workspace->id, $user->id);
         $message = $thread->messages()->create([
             'role' => MessageRole::Orb,
-            'content' => 'You\'re connected. From the next working day I\'ll send you a short brief each morning at 8, and look through your apps every few hours, writing only when something needs you. This uses your credits. You can change the times or switch either one off in settings, or just tell me.',
+            'content' => $made === count($missing)
+                ? 'You\'re connected. From the next working day I\'ll send you a short brief each morning at 8, and look through your apps every few hours, writing only when something needs you. This uses your credits. You can change the times or switch either one off in settings, or just tell me.'
+                : 'You\'re connected. From the next working day I\'ll send you a short brief each morning at 8. This uses your credits. Your plan has no room for the check-ins as well. You can change the time or switch the brief off in settings, or just tell me.',
             'source' => 'orb',
         ]);
         $thread->forceFill(['last_message_at' => now()])->save();

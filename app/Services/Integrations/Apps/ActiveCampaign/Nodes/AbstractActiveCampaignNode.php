@@ -71,7 +71,7 @@ abstract class AbstractActiveCampaignNode implements DeclaresEffect, Node
             $options['json'] = $body === [] ? new stdClass : $body;
         }
 
-        return $this->decode(Http::withHeaders(['Api-Token' => trim(Cast::string($account['api_key'] ?? ''))])->acceptJson()->timeout(30)->send(strtoupper($method), self::apiRoot(Cast::string($account['api_url'] ?? '')).$path, $options));
+        return $this->decode(Http::withHeaders(['Api-Token' => trim(Cast::string($account['api_key'] ?? ''))])->acceptJson()->timeout(30)->withoutRedirecting()->send(strtoupper($method), self::apiRoot(Cast::string($account['api_url'] ?? '')).$path, $options));
     }
 
     /**

@@ -57,6 +57,6 @@ class StripeCreatePriceNode extends AbstractStripeNode
             'recurring' => $interval !== '' ? ['interval' => $interval] : null,
             ...$this->filled($config, ['nickname']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

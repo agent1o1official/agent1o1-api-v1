@@ -50,7 +50,8 @@ class StripeIngress implements ProviderIngress
         }
 
         return [[
-            'event_id' => $id,
+            // Every endpoint of one account gets the same event id, so each endpoint's copy is kept apart.
+            'event_id' => "{$watch->external_id}:{$id}",
             'event_type' => Cast::string($request->json('type', 'event')),
             'routing_key' => $watch->external_id,
             'payload' => ['id' => $id, 'type' => $request->json('type')],

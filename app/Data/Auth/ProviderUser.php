@@ -13,5 +13,6 @@ final readonly class ProviderUser
         public string $email,
         public string $name,
         public ?string $avatar,
+        public bool $emailVerified = true,
     ) {}
 }

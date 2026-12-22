@@ -41,7 +41,8 @@ final readonly class SubWorkflowCoordinator
             return;
         }
 
-        $this->start->handle($child, Cast::array($config['input'] ?? []), parentNode: $nodeRun);
+        // The child keeps how the parent started, so pinned data never stands in during a live run.
+        $this->start->handle($child, Cast::array($config['input'] ?? []), triggerType: $run->trigger_type, parentNode: $nodeRun);
 
         if (! NodeRun::query()->whereKey($nodeRun->id)->where('status', NodeRunStatus::Running)->exists()) {
             $this->canceller->cancelChildRunsOf($nodeRun);

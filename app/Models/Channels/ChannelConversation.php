@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models\Channels;
 
+use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -65,6 +68,20 @@ class ChannelConversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(ChannelMessage::class, 'conversation_id');
+    }
+
+    /**
+     * Keep only what a member may read: Orb's chats are private to the member they are with.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $visible): Builder => $visible
+            ->whereHas('identity', fn (Builder $identity): Builder => $identity->where('user_id', $user->id))
+            ->orWhere('destination', '!=', 'orb')
+            ->orWhere(fn (Builder $unrouted): Builder => $unrouted->whereNull('destination')->whereDoesntHave('identity', fn (Builder $identity): Builder => $identity->whereNotNull('user_id'))));
     }
 
     /**

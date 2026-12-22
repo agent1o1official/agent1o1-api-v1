@@ -29,7 +29,7 @@ class TrelloIngress extends AbstractTokenIngress
         }
 
         return [[
-            'event_id' => Cast::string($action['id']),
+            'event_id' => $this->routingKey($request).':'.Cast::string($action['id']),
             'event_type' => 'trello.'.Cast::string($action['type'] ?? 'action'),
             'routing_key' => $this->routingKey($request),
             'payload' => ['action_id' => $action['id'], 'type' => $action['type'] ?? null],

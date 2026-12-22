@@ -65,6 +65,6 @@ class StripeCreatePaymentIntentNode extends AbstractStripeNode
             'automatic_payment_methods' => ['enabled' => true, 'allow_redirects' => $confirm ? 'never' : null],
             ...$this->filled($config, ['description', 'receipt_email']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

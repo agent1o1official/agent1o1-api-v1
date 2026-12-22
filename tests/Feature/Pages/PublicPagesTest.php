@@ -108,6 +108,36 @@ it('lets members use and test pages, see each submission, export them, and read 
     $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
 });
 
+it('keeps a password page\'s text and images out of its link card', function (): void {
+    $content = $this->page->published_content;
+    $content['blocks'] = [
+        ['id' => 'note', 'type' => 'text', 'width' => 'full', 'props' => ['markdown' => 'Members only discount code']],
+        ['id' => 'photo', 'type' => 'image', 'width' => 'full', 'props' => ['url' => 'https://example.com/private.png']],
+        ...$content['blocks'],
+    ];
+    $this->page->forceFill(['published_content' => $content, 'access' => 'password', 'password' => 'open-sesame'])->save();
+
+    $meta = $this->getJson("{$this->public}/meta")->assertOk()->json('data.meta');
+
+    expect($meta['description'])->not->toContain('discount')->and($meta['image_url'])->toBeNull();
+});
+
+it('says a page of a deleted workspace is not there', function (): void {
+    $this->workspace->delete();
+
+    $this->getJson($this->public)->assertNotFound();
+});
+
+it('exports a visitor\'s quotes and backslashes without letting them start a new cell', function (): void {
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'a\\",=1+1']])->assertStatus(202);
+    Passport::actingAs($this->workspace->owner);
+
+    $csv = $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertOk()->streamedContent();
+    $cells = array_merge(...array_map(fn (string $line): array => str_getcsv($line, escape: ''), explode("\n", trim($csv))));
+
+    expect($cells)->toContain('a\\",=1+1')->not->toContain('=1+1');
+});
+
 it('closes the public link while the plan no longer shares pages, and opens it again after an upgrade', function (): void {
     Plan::query()->where('slug', 'free')->update(['features' => []]);
     $this->getJson($this->public)->assertNotFound();
@@ -185,4 +215,11 @@ it('shows a submission as waiting when only blocked branches remain, and as runn
     $busy->forceFill(['status' => NodeRunStatus::Completed, 'finished_at' => now()])->save();
 
     expect($read())->toBe('waiting')->and($listed('waiting'))->toBe(1)->and($listed('running'))->toBe(0);
+});
+
+it('refuses more text from a visitor than the workspace should pay for', function (): void {
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => str_repeat('é', 60_000)]])
+        ->assertUnprocessable()->assertJsonValidationErrors('input');
+
+    expect(PageSubmission::query()->count())->toBe(0);
 });

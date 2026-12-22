@@ -48,6 +48,6 @@ class StripeCreateCustomerNode extends AbstractStripeNode
         return $this->stripe($context, $config, 'POST', '/customers', [
             ...$this->filled($config, ['email', 'name', 'phone', 'description']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

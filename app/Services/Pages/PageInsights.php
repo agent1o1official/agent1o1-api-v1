@@ -169,7 +169,8 @@ final readonly class PageInsights
                     $query->orWhereNull('run_id');
                 }
             }))
-            ->latest();
+            ->latest()
+            ->latest('id');
     }
 
     /**

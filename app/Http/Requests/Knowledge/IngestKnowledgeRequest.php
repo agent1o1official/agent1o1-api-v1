@@ -64,6 +64,6 @@ final class IngestKnowledgeRequest extends FormRequest
     {
         $file = $this->file('file');
 
-        return $this->filled('source') ? $this->string('source')->toString() : ($file instanceof UploadedFile ? $file->getClientOriginalName() : null);
+        return $this->filled('source') ? $this->string('source')->toString() : ($file instanceof UploadedFile ? mb_substr($file->getClientOriginalName(), 0, 255) : null);
     }
 }

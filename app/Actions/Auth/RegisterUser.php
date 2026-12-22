@@ -54,7 +54,8 @@ final readonly class RegisterUser
 
         $this->recordAuthEvent->handle(AuthEvent::Registered, $signedIn->user);
 
-        event(new Registered($signedIn->user));
+        // The account already exists, so a mail outage must not fail the sign-up: the link can be sent again.
+        rescue(fn () => event(new Registered($signedIn->user)));
         $this->claimReferral($signedIn->user, $registration);
 
         return $signedIn;

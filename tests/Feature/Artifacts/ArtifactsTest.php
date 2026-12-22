@@ -28,6 +28,7 @@ use App\Services\Knowledge\KnowledgeBase;
 use App\Services\Runtime\TurnFiles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Embeddings;
@@ -177,6 +178,18 @@ it('leaves linked images out of a Word document instead of fetching them', funct
     $bytes = resolve(DocumentRenderer::class)->docx('Before ![a chart](http://127.0.0.1:1/internal.png) after');
 
     expect($bytes)->toStartWith('PK');
+});
+
+it('escapes text so a Word document with an ampersand or a less-than sign still opens', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'docx');
+    file_put_contents($path, resolve(DocumentRenderer::class)->docx('Research & Development: 3 < 5'));
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $xml = (string) $zip->getFromName('word/document.xml');
+    $zip->close();
+    File::delete($path);
+
+    expect(simplexml_load_string($xml))->not->toBeFalse()->and($xml)->toContain('&amp;')->toContain('&lt;');
 });
 
 it('removes deleted work for good only after the retention period, and never while it is off', function (): void {

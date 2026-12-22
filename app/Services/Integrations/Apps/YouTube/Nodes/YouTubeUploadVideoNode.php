@@ -68,9 +68,9 @@ class YouTubeUploadVideoNode extends AbstractYouTubeNode
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'yt-upload-'.bin2hex(random_bytes(16));
 
         try {
-            $download = resolve(SafeHttp::class)->download($url, $path, 600);
+            $download = resolve(SafeHttp::class)->download($url, $path, 600, self::MAX_BYTES);
 
-            if ($download->failed()) {
+            if (! $download->successful()) {
                 throw new InvalidArgumentException("YouTube: could not download the video (HTTP {$download->status()}).");
             }
 

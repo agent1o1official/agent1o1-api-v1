@@ -236,3 +236,40 @@ it('keeps someone else\'s private account where it was pointed', function (strin
     'another query parameter' => ['cursor_param', 'delete'],
     'another node' => ['node_type', 'gmail_send_email'],
 ]);
+
+it('takes a delivery whose id and body are longer and stranger than the columns allow', function (): void {
+    $trigger = makeTrigger($this);
+    $url = "/api/hooks/{$trigger->token}";
+    $preset = makeTrigger($this, ['preset' => 'github.push', 'signing_secret' => 'gh']);
+    $body = json_encode(['ref' => 'main']);
+    $headers = ['X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', $body, 'gh'), 'X-GitHub-Delivery' => str_repeat('d', 400), 'Content-Type' => 'application/json'];
+
+    $this->call('POST', "/api/hooks/{$preset->token}", [], [], [], $this->transformHeadersToServerVars($headers), $body)->assertOk();
+    $this->call('POST', "/api/hooks/{$preset->token}", [], [], [], $this->transformHeadersToServerVars($headers), $body)->assertOk();
+    $this->call('POST', $url, [], [], [], $this->transformHeadersToServerVars(['Content-Type' => 'application/octet-stream']), "\xB1\x31")->assertOk();
+
+    expect($preset->events()->sole()->delivery_id)->toStartWith('sha256:')
+        ->and(mb_check_encoding((string) $trigger->events()->sole()->payload_snippet, 'UTF-8'))->toBeTrue();
+});
+
+it('drops the events a trigger is holding once it is switched off', function (): void {
+    $trigger = makeTrigger($this, ['config' => ['batch_seconds' => 60]]);
+    $this->postJson("/api/hooks/{$trigger->token}", ['name' => 'Ana'])->assertOk();
+    $trigger->forceFill(['is_active' => false])->save();
+
+    $this->travel(2)->minutes();
+    $this->artisan('triggers:flush-batches')->assertSuccessful();
+
+    expect($trigger->events()->sole()->status)->toBe(TriggerEventStatus::Skipped)
+        ->and(Run::query()->count())->toBe(0);
+});
+
+it('answers a webhook whose workspace has been deleted without starting a run', function (): void {
+    $trigger = makeTrigger($this);
+    $this->workspace->delete();
+
+    $this->postJson("/api/hooks/{$trigger->token}", ['name' => 'Ana'])->assertOk();
+
+    expect(Run::query()->count())->toBe(0)
+        ->and($trigger->events()->sole()->status)->toBe(TriggerEventStatus::Skipped);
+});

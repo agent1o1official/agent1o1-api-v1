@@ -60,6 +60,6 @@ class StripeCreatePayoutNode extends AbstractStripeNode
             'method' => $method,
             ...$this->filled($config, ['description']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

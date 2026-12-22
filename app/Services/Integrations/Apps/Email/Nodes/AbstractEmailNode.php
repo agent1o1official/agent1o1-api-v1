@@ -6,11 +6,11 @@ namespace App\Services\Integrations\Apps\Email\Nodes;
 
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\Node;
+use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Apps\Email\SmtpMailer;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Concerns\UsesConnectedAccount;
 use App\Services\Integrations\Nodes\Field;
-use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Mime\Address;
@@ -160,9 +160,9 @@ abstract class AbstractEmailNode implements DeclaresEffect, Node
                 throw new InvalidArgumentException("Attachment \"{$url}\" must be a link starting with http:// or https://.");
             }
 
-            $response = Http::timeout(30)->get($url);
+            $response = resolve(SafeHttp::class)->send('GET', $url, timeoutSeconds: 30);
 
-            if ($response->failed()) {
+            if (! $response->successful()) {
                 throw new InvalidArgumentException("Could not download the attachment {$url} (HTTP {$response->status()}).");
             }
 

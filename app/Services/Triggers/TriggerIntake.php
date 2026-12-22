@@ -41,10 +41,20 @@ final readonly class TriggerIntake
         private MaintenanceWindow $maintenance,
     ) {}
 
+    /** Get a delivery id as it is stored: one too long for its column is hashed. */
+    public static function deliveryKey(string $deliveryId): string
+    {
+        return mb_strlen($deliveryId) <= 255 ? $deliveryId : 'sha256:'.hash('sha256', $deliveryId);
+    }
+
     /** Record the event and queue it, unless the trigger is off, it is a redelivery, the filters or target refuse it, the app is in maintenance, or the workspace can't run it. */
     public function receive(Trigger $trigger, IncomingEvent $incoming): TriggerEvent
     {
         $manual = $incoming->source === TriggerType::Manual;
+
+        if ($incoming->deliveryId !== null) {
+            $incoming = new IncomingEvent($incoming->source, $incoming->payload, self::deliveryKey($incoming->deliveryId), $incoming->snippet, $incoming->headers);
+        }
 
         if (! $trigger->is_active) {
             return $this->settle($trigger, $incoming, TriggerEventStatus::Skipped, 'Trigger is inactive.');
@@ -62,7 +72,7 @@ final readonly class TriggerIntake
             return $this->settle($trigger, $incoming, TriggerEventStatus::Skipped, 'Target is not runnable.');
         }
 
-        if ($trigger->workspace->isSuspended()) {
+        if ($trigger->workspaceIsClosed()) {
             return $this->settle($trigger, $incoming, TriggerEventStatus::Skipped, 'The workspace is suspended.');
         }
 
@@ -106,7 +116,7 @@ final readonly class TriggerIntake
      */
     public function recordBaseline(Trigger $trigger, array $payload, string $deliveryId): TriggerEvent
     {
-        return $this->settle($trigger, new IncomingEvent(TriggerType::Polling, $payload, $deliveryId), TriggerEventStatus::Ignored, 'Existed before the trigger was turned on.');
+        return $this->settle($trigger, new IncomingEvent(TriggerType::Polling, $payload, self::deliveryKey($deliveryId)), TriggerEventStatus::Ignored, 'Existed before the trigger was turned on.');
     }
 
     /** Record a request that failed authentication, without its delivery id so a forged copy can't block the genuine one. */
