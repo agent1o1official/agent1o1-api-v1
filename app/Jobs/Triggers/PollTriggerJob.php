@@ -149,16 +149,24 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
      */
     private function unseen(Trigger $trigger, PolledItems $polled): array
     {
-        /** @param  array<string, mixed>  $item */
-        $idOf = fn (array $item): string => TriggerIntake::deliveryKey(($polled->idOf)($item));
-        $ids = array_map($idOf, $polled->items);
+        $ids = array_map(fn (array $item): string => $this->deliveryId($polled, $item), $polled->items);
         $seen = [];
 
         foreach (array_chunk($ids, 500) as $chunk) {
             $seen += array_flip(Cast::strings($trigger->events()->whereIn('delivery_id', $chunk)->pluck('delivery_id')->all()));
         }
 
-        return array_values(array_filter($polled->items, fn (array $item): bool => ! isset($seen[$idOf($item)])));
+        return array_values(array_filter($polled->items, fn (array $item): bool => ! isset($seen[$this->deliveryId($polled, $item)])));
+    }
+
+    /**
+     * Get the key an item's event is recorded under.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function deliveryId(PolledItems $polled, array $item): string
+    {
+        return TriggerIntake::deliveryKey(($polled->idOf)($item));
     }
 
     /** Get when to poll next: now if push asked again meanwhile, else one interval on, or sooner when the source knows when it next has something, never under half a minute. */
