@@ -135,8 +135,9 @@ it('queues an email for the daily summary on the retry after storing it failed',
         }
     });
 
-    expect(fn () => $user->notify($notification))->toThrow(RuntimeException::class);
-    $user->notify($notification);
+    // Sent at once, since an anonymous notification can't be queued.
+    expect(fn () => $user->notifyNow($notification))->toThrow(RuntimeException::class);
+    $user->notifyNow($notification);
 
     expect(NotificationDigestItem::query()->count())->toBe(1);
 });
