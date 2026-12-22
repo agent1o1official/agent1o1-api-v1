@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Triggers;
 
 use App\Contracts\Triggers\ChecksTargetConfig;
+use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
@@ -67,15 +68,27 @@ final class UpdateTriggerRequest extends FormRequest
     /** Determine whether the change would send an account the user can't use somewhere new. */
     private function sendsHiddenAccount(Trigger $trigger): bool
     {
-        $id = $this->has('credential_id') ? $this->input('credential_id') : $trigger->credential_id;
+        $nodeType = $this->has('config') ? $this->input('config.node_type') : ($trigger->config['node_type'] ?? null);
         $moves = $this->has('config') && array_any(self::DESTINATION_KEYS, fn (string $key): bool => $this->input("config.{$key}") != ($trigger->config[$key] ?? null));
+        $dropsAccount = is_string($nodeType) && $trigger->credential_id !== null && $this->has('credential_id') && $this->input('credential_id') === null;
         $user = $this->user();
 
-        if (! $moves || ! is_string($id) || ! $user instanceof User) {
+        if ((! $moves && ! $dropsAccount) || ! $user instanceof User) {
             return false;
         }
 
-        return ConnectorCredential::query()->find($id)?->isVisibleTo($trigger->workspace, $user) !== true;
+        $id = ($this->has('credential_id') ? $this->input('credential_id') : $trigger->credential_id)
+            ?? ($this->has('config') ? $this->input('config.node_config.credential_id') : data_get($trigger->config, 'node_config.credential_id'));
+
+        if (is_string($id) && $id !== '') {
+            return ConnectorCredential::query()->find($id)?->isVisibleTo($trigger->workspace, $user) !== true;
+        }
+
+        // A reader that names no account uses its owner's own.
+        $owner = $trigger->actingUser();
+
+        return is_string($nodeType) && $owner instanceof User && $owner->id !== $user->id
+            && ConnectorCredential::query()->where('workspace_id', $trigger->workspace_id)->where('scope', ConnectorCredentialScope::Personal)->where('created_by', $owner->id)->exists();
     }
 
     /** Get the route's trigger. */

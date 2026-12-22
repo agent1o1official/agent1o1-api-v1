@@ -28,7 +28,7 @@ final class RetryStuckTriggerEventsCommand extends Command
         $stuck = TriggerEvent::query()
             ->with('trigger')
             ->where(fn (Builder $query): Builder => $query
-                ->where(fn (Builder $inner): Builder => $inner->where('status', TriggerEventStatus::Queued)->where('created_at', '<', $queuedBefore))
+                ->where(fn (Builder $inner): Builder => $inner->where('status', TriggerEventStatus::Queued)->where('created_at', '<', $queuedBefore)->where('updated_at', '<', $queuedBefore))
                 ->orWhere(fn (Builder $inner): Builder => $inner->where('status', TriggerEventStatus::Running)->where('updated_at', '<', $runningBefore)))
             ->oldest()
             ->limit(config()->integer('triggers.stuck.batch_size'))
@@ -43,6 +43,8 @@ final class RetryStuckTriggerEventsCommand extends Command
             }
 
             $event->requeue();
+            // One still queued is unchanged by that, and must not be queued again on the very next run.
+            $event->touch();
             dispatch(new FireTriggerEventJob($event));
             $retried++;
         }

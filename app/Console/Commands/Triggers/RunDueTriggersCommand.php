@@ -48,16 +48,21 @@ final class RunDueTriggersCommand extends Command
                 continue;
             }
 
-            $trigger->forceFill(['next_run_at' => $trigger->nextRun($now)])->save();
-
+            // One schedule that can't be advanced must not hold back every one after it, nor the polls.
             try {
-                if ($this->fireSlot($intake, $trigger, $slot, $catchUpCutoff)) {
-                    $queued++;
+                $trigger->forceFill(['next_run_at' => $trigger->nextRun($now)])->save();
+
+                try {
+                    if ($this->fireSlot($intake, $trigger, $slot, $catchUpCutoff)) {
+                        $queued++;
+                    }
+                } finally {
+                    if ($trigger->isOneTimeSchedule()) {
+                        $trigger->forceFill(['is_active' => false])->save();
+                    }
                 }
-            } finally {
-                if ($trigger->isOneTimeSchedule()) {
-                    $trigger->forceFill(['is_active' => false])->save();
-                }
+            } catch (Throwable $e) {
+                report($e);
             }
         }
 

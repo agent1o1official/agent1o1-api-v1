@@ -128,6 +128,6 @@ class ActiveCampaignSource extends AbstractTokenWatchedSource
      */
     private function activeCampaign(ConnectorCredential $credential): PendingRequest
     {
-        return Http::withHeaders(['Api-Token' => $this->tokens->accessToken($credential)])->acceptJson()->timeout(20);
+        return Http::withHeaders(['Api-Token' => $this->tokens->accessToken($credential)])->acceptJson()->timeout(20)->withoutRedirecting();
     }
 }

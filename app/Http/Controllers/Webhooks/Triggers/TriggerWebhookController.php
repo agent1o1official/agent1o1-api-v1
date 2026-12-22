@@ -48,7 +48,7 @@ final class TriggerWebhookController extends Controller
         foreach ($request->headers->all() as $name => $values) {
             $headers[(string) $name] = Cast::string($values[0] ?? '');
         }
-        $incoming = new IncomingEvent(TriggerType::Webhook, $this->payloadFor($trigger, $request, $rawBody), $this->deliveryId($trigger, $request), substr($rawBody, 0, config()->integer('triggers.payload_snippet_chars')), $headers);
+        $incoming = new IncomingEvent(TriggerType::Webhook, $this->payloadFor($trigger, $request, $rawBody), $this->deliveryId($trigger, $request), mb_substr(mb_scrub($rawBody), 0, config()->integer('triggers.payload_snippet_chars')), $headers);
 
         if (! $verifier->verify($trigger, $request, $rawBody)) {
             $usesToken = $verifier->usesHeaderToken($trigger);
@@ -95,7 +95,7 @@ final class TriggerWebhookController extends Controller
         $payload = $request->all();
 
         if ($rawBody !== '' && ($payload === [] || ! $request->isJson() && ! str_contains(Cast::string($request->header('Content-Type')), 'form'))) {
-            $payload['body'] = $rawBody;
+            $payload['body'] = mb_scrub($rawBody);
         }
 
         $passed = [];

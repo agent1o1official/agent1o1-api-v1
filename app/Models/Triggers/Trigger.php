@@ -236,6 +236,14 @@ class Trigger extends Model
         return $this->belongsTo(Workspace::class);
     }
 
+    /** Determine if the workspace may not run anything, because it is suspended or has been deleted. */
+    public function workspaceIsClosed(): bool
+    {
+        $workspace = $this->getRelationValue('workspace');
+
+        return ! $workspace instanceof Workspace || $workspace->isSuspended();
+    }
+
     /**
      * Get the workflow or agent it starts.
      *

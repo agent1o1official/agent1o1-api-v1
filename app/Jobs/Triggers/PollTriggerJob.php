@@ -11,6 +11,7 @@ use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Triggers\Trigger;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Notifications\MaintenanceWindow;
 use App\Services\Triggers\PollReader;
 use App\Services\Triggers\TriggerBreaker;
 use App\Services\Triggers\TriggerIntake;
@@ -66,11 +67,12 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
     }
 
     /** Read the items, skip the ones already seen, and queue each new one. */
-    public function handle(PollReader $reader, TriggerIntake $intake, TriggerBreaker $breaker): void
+    public function handle(PollReader $reader, TriggerIntake $intake, TriggerBreaker $breaker, MaintenanceWindow $maintenance): void
     {
         $trigger = $this->trigger->refresh();
 
-        if (! $trigger->is_active || $trigger->workspace->isSuspended()) {
+        // Intake drops events during maintenance, so what is new then is left to be read afterwards.
+        if (! $trigger->is_active || $trigger->workspaceIsClosed() || $maintenance->isOpen()) {
             return;
         }
 
@@ -147,14 +149,15 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
      */
     private function unseen(Trigger $trigger, PolledItems $polled): array
     {
-        $ids = array_map($polled->idOf, $polled->items);
+        $idOf = fn (array $item): string => TriggerIntake::deliveryKey(($polled->idOf)($item));
+        $ids = array_map($idOf, $polled->items);
         $seen = [];
 
         foreach (array_chunk($ids, 500) as $chunk) {
             $seen += array_flip(Cast::strings($trigger->events()->whereIn('delivery_id', $chunk)->pluck('delivery_id')->all()));
         }
 
-        return array_values(array_filter($polled->items, fn (array $item): bool => ! isset($seen[($polled->idOf)($item)])));
+        return array_values(array_filter($polled->items, fn (array $item): bool => ! isset($seen[$idOf($item)])));
     }
 
     /** Get when to poll next: now if push asked again meanwhile, else one interval on, or sooner when the source knows when it next has something, never under half a minute. */
