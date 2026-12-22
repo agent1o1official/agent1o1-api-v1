@@ -301,12 +301,13 @@ it('does not let someone who only approves actions trust a tool for good', funct
     resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
     resolve(PublishWorkflow::class)->handle($workflow);
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $workflow->id])->assertCreated();
-    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.', 'Done.']);
-    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
-
+    // Only whoever started the chat may decide its actions, so the editor starts it.
     $editor = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $editor->id, 'role' => 'editor', 'joined_at' => now()]);
     Passport::actingAs($editor);
+    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.', 'Done.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
+
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/approvals/".Approval::query()->sole()->id.'/decision', ['decision' => 'approve', 'remember' => true])->assertOk();
 
     $this->getJson("{$this->base}/{$agent->id}/trust")->assertOk()->assertJsonPath('data.trusted', []);
