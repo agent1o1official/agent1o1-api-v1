@@ -6,8 +6,13 @@ namespace App\Actions\Auth;
 
 use App\Data\Auth\ProviderUser;
 use App\Enums\Auth\AuthEvent;
+use App\Models\Auth\ApiKey;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
+use App\Models\Workspaces\Workspace;
+use App\Models\Workspaces\WorkspaceInvitation;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +38,24 @@ final readonly class SignInWithProvider
      */
     public function handle(ProviderUser $providerUser): User
     {
-        $user = DB::transaction(function () use ($providerUser): User {
+        try {
+            $user = $this->resolve($providerUser);
+        } catch (UniqueConstraintViolationException) {
+            // A parallel sign-up won the address or provider account, so look it up again.
+            $user = $this->resolve($providerUser);
+        }
+
+        if ($user->isSuspended()) {
+            throw ValidationException::withMessages(['email' => 'This account has been suspended. Contact support.']);
+        }
+
+        return $user;
+    }
+
+    /** Find the provider account's user, or link it to one, in one transaction. */
+    private function resolve(ProviderUser $providerUser): User
+    {
+        return DB::transaction(function () use ($providerUser): User {
             $socialAccount = SocialAccount::query()
                 ->where('provider', $providerUser->provider)
                 ->where('provider_id', $providerUser->id)
@@ -43,12 +65,6 @@ final readonly class SignInWithProvider
 
             return $linkedUser ?? $this->link($providerUser);
         });
-
-        if ($user->isSuspended()) {
-            throw ValidationException::withMessages(['email' => 'This account has been suspended. Contact support.']);
-        }
-
-        return $user;
     }
 
     /**
@@ -79,6 +95,7 @@ final readonly class SignInWithProvider
                 'password' => Str::password(32),
             ]);
 
+            $user->forceFill(['has_password' => false])->save();
             $user->markEmailAsVerified();
 
             $this->recordAuthEvent->handle(AuthEvent::Registered, $user, context: ['provider' => $providerUser->provider]);
@@ -104,7 +121,7 @@ final readonly class SignInWithProvider
     /**
      * Hand an account nobody proved they own to the mailbox's owner.
      *
-     * Whoever signed it up may not own the address, so their password, sessions and second factor stop working.
+     * Whoever signed it up may not own the address, so their password, sessions, second factor, API keys and invitations stop working.
      */
     private function reclaim(User $user): void
     {
@@ -116,8 +133,28 @@ final readonly class SignInWithProvider
             'pending_email' => null,
             'pending_email_requested_at' => null,
         ])->save();
+        // Saved apart, as setting a password marks it as one the owner chose.
+        $user->forceFill(['has_password' => false])->save();
 
         $this->revokeTokens->handle($user);
+        $this->closeBackDoors($user);
         $this->verifyEmail->handle($user);
+    }
+
+    /**
+     * Stop the API keys and pending invitations of the account's workspaces working, keeping every record.
+     *
+     * The workspaces may be the real owner's own work, so nothing is deleted.
+     */
+    private function closeBackDoors(User $user): void
+    {
+        $owned = Workspace::query()->where('owner_id', $user->id)->pluck('id');
+        $past = now()->subSecond();
+
+        ApiKey::query()->whereIn('workspace_id', $owned)
+            ->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->update(['expires_at' => $past]);
+
+        WorkspaceInvitation::query()->whereIn('workspace_id', $owned)->whereNull('accepted_at')->update(['expires_at' => $past]);
     }
 }

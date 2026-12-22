@@ -29,6 +29,7 @@ use Override;
  * A person who signs in to Agent1o1.
  *
  * @property ?list<string> $two_factor_recovery_codes
+ * @property bool $has_password whether they chose a password, rather than only signing in through a provider
  * @property ?string $timezone their own timezone, instead of the workspace's
  * @property ?CarbonImmutable $marketing_opted_out_at when they asked for no marketing messages
  */
@@ -58,7 +59,19 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'free_workspace_id' => null,
         'timezone' => null,
         'marketing_opted_out_at' => null,
+        'has_password' => true,
     ];
+
+    /** Note that a password someone set is one they can be asked for. */
+    #[Override]
+    protected static function booted(): void
+    {
+        self::updating(function (User $user): void {
+            if ($user->isDirty('password') && ! $user->isDirty('has_password')) {
+                $user->has_password = true;
+            }
+        });
+    }
 
     /** Get the timezone to show them times in: their own, else the workspace's. */
     public function timezoneIn(?Workspace $workspace): string
@@ -182,6 +195,7 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'has_password' => 'boolean',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',

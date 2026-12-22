@@ -49,9 +49,9 @@ final readonly class AccountDeletion
         return $blockers;
     }
 
-    /** Determine whether deleting asks for the password: an account made through Google or GitHub never chose one. */
+    /** Determine whether deleting asks for the password; without one, it asks for an emailed confirmation code. */
     public function requiresPassword(User $user): bool
     {
-        return ! $user->socialAccounts()->exists();
+        return $user->has_password;
     }
 }

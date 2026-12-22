@@ -26,6 +26,7 @@ final class UserResource extends JsonResource
             'email_verified_at' => $this->email_verified_at,
             'pending_email' => $this->pending_email,
             'two_factor_enabled' => $this->hasTwoFactorEnabled(),
+            'has_password' => $this->has_password,
             'current_workspace_id' => $this->current_workspace_id,
             'avatar_url' => $this->avatarUrl(),
             'created_at' => $this->created_at,
