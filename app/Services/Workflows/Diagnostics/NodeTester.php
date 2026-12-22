@@ -22,6 +22,7 @@ use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\PlatformSecrets;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -51,6 +52,7 @@ final readonly class NodeTester
         private SecretRedactor $redactor,
         private PlatformSecrets $platformSecrets,
         private CreditGate $creditGate,
+        private SecretDestinations $destinations,
     ) {}
 
     /**
@@ -99,6 +101,12 @@ final readonly class NodeTester
 
             if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
                 throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
+            $exposed = $this->destinations->exposed($contract, $config, $secrets);
+
+            if ($exposed !== []) {
+                throw new InvalidNodeInput([SecretDestinations::refusal($exposed)]);
             }
 
             $resolved = $this->templates->resolve($config, [...$context, ...$secrets->context()]);

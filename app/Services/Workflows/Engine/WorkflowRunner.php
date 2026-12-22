@@ -24,6 +24,7 @@ use App\Services\Approvals\ApprovalForm;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\ResolvedSecrets;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -58,6 +59,7 @@ final readonly class WorkflowRunner
         private ResolvedConfigCaster $caster,
         private SecretResolver $secrets,
         private SecretRedactor $redactor,
+        private SecretDestinations $destinations,
         private RunBudget $budget,
         private Breakpoints $breakpoints,
         private JoinResults $joins,
@@ -254,6 +256,12 @@ final readonly class WorkflowRunner
 
             if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
                 throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
+            $exposed = $this->destinations->exposed($contract, EditorMetadata::strip($node['config']), $secrets);
+
+            if ($exposed !== []) {
+                throw new InvalidNodeInput([SecretDestinations::refusal($exposed)]);
             }
 
             $typed = $this->caster->cast($contract->configSchema(), EditorMetadata::strip($node['config']), $config);

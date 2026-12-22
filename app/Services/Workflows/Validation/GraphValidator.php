@@ -19,6 +19,7 @@ use App\Services\Auth\Timezones;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\ConditionEvaluator;
 use App\Services\Integrations\Registry\NodeRegistry;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Workflows\LoopModeCompiler;
 use App\Services\Workflows\Templates\EditorMetadata;
@@ -40,6 +41,7 @@ final readonly class GraphValidator
         private NodeRegistry $nodes,
         private ConfigSchemaValidator $configValidator,
         private SecretResolver $secrets,
+        private SecretDestinations $destinations,
         private WorkspaceModels $workspaceModels,
     ) {}
 
@@ -94,6 +96,7 @@ final readonly class GraphValidator
             ...$this->approvalFormIssues($nodes),
             ...($workspaceId === null ? [] : $this->unknownSecretIssues($nodes, $workspaceId)),
             ...($workspaceId === null ? [] : $this->secretToModelIssues($nodes, $workspaceId)),
+            ...($workspaceId === null ? [] : $this->secretDestinationIssues($nodes, $workspaceId)),
             ...($workspaceId === null ? [] : $this->unavailableModelIssues($nodes, $workspaceId)),
         ];
     }
@@ -709,6 +712,34 @@ final readonly class GraphValidator
                 if ($this->secrets->usesSecret($workspaceId, [$field => $value])) {
                     $issues[] = new ValidationIssue(SendsToModel::REFUSAL, $node['key'], $field, "Node '{$node['key']}': config.{$field} would send a secret to a model.");
                 }
+            }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Find steps that would let run data choose where a secret goes.
+     *
+     * @param  list<GraphNode>  $nodes
+     *
+     * @return list<ValidationIssue>
+     */
+    private function secretDestinationIssues(array $nodes, string $workspaceId): array
+    {
+        $issues = [];
+
+        foreach ($nodes as $node) {
+            $contract = $this->nodes->has($node['type']) ? $this->nodes->resolve($node['type']) : null;
+
+            if ($contract === null || $contract instanceof SendsToModel) {
+                continue;
+            }
+
+            $config = EditorMetadata::strip($node['config']);
+
+            foreach ($this->destinations->exposed($contract, $config, $this->secrets->forConfig($workspaceId, $config, markUsed: false)) as $field) {
+                $issues[] = new ValidationIssue(SecretDestinations::refusal([$field]), $node['key'], $field, "Node '{$node['key']}': config.{$field} would let run data choose where a secret goes.");
             }
         }
 

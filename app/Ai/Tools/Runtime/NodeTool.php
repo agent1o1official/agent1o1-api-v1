@@ -17,6 +17,7 @@ use App\Models\Runtime\Turn;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Ai\Usage\CreditMeter;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -41,9 +42,6 @@ final readonly class NodeTool implements ActsWithEffect, Tool
 {
     /** How the result of a step that failed starts. */
     public const string FAILED = 'The step failed:';
-
-    /** The only fields the model may set beside a secret: an allow-list, so a destination field nobody thought of stays closed. */
-    private const array CONTENT_FIELDS = ['body', 'body_html', 'html', 'text', 'message', 'content', 'subject', 'title', 'description', 'summary', 'caption', 'comment', 'note', 'notes'];
 
     public function __construct(
         private Node $node,
@@ -157,7 +155,7 @@ final readonly class NodeTool implements ActsWithEffect, Tool
         $settable = array_values(array_diff(array_intersect($properties, $exposed), array_keys($this->binding->config)));
 
         return resolve(SecretResolver::class)->usesSecret($this->turn->session->workspace_id, $this->binding->config)
-            ? array_values(array_intersect($settable, self::CONTENT_FIELDS))
+            ? array_values(array_intersect($settable, SecretDestinations::CONTENT_FIELDS))
             : $settable;
     }
 
