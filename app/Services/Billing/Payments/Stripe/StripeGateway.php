@@ -300,25 +300,29 @@ final readonly class StripeGateway implements PaymentDriver
         $metadata = ['type' => 'credit_overage', 'overage_invoice_id' => $reference];
 
         $invoice = $this->call(function () use ($customerId, $description, $amountCents, $reference, $metadata): StripeInvoice {
-            $this->stripe->invoiceItems->create(
-                ['customer' => $customerId, 'amount' => $amountCents, 'currency' => config()->string('payments.currency'), 'description' => $description, 'metadata' => $metadata],
-                ['idempotency_key' => "overage-item:{$reference}"],
+            // The item goes straight onto its own draft: a pending one left by a failed step would be swept into the next renewal and billed twice.
+            $invoice = $this->stripe->invoices->create(
+                ['customer' => $customerId, 'currency' => config()->string('payments.currency'), 'pending_invoice_items_behavior' => 'exclude', 'auto_advance' => false, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-invoice:{$reference}"],
             );
 
-            $invoice = $this->stripe->invoices->create(
-                ['customer' => $customerId, 'pending_invoice_items_behavior' => 'include', 'auto_advance' => false, 'metadata' => $metadata],
-                ['idempotency_key' => "overage-invoice:{$reference}"],
+            $this->stripe->invoiceItems->create(
+                ['customer' => $customerId, 'invoice' => $invoice->id, 'amount' => $amountCents, 'currency' => config()->string('payments.currency'), 'description' => $description, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-item:{$reference}"],
             );
 
             return $this->stripe->invoices->finalizeInvoice($invoice->id);
         });
 
         try {
-            $invoice = $this->stripe->invoices->pay($invoice->id);
+            $this->stripe->invoices->pay($invoice->id);
         } catch (ApiErrorException $exception) {
-            $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
+            // A lost answer can follow a successful charge, which must not be billed again.
+            if ($this->call(fn (): StripeInvoice => $this->stripe->invoices->retrieve($invoice->id))->status !== 'paid') {
+                $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
 
-            throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+                throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+            }
         }
 
         return $invoice->id;
@@ -414,7 +418,14 @@ final readonly class StripeGateway implements PaymentDriver
 
         unset($attributes['gateway_id']);
 
-        $subscription->forceFill($attributes)->save();
+        $subscription->forceFill($attributes);
+
+        // A new end date earns its own reminder; the webhook that follows sees no change to reset it.
+        if ($subscription->isDirty('ends_at')) {
+            $subscription->forceFill(['end_reminded_at' => null]);
+        }
+
+        $subscription->save();
 
         return $subscription;
     }
