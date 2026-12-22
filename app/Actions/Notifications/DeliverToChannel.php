@@ -33,7 +33,15 @@ final readonly class DeliverToChannel
     {
         $channel = $delivery->channel;
 
-        if ((! $channel->is_active && ! $isTest) || $delivery->status === DeliveryStatus::Delivered) {
+        if ($delivery->status === DeliveryStatus::Delivered) {
+            return false;
+        }
+
+        if (! $channel->is_active && ! $isTest) {
+            if ($delivery->status === DeliveryStatus::Pending) {
+                $delivery->update(['status' => DeliveryStatus::Failed, 'error' => 'The channel was switched off before this could be sent.']);
+            }
+
             return false;
         }
 
