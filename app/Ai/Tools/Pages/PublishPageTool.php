@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Ai\Tools\Pages;
 
 use App\Actions\Pages\PublishPage;
-use App\Actions\Pages\UpdatePage;
 use App\Contracts\Runtime\ActsWithEffect;
 use App\Data\Runtime\ActionPreview;
 use App\Enums\Integrations\ActionEffect;
@@ -17,7 +16,7 @@ use App\Models\Pages\Page;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
@@ -54,14 +53,8 @@ final readonly class PublishPageTool implements ActsWithEffect, Tool
         }
 
         try {
-            // Together, so a publish that is refused can't leave an older live version open to anyone with the link.
-            $page = DB::transaction(function () use ($page, $request, $user): Page {
-                if ($this->sharesOutside($request->all()) && ! $page->access->isPublic()) {
-                    resolve(UpdatePage::class)->handle($page, ['access' => PageAccess::Link->value]);
-                }
-
-                return resolve(PublishPage::class)->handle($page->load('workflow'), $user);
-            });
+            $access = $this->sharesOutside($request->all()) && ! $page->access->isPublic() ? PageAccess::Link : null;
+            $page = resolve(PublishPage::class)->handle($page, $user, $access);
         } catch (PageChangeRefused $e) {
             return "Couldn't publish it: {$e->getMessage()} ".implode(' ', $e->problems);
         } catch (ApiException $e) {
@@ -128,6 +121,6 @@ final readonly class PublishPageTool implements ActsWithEffect, Tool
     /** Find a page in the member's workspace. */
     private function page(string $id): ?Page
     {
-        return Page::query()->with('workflow')->where('workspace_id', $this->session->workspace_id)->find($id);
+        return Str::isUuid($id) ? Page::query()->with('workflow')->where('workspace_id', $this->session->workspace_id)->find($id) : null;
     }
 }
