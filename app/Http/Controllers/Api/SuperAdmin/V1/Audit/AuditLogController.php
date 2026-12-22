@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\AdminRequest;
 use App\Http\Resources\Admin\AuditLogResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Admin\SuperAdminAuditLog;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -22,8 +23,8 @@ final readonly class AuditLogController
             ->when($request->filled('super_admin_id'), fn (Builder $query): Builder => $query->where('super_admin_id', $request->string('super_admin_id')->toString()))
             ->when($request->filled('subject_type'), fn (Builder $query): Builder => $query->where('subject_type', $request->string('subject_type')->toString()))
             ->when($request->filled('subject_id'), fn (Builder $query): Builder => $query->where('subject_id', $request->string('subject_id')->toString()))
-            ->when($request->filled('from'), fn (Builder $query): Builder => $query->where('created_at', '>=', $request->date('from')))
-            ->when($request->filled('to'), fn (Builder $query): Builder => $query->where('created_at', '<=', $request->date('to')))
+            ->when($request->filled('from'), fn (Builder $query): Builder => $query->where('created_at', '>=', CarbonImmutable::parse($request->string('from')->toString())->utc()))
+            ->when($request->filled('to'), fn (Builder $query): Builder => $query->where('created_at', '<=', $this->latestMoment($request->string('to')->toString())))
             ->orderByDesc('sequence')
             ->paginate($request->perPage(50));
 
@@ -34,5 +35,13 @@ final readonly class AuditLogController
     public function show(SuperAdminAuditLog $log): JsonResponse
     {
         return ApiResponse::success(AuditLogResource::make($log->load('admin'))->resolve());
+    }
+
+    /** Get the latest moment to list, in UTC; a date without a time includes that whole day. */
+    private function latestMoment(string $to): CarbonImmutable
+    {
+        $moment = CarbonImmutable::parse($to)->utc();
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) === 1 ? $moment->endOfDay() : $moment;
     }
 }
