@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Models\Auth\User;
-use App\Enums\Workspaces\Role;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
+use App\Enums\Workspaces\Role;
 use App\Jobs\Triggers\FireTriggerEventJob;
+use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Notifications\Announcement;
 use App\Models\Runs\Run;
