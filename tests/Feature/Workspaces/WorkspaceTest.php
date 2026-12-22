@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,19 @@ it('lists only the workspaces the user belongs to', function (): void {
         ->assertOk()
         ->assertJsonCount(2, 'data.workspaces')
         ->assertJsonPath('data.workspaces.1.role', 'viewer');
+});
+
+it('lists each workspace with its plan and how much is built in it', function (): void {
+    syncSetup('plans');
+    $workspace = Workspace::factory()->create();
+    Workflow::query()->create(['workspace_id' => $workspace->id, 'name' => 'A', 'slug' => 'a']);
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson('/api/v1/workspaces')
+        ->assertOk()
+        ->assertJsonPath('data.workspaces.0.plan', ['name' => 'Free', 'slug' => 'free', 'is_default' => true])
+        ->assertJsonPath('data.workspaces.0.workflows_count', 1)
+        ->assertJsonPath('data.workspaces.0.agents_count', 0);
 });
 
 it('stores a timezone a browser reports by its old name under its current one', function (): void {

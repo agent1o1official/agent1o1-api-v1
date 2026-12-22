@@ -10,6 +10,7 @@ use App\Actions\Workspaces\UpdateWorkspace;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workspaces\StoreWorkspaceRequest;
 use App\Http\Requests\Workspaces\UpdateWorkspaceRequest;
+use App\Http\Resources\Workspaces\WorkspaceListResource;
 use App\Http\Resources\Workspaces\WorkspaceResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
@@ -25,7 +26,7 @@ final class WorkspaceController extends Controller
     /** List the workspaces the user belongs to. */
     public function index(#[CurrentUser] User $user): JsonResponse
     {
-        return ApiResponse::success(['workspaces' => WorkspaceResource::collection($user->workspaces()->oldest('workspace_members.created_at')->get())]);
+        return ApiResponse::success(['workspaces' => WorkspaceListResource::collection($user->workspaces()->oldest('workspace_members.created_at')->get())]);
     }
 
     /** Create a workspace owned by the user. */
