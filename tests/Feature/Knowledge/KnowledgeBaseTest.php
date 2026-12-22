@@ -141,6 +141,7 @@ it('reads one document, never one joined from private and shared copies or email
     Passport::actingAs($this->workspace->owner);
     $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox&external_id=msg-2")->assertOk()->assertJsonPath('data.text', 'Second email.');
     $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox")->assertOk()->assertJsonPath('data.text', 'First email.');
+    $this->getJson("{$this->base}?collection=inbox")->assertOk()->assertJsonPath('data.*.external_id', ['msg-1', 'msg-2']);
 });
 
 it('drops the NUL bytes PostgreSQL refuses to store', function (): void {
