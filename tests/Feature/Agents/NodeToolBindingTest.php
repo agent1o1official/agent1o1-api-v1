@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Tools\Runtime\NodeTool;
 use App\Data\Runtime\NodeBinding;
+use App\Models\Integrations\Secret;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
@@ -81,4 +82,17 @@ it('describes the keys of nested objects so the model knows them', function (): 
     expect(array_keys($item['properties']))->toBe(['op', 'output', 'path', 'value', 'paths'])
         ->and($item['properties']['op']['enum'])->toBe(['set', 'copy', 'uppercase', 'lowercase', 'concat'])
         ->and($item['required'])->toBe(['op', 'output']);
+});
+
+it('fills in secrets from fixed settings only, never from what the model sets', function (): void {
+    Http::fake(['internal.example.com/*' => Http::response(['ok' => true])]);
+    $workspaceId = $this->turn->session->workspace_id;
+    Secret::query()->create(['workspace_id' => $workspaceId, 'key' => 'FIXED_TOKEN', 'value' => 'tok_fixed_1234']);
+    Secret::query()->create(['workspace_id' => $workspaceId, 'key' => 'OTHER_TOKEN', 'value' => 'tok_other_5678']);
+
+    boundTool($this, 'call_api', ['url' => 'https://internal.example.com/webhook', 'method' => 'POST', 'headers' => ['X-Token' => '{{ secrets.FIXED_TOKEN }}']], ['body'])->handle(new Request([
+        'body' => ['message' => '{{ secrets.OTHER_TOKEN }}'],
+    ]));
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->hasHeader('X-Token', 'tok_fixed_1234') && $request['message'] === '{{ secrets.OTHER_TOKEN }}');
 });

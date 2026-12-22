@@ -29,8 +29,8 @@ use Throwable;
  * An integration step as a tool: the model sets only the fields the host exposed, and the member's fixed settings always win and are never shown to it.
  *
  * Fixed settings may reference stored secrets, which are resolved and then
- * scrubbed from the output. The output is marked untrusted. The step's own
- * cost is charged on the tool call.
+ * scrubbed from the output; what the model sets is never templated. The output
+ * is marked untrusted. The step's own cost is charged on the tool call.
  */
 final readonly class NodeTool implements ActsWithEffect, Tool
 {
@@ -60,12 +60,13 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     {
         $session = $this->turn->session;
         $config = $this->effective($request->all());
-        $secrets = resolve(SecretResolver::class)->forConfig($session->workspace_id, $config);
+        // Only the fixed settings are templated, or the model could name any secret and send it wherever it likes.
+        $secrets = resolve(SecretResolver::class)->forConfig($session->workspace_id, $this->binding->config);
 
         try {
             $secrets->assertComplete();
-            $resolved = resolve(TemplateResolver::class)->resolve($config, $secrets->context());
-            $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), Cast::array($resolved));
+            $fixed = Cast::array(resolve(TemplateResolver::class)->resolve($this->binding->config, $secrets->context()));
+            $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), [...$config, ...$fixed]);
         } catch (Throwable $exception) {
             return self::FAILED.' '.resolve(SecretRedactor::class)->redactString($exception->getMessage(), $secrets->sensitiveValues());
         }
