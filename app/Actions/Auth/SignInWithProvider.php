@@ -22,6 +22,8 @@ final readonly class SignInWithProvider
 {
     public function __construct(
         private RecordAuthEvent $recordAuthEvent,
+        private RevokeTokens $revokeTokens,
+        private VerifyEmail $verifyEmail,
     ) {}
 
     /**
@@ -49,16 +51,31 @@ final readonly class SignInWithProvider
         return $user;
     }
 
-    /** Link the provider account to the user with the same email, or to a new account. */
+    /**
+     * Link the provider account to the user with the same email, or to a new account.
+     *
+     * @throws ValidationException
+     */
     private function link(ProviderUser $providerUser): User
     {
-        $user = User::query()->where('email', User::normalizeEmail($providerUser->email))->first();
+        $email = User::normalizeEmail($providerUser->email);
+
+        // GitHub can answer without an address, which would match every other account made that way.
+        if ($email === '') {
+            throw ValidationException::withMessages(['email' => 'The provider did not share an email address.']);
+        }
+
+        $user = User::query()->where('email', $email)->first();
         $isNewAccount = $user === null;
+
+        if ($user !== null && ! $user->hasVerifiedEmail()) {
+            $this->reclaim($user);
+        }
 
         if ($user === null) {
             $user = User::query()->create([
                 'name' => $providerUser->name,
-                'email' => User::normalizeEmail($providerUser->email),
+                'email' => $email,
                 'password' => Str::password(32),
             ]);
 
@@ -82,5 +99,25 @@ final readonly class SignInWithProvider
         );
 
         return $user;
+    }
+
+    /**
+     * Hand an account nobody proved they own to the mailbox's owner.
+     *
+     * Whoever signed it up may not own the address, so their password, sessions and second factor stop working.
+     */
+    private function reclaim(User $user): void
+    {
+        $user->forceFill([
+            'password' => Str::password(32),
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'pending_email' => null,
+            'pending_email_requested_at' => null,
+        ])->save();
+
+        $this->revokeTokens->handle($user);
+        $this->verifyEmail->handle($user);
     }
 }
