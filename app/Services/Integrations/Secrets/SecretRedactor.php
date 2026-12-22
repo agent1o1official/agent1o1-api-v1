@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Integrations\Secrets;
 
-/** Scrub secret values out of an output or a message, as written and URL-encoded. */
+/** Scrub secret values out of an output or a message, as written, URL-encoded and JSON-escaped. */
 final readonly class SecretRedactor
 {
     public const string PLACEHOLDER = '[redacted]';
@@ -38,7 +38,7 @@ final readonly class SecretRedactor
     }
 
     /**
-     * Get each value as written and URL-encoded both ways, longest first so a longer form is never half-replaced.
+     * Get each value as written, URL-encoded and JSON-escaped both ways, longest first so a longer form is never half-replaced.
      *
      * @param  list<string>  $values
      *
@@ -52,6 +52,14 @@ final readonly class SecretRedactor
             $forms[] = $value;
             $forms[] = rawurlencode($value);
             $forms[] = urlencode($value);
+
+            foreach ([0, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
+                $json = json_encode($value, $flags);
+
+                if ($json !== false) {
+                    $forms[] = substr($json, 1, -1);
+                }
+            }
         }
 
         $forms = array_values(array_unique($forms));

@@ -38,7 +38,8 @@ final readonly class SecretResolver
             return new ResolvedSecrets(missing: $missing);
         }
 
-        Secret::query()->whereKey($secrets->modelKeys())->update(['last_used_at' => now()]);
+        // The base query leaves updated_at alone, so it keeps saying when a member last changed the secret.
+        Secret::query()->whereKey($secrets->modelKeys())->toBase()->update(['last_used_at' => now()]);
 
         $values = [];
         $sensitive = [];
