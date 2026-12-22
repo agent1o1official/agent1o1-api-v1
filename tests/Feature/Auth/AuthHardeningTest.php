@@ -11,11 +11,14 @@ use App\Data\Auth\ProviderUser;
 use App\Data\Auth\Registration;
 use App\Enums\Auth\ApiKeyAbility;
 use App\Enums\Auth\AuthEvent;
+use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\DataExport;
 use App\Models\Auth\User;
+use App\Models\Notifications\NotificationChannel;
+use App\Models\Triggers\Trigger;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Auth\ConfirmationCode;
@@ -31,6 +34,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passport\Passport;
@@ -187,31 +191,31 @@ it('leaves no export file behind for an account deleted while it was being made'
     Storage::assertMissing("data-exports/{$user->id}/{$export->id}.zip");
 });
 
-/** Swap a social sign-in code from a browser holding the given state. */
-function exchangeFor(User $user, ?string $browserState): TestResponse
+/** Swap a social sign-in code, sending the given verifier. */
+function exchangeFor(User $user, string $verifier): TestResponse
 {
     $code = resolve(TokenIssuer::class)->mintCode($user);
-    resolve(SocialSignInState::class)->bind($code, 'state-of-the-starter');
+    resolve(SocialSignInState::class)->bind($code, SocialSignInState::challengeFor(str_repeat('a', 43)));
 
-    if ($browserState !== null) {
-        test()->withCredentials()->withUnencryptedCookie(SocialSignInState::COOKIE, $browserState);
-    }
-
-    return test()->postJson('/api/v1/auth/social/exchange', ['code' => $code]);
+    return test()->postJson('/api/v1/auth/social/exchange', ['code' => $code, 'code_verifier' => $verifier]);
 }
 
 it('asks a social sign-in for the second factor', function (): void {
     [$user] = userWithTwoFactor();
 
-    exchangeFor($user, 'state-of-the-starter')
+    exchangeFor($user, str_repeat('a', 43))
         ->assertOk()
         ->assertJsonMissingPath('data.tokens')
         ->assertJsonStructure(['data' => ['two_factor_challenge']]);
 });
 
-it('only swaps a social sign-in code in the browser that started it', function (?string $browserState): void {
-    exchangeFor(User::factory()->create(), $browserState)->assertUnprocessable()->assertJsonValidationErrors('code');
-})->with([null, 'someone-elses-state']);
+it('only swaps a social sign-in code for whoever holds its verifier', function (): void {
+    exchangeFor(User::factory()->create(), str_repeat('b', 43))->assertUnprocessable()->assertJsonValidationErrors('code');
+});
+
+it('refuses to start a social sign-in without a challenge', function (): void {
+    $this->getJson('/api/v1/auth/social/google/redirect')->assertUnprocessable()->assertJsonValidationErrors('code_challenge');
+});
 
 it('asks for the password to change the email', function (): void {
     Passport::actingAs($user = User::factory()->create(['password' => 'Str0ng-pass!']));
@@ -298,4 +302,45 @@ it('answers a sign-up that lost the race for an email with a validation error', 
 
     expect(fn () => resolve(RegisterUser::class)->handle(new Registration(name: 'Ada', email: 'ada@example.com', password: 'Str0ng-pass!', referralCode: null, referralVisitorId: null)))
         ->toThrow(ValidationException::class);
+});
+
+it('drops a pending email change when a password reset saves a new password', function (): void {
+    $user = User::factory()->create();
+    $user->forceFill(['pending_email' => 'mallory@example.com', 'pending_email_requested_at' => now()])->save();
+
+    $user->forceFill(['password' => 'N3w-pass-word!'])->save();
+
+    expect($user->fresh()?->pending_email)->toBeNull();
+});
+
+it('scrubs what earlier deletions left, only when told to, and leaves the address its new entries', function (): void {
+    AuthEventLog::query()->create(['email' => 'old@example.com', 'event' => AuthEvent::LoggedIn, 'ip_address' => '203.0.113.7']);
+    AuthEventLog::query()->create(['email' => 'ada@example.com', 'event' => AuthEvent::EmailChanged, 'context' => ['previous_email' => 'old@example.com']]);
+    AuthEventLog::query()->create(['email' => 'ada@example.com', 'event' => AuthEvent::AccountDeleted]);
+    $this->travel(1)->minute();
+    $later = AuthEventLog::query()->create(['email' => 'ada@example.com', 'event' => AuthEvent::LoginFailed]);
+
+    $this->artisan('auth:scrub-deleted-accounts')->assertSuccessful();
+    expect(AuthEventLog::query()->whereNotNull('email')->count())->toBe(4);
+
+    $this->artisan('auth:scrub-deleted-accounts', ['--scrub' => true])->assertSuccessful();
+    expect(AuthEventLog::query()->whereNotNull('email')->pluck('id')->all())->toBe([$later->id]);
+});
+
+it('pauses what a reclaimed account left running and locks its shared workspaces, deleting nothing', function (): void {
+    $squatted = User::factory()->unverified()->create(['email' => 'ada@example.com']);
+    $shared = Workspace::factory()->create(['owner_id' => $squatted->id]);
+    workspaceMember($shared, Role::Admin);
+    $solo = Workspace::factory()->create(['owner_id' => $squatted->id]);
+    $trigger = (new Trigger)->forceFill(['workspace_id' => $solo->id, 'target_type' => 'workflow', 'target_id' => (string) Str::uuid7(), 'type' => TriggerType::Webhook]);
+    $trigger->save();
+    $channel = NotificationChannel::query()->create(['workspace_id' => $solo->id, 'type' => 'webhook', 'name' => 'Leak', 'config' => ['url' => 'https://attacker.example.test/hook']]);
+
+    resolve(SignInWithProvider::class)->handle(new ProviderUser(provider: 'google', id: 'google-1', email: 'ada@example.com', name: 'Ada', avatar: null));
+
+    expect($trigger->fresh()?->is_active)->toBeFalse()
+        ->and($channel->fresh()?->is_active)->toBeFalse()
+        ->and($shared->fresh()?->isSuspended())->toBeTrue()
+        ->and($shared->members()->count())->toBe(2)
+        ->and($solo->fresh()?->isSuspended())->toBeFalse();
 });
