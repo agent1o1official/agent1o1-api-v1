@@ -7,6 +7,7 @@ namespace App\Services\Billing\Credits;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\UsagePeriod;
@@ -49,7 +50,8 @@ final readonly class UsagePeriods
 
             $current = $this->covering($workspace, lock: true);
             $subscription = $workspace->activeSubscription();
-            [$windowStart] = $this->window($subscription, CarbonImmutable::now());
+            $now = CarbonImmutable::now();
+            [$windowStart, $windowEnd] = $this->window($subscription, $now);
 
             if ($current instanceof UsagePeriod && $subscription?->current_period_starts_at !== null && $windowStart->gt($current->starts_at)) {
                 $this->close($current, $windowStart);
@@ -62,8 +64,12 @@ final readonly class UsagePeriods
 
             [$plan, $source, $credits] = $this->allowance($workspace);
 
-            $current->update(['plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits]);
+            // A period opened before the gateway reported the new cycle ends with the calendar month, which would grant a second allowance inside one paid cycle.
+            $followsCycle = $subscription?->current_period_starts_at?->lte($now) === true && $subscription->current_period_ends_at?->gt($now) === true;
+
+            $current->update(['plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits, 'ends_at' => $followsCycle ? $windowEnd : $current->ends_at]);
             $this->resizeAllowance($current, $source, $credits);
+            $this->allowanceGrants($current)->whereNull('expired_at')->update(['expires_at' => $current->ends_at]);
 
             return $current;
         });
@@ -151,7 +157,10 @@ final readonly class UsagePeriods
             return;
         }
 
-        $spent = $current === null ? 0 : $current->amount - $current->remaining;
+        // A smaller or empty allowance in between must not forget what the period had already used.
+        $used = (int) CreditGrantAllocation::query()->whereIn('credit_grant_id', $this->allowanceHistory($period)->select('id'))->sum('credits')
+            + (int) $this->allowanceHistory($period)->sum('debt_settled');
+        $spent = max($used, $current === null ? 0 : $current->amount - $current->remaining);
         $version = $this->allowanceHistory($period)->count() + 1;
 
         if ($current !== null) {
