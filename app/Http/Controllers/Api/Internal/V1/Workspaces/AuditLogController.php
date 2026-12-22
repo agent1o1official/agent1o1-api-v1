@@ -10,6 +10,7 @@ use App\Http\Requests\Workspaces\IndexAuditLogsRequest;
 use App\Http\Resources\Workspaces\AuditLogResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -31,11 +32,11 @@ final class AuditLogController extends Controller
             $logs->where('actor_id', $request->string('actor_id')->toString());
         }
 
-        if (($from = $request->createdFrom()) !== null) {
+        if (($from = $request->createdFrom()) instanceof CarbonImmutable) {
             $logs->where('created_at', '>=', $from);
         }
 
-        if (($until = $request->createdUntil()) !== null) {
+        if (($until = $request->createdUntil()) instanceof CarbonImmutable) {
             $logs->where('created_at', '<=', $until);
         }
 

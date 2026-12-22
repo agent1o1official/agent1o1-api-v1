@@ -318,6 +318,6 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         $parent = $this->conversationBehind($session);
         $limit = $parent instanceof AgentConversation ? $this->snapshots->forConversation($parent)->autonomy : null;
 
-        return $limit !== null && $limit->rank() < $definition->autonomy->rank() ? $definition->acting($limit) : $definition;
+        return $limit instanceof AgentAutonomy && $limit->rank() < $definition->autonomy->rank() ? $definition->acting($limit) : $definition;
     }
 }

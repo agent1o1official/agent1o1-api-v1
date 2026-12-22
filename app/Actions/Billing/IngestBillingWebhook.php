@@ -50,7 +50,7 @@ final readonly class IngestBillingWebhook
     {
         $claim = $this->claim($delivery);
 
-        if ($claim === null) {
+        if (! $claim instanceof ProcessedWebhookEvent) {
             return false;
         }
 

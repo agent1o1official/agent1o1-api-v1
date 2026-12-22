@@ -108,7 +108,7 @@ it('brings back the debt a refunded pack had paid off', function (): void {
 
 it('leaves a purchase with its buyer after a partial refund', function (): void {
     $pack = $this->workspace->creditPacks()->create(['pack_key' => 'small', 'credits_amount' => 1000, 'price_cents' => 900, 'currency' => 'usd']);
-    resolve(FulfilOneTimePayment::class)->handle(new OneTimePayment(PaymentGateway::Stripe, OneTimePurchase::CreditPack, $pack->id, 'pi_123', 'cs_123', null));
+    resolve(FulfilOneTimePayment::class)->handle(new OneTimePayment(PaymentGateway::Stripe, OneTimePurchase::CreditPack, $pack->id, 'pi_123', 'cs_123'));
 
     $this->postJson('/api/stripe/webhook', ['id' => 'evt_1', 'type' => 'charge.refunded', 'data' => ['object' => ['payment_intent' => 'pi_123', 'refunded' => false]]])->assertOk();
 

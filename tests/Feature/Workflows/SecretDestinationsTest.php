@@ -53,7 +53,7 @@ function secretCall(array $config): array
 }
 
 it('refuses a secret step whose destination comes from the run', function (array $config): void {
-    expect(fn () => destinationFlow($this->workspace, 'call_api', secretCall($config)))->toThrow(WorkflowInvalid::class);
+    expect(fn (): Workflow => destinationFlow($this->workspace, 'call_api', secretCall($config)))->toThrow(WorkflowInvalid::class);
 })->with([
     'whole url' => [['url' => '{{ input.url }}']],
     'host' => [['url' => 'https://{{ input.host }}/items']],

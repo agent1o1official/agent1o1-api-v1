@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Workflows\Validation;
 
+use App\Contracts\Integrations\Node;
 use App\Contracts\Integrations\SendsToModel;
 use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Workflows\ValidationIssue;
@@ -744,7 +745,7 @@ final readonly class GraphValidator
         foreach ($nodes as $node) {
             $contract = $this->nodes->has($node['type']) ? $this->nodes->resolve($node['type']) : null;
 
-            if ($contract === null || $contract instanceof SendsToModel) {
+            if (! $contract instanceof Node || $contract instanceof SendsToModel) {
                 continue;
             }
 

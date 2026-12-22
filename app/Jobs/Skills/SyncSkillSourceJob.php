@@ -10,6 +10,8 @@ use App\Services\Skills\Sources\SkillSync;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\MaxExceptions;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\Attributes\UniqueFor;
@@ -24,13 +26,11 @@ use Throwable;
 #[Timeout(85)]
 #[Tries(40)]
 #[UniqueFor(300)]
+#[FailOnTimeout(true)]
+#[MaxExceptions(1)]
 final class SyncSkillSourceJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
-
-    public int $maxExceptions = 1;
-
-    public bool $failOnTimeout = true;
 
     public function __construct(
         public string $sourceId,

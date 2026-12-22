@@ -29,6 +29,7 @@ use App\Services\Auth\SocialSignInState;
 use App\Services\Auth\Tokens\OneTimeCodeGrant;
 use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -265,7 +266,7 @@ it('strips what identifies a person from the records a deleted account leaves', 
 
     resolve(DeleteAccount::class)->handle($user);
 
-    expect(AuthEventLog::query()->where(fn ($query) => $query->whereNotNull('email')->orWhereNotNull('ip_address')->orWhereNotNull('user_agent')->orWhereNotNull('context'))->count())->toBe(0);
+    expect(AuthEventLog::query()->where(fn (Builder $query) => $query->whereNotNull('email')->orWhereNotNull('ip_address')->orWhereNotNull('user_agent')->orWhereNotNull('context'))->count())->toBe(0);
 });
 
 it("stops a reclaimed account's API keys and invitations without deleting anything", function (): void {
@@ -300,7 +301,7 @@ it('never issues tokens twice for one code', function (): void {
 it('answers a sign-up that lost the race for an email with a validation error', function (): void {
     User::factory()->create(['email' => 'ada@example.com']);
 
-    expect(fn () => resolve(RegisterUser::class)->handle(new Registration(name: 'Ada', email: 'ada@example.com', password: 'Str0ng-pass!', referralCode: null, referralVisitorId: null)))
+    expect(fn () => resolve(RegisterUser::class)->handle(new Registration(name: 'Ada', email: 'ada@example.com', password: 'Str0ng-pass!')))
         ->toThrow(ValidationException::class);
 });
 

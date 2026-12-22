@@ -83,7 +83,7 @@ it('gives an agent a skill\'s reference material with its instructions', functio
     $skill->references()->create(['title' => 'Levels', 'content' => 'P1, P2']);
     $session = (new Session)->forceFill(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id]);
 
-    expect((new UseSkillTool($session))->handle(new Request(['slug' => 'triage'])))->toBe("# Skill: Triage\nSort tickets.\n\n## Reference: Levels\nP1, P2");
+    expect(new UseSkillTool($session)->handle(new Request(['slug' => 'triage'])))->toBe("# Skill: Triage\nSort tickets.\n\n## Reference: Levels\nP1, P2");
 });
 
 it('lets members read skills but only editors change them', function (): void {
@@ -139,7 +139,7 @@ it('passes a private skill whose creator is gone to those who manage skills', fu
     $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("{$this->base}/{$skill->id}")->assertNotFound();
     $session = (new Session)->forceFill(['workspace_id' => $this->workspace->id, 'user_id' => $member->id]);
-    expect((new UseSkillTool($session))->handle(new Request(['slug' => 'left'])))->toBe('No such skill.');
+    expect(new UseSkillTool($session)->handle(new Request(['slug' => 'left'])))->toBe('No such skill.');
 });
 
 it('numbers the names of copies and of skills made without validation', function (): void {

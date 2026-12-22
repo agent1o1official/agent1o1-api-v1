@@ -146,7 +146,7 @@ class Skill extends Model
         $query->where(function (Builder $query) use ($user, $workspace): void {
             $query->where('is_shared', true);
 
-            if ($user === null) {
+            if (! $user instanceof User) {
                 return;
             }
 

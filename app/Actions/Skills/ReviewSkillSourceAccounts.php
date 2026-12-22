@@ -31,7 +31,7 @@ final readonly class ReviewSkillSourceAccounts
     {
         $query = SkillSource::query()->with('credential')->whereNotNull('connector_credential_id');
 
-        if ($connectedBefore !== null) {
+        if ($connectedBefore instanceof CarbonImmutable) {
             $query->where('created_at', '<', $connectedBefore);
         }
 

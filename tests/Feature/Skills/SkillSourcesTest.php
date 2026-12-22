@@ -257,7 +257,7 @@ it('keeps a forced sync while the repository is held', function (): void {
     $lock->get();
     $job = new SyncSkillSourceJob($source->id, force: true)->withFakeQueueInteractions();
 
-    app()->call([$job, 'handle']);
+    app()->call($job->handle(...));
 
     $job->assertReleased(10);
     expect($job->uniqueId())->not->toBe(new SyncSkillSourceJob($source->id)->uniqueId());

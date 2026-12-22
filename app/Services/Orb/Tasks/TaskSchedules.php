@@ -77,7 +77,7 @@ final readonly class TaskSchedules
             return;
         }
 
-        if (Trigger::nextRunFor($config, now(), allowCurrentMinute: true) === null) {
+        if (! Trigger::nextRunFor($config, now(), allowCurrentMinute: true) instanceof CarbonImmutable) {
             throw new TaskChangeRefused(isset($config['run_once_at']) ? 'That time is in the past or can\'t be read. Give a future date and time.' : 'That schedule is not a valid cron expression.');
         }
     }

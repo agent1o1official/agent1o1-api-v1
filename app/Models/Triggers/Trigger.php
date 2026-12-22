@@ -124,7 +124,7 @@ class Trigger extends Model
     {
         $at = $config['run_once_at'] ?? null;
 
-        return $at !== ($this->config['run_once_at'] ?? null) && self::nextRunFor($config, now(), allowCurrentMinute: true, defaultTimezone: $this->workspace->timezone ?? Timezones::DEFAULT) !== null && is_string($at) && $at !== '';
+        return $at !== ($this->config['run_once_at'] ?? null) && self::nextRunFor($config, now(), allowCurrentMinute: true, defaultTimezone: $this->workspace->timezone ?? Timezones::DEFAULT) instanceof CarbonImmutable && is_string($at) && $at !== '';
     }
 
     /**

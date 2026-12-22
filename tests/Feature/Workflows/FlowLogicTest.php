@@ -336,8 +336,8 @@ it('refuses to publish an AI step that uses a secret, but not a plain variable',
     Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'REGION', 'value' => 'eu-west', 'is_secret' => false]);
     $step = fn (string $text): array => [['key' => 'sum', 'type' => 'ai_summarize', 'config' => ['text' => $text]]];
 
-    expect(fn () => flow($this->workspace, $step('{{ secrets.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
-        ->and(fn () => flow($this->workspace, $step('{{ vars.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
+    expect(fn (): Workflow => flow($this->workspace, $step('{{ secrets.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
+        ->and(fn (): Workflow => flow($this->workspace, $step('{{ vars.API_TOKEN }}')))->toThrow(WorkflowInvalid::class)
         ->and(flow($this->workspace, $step('{{ vars.REGION }}'))->current_version_id)->not->toBeNull();
 });
 

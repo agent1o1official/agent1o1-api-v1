@@ -348,13 +348,13 @@ final readonly class KnowledgeBase
             return $query->excludingArtifactCollections();
         }
 
-        $user = $reader->user !== null && $workspace->allows($reader->user, Permission::ArtifactView) ? $reader->user : null;
-        $canManage = $user !== null && $workspace->allows($user, Permission::ArtifactManage);
+        $user = $reader->user instanceof User && $workspace->allows($reader->user, Permission::ArtifactView) ? $reader->user : null;
+        $canManage = $user instanceof User && $workspace->allows($user, Permission::ArtifactManage);
 
         $groups = Artifact::query()
             ->where('artifacts.workspace_id', $workspace->id)
             ->whereNotNull('artifacts.metadata->session_id')
-            ->when(! $canManage, fn (Builder $files): Builder => $files->where(fn (Builder $open): Builder => $open
+            ->unless($canManage, fn (Builder $files): Builder => $files->where(fn (Builder $open): Builder => $open
                 ->where('artifacts.metadata->session_id', $reader->sessionId)
                 ->when($user, fn (Builder $either, User $member): Builder => $either->orWhere(fn (Builder $mine): Builder => $mine->accessibleBy($member, false)))))
             ->distinct()

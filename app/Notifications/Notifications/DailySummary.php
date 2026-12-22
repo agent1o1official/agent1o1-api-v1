@@ -9,15 +9,14 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Support\Str;
 
 /** The daily summary: every email someone asked to get in one go. */
+#[Tries(3)]
 final class DailySummary extends Notification implements ShouldQueue
 {
     use Queueable;
-
-    /** Its items are gone once queued, so the queue tries it more than once. */
-    public int $tries = 3;
 
     /**
      * @param  list<array{title: string, body: ?string, action_url: ?string}>  $items
