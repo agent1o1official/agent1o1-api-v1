@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\Integrations\NodeContext;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Triggers\SubscriptionStatus;
 use App\Jobs\Triggers\FireTriggerEventJob;
@@ -151,6 +152,16 @@ describe('stripe nodes', function (): void {
         (new StripeCreateCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['email' => 'ada@example.com']));
 
         Http::assertSent(fn (Request $request): bool => ! $request->hasHeader('Idempotency-Key'));
+    });
+
+    it('keys a write to its step of the run, so a retried step is not done twice', function (): void {
+        fakeStripe(['POST /v1/customers' => ['id' => 'cus_1']]);
+        $account = appContext('stripe', ['api_key' => 'sk_test_123']);
+        $step = new NodeContext($account->workspaceId, $account->userId, $account->runId, [], 'step-1');
+
+        (new StripeCreateCustomerNode)->execute($step, stripeConfig(['email' => 'ada@example.com']));
+
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Idempotency-Key', 'agent1o1-step-step-1'));
     });
 
     it('lists customers page by page up to the limit', function (): void {

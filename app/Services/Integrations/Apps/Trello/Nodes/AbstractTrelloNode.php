@@ -10,6 +10,7 @@ use App\Data\Integrations\NodeContext;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Concerns\UsesConnectedAccount;
 use App\Services\Integrations\Nodes\Field;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
@@ -66,7 +67,12 @@ abstract class AbstractTrelloNode implements DeclaresEffect, Node
             $options['json'] = array_filter($body, fn (mixed $value): bool => $value !== null);
         }
 
-        return Http::acceptJson()->timeout(30)->send(strtoupper($method), self::API_URL.$path, $options);
+        try {
+            return Http::acceptJson()->timeout(30)->send(strtoupper($method), self::API_URL.$path, $options);
+        } catch (ConnectionException) {
+            // The connection error quotes the URL, which holds the key and token, so it is not passed on.
+            throw new RuntimeException('Trello could not be reached. Try again in a moment.');
+        }
     }
 
     /**

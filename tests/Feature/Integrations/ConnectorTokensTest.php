@@ -85,6 +85,16 @@ it('tells the workspace admins and keeps the old tokens when the app refuses a r
     Http::assertSentCount(1);
 });
 
+it('does not flag the account when the app refuses our own client secret', function (): void {
+    Notification::fake();
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_client'], 401)]);
+    $credential = gmailAccount($this, ['expires_at' => now()->addSeconds(30)]);
+
+    expect($this->tokens->accessToken($credential))->toBe('old-token')
+        ->and($credential->fresh()?->canRefresh())->toBeTrue();
+    Notification::assertNothingSent();
+});
+
 it('keeps a still-valid token when the app cannot be reached', function (): void {
     Http::fake(['oauth2.googleapis.com/token' => fn (): never => throw new ConnectionException('timeout')]);
 

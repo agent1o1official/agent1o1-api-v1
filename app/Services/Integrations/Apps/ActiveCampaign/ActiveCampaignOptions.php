@@ -50,7 +50,7 @@ class ActiveCampaignOptions extends HttpOptionsSource
 
     protected function http(NodeOptionsQuery $query): PendingRequest
     {
-        return Http::withHeaders(['Api-Token' => Cast::string($query->token)])->acceptJson()->timeout(self::TIMEOUT_SECONDS);
+        return Http::withHeaders(['Api-Token' => Cast::string($query->token)])->acceptJson()->timeout(self::TIMEOUT_SECONDS)->withoutRedirecting();
     }
 
     public function load(string $source, NodeOptionsQuery $query): NodeOptionsPage

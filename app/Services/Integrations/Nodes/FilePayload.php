@@ -67,7 +67,7 @@ final class FilePayload
             throw new InvalidArgumentException('Give the file as a file from an earlier step, a link or base64.');
         }
 
-        $response = resolve(SafeHttp::class)->get($url, ['Accept' => '*/*'], 60);
+        $response = resolve(SafeHttp::class)->send('GET', $url, ['Accept' => '*/*'], timeoutSeconds: 60);
 
         if (! $response->successful()) {
             throw new RuntimeException("The file could not be downloaded (HTTP {$response->status()}).");

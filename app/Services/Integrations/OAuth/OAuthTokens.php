@@ -7,6 +7,8 @@ namespace App\Services\Integrations\OAuth;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Integrations\Connector;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +18,9 @@ use RuntimeException;
 /** Swap OAuth codes and refresh tokens for access tokens, at an app's token URL. */
 final class OAuthTokens
 {
+    /** Errors that mean our own OAuth app's id or secret was refused, not the account's token. */
+    private const array CLIENT_ERRORS = ['invalid_client', 'unauthorized_client', 'invalid_client_id', 'bad_client_secret'];
+
     /**
      * Exchange the code an app sent back for tokens.
      *
@@ -25,7 +30,11 @@ final class OAuthTokens
      */
     public function exchange(Connector $connector, string $code, string $redirectUri): array
     {
-        return $this->request($connector, ['code' => $code, 'redirect_uri' => $redirectUri, 'grant_type' => 'authorization_code'], 'exchange');
+        try {
+            return $this->request($connector, ['code' => $code, 'redirect_uri' => $redirectUri, 'grant_type' => 'authorization_code'], 'exchange');
+        } catch (ConnectionException|RequestException) {
+            throw new ConnectorFailed("{$connector->name} is not answering right now. Please start connecting again in a moment.");
+        }
     }
 
     /**
@@ -86,7 +95,10 @@ final class OAuthTokens
         $tokenUrl = $connector->oauth['token_url'] ?? null;
 
         if ($clientId === null || $clientSecret === null || $tokenUrl === null) {
-            throw new ConnectorFailed("{$connector->name} can't be connected on this server yet.");
+            $message = "{$connector->name} can't be connected on this server yet.";
+
+            // A refresh is not refused by a missing setting, so the account must not be marked to be reconnected.
+            throw $operation === 'refresh' ? new RuntimeException($message) : new ConnectorFailed($message);
         }
 
         $request = Http::acceptJson()->timeout(30)->connectTimeout(10);
@@ -103,7 +115,8 @@ final class OAuthTokens
     /**
      * Get the token answer, or fail without echoing the provider's body to the user.
      *
-     * A provider that is down or busy throws a plain error rather than a refusal, so the account isn't marked to be reconnected for it.
+     * A provider that is down or busy, or a refresh refused because of our own client id or secret, throws a plain error
+     * rather than a refusal, so the account isn't marked to be reconnected for it.
      *
      * @return array<string, mixed>
      *
@@ -119,6 +132,10 @@ final class OAuthTokens
 
         if ($response->failed() || ! is_array($body) || isset($body['error']) || ! is_string($body['access_token'] ?? null) || trim($body['access_token']) === '') {
             Log::warning("OAuth token {$operation} failed.", ['connector' => $connector->key, 'status' => $response->status(), 'body' => Str::limit($response->body(), 500)]);
+
+            if ($operation === 'refresh' && is_array($body) && in_array($body['error'] ?? null, self::CLIENT_ERRORS, true)) {
+                throw new RuntimeException("{$connector->name} refused this server's OAuth client id or secret.");
+            }
 
             throw new ConnectorFailed("{$connector->name} didn't return a usable access token. Please try connecting again.");
         }

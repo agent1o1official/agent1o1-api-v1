@@ -7,6 +7,7 @@ use App\Enums\Integrations\ActionEffect;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Workspaces\Workspace;
+use App\Services\Http\SafeHttp;
 use App\Services\Integrations\Apps\Email\Nodes\EmailParseInboundNode;
 use App\Services\Integrations\Apps\Email\Nodes\EmailSendEmailNode;
 use App\Services\Integrations\Apps\Email\Nodes\EmailSendToManyNode;
@@ -24,6 +25,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     Http::preventStrayRequests();
     syncSetup('connectors');
+    app()->instance(SafeHttp::class, new SafeHttp(fn (string $host): array => $host === 'internal.test' ? ['10.0.0.5'] : ['93.184.216.34']));
 });
 
 /**
@@ -118,6 +120,15 @@ describe('Email (SMTP) nodes', function (): void {
             ->and($attached[0]->getMediaType())->toBe('application')
             ->and(fn (): array => (new EmailSendEmailNode)->execute(emailNodesContext(), ['to' => 'a@b.co', 'subject' => 'x', 'body' => 'y', 'attachments' => ['https://files.test/gone.pdf']]))->toThrow(InvalidArgumentException::class, 'HTTP 404')
             ->and(fn (): array => (new EmailSendEmailNode)->execute(emailNodesContext(), ['to' => 'a@b.co', 'subject' => 'x', 'body' => 'y', 'attachments' => ['ftp://files.test/a']]))->toThrow(InvalidArgumentException::class, 'must be a link');
+    });
+
+    it('never fetches an attachment or reaches a mail server on a private address', function (): void {
+        $this->partialMock(SmtpMailer::class, fn ($mailer) => $mailer->shouldReceive('send')->never());
+
+        expect(fn (): array => (new EmailSendEmailNode)->execute(emailNodesContext(), ['to' => 'a@b.co', 'subject' => 'x', 'body' => 'y', 'attachments' => ['https://internal.test/secrets']]))
+            ->toThrow(InvalidArgumentException::class, 'private or reserved address')
+            ->and(fn (): mixed => resolve(SmtpMailer::class)->transport(['host' => 'internal.test', 'port' => 25]))->toThrow(InvalidArgumentException::class, 'private or reserved address')
+            ->and(fn (): mixed => resolve(SmtpMailer::class)->transport(['host' => '127.0.0.1', 'port' => 6379]))->toThrow(InvalidArgumentException::class, 'private or reserved address');
     });
 
     it('turns a refusal by the mail server into a sentence for the run log', function (): void {

@@ -64,7 +64,7 @@ final readonly class CredentialTokens
             return $credential->isExpired() ? throw $this->needsReconnect($credential) : $credential;
         }
 
-        $result = Cache::lock("connector-credential-refresh:{$credential->id}", 30)->block(20, function () use ($credential, $force): ConnectorCredential {
+        $result = Cache::lock("connector-credential-refresh:{$credential->id}", 60)->block(20, function () use ($credential, $force): ConnectorCredential {
             $current = $credential->fresh(['connector']) ?? $credential;
 
             if (! $force && ! $this->expiresSoon($current)) {

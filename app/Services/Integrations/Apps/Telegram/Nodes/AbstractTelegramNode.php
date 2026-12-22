@@ -10,6 +10,7 @@ use App\Data\Integrations\NodeContext;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Nodes\Concerns\UsesConnectedAccount;
 use App\Services\Integrations\Nodes\Field;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use RuntimeException;
@@ -53,7 +54,12 @@ abstract class AbstractTelegramNode implements DeclaresEffect, Node
         $request = Http::acceptJson()->asJson()->timeout(30);
 
         // A method with nothing to say (getMe, getMyCommands) is asked for, not sent an empty body.
-        $response = $params === [] ? $request->get($url) : $request->post($url, $params);
+        try {
+            $response = $params === [] ? $request->get($url) : $request->post($url, $params);
+        } catch (ConnectionException) {
+            // The connection error quotes the URL, which holds the bot token, so it is not passed on.
+            throw new RuntimeException('Telegram could not be reached. Try again in a moment.');
+        }
 
         if ($response->json('ok') !== true) {
             $description = Cast::string($response->json('description') ?? "HTTP {$response->status()}");

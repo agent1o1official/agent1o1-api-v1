@@ -54,6 +54,6 @@ class StripeCreateSubscriptionNode extends AbstractStripeNode
             'trial_period_days' => filled($config['trial_days'] ?? null) ? $this->amount($config, 'trial_days', 'The trial days') : null,
             'default_payment_method' => $this->optionalId($config, 'default_payment_method', 'pm', 'payment method id'),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

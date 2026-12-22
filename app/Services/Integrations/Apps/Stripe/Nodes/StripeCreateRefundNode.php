@@ -60,6 +60,6 @@ class StripeCreateRefundNode extends AbstractStripeNode
             'amount' => filled($config['amount'] ?? null) ? $this->amount($config, 'amount', 'The amount') : null,
             'reason' => filled($config['reason'] ?? null) ? Cast::string($config['reason']) : null,
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

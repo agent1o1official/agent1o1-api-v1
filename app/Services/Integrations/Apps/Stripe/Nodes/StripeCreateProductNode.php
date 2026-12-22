@@ -48,6 +48,6 @@ class StripeCreateProductNode extends AbstractStripeNode
             'name' => $this->requiredString($config, 'name', 'The name'),
             ...$this->filled($config, ['description']),
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 }

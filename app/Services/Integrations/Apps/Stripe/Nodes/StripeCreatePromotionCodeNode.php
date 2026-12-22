@@ -65,7 +65,7 @@ class StripeCreatePromotionCodeNode extends AbstractStripeNode
             'expires_at' => filled($config['expires_at'] ?? null) ? Date::parse(Cast::string($config['expires_at']))->getTimestamp() : null,
             'restrictions' => $first ? ['first_time_transaction' => true] : null,
             'metadata' => $this->metadata($config),
-        ], $this->idempotencyKey($config));
+        ], $this->idempotencyKey($context, $config));
     }
 
     /**

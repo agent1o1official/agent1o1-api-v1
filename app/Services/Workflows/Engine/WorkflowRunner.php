@@ -269,7 +269,7 @@ final readonly class WorkflowRunner
 
             $output = $contract instanceof SupportsTriggerMode && $run->entry_node_key === $nodeRun->key
                 ? $context['input']
-                : $contract->execute(new NodeContext($run->workspace_id, $run->triggered_by, $run->id, $context), $typed);
+                : $contract->execute(new NodeContext($run->workspace_id, $run->triggered_by, $run->id, $context, $nodeRun->id), $typed);
 
             $output = Cast::array($this->redactor->redact($output, $secrets->sensitiveValues()));
 
