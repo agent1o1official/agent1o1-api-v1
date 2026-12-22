@@ -6,10 +6,12 @@ use App\Actions\Notifications\DeliverToChannel;
 use App\Actions\Notifications\SendDailySummaries;
 use App\Enums\Notifications\ChannelType;
 use App\Enums\Notifications\DeliveryStatus;
+use App\Enums\Notifications\NotificationCategory;
 use App\Enums\Notifications\NotificationType;
 use App\Models\Auth\User;
 use App\Models\Notifications\AccountNotificationPreference;
 use App\Models\Notifications\ChangelogEntry;
+use App\Models\Notifications\InboxNotification;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Models\Notifications\NotificationDigestItem;
@@ -19,11 +21,22 @@ use App\Notifications\AppNotification;
 use App\Notifications\Notifications\ChannelDisabled;
 use App\Notifications\Notifications\DailySummary;
 use App\Services\Http\SafeHttp;
+use App\Services\Notifications\DeliveryGate;
+use App\Services\Notifications\PreferenceResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\MailManager;
+use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\Fakes\FakeInboxNotice;
 
 uses(RefreshDatabase::class);
 
@@ -143,4 +156,91 @@ it('shows visitors an entry whose audience was cleared', function (): void {
     ChangelogEntry::query()->create(['slug' => 'for-all', 'title' => 'For all', 'summary' => 'Everyone.', 'body' => 'Everyone.', 'category' => 'feature', 'visibility' => 'public', 'status' => 'published', 'published_at' => now()->subMinute(), 'audience' => []]);
 
     $this->getJson('/api/v1/changelog')->assertOk()->assertJsonPath('data.total', 1);
+});
+
+it('keeps default emails when a category setting changes only the inbox', function (): void {
+    $user = $this->workspace->owner;
+    Passport::actingAs($user);
+    $url = "/api/v1/workspaces/{$this->workspace->id}/notification-preferences";
+
+    $this->putJson($url, ['preferences' => [['key' => NotificationCategory::Billing->preferenceKey(), 'in_app' => false]]])
+        ->assertOk()
+        ->assertJsonPath('data.preferences.0.email', null);
+
+    $preference = resolve(PreferenceResolver::class)->resolve($user, NotificationType::PaymentFailed, $this->workspace->id);
+
+    expect($preference->inApp)->toBeFalse()->and($preference->email)->toBeTrue();
+});
+
+it('lets the notification holding a claim pass again after its worker died', function (): void {
+    $gate = resolve(DeliveryGate::class);
+    $make = fn (): AppNotification => new class(NotificationType::CreditsLow, 'Low', workspaceId: 'w1') extends AppNotification {};
+    $first = $make();
+    $first->id = (string) Str::uuid();
+    $repeat = $make();
+    $repeat->id = (string) Str::uuid();
+
+    expect($gate->allows($first, 'mail:u1'))->toBeTrue()
+        ->and($gate->allows($first, 'mail:u1'))->toBeTrue()
+        ->and($gate->allows($repeat, 'mail:u1'))->toBeFalse();
+});
+
+it('queues notifications with more than one try', function (): void {
+    Queue::fake();
+
+    $this->workspace->owner->notify(new FakeInboxNotice($this->workspace->id));
+
+    Queue::assertPushed(SendQueuedNotifications::class, fn (SendQueuedNotifications $job): bool => $job->tries === 3);
+});
+
+it('does not fail when a stored inbox notification is sent again', function (): void {
+    $notification = new FakeInboxNotice($this->workspace->id);
+    $notification->id = (string) Str::uuid();
+
+    $this->workspace->owner->notify($notification);
+    $this->workspace->owner->notify($notification);
+
+    expect(InboxNotification::query()->count())->toBe(1);
+});
+
+it('archives and unarchives everything', function (): void {
+    $this->workspace->owner->notify(new FakeInboxNotice($this->workspace->id));
+    Passport::actingAs($this->workspace->owner);
+
+    $this->postJson('/api/v1/notifications/archive', ['all' => true])->assertJsonPath('data.updated', 1);
+    $this->postJson('/api/v1/notifications/unarchive', ['all' => true])->assertJsonPath('data.updated', 1);
+});
+
+it('marks a queued delivery failed once its channel is switched off', function (): void {
+    $delivery = regressionDelivery(regressionChannel($this->workspace, active: false));
+
+    resolve(DeliverToChannel::class)->handle($delivery);
+
+    expect($delivery->fresh()?->status)->toBe(DeliveryStatus::Failed);
+    Http::assertNothingSent();
+});
+
+it('keeps the summary items when the summary cannot be queued', function (): void {
+    Exceptions::fake();
+    Mail::extend('unreachable', fn (): AbstractTransport => new class extends AbstractTransport
+    {
+        protected function doSend(SentMessage $message): void
+        {
+            throw new TransportException('Unreachable.');
+        }
+
+        public function __toString(): string
+        {
+            return 'unreachable://';
+        }
+    });
+    config()->set('mail.mailers.unreachable', ['transport' => 'unreachable']);
+    config()->set('mail.default', 'unreachable');
+    resolve(MailManager::class)->purge('unreachable');
+    // The sync queue sends while pushing, so a failing transport stands in for a failed push.
+    NotificationDigestItem::query()->create(['user_id' => $this->workspace->owner_id, 'event_key' => NotificationType::RunFailed->value, 'title' => 'A run failed']);
+
+    expect(resolve(SendDailySummaries::class)->handle())->toBe(0)
+        ->and(NotificationDigestItem::query()->count())->toBe(1);
+    Exceptions::assertReported(TransportException::class);
 });
