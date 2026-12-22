@@ -195,6 +195,19 @@ it('changes its own draft and skills only when allowed', function (): void {
     $this->patchJson("{$this->api}/agents/{$agent->id}", ['settings' => ['fly' => true]])->assertUnprocessable();
 });
 
+it('keeps the skill tools from a person who cannot manage skills', function (): void {
+    RuntimeAgent::fake(['Hello.']);
+    $agent = ableAgent($this, ['edit_skills' => true]);
+    $conversation = talk($this, $agent);
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
+    AgentConversation::query()->findOrFail($conversation['id'])->update(['user_id' => $member->id]);
+
+    $tools = collect(resolve(AgentToolbox::class)->tools(Turn::query()->where('session_id', $conversation['runtime_session_id'])->firstOrFail(), resolve(AgentSnapshots::class)->fromDraft($agent), AgentAutonomy::Autopilot))->map->name()->all();
+
+    expect($tools)->not->toContain('create_skill')->not->toContain('import_skills');
+});
+
 it('searches the web when every provider can, at the agent\'s own temperature', function (): void {
     RuntimeAgent::fake(['ok', 'ok']);
     $web = fn (AgentPrompt $prompt): array => array_values(array_filter([...$prompt->agent->tools()], fn (object $tool): bool => $tool instanceof ProviderTool));

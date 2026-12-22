@@ -26,6 +26,7 @@ use App\Data\Agents\AgentDefinition;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Agents\ConversationSource;
+use App\Enums\Workspaces\Permission;
 use App\Models\Agents\AgentConversation;
 use App\Models\Auth\User;
 use App\Models\Knowledge\DocumentEmbedding;
@@ -99,13 +100,14 @@ final readonly class AgentToolbox
         $withMember = $conversation->source === ConversationSource::Test && $conversation->user instanceof User;
         $session = $conversation->runtimeSession;
         $skills = $agent->refsOf(AgentToolKind::Skill);
+        $editsSkills = $settings->editSkills && $withMember && $conversation->workspace->allows($conversation->user, Permission::AgentSkillManage);
 
         return array_values(array_filter([
             $settings->createFiles && $session instanceof Session ? new CreateFileTool($session, $turn) : null,
             ...($settings->followUps && $withMember ? [new ScheduleFollowUpTool($conversation), new ListFollowUpsTool($conversation), new CancelFollowUpTool($conversation)] : []),
             ...($settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? [new SearchPastChatsTool($conversation), new ReadPastChatTool($conversation)] : []),
             $settings->editInstructions && $withMember ? new UpdateInstructionsTool($conversation->agent) : null,
-            ...($settings->editSkills && $withMember ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
+            ...($editsSkills ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
         ]));
     }
 
