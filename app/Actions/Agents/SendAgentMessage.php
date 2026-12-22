@@ -46,12 +46,14 @@ final readonly class SendAgentMessage
 
         $this->credits->assertCanSpend($session->workspace, countHolds: false);
 
-        $turn = DB::transaction(function () use ($session, $text, $runId, $attachments, $skillId, $replacing): Turn {
-            if ($replacing !== null) {
-                $this->replace($session, $replacing);
-            }
+        // A customer isn't the one deciding, so their next message waits instead of dropping what the team was asked.
+        $send = fn (): Turn => $this->loop->send($session, $text, $runId, $attachments, $skillId === null ? null : ['skill_id' => $skillId], keepsPaused: $conversation->deployment_id !== null);
 
-            return $this->loop->send($session, $text, $runId, $attachments, $skillId === null ? null : ['skill_id' => $skillId]);
+        // The loop's session lock only holds if it commits inside it, so no transaction wraps a plain send.
+        $turn = $replacing === null ? $send() : DB::transaction(function () use ($session, $replacing, $send): Turn {
+            $this->replace($session, $replacing);
+
+            return $send();
         });
 
         $conversation->forceFill(['last_message_at' => now(), 'title' => $conversation->title ?? $session->refresh()->title])->save();
