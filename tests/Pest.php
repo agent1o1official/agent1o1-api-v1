@@ -1,19 +1,29 @@
 <?php
 
 declare(strict_types=1);
+use App\Actions\Workflows\PublishWorkflow;
+use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Data\Integrations\NodeContext;
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Workspaces\Role;
+use App\Jobs\Triggers\PollTriggerJob;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Admin\SuperAdminToken;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Integrations\Connector;
+use App\Models\Integrations\ConnectorCredential;
+use App\Models\Triggers\Trigger;
+use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Admin\Auth\SuperAdminTokens;
 use App\Services\Admin\Setup\SetupSyncer;
 use App\Services\Integrations\Registry\NodeRegistry;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\ClientRepository;
 use PragmaRX\Google2FA\Google2FA;
@@ -155,4 +165,58 @@ function runNode(string $type, array $config, ?Workspace $workspace = null, arra
     $workspace ??= Workspace::factory()->create();
 
     return resolve(NodeRegistry::class)->resolve($type)->execute(new NodeContext($workspace->id, $workspace->owner_id, (string) str()->uuid(), $input), $config);
+}
+
+/**
+ * Connect an app in a workspace, as its default account.
+ *
+ * @param  array<string, mixed>  $data
+ */
+function connectAccount(string $app, array $data, Workspace $workspace): ConnectorCredential
+{
+    $connector = Connector::query()->where('key', $app)->first() ?? Connector::factory()->create(['key' => $app]);
+
+    return ConnectorCredential::query()->create(['workspace_id' => $workspace->id, 'connector_id' => $connector->id, 'created_by' => $workspace->owner_id, 'name' => 'Main', 'data' => $data, 'is_default' => true]);
+}
+
+/**
+ * Get what a node runs with in a new workspace with the app connected.
+ *
+ * @param  array<string, mixed>  $data
+ */
+function appContext(string $app, array $data): NodeContext
+{
+    $workspace = Workspace::factory()->create();
+    connectAccount($app, $data, $workspace);
+
+    return new NodeContext($workspace->id, $workspace->owner_id, (string) str()->uuid());
+}
+
+/** Make an empty workflow in a workspace. */
+function appWorkflow(Workspace $workspace): Workflow
+{
+    return Workflow::query()->create(['workspace_id' => $workspace->id, 'name' => 'Triggers', 'slug' => 'triggers-'.str()->random(6)]);
+}
+
+/**
+ * Save a graph and publish it as the workspace's owner.
+ *
+ * @param  array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>}  $graph
+ */
+function publishAppGraph(Workflow $workflow, array $graph): void
+{
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, $graph);
+    resolve(PublishWorkflow::class)->handle($workflow->refresh(), publisher: $workflow->workspace->owner);
+}
+
+/** Run a poll now, even when the queue is faked. */
+function pollNow(PollTriggerJob $job): void
+{
+    resolve(Dispatcher::class)->dispatchNow($job);
+}
+
+/** Stand in for a queued poll having run, so the next one asked for is queued rather than merged into it. */
+function finishQueuedPoll(Trigger $trigger): void
+{
+    new UniqueLock(Cache::driver())->release(new PollTriggerJob($trigger));
 }
