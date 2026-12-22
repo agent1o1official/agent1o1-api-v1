@@ -28,18 +28,14 @@ final readonly class ChangelogFeed
     }
 
     /**
-     * Get the published entries meant for one audience that a reader is in.
+     * Get the published entries with an audience set that a reader is in; a visitor is only in one that limits nobody.
      *
      * @return list<string>
      */
     private function targetedAt(?User $reader): array
     {
-        if (! $reader instanceof User) {
-            return [];
-        }
-
         return array_values(ChangelogEntry::query()->where('status', 'published')->whereNotNull('audience')->get(['id', 'audience'])
-            ->filter(fn (ChangelogEntry $entry): bool => $this->audiences->matches($reader, $entry->audience))
+            ->filter(fn (ChangelogEntry $entry): bool => $reader instanceof User ? $this->audiences->matches($reader, $entry->audience) : $this->audiences->isEveryone($entry->audience))
             ->map(fn (ChangelogEntry $entry): string => $entry->id)->all());
     }
 
