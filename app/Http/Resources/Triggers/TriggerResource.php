@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Triggers;
 
+use App\Enums\Workspaces\Permission;
+use App\Models\Auth\User;
 use App\Models\Triggers\Trigger;
+use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Triggers\TriggerStatus;
 use App\Services\Triggers\TriggerTargets;
@@ -27,6 +30,10 @@ final class TriggerResource extends JsonResource
     {
         /** @var Trigger $trigger */
         $trigger = $this->resource;
+        $workspace = $request->route('workspace');
+        $user = $request->user();
+        // Anyone holding a webhook's URL can start it, so only those who manage triggers see it.
+        $manages = $workspace instanceof Workspace && $user instanceof User && $workspace->allows($user, Permission::TriggerManage);
 
         return [
             'id' => $this->id,
@@ -38,8 +45,8 @@ final class TriggerResource extends JsonResource
             'type' => $this->type->value,
             'preset' => $this->preset_key,
             'config' => $this->config,
-            'token' => $this->when($this->type->usesToken(), $this->token),
-            'webhook_url' => $this->when($this->type->usesToken() && $this->token !== null, fn (): string => route('hooks.trigger', ['token' => $this->token])),
+            'token' => $this->when($manages && $this->type->usesToken(), $this->token),
+            'webhook_url' => $this->when($manages && $this->type->usesToken() && $this->token !== null, fn (): string => route('hooks.trigger', ['token' => $this->token])),
             'has_signing_secret' => $this->signing_secret !== null && $this->signing_secret !== '',
             'credential_id' => $this->credential_id,
             'is_active' => $this->is_active,
