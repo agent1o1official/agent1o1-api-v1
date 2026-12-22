@@ -10,6 +10,7 @@ use App\Models\Billing\PlanGrant;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PlanPurchased;
 use App\Services\Billing\Credits\UsagePeriods;
+use Illuminate\Support\Facades\DB;
 
 /** Put a workspace on a plan it bought for life, or was given. */
 final readonly class ActivatePlanGrant
@@ -26,11 +27,13 @@ final readonly class ActivatePlanGrant
             return;
         }
 
-        $grant->update(['status' => PlanGrantStatus::Active, 'granted_at' => now()]);
-
         $workspace = Workspace::query()->findOrFail($grant->workspace_id);
 
-        $this->usagePeriods->sync($workspace);
+        // Together, so a failed resize leaves the grant pending for a retry rather than active without its credits.
+        DB::transaction(function () use ($grant, $workspace): void {
+            $grant->update(['status' => PlanGrantStatus::Active, 'granted_at' => now()]);
+            $this->usagePeriods->sync($workspace);
+        });
 
         if ($grant->plan !== null) {
             $this->sendNotification->handle($workspace->ownersAndAdmins(), new PlanPurchased($workspace, $grant->plan->name));

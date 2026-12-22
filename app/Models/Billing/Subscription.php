@@ -63,6 +63,19 @@ class Subscription extends Model
     ];
 
     /**
+     * Forget the ending reminder whenever the end moves, whoever moves it, so a new end is reminded about too.
+     */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::updating(function (self $subscription): void {
+            if ($subscription->isDirty('ends_at')) {
+                $subscription->end_reminded_at = null;
+            }
+        });
+    }
+
+    /**
      * Get the workspace that pays.
      *
      * @return BelongsTo<Workspace, $this>
