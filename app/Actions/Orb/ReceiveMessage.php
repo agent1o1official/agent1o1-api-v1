@@ -14,6 +14,7 @@ use App\Models\Orb\Message;
 use App\Models\Orb\Thread;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Orb\Delivery;
+use App\Services\Orb\OrbFileNames;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,6 +33,7 @@ final readonly class ReceiveMessage
         private Delivery $delivery,
         private Threads $threads,
         private CreditGate $credits,
+        private OrbFileNames $names,
     ) {}
 
     /**
@@ -86,7 +88,7 @@ final readonly class ReceiveMessage
     }
 
     /**
-     * Get the files sent that the member may open, by id, with their titles.
+     * Get the files sent that the member may open, by id, as Orb is told of them.
      *
      * @return array<string, string>
      */
@@ -98,8 +100,8 @@ final readonly class ReceiveMessage
 
         $canManage = $incoming->workspace->allows($incoming->user, Permission::ArtifactManage);
 
-        /** @var array<string, string> */
-        return Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->accessibleBy($incoming->user, $canManage)->pluck('title', 'id')->all();
+        return Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->accessibleBy($incoming->user, $canManage)->get()
+            ->mapWithKeys(fn (Artifact $file): array => [$file->id => $this->names->for($file, $incoming->user)])->all();
     }
 
     /**

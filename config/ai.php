@@ -29,6 +29,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Drivers That Take Images But Not Documents
+    |--------------------------------------------------------------------------
+    |
+    | Their chat APIs refuse a whole call that carries a document, so the text
+    | of each attached file is put in the message instead. Add a driver here
+    | when a new provider behaves the same way.
+    |
+    */
+
+    'image_only_drivers' => ['openai-compatible', 'deepseek', 'groq', 'ollama'],
+
+    /*
+    |--------------------------------------------------------------------------
     | Caching
     |--------------------------------------------------------------------------
     |

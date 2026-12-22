@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Growth;
 
+use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\SuperAdmin;
 use App\Models\Notifications\ChangelogEntry;
 use App\Services\Admin\Audit\AdminAudit;
@@ -14,9 +15,21 @@ final readonly class Changelog
 {
     public function __construct(private AdminAudit $audit) {}
 
-    /** Publish now, or at a later time. */
+    /**
+     * Publish now, or at a later time; an entry that is already live keeps its date.
+     *
+     * @throws AdminRefused
+     */
     public function publish(SuperAdmin $actor, ChangelogEntry $entry, ?CarbonInterface $at): ChangelogEntry
     {
+        if ($entry->getAttribute('status') === 'published') {
+            if ($at instanceof CarbonInterface && $at->isFuture()) {
+                throw new AdminRefused('This entry is already published. Unpublish it before scheduling it.', 409);
+            }
+
+            return $entry;
+        }
+
         $before = ['status' => $entry->getAttribute('status')];
         $entry->update($at instanceof CarbonInterface && $at->isFuture() ? ['status' => 'scheduled', 'scheduled_for' => $at] : ['status' => 'published', 'published_at' => now(), 'scheduled_for' => null]);
         $this->audit->record($actor, 'changelog.published', $entry, $before, ['status' => $entry->getAttribute('status'), 'scheduled_for' => $at?->toIso8601String()]);

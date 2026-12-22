@@ -120,7 +120,7 @@ Broadcast::channel('device.{device}', fn (User $user, string $device): bool => D
 |
 */
 
-Broadcast::channel('orb.{user}', fn (User $user, string $id): bool => $user->id === $id);
+Broadcast::channel('orb.{userId}', fn (User $user, string $userId): bool => $user->id === $userId);
 
 /*
 |--------------------------------------------------------------------------

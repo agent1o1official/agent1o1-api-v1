@@ -12,11 +12,13 @@ use App\Models\Admin\SuperAdminAuditLog;
 use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Notifications\ChangelogEntry;
+use App\Models\Notifications\ChangelogRead;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Notifications\InboxChannel;
 use Database\Seeders\ChangelogEntrySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -333,4 +335,66 @@ it('points readers at the newest major release and publishes the changelog as RS
     expect($rss)->toContain('<title>Orb 2 &amp; more</title>')->not->toContain('Members');
 
     $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('version', 'https://jsonfeed.org/version/1.1')->assertJsonCount(2, 'items')->assertJsonPath('items.1.id', $major->id);
+});
+
+it('leaves a live changelog entry as it is when it is published again', function (): void {
+    $this->freezeSecond();
+    $entry = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Live', 'summary' => 'S', 'body' => 'B', 'status' => 'published', 'published_at' => now()->subMonth()]);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", [], $this->headers)->assertOk()->assertJsonPath('data.status', 'published');
+
+    expect($entry->refresh()->published_at?->equalTo(now()->subMonth()))->toBeTrue()
+        ->and(SuperAdminAuditLog::query()->where('action', 'changelog.published')->exists())->toBeFalse();
+});
+
+it('returns 409 when a live changelog entry is scheduled, so readers keep seeing it', function (): void {
+    $entry = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Live', 'summary' => 'S', 'body' => 'B', 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->addWeek()->toIso8601String()], $this->headers)
+        ->assertConflict()->assertJsonPath('message', 'This entry is already published. Unpublish it before scheduling it.');
+
+    $this->getJson('/api/v1/changelog/live')->assertOk();
+    expect($entry->refresh()->scheduled_for)->toBeNull();
+});
+
+it('returns 401 on the changelog for a sign-in that no longer works', function (string $path): void {
+    ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb 2', 'summary' => 'S', 'body' => 'B', 'is_major' => true, 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $this->withToken('no-longer-valid')->getJson($path)->assertUnauthorized();
+})->with(['list' => '/api/v1/changelog', 'entry' => '/api/v1/changelog/orb-2', 'newest major release' => '/api/v1/changelog/latest-major']);
+
+it('shows a member with a working sign-in the changelog entries meant for members', function (): void {
+    createPasswordClient();
+    $member = User::factory()->create(['password' => 'Str0ng-Passw0rd!']);
+    ChangelogEntry::query()->create(['slug' => 'members-only', 'title' => 'Members', 'summary' => 'S', 'body' => 'B', 'visibility' => 'authenticated', 'status' => 'published', 'published_at' => now()->subDay()]);
+    $token = (string) $this->postJson('/api/v1/auth/login', ['email' => $member->email, 'password' => 'Str0ng-Passw0rd!'])->json('data.tokens.access_token');
+    Auth::forgetGuards();
+
+    $this->withToken($token)->getJson('/api/v1/changelog')->assertOk()->assertJsonPath('data.data.0.slug', 'members-only')->assertJsonPath('data.data.0.is_read', false);
+});
+
+it('filters the admin changelog by status, category and words, with how many people read each entry', function (): void {
+    $live = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Faster runs', 'version' => '2.4', 'summary' => 'S', 'body' => 'B', 'category' => 'fix', 'status' => 'published', 'published_at' => now()->subDay()]);
+    ChangelogEntry::query()->create(['slug' => 'draft', 'title' => '100% new', 'summary' => 'S', 'body' => 'B', 'category' => 'feature', 'status' => 'draft']);
+    ChangelogRead::query()->create(['changelog_entry_id' => $live->id, 'user_id' => $this->member->id, 'read_at' => now()]);
+
+    $list = fn (string $query) => $this->getJson("/api/super-admin/v1/changelog?{$query}", $this->headers);
+
+    $list('status=draft')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'draft')->assertJsonPath('data.data.0.reads_count', 0);
+    $list('category=fix')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live')->assertJsonPath('data.data.0.reads_count', 1);
+    $list('q=faster')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live');
+    $list('q=2.4')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.slug', 'live');
+    $list('q=%25')->assertOk()->assertJsonMissing(['slug' => 'live']);
+    $list('status=rumour&category=rumour')->assertJsonValidationErrors(['status', 'category']);
+    $this->getJson("/api/super-admin/v1/changelog/{$live->id}", $this->headers)->assertOk()->assertJsonPath('data.reads_count', 1);
+});
+
+it('puts the version and the full text of an entry in the changelog feeds', function (): void {
+    ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb & more', 'version' => '2.4', 'summary' => 'S', 'body' => 'Meet **Orb** <script>x</script> and `]]>`', 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $rss = simplexml_load_string((string) $this->get('/api/v1/changelog/feed.rss')->assertOk()->getContent());
+
+    expect((string) $rss->channel->item->title)->toBe('2.4: Orb & more')
+        ->and((string) $rss->channel->item->children('content', true)->encoded)->toBe("<p>Meet <strong>Orb</strong> x and <code>]]&gt;</code></p>\n");
+    $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('items.0.title', '2.4: Orb & more');
 });
