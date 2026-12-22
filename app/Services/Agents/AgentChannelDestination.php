@@ -38,7 +38,7 @@ final readonly class AgentChannelDestination implements ChannelDestination, Desc
     /** Present the account as its default agent, by the agent's name and description. */
     public function profile(ChannelAccount $account): ?AccountProfile
     {
-        $agent = $account->destination_id === null ? null : AgentDeployment::query()->with('agent')->find($account->destination_id)?->agent;
+        $agent = $account->destination_id === null ? null : AgentDeployment::query()->with('agent')->where('workspace_id', $account->workspace_id)->find($account->destination_id)?->agent;
 
         return $agent instanceof Agent ? new AccountProfile($agent->name, $agent->description) : null;
     }
@@ -96,7 +96,7 @@ final readonly class AgentChannelDestination implements ChannelDestination, Desc
     /** Get the deployment the conversation names, which is gone once it has been removed. */
     private function named(ChannelConversation $conversation): ?AgentDeployment
     {
-        return $conversation->destination_id === null ? null : AgentDeployment::query()->with('agent')->find($conversation->destination_id);
+        return $conversation->destination_id === null ? null : AgentDeployment::query()->with('agent')->where('workspace_id', $conversation->account->workspace_id)->find($conversation->destination_id);
     }
 
     /** Get the account's current default, for a conversation whose own deployment was removed or never named one. */
@@ -104,6 +104,6 @@ final readonly class AgentChannelDestination implements ChannelDestination, Desc
     {
         $account = $conversation->account;
 
-        return $account->destination === self::KEY && $account->destination_id !== null ? AgentDeployment::query()->with('agent')->find($account->destination_id) : null;
+        return $account->destination === self::KEY && $account->destination_id !== null ? AgentDeployment::query()->with('agent')->where('workspace_id', $account->workspace_id)->find($account->destination_id) : null;
     }
 }
