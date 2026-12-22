@@ -366,3 +366,13 @@ it('filters the admin changelog by status, category and words, with how many peo
     $list('status=rumour&category=rumour')->assertJsonValidationErrors(['status', 'category']);
     $this->getJson("/api/super-admin/v1/changelog/{$live->id}", $this->headers)->assertOk()->assertJsonPath('data.reads_count', 1);
 });
+
+it('puts the version and the full text of an entry in the changelog feeds', function (): void {
+    ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb & more', 'version' => '2.4', 'summary' => 'S', 'body' => 'Meet **Orb** <script>x</script> and `]]>`', 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $rss = simplexml_load_string((string) $this->get('/api/v1/changelog/feed.rss')->assertOk()->getContent());
+
+    expect((string) $rss->channel->item->title)->toBe('2.4: Orb & more')
+        ->and((string) $rss->channel->item->children('content', true)->encoded)->toBe("<p>Meet <strong>Orb</strong> x and <code>]]&gt;</code></p>\n");
+    $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('items.0.title', '2.4: Orb & more');
+});
