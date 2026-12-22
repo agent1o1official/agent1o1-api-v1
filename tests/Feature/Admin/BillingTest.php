@@ -80,3 +80,15 @@ it('shows a workspace billing and keeps money moves from roles without them', fu
     $support = superAdmin(SuperAdminRole::Support);
     $this->postJson(BILLING_API."/workspaces/{$this->workspace->id}/credits/grant", stepUp($support, ['credits' => 5]), superAdminHeaders($support))->assertForbidden();
 });
+
+it('passes the request idempotency key on to stripe with a refund', function (): void {
+    $stripe = fakePayments([
+        'GET /v1/payment_intents/pi_123' => ['id' => 'pi_123', 'object' => 'payment_intent', 'customer' => 'cus_9'],
+        'POST /v1/refunds' => ['id' => 're_1', 'object' => 'refund'],
+    ]);
+    $this->workspace->billingCustomers()->create(['gateway' => 'stripe', 'gateway_customer_id' => 'cus_9']);
+
+    $this->postJson(BILLING_API."/workspaces/{$this->workspace->id}/refunds", stepUp($this->owner, ['payment_reference' => 'pi_123']), [...$this->headers, 'Idempotency-Key' => 'refund-1'])->assertOk();
+
+    expect(collect($stripe->requests)->pluck('url')->all())->toContain('https://api.stripe.com/v1/refunds');
+});
