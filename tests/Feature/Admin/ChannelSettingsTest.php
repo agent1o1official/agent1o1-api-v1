@@ -36,11 +36,26 @@ it('keeps a coming-soon channel from being connected and tells waiting people wh
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability")->assertOk()->assertJsonFragment(['kind' => 'telegram', 'status' => 'coming_soon', 'can_connect' => false]);
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/accounts", ['kind' => 'telegram', 'name' => 'Bot', 'credentials' => ['token' => 'x']])->assertUnprocessable();
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability/telegram/interest")->assertCreated();
+    $asked = fn (): bool => collect($this->getJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability")->json('data'))->firstWhere('kind', 'telegram')['asked_to_hear'];
+    expect($asked())->toBeTrue();
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability/telegram/interest")->assertNoContent();
+    expect($asked())->toBeFalse();
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability/telegram/interest")->assertCreated();
 
     $this->patchJson('/api/super-admin/v1/system/channel-settings/telegram', ['status' => 'enabled', 'reason' => 'Launch day is here'], $this->headers)->assertOk();
 
     Notification::assertSentTo($this->member, ChannelOpened::class, fn (ChannelOpened $notification): bool => $notification->type === NotificationType::ChannelAvailable);
     expect(ChannelInterest::query()->whereNull('notified_at')->count())->toBe(0);
+});
+
+it('tells whether the server has the platform app a channel is connected with', function (): void {
+    config()->set('channels.slack', ['client_id' => 'id', 'client_secret' => 'secret', 'signing_secret' => 'signing']);
+    config()->set('channels.discord', ['application_id' => 'app', 'public_key' => null, 'bot_token' => null, 'client_secret' => null]);
+
+    Passport::actingAs($this->member);
+    $channels = collect($this->getJson("/api/v1/workspaces/{$this->workspace->id}/channels/availability")->assertOk()->json('data'))->pluck('is_set_up', 'kind');
+
+    expect($channels['slack'])->toBeTrue()->and($channels['discord'])->toBeFalse()->and($channels['telegram'])->toBeTrue();
 });
 
 it('lets beta workspaces in while others wait', function (): void {

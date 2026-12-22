@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->as('channels.')->group(function (): void {
     Route::get('availability', [ChannelAvailabilityController::class, 'index'])->name('availability');
     Route::post('availability/{kind}/interest', [ChannelInterestController::class, 'store'])->whereIn('kind', ChannelKind::cases())->middleware('throttle:20,1')->name('availability.interest');
+    Route::delete('availability/{kind}/interest', [ChannelInterestController::class, 'destroy'])->whereIn('kind', ChannelKind::cases())->middleware('throttle:20,1')->name('availability.interest.destroy');
     Route::get('accounts', [ChannelAccountController::class, 'index'])->name('accounts.index');
     Route::post('accounts', [ChannelAccountController::class, 'store'])->middleware('throttle:10,1')->name('accounts.store');
     Route::get('accounts/{account}', [ChannelAccountController::class, 'show'])->whereUuid('account')->name('accounts.show');
