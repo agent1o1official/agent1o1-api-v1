@@ -105,6 +105,13 @@ it('lists templates with their content only when asked', function (): void {
     $this->getJson("{$this->api}/templates?type=page&with_content=1")->assertOk()->assertJsonPath('data.0.content.blocks.0.type', 'heading');
 });
 
+it('keeps an agent\'s look on the template saved from it unless another is given', function (): void {
+    $agent = Agent::query()->findOrFail($this->postJson("{$this->api}/agents", ['name' => 'Closer', 'icon' => 'bot', 'color' => '#6366F1'])->json('data.agent.id'));
+
+    $this->postJson("{$this->api}/agents/{$agent->id}/template")->assertCreated()->assertJsonPath('data.template.icon', 'bot')->assertJsonPath('data.template.color', '#6366F1');
+    $this->postJson("{$this->api}/agents/{$agent->id}/template", ['color' => '#EF4444'])->assertCreated()->assertJsonPath('data.template.color', '#EF4444');
+});
+
 it('makes a page from a template wired to the Playbook it runs', function (): void {
     $page = Page::query()->findOrFail($this->postJson("{$this->api}/pages", ['workflow_id' => $this->workflow->id])->json('data.page.id'));
     $id = $this->postJson("{$this->api}/pages/{$page->id}/template", ['name' => 'Lead form'])->assertCreated()->assertJsonPath('data.template.name', 'Lead form')->json('data.template.id');
