@@ -32,11 +32,11 @@ final class TemplateController extends Controller
 
     private const int MAX_PER_PAGE = 100;
 
-    /** List them: those for a job role first (marked recommended), then featured; by one or more types, category or a search. */
+    /** List them: those for a job role first (marked recommended), then featured; by one or more types, category or a search; with their content when asked, to draw their previews. */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TemplateView]);
-        $request->validate(['type' => ['sometimes'], 'type.*' => [Rule::enum(TemplateType::class)], 'category' => ['sometimes', 'string', 'max:60'], 'search' => ['sometimes', 'string', 'max:120'], 'mine' => ['sometimes', 'boolean'], 'role' => ['sometimes', Rule::enum(JobRole::class)], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE]]);
+        $request->validate(['type' => ['sometimes'], 'type.*' => [Rule::enum(TemplateType::class)], 'category' => ['sometimes', 'string', 'max:60'], 'search' => ['sometimes', 'string', 'max:120'], 'mine' => ['sometimes', 'boolean'], 'with_content' => ['sometimes', 'boolean'], 'role' => ['sometimes', Rule::enum(JobRole::class)], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE]]);
         $search = $request->string('search')->trim()->toString();
         $pattern = '%'.addcslashes($search, '\\%_').'%';
         $types = $this->types($request->input('type'));

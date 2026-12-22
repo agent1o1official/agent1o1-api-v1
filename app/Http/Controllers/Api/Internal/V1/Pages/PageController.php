@@ -31,7 +31,7 @@ final class PageController extends Controller
 {
     private const int PER_PAGE = 50;
 
-    /** List them, newest change first, by Playbook or a search. */
+    /** List them, newest change first, by Playbook or a search, each with how often it was used, not counting tests. */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageView]);
@@ -42,6 +42,10 @@ final class PageController extends Controller
             ->where('workspace_id', $workspace->id)
             ->when($request->filled('workflow_id'), fn (Builder $query): Builder => $query->where('workflow_id', $request->string('workflow_id')->toString()))
             ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('name', '%'.addcslashes($search, '\\%_').'%'))
+            ->with('workflow.currentVersion')
+            ->withCount(['submissions as runs_count' => fn (Builder $query): Builder => $query->where('is_test', false)])
+            ->withMax(['submissions as last_run_at' => fn (Builder $query): Builder => $query->where('is_test', false)], 'created_at')
+            ->withCasts(['last_run_at' => 'datetime'])
             ->latest('updated_at')
             ->latest('id')
             ->cursorPaginate(self::PER_PAGE);
@@ -57,7 +61,7 @@ final class PageController extends Controller
         $workflow = Workflow::query()->where('workspace_id', $workspace->id)->findOrFail($request->string('workflow_id')->toString());
         $page = $create->handle($workflow, $user, $request->filled('name') ? $request->string('name')->toString() : null, $request->filled('description') ? $request->string('description')->toString() : null);
 
-        return ApiResponse::created(['page' => PageResource::make($page)], 'Page created.');
+        return ApiResponse::created(['page' => PageResource::make($page->setRelation('workflow', $workflow))], 'Page created.');
     }
 
     /** Read one, with what stops it publishing. */

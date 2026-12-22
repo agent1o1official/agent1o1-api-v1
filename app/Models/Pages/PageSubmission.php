@@ -64,6 +64,12 @@ class PageSubmission extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** Get how long its run took, once done. */
+    public function durationSeconds(): ?int
+    {
+        return $this->run?->started_at !== null && $this->run->finished_at !== null ? (int) $this->run->started_at->diffInSeconds($this->run->finished_at) : null;
+    }
+
     /**
      * Get the attributes that should be cast.
      *

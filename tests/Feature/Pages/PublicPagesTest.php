@@ -11,10 +11,12 @@ use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\ReferralProgram;
 use App\Models\Pages\PageSubmission;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Referrals\ReferralCodes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -106,6 +108,39 @@ it('lets members use and test pages, see each submission, export them, and read 
     $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => 'viewer', 'joined_at' => now()]);
     Passport::actingAs($viewer);
     $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
+});
+
+it('lists and exports only the submissions matching the filters, each with what the page showed and how long it took', function (): void {
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(202);
+    $bo = PageSubmission::query()->latest('id')->firstOrFail();
+    $bo->forceFill(['variant' => 'b', 'created_at' => now()->subDays(10)])->save();
+    $bo->run->forceFill(['started_at' => now()->subSeconds(12), 'finished_at' => now()])->save();
+    Passport::actingAs($this->workspace->owner);
+
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions?variant=b&status=completed")->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.submissions.0.outputs', ['greeting' => 'Hello Bo'])
+        ->assertJsonPath('data.submissions.0.duration_seconds', 12);
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions")->assertOk()->assertJsonPath('data.total', 2);
+
+    $export = fn (string $filters): string => $this->get("{$this->api}/pages/{$this->page->id}/submissions/export?{$filters}")->assertOk()->streamedContent();
+    expect($export('variant=b'))->toContain('Hello Bo')->not->toContain('Hello Ana')
+        ->and($export('from='.now()->subDay()->toDateString()))->toContain('Hello Ana')->not->toContain('Hello Bo')
+        ->and($export('status=failed'))->not->toContain('Hello');
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions/export?status=nope")->assertJsonValidationErrors('status');
+});
+
+it('puts the maker\'s referral code in the badge\'s link only while a referral programme runs and the code works', function (): void {
+    $link = fn (): string => $this->getJson($this->public)->assertOk()->json('data.page.branding.url');
+    expect($link())->toContain('utm_content='.$this->page->id)->not->toContain('ref=');
+
+    ReferralProgram::query()->create(['name' => 'Give and get', 'is_active' => true, 'hold_days' => 14]);
+    $code = resolve(ReferralCodes::class)->for($this->workspace->owner);
+    expect($link())->toContain("ref={$code->code}");
+
+    $code->update(['is_active' => false]);
+    expect($link())->not->toContain('ref=');
 });
 
 it('keeps a password page\'s text and images out of its link card', function (): void {
