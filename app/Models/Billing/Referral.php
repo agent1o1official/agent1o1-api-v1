@@ -8,6 +8,7 @@ use App\Enums\Billing\ReferralStatus;
 use App\Models\Auth\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?CarbonImmutable $activated_at
  * @property ?CarbonImmutable $converted_at
  * @property ?CarbonImmutable $refunded_at
+ * @property int $payment_count how many subscription payments they made, the one that converted them included
+ * @property ?string $last_payment_key the payment counted last, so a repeated event isn't counted twice
  * @property-read ReferralProgram $program
  * @property-read User $referrer
  * @property-read User $referred
@@ -74,6 +77,16 @@ class Referral extends Model
         return $this->hasMany(ReferralReward::class);
     }
 
+    /** Count another of their payments, once per key, and get which one in line it is. */
+    public function countPayment(string $key): int
+    {
+        self::query()->whereKey($this->id)
+            ->where(fn (Builder $query): Builder => $query->whereNull('last_payment_key')->orWhere('last_payment_key', '!=', $key))
+            ->increment('payment_count', 1, ['last_payment_key' => $key]);
+
+        return $this->refresh()->payment_count;
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -81,6 +94,6 @@ class Referral extends Model
      */
     protected function casts(): array
     {
-        return ['status' => ReferralStatus::class, 'source' => 'array', 'verified_at' => 'datetime', 'activated_at' => 'datetime', 'converted_at' => 'datetime', 'refunded_at' => 'datetime', 'rejected_at' => 'datetime'];
+        return ['status' => ReferralStatus::class, 'payment_count' => 'integer', 'source' => 'array', 'verified_at' => 'datetime', 'activated_at' => 'datetime', 'converted_at' => 'datetime', 'refunded_at' => 'datetime', 'rejected_at' => 'datetime'];
     }
 }

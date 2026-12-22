@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin\Growth;
 
+use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\ReferralActivation;
 use App\Enums\Billing\ReferralOnPlan;
 use App\Enums\Billing\ReferralRecipient;
@@ -81,9 +82,14 @@ final class ReferralFields
             'hold_days' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:365'],
             'if_already_on_plan' => ['sometimes', Rule::enum(ReferralOnPlan::class)],
             'fallback_credits' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
-            'conditions' => ['sometimes', 'nullable', 'array:plan_slugs,payment_sources'],
+            'conditions' => ['sometimes', 'nullable', 'array:plan_slugs,payment_sources,billing_intervals,min_payment_cents,nth_payment_min,nth_payment_max'],
             'conditions.payment_sources' => ['sometimes', 'list'],
             'conditions.payment_sources.*' => ['string', 'distinct', Rule::in(['subscription', 'credit_pack', 'lifetime'])],
+            'conditions.billing_intervals' => ['sometimes', 'list'],
+            'conditions.billing_intervals.*' => ['distinct', Rule::enum(BillingInterval::class)],
+            'conditions.min_payment_cents' => ['sometimes', 'integer', 'min:0'],
+            'conditions.nth_payment_min' => ['sometimes', 'integer', 'min:1'],
+            'conditions.nth_payment_max' => ['sometimes', 'integer', 'min:1'],
             'conditions.plan_slugs' => ['sometimes', 'list'],
             'conditions.plan_slugs.*' => ['string', 'exists:plans,slug'],
             'starts_at' => ['sometimes', 'nullable', 'date'],

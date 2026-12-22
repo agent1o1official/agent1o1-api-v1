@@ -25,7 +25,7 @@ final class ReferralRuleCommand extends Command
 {
     use ManagesReferrals;
 
-    private const array LIST_FIELDS = ['conditions.plan_slugs', 'conditions.payment_sources'];
+    private const array LIST_FIELDS = ['conditions.plan_slugs', 'conditions.payment_sources', 'conditions.billing_intervals'];
 
     /** Execute the console command. */
     public function handle(ReferralAdmin $admin): int

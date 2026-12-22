@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Billing;
 
+use App\Data\Billing\ReferralPayment;
 use App\Enums\Billing\ReferralOnPlan;
 use App\Enums\Billing\ReferralRecipient;
 use App\Enums\Billing\ReferralRewardType;
@@ -34,7 +35,7 @@ use Override;
  * @property ?int $hold_days
  * @property ReferralOnPlan $if_already_on_plan
  * @property ?int $fallback_credits
- * @property ?array{plan_slugs?: list<string>, payment_sources?: list<string>} $conditions
+ * @property ?array{plan_slugs?: list<string>, payment_sources?: list<string>, billing_intervals?: list<string>, min_payment_cents?: int, nth_payment_min?: int, nth_payment_max?: int} $conditions
  * @property ?CarbonImmutable $starts_at
  * @property ?CarbonImmutable $ends_at
  * @property-read ReferralProgram $program
@@ -63,16 +64,17 @@ class ReferralRule extends Model
         return $slugs === [] || ($planSlug !== null && in_array($planSlug, $slugs, true));
     }
 
-    /**
-     * Determine whether the rule rewards a payment made in one of these ways: subscription, credit_pack or lifetime; any way when it names none.
-     *
-     * @param  list<string>  $sources
-     */
-    public function allowsPaymentSource(array $sources): bool
+    /** Determine whether a payment meets the rule's conditions: how it was made, how much it was, how often it comes and which one in line it is. */
+    public function allowsPayment(ReferralPayment $payment): bool
     {
-        $allowed = $this->conditions['payment_sources'] ?? [];
+        $sources = $this->conditions['payment_sources'] ?? [];
+        $intervals = $this->conditions['billing_intervals'] ?? [];
 
-        return $allowed === [] || array_intersect($allowed, $sources) !== [];
+        return ($sources === [] || in_array($payment->source, $sources, true))
+            && ($intervals === [] || in_array($payment->interval?->value, $intervals, true))
+            && $payment->cents >= ($this->conditions['min_payment_cents'] ?? 0)
+            && $payment->number >= ($this->conditions['nth_payment_min'] ?? 1)
+            && $payment->number <= ($this->conditions['nth_payment_max'] ?? PHP_INT_MAX);
     }
 
     /**

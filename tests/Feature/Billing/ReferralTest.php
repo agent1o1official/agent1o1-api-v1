@@ -337,6 +337,30 @@ it('follows a rule\'s own dates, hold, plan conditions and share of the plan pri
     expect($reward->amount_cents)->toBe(1000)->and((int) round(now()->diffInDays($reward->grant_after)))->toBe(3);
 });
 
+it('rewards only payments that meet a rule\'s smallest amount, billing interval and place in line', function (): void {
+    rewardRule($this->program, ['name' => 'Yearly', 'conditions' => ['billing_intervals' => ['yearly'], 'min_payment_cents' => 50000]]);
+    rewardRule($this->program, ['name' => 'Second to third', 'trigger' => 'repeat_payment', 'conditions' => ['nth_payment_min' => 2, 'nth_payment_max' => 3]]);
+    $plan = Plan::factory()->create(['price_monthly' => 9900, 'price_yearly' => 99000]);
+    $earned = fn (string $rule): int => ReferralReward::query()->whereIn('rule_id', $this->program->rules()->where('name', $rule)->select('id'))->count();
+
+    $monthly = joinWith($this->code->code);
+    $subscription = payFor($monthly, ['plan_id' => $plan->id, 'interval' => 'monthly', 'current_period_starts_at' => now()]);
+    resolve(Referrals::class)->advanceAll();
+    expect($monthly->refresh()->status)->toBe(ReferralStatus::Converted)->and($earned('Yearly'))->toBe(0);
+
+    payFor(joinWith($this->code->code), ['plan_id' => $plan->id, 'interval' => 'yearly']);
+    resolve(Referrals::class)->advanceAll();
+    expect($earned('Yearly'))->toBe(1);
+
+    foreach (range(1, 3) as $month) {
+        $subscription->update(['current_period_starts_at' => now()->addMonths($month)]);
+        event(new SubscriptionPaidAgain($subscription));
+        event(new SubscriptionPaidAgain($subscription));
+    }
+
+    expect($monthly->refresh()->payment_count)->toBe(4)->and($earned('Second to third'))->toBe(2);
+});
+
 it('gives fallback credits, adds the time anyway, or skips a plan reward for someone already on as good a plan, as the rule says', function (string $onPlan, int $planGrants, int $credits, string $status): void {
     $pro = Plan::factory()->create(['tier' => 3]);
     Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);

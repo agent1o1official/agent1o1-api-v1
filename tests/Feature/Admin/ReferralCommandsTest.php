@@ -144,6 +144,8 @@ it('blocks domains, tries a programme and shows the stats', function (): void {
     $program->rules()->create(['name' => 'Ten', 'trigger' => 'milestone', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 400, 'milestone' => 10]);
     $this->artisan('referrals:simulate', ['program' => 'Launch', 'trigger' => 'milestone', '--paying' => '3'])->expectsOutputToContain('Needs 10 paying people.')->assertSuccessful();
     $this->artisan('referrals:simulate', ['program' => 'Launch', 'trigger' => 'manual'])->assertFailed();
+    $program->rules()->create(['name' => 'Yearly', 'trigger' => 'first_payment', 'recipient' => 'referrer', 'reward' => 'credits', 'credits' => 900, 'conditions' => ['billing_intervals' => ['yearly']]]);
+    $this->artisan('referrals:simulate', ['program' => 'Launch', 'trigger' => 'first_payment', '--payment-cents' => '9900'])->expectsOutputToContain('does not meet its conditions')->assertSuccessful();
     $this->artisan('referrals:stats', ['--days' => '7'])->expectsOutputToContain('Referrals over the last 7 days')->assertSuccessful();
     expect(ReferralReward::query()->count())->toBe(0);
 });

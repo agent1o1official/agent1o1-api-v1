@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing\Referrals;
 
 use App\Actions\Notifications\SendNotification;
+use App\Data\Billing\ReferralPayment;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\PlanGrantSource;
@@ -52,13 +53,13 @@ final readonly class ReferralRewards
         private StripeBalance $balance,
     ) {}
 
-    /** Earn what the programme gives for a step; one that can happen again names the occasion. */
-    public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null): void
+    /** Earn what the programme gives for a step; one that can happen again names the occasion and its payment. */
+    public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null, ?ReferralPayment $payment = null): void
     {
         $joinedPlan = $this->codes->rewardWorkspace($referral->referred)?->currentPlan();
-        $paidWith = match ($trigger) {
-            ReferralTrigger::RepeatPayment => ['subscription'],
-            ReferralTrigger::FirstPayment => $this->milestones->paidWith($referral->referred),
+        $payments = match (true) {
+            $payment instanceof ReferralPayment => [$payment],
+            $trigger === ReferralTrigger::FirstPayment => $this->milestones->payments($referral->referred),
             default => null,
         };
         $multiplier = ReferralCode::query()->where('user_id', $referral->referrer_id)->first()?->multiplier() ?? 1.0;
@@ -66,7 +67,7 @@ final readonly class ReferralRewards
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
 
-            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug) || ($paidWith !== null && ! $rule->allowsPaymentSource($paidWith))) {
+            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug) || ($payments !== null && ! array_any($payments, $rule->allowsPayment(...)))) {
                 continue;
             }
 
