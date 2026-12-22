@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ai\Agents\Runtime;
 
 use App\Data\Runtime\ModelSettings;
+use App\Services\Runtime\Context\PlainDocuments;
 use App\Services\Runtime\Loop\TurnClock;
 use App\Services\Runtime\Tools\ToolShelf;
 use Laravel\Ai\AiManager;
@@ -79,13 +80,13 @@ final class RuntimeAgent implements Agent, Conversational, HasMiddleware, HasPro
     }
 
     /**
-     * Get what wraps each step: the turn's clock, then the tools it may see.
+     * Get what wraps each step: the turn's clock, the tools it may see, then its files as the provider reads them.
      *
-     * @return list<TurnClock|ToolShelf>
+     * @return list<TurnClock|ToolShelf|class-string<PlainDocuments>>
      */
     public function middleware(): array
     {
-        return array_values(array_filter([$this->clock, $this->shelf]));
+        return array_values(array_filter([$this->clock, $this->shelf, PlainDocuments::class]));
     }
 
     /**
