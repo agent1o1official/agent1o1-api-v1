@@ -31,12 +31,12 @@ final class AuditLogController extends Controller
             $logs->where('actor_id', $request->string('actor_id')->toString());
         }
 
-        if ($request->filled('from')) {
-            $logs->where('created_at', '>=', $request->date('from'));
+        if (($from = $request->createdFrom()) !== null) {
+            $logs->where('created_at', '>=', $from);
         }
 
-        if ($request->filled('to')) {
-            $logs->where('created_at', '<=', $request->date('to'));
+        if (($until = $request->createdUntil()) !== null) {
+            $logs->where('created_at', '<=', $until);
         }
 
         return ApiResponse::paginated(AuditLogResource::collection($logs->paginate($request->integer('per_page', 25))));
