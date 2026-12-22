@@ -22,6 +22,7 @@ use App\Enums\Workflows\BuilderMessageStatus;
 use App\Models\Auth\User;
 use App\Models\Workflows\WorkflowBuilderMessage;
 use App\Models\Workflows\WorkflowBuilderSession;
+use App\Services\Runtime\Context\PlainDocuments;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
@@ -30,6 +31,7 @@ use Laravel\Ai\Attributes\RepairToolCalls;
 use Laravel\Ai\Attributes\Timeout;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Messages\Message;
@@ -47,7 +49,7 @@ use Laravel\Ai\Promptable;
 #[CacheInstructions]
 #[CacheToolDefinitions]
 #[RepairToolCalls]
-final class WorkflowBuilderAgent implements Agent, Conversational, HasTools
+final class WorkflowBuilderAgent implements Agent, Conversational, HasMiddleware, HasTools
 {
     use Promptable;
 
@@ -131,6 +133,16 @@ final class WorkflowBuilderAgent implements Agent, Conversational, HasTools
             new ConnectNodesTool($this->session, $this->actingUser),
             new DisconnectNodesTool($this->session, $this->actingUser),
         ];
+    }
+
+    /**
+     * Get what wraps each step: the member's files, as the provider reads them.
+     *
+     * @return list<class-string<PlainDocuments>>
+     */
+    public function middleware(): array
+    {
+        return [PlainDocuments::class];
     }
 
     /**
