@@ -30,7 +30,7 @@ final readonly class ReferralStats
         $referrals = Referral::query()->where('created_at', '>=', $since)->get(['status', 'activated_at', 'converted_at']);
         $joined = $referrals->where('status', '!=', ReferralStatus::Rejected);
         $signups = $joined->count();
-        $granted = ReferralReward::query()->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', $since)->get(['reward', 'credits', 'days', 'amount_cents']);
+        $granted = ReferralReward::query()->where('status', ReferralRewardStatus::Granted)->where('granted_at', '>=', $since)->get(['reward', 'credits', 'days', 'amount_cents', 'credit_grant_id', 'plan_grant_id', 'balance_transaction_id']);
         $top = Referral::query()->where('status', ReferralStatus::Converted)->where('converted_at', '>=', $since)
             ->selectRaw('referrer_id, count(*) as converted')->groupBy('referrer_id')->orderByDesc('converted')->limit(self::TOP)->get();
         $visits = ReferralVisitDay::query()->where('day', '>=', $since->toDateString())->selectRaw('day, sum(visits) as total')->groupBy('day')->orderBy('day')->get()
@@ -47,9 +47,9 @@ final readonly class ReferralStats
             'by_status' => $referrals->countBy(fn (Referral $referral): string => $referral->status->value)->all(),
             'activation_rate' => $signups === 0 ? 0 : round($joined->whereNotNull('activated_at')->count() / $signups, 4),
             'conversion_rate' => $signups === 0 ? 0 : round($joined->where('status', ReferralStatus::Converted)->count() / $signups, 4),
-            'credits_given' => Cast::int($granted->where('reward', ReferralRewardType::Credits)->sum('credits')),
-            'plan_days_given' => Cast::int($granted->whereIn('reward', [ReferralRewardType::PlanTime, ReferralRewardType::TrialDays])->sum('days')),
-            'invoice_credit_cents_given' => Cast::int($granted->where('reward', ReferralRewardType::InvoiceCredit)->sum('amount_cents')),
+            'credits_given' => Cast::int($granted->whereNotNull('credit_grant_id')->sum('credits')),
+            'plan_days_given' => Cast::int($granted->filter(fn (ReferralReward $reward): bool => $reward->plan_grant_id !== null || $reward->reward === ReferralRewardType::TrialDays)->sum('days')),
+            'invoice_credit_cents_given' => Cast::int($granted->whereNotNull('balance_transaction_id')->sum('amount_cents')),
             'rewards_revoked' => ReferralReward::query()->where('revoked_at', '>=', $since)->count(),
             'rewards_awaiting_approval' => ReferralReward::query()->where('status', ReferralRewardStatus::AwaitingApproval)->count(),
             'top_referrers' => $top->map(function (Referral $row) use ($people): array {

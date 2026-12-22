@@ -6,6 +6,7 @@ namespace App\Services\Billing\Referrals;
 
 use App\Actions\Notifications\SendNotification;
 use App\Enums\Billing\CreditGrantSource;
+use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\ReferralOnPlan;
@@ -29,6 +30,7 @@ use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\Stripe\StripeBalance;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,6 +41,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class ReferralRewards
 {
+    private const int DAYS_PER_MONTH = 30;
+
     public function __construct(
         private ReferralCodes $codes,
         private ReferralMilestones $milestones,
@@ -115,7 +119,7 @@ final readonly class ReferralRewards
         return $granted;
     }
 
-    /** Give a reward now, into the workspace it names or else the one they get rewards in, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
+    /** Give a reward now, into the workspace it names or else the one they get rewards in, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan and have had their month's credits instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
     public function grant(ReferralReward $reward): bool
     {
         if ($reward->trigger->dependsOnPayment() && $reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
@@ -173,13 +177,17 @@ final readonly class ReferralRewards
                 return false;
             }
 
+            if ($plan instanceof Plan && ! $needsPlan && $rule instanceof ReferralRule && $onPlan !== ReferralOnPlan::Extend) {
+                $this->swapPlanTime($locked, $workspace, $plan, $onPlan);
+            }
+
             if ($locked->reward === ReferralRewardType::InvoiceCredit) {
                 $locked->balance_transaction_id = $this->balance->add($workspace, (int) $locked->amount_cents, 'Referral reward', "referral-reward:{$locked->id}:give");
 
                 if ($locked->balance_transaction_id === null) {
                     return false;
                 }
-            } elseif ($locked->reward === ReferralRewardType::TrialDays) {
+            } elseif ($locked->reward === ReferralRewardType::TrialDays || $locked->balance_transaction_id !== null) {
                 $locked->workspace_id = $workspace->id;
             } elseif ($plan instanceof Plan && ($needsPlan || $onPlan === ReferralOnPlan::Extend)) {
                 $locked->days = $this->withinStackCap($locked, $workspace, $plan);
@@ -201,6 +209,31 @@ final readonly class ReferralRewards
 
             return true;
         });
+    }
+
+    /**
+     * Give what a plan's time is worth to someone already on as good a plan: money off their next invoice when the rule says so and they pay through Stripe, or else credits.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    private function swapPlanTime(ReferralReward $reward, Workspace $workspace, Plan $plan, ReferralOnPlan $onPlan): void
+    {
+        $months = ($reward->days ?? 0) / self::DAYS_PER_MONTH;
+        $cents = (int) round(($plan->price_monthly ?? 0) * $months);
+
+        if ($onPlan === ReferralOnPlan::InvoiceCredit && $cents > 0 && ($workspace->activeSubscription()->gateway ?? PaymentGateway::Stripe) === PaymentGateway::Stripe) {
+            $reward->balance_transaction_id = $this->balance->add($workspace, $cents, 'Referral reward', "referral-reward:{$reward->id}:give");
+
+            if ($reward->balance_transaction_id !== null) {
+                $reward->fill(['amount_cents' => $cents, 'credits' => null]);
+
+                return;
+            }
+        }
+
+        $credits = $reward->credits ?? (int) round(($plan->credits_monthly ?? 0) * $months);
+        $referral = $reward->referral;
+        $reward->credits = $referral instanceof Referral && $reward->user_id === $referral->referrer_id ? $this->withinMonthlyCap($referral, $credits, $reward->user) : $credits;
     }
 
     /** Get the extra trial days a workspace has earned, added to the plan's own when it starts its trial. */
@@ -254,7 +287,7 @@ final readonly class ReferralRewards
         return $value === null ? null : (int) round($value * $scale);
     }
 
-    /** Trim a referrer's credits to what is left of their month. */
+    /** Trim a referrer's credits to what is left of their month, counting those given this month in place of plan time. */
     private function withinMonthlyCap(Referral $referral, ?int $credits, User $recipient): ?int
     {
         $cap = $referral->program->monthly_credit_cap;
@@ -263,7 +296,11 @@ final readonly class ReferralRewards
             return $credits;
         }
 
-        $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth())->sum('credits');
+        $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)
+            ->where(fn (Builder $query): Builder => $query
+                ->where(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth()))
+                ->orWhere(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::PlanTime)->whereNotNull('credit_grant_id')->where('granted_at', '>=', now()->startOfMonth())))
+            ->sum('credits');
 
         return max(0, min($credits, $cap - $earned));
     }
