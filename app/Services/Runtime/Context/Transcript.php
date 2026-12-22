@@ -6,6 +6,7 @@ namespace App\Services\Runtime\Context;
 
 use App\Ai\Tools\Runtime\ReadToolResultTool;
 use App\Enums\Runtime\MessageRole;
+use App\Enums\Runtime\TurnStatus;
 use App\Models\Runtime\Message as SessionMessage;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Nodes\Cast;
@@ -70,6 +71,7 @@ final readonly class Transcript
         }
 
         $files = $this->files->forHistory(array_values($known), $session->workspace_id, $budgetTokens - $used);
+        $unanswered = $this->unanswered($session, $window);
         $messages = [];
         $asked = [];
         $count = count($window);
@@ -77,9 +79,16 @@ final readonly class Transcript
         foreach ($window as $index => $message) {
             if ($message->role !== MessageRole::Assistant) {
                 $next = $window[$index + 1] ?? null;
+                // What a customer wrote while a person had the chat is part of it, answered or not.
+                $handedOff = ($message->meta['handoff'] ?? false) === true;
 
-                if ($message->turn_id === null && $next !== null && $next->role === MessageRole::Assistant) {
+                if ($message->turn_id === null && ($handedOff || ($next !== null && $next->role === MessageRole::Assistant))) {
                     $messages[] = new UserMessage($message->content, $files[$message->id] ?? []);
+                }
+
+                if ($message->turn_id !== null && isset($unanswered[$message->turn_id])) {
+                    $messages[] = new UserMessage($message->content, $files[$message->id] ?? []);
+                    $messages[] = new AssistantMessage('(No reply: this failed or was stopped before it finished. Some of it may already have been done.)');
                 }
 
                 continue;
@@ -101,6 +110,25 @@ final readonly class Transcript
         }
 
         return $messages;
+    }
+
+    /**
+     * Get the turns in the window that failed or were stopped without saying anything, keyed by id.
+     *
+     * @param  list<SessionMessage>  $window
+     *
+     * @return array<string, true>
+     */
+    private function unanswered(Session $session, array $window): array
+    {
+        $ids = fn (bool $replies): array => array_values(array_unique(array_filter(array_map(fn (SessionMessage $message): ?string => ($message->role === MessageRole::Assistant) === $replies ? $message->turn_id : null, $window))));
+        $silent = array_values(array_diff($ids(false), $ids(true)));
+
+        if ($silent === []) {
+            return [];
+        }
+
+        return array_fill_keys(Cast::strings($session->turns()->whereKey($silent)->whereIn('status', [TurnStatus::Failed, TurnStatus::Cancelled])->pluck('id')->all()), true);
     }
 
     /**

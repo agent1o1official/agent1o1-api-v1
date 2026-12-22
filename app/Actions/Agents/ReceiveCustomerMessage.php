@@ -75,7 +75,7 @@ final readonly class ReceiveCustomerMessage
         $conversation = $this->conversation($deployment, $agent, $channel, $inbound);
 
         if ($conversation->isHandedOff()) {
-            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files ?? []) ?: null]);
+            $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files ?? []) ?: null, 'meta' => ['handoff' => true]]);
             $conversation->forceFill(['last_message_at' => now()])->save();
             event(new CustomerWroteDuringHandoff($conversation, $text));
 

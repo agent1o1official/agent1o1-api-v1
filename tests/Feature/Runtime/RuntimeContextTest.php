@@ -136,3 +136,14 @@ it('pairs each reply with its own question when messages queued behind a running
     expect($forB)->toBe(['Question A', 'Answer A'])
         ->and($forC)->toBe(['Question A', 'Answer A', 'Question B', 'Answer B']);
 });
+
+it('keeps what a failed turn was asked in the history', function (): void {
+    $message = $this->session->messages()->create(['role' => MessageRole::User, 'content' => 'send the report']);
+    $turn = $this->session->turns()->create(['user_message_id' => $message->id, 'status' => TurnStatus::Failed]);
+    $message->forceFill(['turn_id' => $turn->id])->save();
+
+    $history = resolve(Transcript::class)->for($this->session, 100_000);
+
+    expect(array_map(fn (object $message): string => $message::class, $history))->toBe([UserMessage::class, AssistantMessage::class])
+        ->and($history[0]->content)->toBe('send the report');
+});
