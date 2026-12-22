@@ -28,8 +28,8 @@ final readonly class SkillPublishing
     public function copy(Skill $original, User $user): Skill
     {
         return DB::transaction(function () use ($original, $user): Skill {
-            $copy = $original->replicate(['skill_source_id', 'source_path', 'version']);
-            $copy->fill(['name' => Str::limit($original->name, 248, '').' (copy)', 'slug' => Str::limit(Str::slug($original->name), 248, '').'-'.Str::lower(Str::random(6)), 'created_by' => $user->id]);
+            $copy = $original->replicate(['skill_source_id', 'source_path', 'source_name', 'version']);
+            $copy->fill(['name' => Skill::uniqueName($original->workspace_id, Str::limit($original->name, 248, '').' (copy)'), 'slug' => Str::limit(Str::slug($original->name), 248, '').'-'.Str::lower(Str::random(6)), 'created_by' => $user->id]);
             $copy->forceFill(['origin_url' => $original->origin_url ?? $original->source?->url($original->source_path), 'version' => 1])->save();
 
             foreach ($original->references as $reference) {

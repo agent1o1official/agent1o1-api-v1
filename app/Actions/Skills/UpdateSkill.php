@@ -31,6 +31,11 @@ final readonly class UpdateSkill
 
         $skill->fill($data);
 
+        // A rename here is meant for the repository too.
+        if ($skill->isDirty('name')) {
+            $skill->source_name = null;
+        }
+
         if ($skill->isDirty('instructions')) {
             $skill->version++;
         }

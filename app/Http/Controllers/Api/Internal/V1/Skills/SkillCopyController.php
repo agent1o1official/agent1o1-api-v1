@@ -23,7 +23,7 @@ final class SkillCopyController extends Controller
     public function store(Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillPublishing $publishing): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id, 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
 
         return ApiResponse::created(['skill' => SkillResource::make($publishing->copy($skill, $user))], 'Editable copy created.');
     }

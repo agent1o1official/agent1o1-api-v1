@@ -56,7 +56,7 @@ final readonly class UseSkillTool implements Tool
         return Skill::query()
             ->where('workspace_id', $session->workspace_id)
             ->when($skillIds !== null, fn (Builder $query): Builder => $query->whereKey($skillIds ?? []))
-            ->when($skillIds === null, fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->where('is_shared', true)->orWhere('created_by', $session->user_id)));
+            ->when($skillIds === null, fn (Builder $query): Builder => $query->visibleTo($session->user_id));
     }
 
     /**

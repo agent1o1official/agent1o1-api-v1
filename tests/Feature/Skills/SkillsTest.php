@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Skills\CreateSkill;
 use App\Ai\Tools\Runtime\UseSkillTool;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
@@ -56,14 +57,14 @@ it('bumps the version when what an agent reads changes', function (): void {
 });
 
 it('keeps a synced skill to its repository, apart from how it is shown and shared', function (): void {
-    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'skill_source_id' => (string) Str::uuid(), 'name' => 'Synced', 'slug' => 'synced', 'instructions' => 'From GitHub.']);
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'skill_source_id' => (string) Str::uuid(), 'created_by' => $this->workspace->owner_id, 'name' => 'Synced', 'slug' => 'synced', 'instructions' => 'From GitHub.']);
 
     $this->patchJson("{$this->base}/{$skill->id}", ['color' => '#EF4444', 'is_shared' => true])->assertOk();
     $this->patchJson("{$this->base}/{$skill->id}", ['instructions' => 'Changed here.'])->assertUnprocessable()->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'synced from GitHub'));
     $this->postJson("{$this->base}/{$skill->id}/scripts", ['name' => 'x', 'language' => 'bash', 'code' => 'echo'])->assertUnprocessable();
     $this->deleteJson("{$this->base}/{$skill->id}")->assertUnprocessable();
 
-    Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Own', 'slug' => 'own', 'instructions' => 'x']);
+    Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Own', 'slug' => 'own', 'instructions' => 'x', 'is_shared' => true]);
     $this->getJson($this->base)->assertOk()->assertJsonCount(2, 'data');
 });
 
@@ -95,7 +96,7 @@ it('lets members read skills but only editors change them', function (): void {
 });
 
 it('keeps a skill\'s script source to those who manage skills', function (): void {
-    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Report', 'slug' => 'report', 'instructions' => 'x']);
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Report', 'slug' => 'report', 'instructions' => 'x', 'is_shared' => true]);
     $member = User::factory()->create();
     $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
 
@@ -104,6 +105,42 @@ it('keeps a skill\'s script source to those who manage skills', function (): voi
     Passport::actingAs($member);
 
     $this->getJson("{$this->base}/{$skill->id}/scripts")->assertForbidden();
+});
+
+it('hides a private skill from everyone but its creator', function (): void {
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'created_by' => $this->workspace->owner_id, 'name' => 'Mine', 'slug' => 'mine', 'instructions' => 'x']);
+    $editor = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $editor->id, 'role' => 'editor']);
+
+    $this->getJson($this->base)->assertJsonCount(1, 'data');
+
+    Passport::actingAs($editor);
+
+    $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->base}/{$skill->id}")->assertNotFound();
+    $this->getJson("{$this->base}/{$skill->id}/references")->assertNotFound();
+    $this->getJson("{$this->base}/{$skill->id}/scripts")->assertNotFound();
+    $this->patchJson("{$this->base}/{$skill->id}", ['is_shared' => true])->assertNotFound();
+    $this->postJson("{$this->base}/{$skill->id}/copy")->assertNotFound();
+});
+
+it('numbers the names of copies and of skills made without validation', function (): void {
+    $skill = resolve(CreateSkill::class)->handle($this->workspace, $this->workspace->owner, ['name' => 'Triage', 'instructions' => 'x']);
+
+    expect(resolve(CreateSkill::class)->handle($this->workspace, $this->workspace->owner, ['name' => 'triage', 'instructions' => 'x'])->name)->toBe('triage (2)');
+
+    $this->postJson("{$this->base}/{$skill->id}/copy")->assertJsonPath('data.skill.name', 'Triage (copy)');
+    $this->postJson("{$this->base}/{$skill->id}/copy")->assertJsonPath('data.skill.name', 'Triage (copy) (2)');
+});
+
+it('limits script code and keeps added references in order', function (): void {
+    $id = $this->postJson($this->base, ['name' => 'Totals', 'instructions' => 'x'])->json('data.skill.id');
+
+    $this->postJson("{$this->base}/{$id}/scripts", ['name' => 'big', 'language' => 'bash', 'code' => str_repeat('a', 262145)])->assertJsonValidationErrors('code');
+    $this->postJson("{$this->base}/{$id}/references", ['title' => 'First', 'content' => '1'])->assertJsonPath('data.reference.sort_order', 0);
+    $this->postJson("{$this->base}/{$id}/references", ['title' => 'Second', 'content' => '2'])->assertJsonPath('data.reference.sort_order', 1);
+
+    expect(Skill::query()->findOrFail($id)->references->pluck('title')->all())->toBe(['First', 'Second']);
 });
 
 it('drafts a skill on the chosen model, keeping only allowed values, and charges it', function (): void {

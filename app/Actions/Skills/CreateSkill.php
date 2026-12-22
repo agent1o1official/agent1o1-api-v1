@@ -26,6 +26,7 @@ final readonly class CreateSkill
 
             $skill = Skill::query()->create([
                 ...array_diff_key($data, array_flip(['references', 'scripts'])),
+                'name' => Skill::uniqueName($workspace->id, Cast::string($data['name'] ?? '')),
                 'workspace_id' => $workspace->id,
                 'slug' => $slug !== '' ? $slug : Str::limit(Str::slug(Cast::string($data['name'] ?? '')), 248, '').'-'.Str::lower(Str::random(6)),
                 'created_by' => $user->id,

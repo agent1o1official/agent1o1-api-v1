@@ -7,6 +7,7 @@ namespace App\Http\Requests\Skills;
 use App\Models\Skills\SkillReference;
 use App\Models\Skills\SkillScript;
 use App\Rules\Skills\SkillFieldRules;
+use App\Services\Skills\Packages\SkillPackageWriter;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -35,7 +36,7 @@ final class StoreSkillRequest extends FormRequest
             'scripts.*.name' => ['required', 'string', 'max:255'],
             'scripts.*.description' => ['nullable', 'string'],
             'scripts.*.language' => ['required', 'string', Rule::in(SkillScript::LANGUAGES)],
-            'scripts.*.code' => ['required', 'string'],
+            'scripts.*.code' => ['required', 'string', 'max:'.SkillPackageWriter::MAX_FILE_BYTES],
         ];
     }
 }

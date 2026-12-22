@@ -32,7 +32,7 @@ final readonly class ImportSkillsTool implements ActsWithEffect, Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Connects a GitHub repository of skills to the workspace and keeps them in sync. Give the repository as owner/name, and the folder when the skills aren\'t at its root.';
+        return 'Connects a GitHub repository of skills to the workspace and keeps them in sync. Give the repository as owner/name, and the folder when the skills aren\'t at its root. Only public repositories work here; a private one is connected in Skills with a GitHub account.';
     }
 
     /** Execute the tool. */

@@ -25,13 +25,14 @@ use Illuminate\Support\Facades\Gate;
 final class SkillController extends Controller
 {
     /** List the skills, newest first. */
-    public function index(Request $request, Workspace $workspace): JsonResponse
+    public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 
         $skills = Skill::query()
             ->with('source')
             ->where('workspace_id', $workspace->id)
+            ->visibleTo($user->id)
             ->latest()
             ->orderByDesc('id')
             ->cursorPaginate(min(max($request->integer('per_page', 20), 1), 100))
@@ -52,19 +53,19 @@ final class SkillController extends Controller
     }
 
     /** Show a skill. */
-    public function show(Workspace $workspace, Skill $skill): JsonResponse
+    public function show(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
-        abort_if($skill->workspace_id !== $workspace->id, 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
 
         return ApiResponse::success(['skill' => SkillResource::make($skill)]);
     }
 
     /** Change a skill. */
-    public function update(UpdateSkillRequest $request, Workspace $workspace, Skill $skill, UpdateSkill $update): JsonResponse
+    public function update(UpdateSkillRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, UpdateSkill $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id, 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
 
         /** @var array<string, mixed> $data */
         $data = $request->validated();
@@ -73,10 +74,10 @@ final class SkillController extends Controller
     }
 
     /** Remove a skill; a synced one goes from its repository. */
-    public function destroy(Workspace $workspace, Skill $skill): Response
+    public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): Response
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id, 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
 
         $skill->ensureEditable();
         $skill->delete();

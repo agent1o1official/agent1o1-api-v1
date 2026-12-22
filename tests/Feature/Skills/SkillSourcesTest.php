@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Jobs\Skills\SyncSkillSourceJob;
 use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillSource;
 use App\Models\Workspaces\Workspace;
+use App\Services\Skills\Sources\GitHubSkillRepository;
 use App\Services\Skills\Sources\SkillSync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -45,6 +47,19 @@ function skillTarball(array $files): string
     File::delete($path.'.gz');
 
     return $body;
+}
+
+/** Gzip this many zero bytes, a megabyte at a time. */
+function skillGzipBomb(int $bytes): string
+{
+    $deflate = deflate_init(ZLIB_ENCODING_GZIP);
+    $body = '';
+
+    for (; $bytes > 0; $bytes -= 1024 * 1024) {
+        $body .= deflate_add($deflate, str_repeat("\0", min($bytes, 1024 * 1024)), ZLIB_NO_FLUSH);
+    }
+
+    return $body.deflate_add($deflate, '', ZLIB_FINISH);
 }
 
 /** Answer GitHub's API for one repository, with a tarball per commit, recording commits made. */
@@ -118,13 +133,13 @@ it('removes skills the repository dropped, and leaves an unmoved branch alone', 
 });
 
 it('publishes edits made here to a two-way repository, and stops for a conflict until it is resolved', function () use ($skillMd): void {
-    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    $account = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
     fakeGitHub($this, [
         'sha1' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')]),
         'sha2' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets on GitHub.')]),
     ]);
 
-    $id = $this->postJson($this->base, ['repo' => 'acme/skills', 'two_way' => true])->assertCreated()->json('data.source.id');
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills', 'two_way' => true, 'credential_id' => $account->id])->assertCreated()->json('data.source.id');
     $skill = Skill::query()->sole();
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer gho_1'));
 
@@ -203,4 +218,48 @@ it('keeps conflicting file contents to those who manage skills', function (): vo
     Passport::actingAs($viewer);
 
     $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data.sources.0.conflicts');
+});
+
+it('connects without an account unless one is chosen', function () use ($skillMd): void {
+    ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    fakeGitHub($this, ['sha1' => skillTarball(['a/SKILL.md' => $skillMd('A', 'One.')])]);
+
+    $this->postJson($this->base, ['repo' => 'acme/skills'])->assertCreated()->assertJsonPath('data.source.credential_id', null);
+
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization'));
+});
+
+it('refuses a repository too large to download or unpack', function (string $body, string $message): void {
+    fakeGitHub($this, ['sha1' => $body]);
+
+    $this->postJson("{$this->base}/preview", ['repo' => 'acme/skills'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', $message);
+})->with([
+    'compressed' => [fn (): string => str_repeat('a', GitHubSkillRepository::MAX_ARCHIVE_BYTES + 1), 'The repository is larger than 25 MB. Keep skills in a smaller repository.'],
+    'unpacked' => [fn (): string => skillGzipBomb(GitHubSkillRepository::MAX_UNPACKED_BYTES + 1), 'The unpacked repository is larger than 50 MB. Keep skills in a smaller repository.'],
+]);
+
+it('numbers a synced skill whose name is taken, without renaming it in the repository', function () use ($skillMd): void {
+    $account = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Triage', 'slug' => 'triage', 'instructions' => 'Mine.']);
+    fakeGitHub($this, ['sha1' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')])]);
+
+    $this->postJson($this->base, ['repo' => 'acme/skills', 'two_way' => true, 'credential_id' => $account->id])->assertCreated();
+
+    expect(Skill::query()->whereNotNull('skill_source_id')->sole()->only(['name', 'source_name']))->toBe(['name' => 'Triage (2)', 'source_name' => 'Triage']);
+    $this->getJson($this->base)->assertJsonPath('data.sources.0.pending_changes', []);
+});
+
+it('keeps a forced sync while the repository is held', function (): void {
+    $source = SkillSource::query()->create(['workspace_id' => $this->workspace->id, 'repo' => 'acme/skills']);
+    $lock = Cache::lock(SkillSync::lockName($source->id), 60);
+    $lock->get();
+    $job = new SyncSkillSourceJob($source->id, force: true)->withFakeQueueInteractions();
+
+    app()->call([$job, 'handle']);
+
+    $job->assertReleased(10);
+    expect($job->uniqueId())->not->toBe(new SyncSkillSourceJob($source->id)->uniqueId());
+    $lock->release();
 });
