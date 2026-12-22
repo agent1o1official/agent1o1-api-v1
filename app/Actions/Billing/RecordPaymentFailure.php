@@ -6,6 +6,7 @@ namespace App\Actions\Billing;
 
 use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\PaymentAttemptFailed;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
