@@ -13,6 +13,7 @@ use App\Data\Billing\OneTimeCheckout;
 use App\Data\Billing\SubscriptionCheckout;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\ChargeUnconfirmed;
 use App\Exceptions\Billing\PaymentGatewayFailed;
@@ -22,8 +23,9 @@ use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Support\Facades\Cache;
+use Stripe\Checkout\Session as CheckoutStripeSession;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\Invoice as StripeInvoice;
 use Stripe\StripeClient;
 use Stripe\Subscription as StripeSubscription;
@@ -74,11 +76,12 @@ final readonly class StripeGateway implements PaymentDriver
             'interval' => $checkout->interval->value,
         ];
 
+        $customerId = $this->customers->createOrGet($checkout->workspace);
         $this->abandonCheckout($checkout->workspace);
 
         $session = $this->call(fn () => $this->stripe->checkout->sessions->create([
             'mode' => 'subscription',
-            'customer' => $this->customers->createOrGet($checkout->workspace),
+            'customer' => $customerId,
             'line_items' => [['price' => $price, 'quantity' => 1]],
             'subscription_data' => array_filter([
                 'metadata' => $metadata,
@@ -91,32 +94,43 @@ final readonly class StripeGateway implements PaymentDriver
             ...(PricingCoupon::query()->where('is_active', true)->exists() ? ['allow_promotion_codes' => true] : []),
         ]));
 
-        // Stripe closes a session by itself after a day, so it needs remembering no longer.
-        Cache::put($this->checkoutKey($checkout->workspace), $session->id, now()->addDay());
+        $checkout->workspace->billingCustomers()->where('gateway', PaymentGateway::Stripe)->update(['subscription_checkout_id' => $session->id]);
 
         return CheckoutSession::redirect(PaymentGateway::Stripe, $session->id, (string) $session->url);
     }
 
     /**
-     * Expire the workspace's last checkout session; one already paid and not yet reported blocks another.
+     * Expire the workspace's last subscription checkout; one already paid and not yet reported blocks another.
      *
      * @throws BillingRequestRejected
+     * @throws PaymentGatewayFailed
      */
     public function abandonCheckout(Workspace $workspace): void
     {
-        $sessionId = Cache::get($this->checkoutKey($workspace));
+        $customer = $workspace->billingCustomers()->where('gateway', PaymentGateway::Stripe)->first();
 
-        if (! is_string($sessionId)) {
+        if ($customer?->subscription_checkout_id === null) {
             return;
         }
 
-        try {
-            $this->stripe->checkout->sessions->expire($sessionId);
-        } catch (ApiErrorException) {
-            $this->assertNotAwaitingConfirmation($sessionId);
-        }
+        $this->closeSession($customer->subscription_checkout_id, function (CheckoutStripeSession $session): bool {
+            $subscriptionId = is_string($session->subscription) ? $session->subscription : $session->subscription?->id;
 
-        Cache::forget($this->checkoutKey($workspace));
+            return Subscription::query()->where('gateway', PaymentGateway::Stripe)->where('gateway_id', $subscriptionId)->exists();
+        });
+
+        $customer->update(['subscription_checkout_id' => null]);
+    }
+
+    /**
+     * Expire a one-payment checkout session; a completed one is refused.
+     *
+     * @throws BillingRequestRejected
+     * @throws PaymentGatewayFailed
+     */
+    public function closeOneTimeCheckout(string $reference): void
+    {
+        $this->closeSession($reference, fn (CheckoutStripeSession $session): bool => false);
     }
 
     /**
@@ -221,10 +235,33 @@ final readonly class StripeGateway implements PaymentDriver
      */
     public function swap(Subscription $subscription, Plan $plan, BillingInterval $interval): Subscription
     {
+        $remote = $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->retrieve($subscription->gateway_id));
+
+        if (($remote->pending_update ?? null) !== null) {
+            throw new BillingRequestRejected('An upgrade is still waiting for payment. Pay its open invoice under Billing, or try again once it has lapsed.', 409);
+        }
+
+        $change = ['items' => [['id' => $remote->items->data[0]->id, 'price' => $this->priceFor($plan, $interval)]]];
+
+        if ($this->chargesAtOnce($subscription, $plan)) {
+            // Stripe holds the change back until its invoice is paid; a pending update takes no other settings, so they follow.
+            $pending = $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->update($subscription->gateway_id, [
+                ...$change,
+                'proration_behavior' => 'always_invoice',
+                'payment_behavior' => 'pending_if_incomplete',
+            ]));
+
+            if (($pending->pending_update ?? null) !== null) {
+                throw new BillingRequestRejected('The upgrade takes effect once it is paid. Pay its open invoice under Billing; unpaid, it lapses.', 402);
+            }
+
+            $change = [];
+        } else {
+            $change += ['proration_behavior' => 'create_prorations', 'payment_behavior' => 'allow_incomplete'];
+        }
+
         $updated = $this->call(fn (): StripeSubscription => $this->stripe->subscriptions->update($subscription->gateway_id, [
-            'items' => [['id' => $this->itemId($subscription), 'price' => $this->priceFor($plan, $interval)]],
-            'proration_behavior' => 'create_prorations',
-            'payment_behavior' => 'allow_incomplete',
+            ...$change,
             'cancel_at_period_end' => false,
             'metadata' => ['plan_id' => $plan->id, 'interval' => $interval->value],
         ]));
@@ -248,7 +285,7 @@ final readonly class StripeGateway implements PaymentDriver
             'subscription' => $subscription->gateway_id,
             'subscription_details' => [
                 'items' => [['id' => $this->itemId($subscription), 'price' => $this->priceFor($plan, $interval)]],
-                'proration_behavior' => 'create_prorations',
+                'proration_behavior' => $this->chargesAtOnce($subscription, $plan) ? 'always_invoice' : 'create_prorations',
             ],
         ])));
     }
@@ -395,31 +432,36 @@ final readonly class StripeGateway implements PaymentDriver
     }
 
     /**
-     * Refuse a new checkout while a completed one has no subscription here yet.
+     * Make sure a session can no longer be paid: Stripe expires only open ones, and refuses the rest.
+     *
+     * @param  Closure(CheckoutStripeSession): bool  $isRecorded  whether a completed session's purchase is already here
      *
      * @throws BillingRequestRejected
+     * @throws PaymentGatewayFailed
      */
-    private function assertNotAwaitingConfirmation(string $sessionId): void
+    private function closeSession(string $sessionId, Closure $isRecorded): void
     {
         try {
-            $session = $this->stripe->checkout->sessions->retrieve($sessionId);
+            $this->stripe->checkout->sessions->expire($sessionId);
+
+            return;
         } catch (ApiErrorException $exception) {
             report($exception);
+        }
 
+        try {
+            $session = $this->stripe->checkout->sessions->retrieve($sessionId);
+        } catch (InvalidRequestException) {
+            return;
+        } catch (ApiErrorException $exception) {
+            throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+        }
+
+        if ($session->status === 'expired' || ($session->status === 'complete' && $isRecorded($session))) {
             return;
         }
 
-        $subscriptionId = is_string($session->subscription) ? $session->subscription : $session->subscription?->id;
-
-        if ($session->status === 'complete' && ! Subscription::query()->where('gateway', PaymentGateway::Stripe)->where('gateway_id', $subscriptionId)->exists()) {
-            throw new BillingRequestRejected('Your last checkout is still being confirmed. Try again in a moment.', 409);
-        }
-    }
-
-    /** Get the cache key of the workspace's last checkout session. */
-    private function checkoutKey(Workspace $workspace): string
-    {
-        return "billing:checkout-session:{$workspace->id}";
+        throw new BillingRequestRejected('Your last checkout is still being confirmed. Try again in a moment.', 409);
     }
 
     /**
@@ -431,6 +473,12 @@ final readonly class StripeGateway implements PaymentDriver
     {
         return $plan->gatewayPriceId(PaymentGateway::Stripe, $interval)
             ?? throw new BillingRequestRejected("Plan [{$plan->slug}] has no Stripe price for [{$interval->value}].");
+    }
+
+    /** Determine whether a change is charged now: an upgrade outside a trial, so nothing more is given before it is paid. */
+    private function chargesAtOnce(Subscription $subscription, Plan $plan): bool
+    {
+        return $subscription->status !== SubscriptionStatus::Trialing && $subscription->plan !== null && $plan->isUpgradeFrom($subscription->plan);
     }
 
     /**

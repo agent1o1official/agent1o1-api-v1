@@ -137,10 +137,25 @@ final readonly class UsagePeriods
         $credits = match ($source) {
             CreditGrantSource::Trial => $plan instanceof Plan ? $this->trialCredits($workspace, $plan) : null,
             CreditGrantSource::Free => $this->freeCredits->reasonDenied($workspace) === null ? $plan->credits_monthly : 0,
-            default => $plan?->credits_monthly,
+            default => $this->paidCredits($workspace, $plan),
         };
 
         return [$plan, $source, $credits];
+    }
+
+    /** Get the plan's monthly credits, or the previous plan's while an upgrade to it has not been charged yet. */
+    private function paidCredits(Workspace $workspace, ?Plan $plan): ?int
+    {
+        if (! $plan instanceof Plan) {
+            return null;
+        }
+
+        $subscription = $workspace->activeSubscription();
+        $held = $subscription?->credits_plan_id !== null && $subscription->getAttribute('plan_id') === $plan->id
+            ? Plan::query()->find($subscription->credits_plan_id)
+            : null;
+
+        return $held instanceof Plan ? min($held->credits_monthly, $plan->credits_monthly) : $plan->credits_monthly;
     }
 
     /** Get a trial's credits: the plan's, unless a running trial-credits experiment gives this workspace another amount. */

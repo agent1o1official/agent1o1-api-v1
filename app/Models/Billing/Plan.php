@@ -127,6 +127,12 @@ class Plan extends Model
         return ($this->tier ?? 0) >= ($minimum->tier ?? 0);
     }
 
+    /** Determine whether moving here from another plan gives the workspace more than it has. */
+    public function isUpgradeFrom(self $current): bool
+    {
+        return $this->credits_monthly > $current->credits_monthly || ($this->tier ?? 0) > ($current->tier ?? 0);
+    }
+
     /** Get the price of an interval, in cents. */
     public function priceFor(BillingInterval $interval): int
     {

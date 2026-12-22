@@ -23,6 +23,7 @@ use Override;
  * A workspace's recurring payment for a plan, mirrored from its gateway.
  *
  * @property PaymentGateway $gateway
+ * @property ?string $credits_plan_id the plan whose credits still apply until an upgrade has been charged
  * @property SubscriptionStatus $status
  * @property ?BillingInterval $interval
  * @property ?CarbonImmutable $trial_ends_at
@@ -39,7 +40,7 @@ use Override;
  * @property-read Workspace $workspace
  */
 #[Fillable([
-    'workspace_id', 'plan_id', 'gateway', 'gateway_id', 'gateway_customer_id', 'gateway_price', 'status', 'interval',
+    'workspace_id', 'plan_id', 'credits_plan_id', 'gateway', 'gateway_id', 'gateway_customer_id', 'gateway_price', 'status', 'interval',
     'trial_ends_at', 'ends_at', 'current_period_starts_at', 'current_period_ends_at',
 ])]
 class Subscription extends Model
@@ -56,6 +57,7 @@ class Subscription extends Model
     protected $attributes = [
         'trial_ends_at' => null,
         'ends_at' => null,
+        'credits_plan_id' => null,
         'dunning_started_at' => null,
         'dunning_attempts' => 0,
         'dunning_invoice_id' => null,

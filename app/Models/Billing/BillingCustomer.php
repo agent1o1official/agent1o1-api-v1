@@ -10,16 +10,28 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
 
 /**
  * A workspace's customer record at one gateway.
  *
  * @property PaymentGateway $gateway
+ * @property ?string $subscription_checkout_id the last subscription checkout opened, so it can be closed before another
  */
-#[Fillable(['workspace_id', 'gateway', 'gateway_customer_id'])]
+#[Fillable(['workspace_id', 'gateway', 'gateway_customer_id', 'subscription_checkout_id'])]
 class BillingCustomer extends Model
 {
     use HasUuids;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = [
+        'subscription_checkout_id' => null,
+    ];
 
     /**
      * Get the workspace.

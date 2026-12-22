@@ -84,6 +84,13 @@ final readonly class ApplySubscriptionUpdate
                 $attributes['ends_at'] = $subscription->ends_at;
             }
 
+            // A new paid cycle has charged for any upgrade, so its credits are no longer held back.
+            $periodStart = $attributes['current_period_starts_at'] ?? null;
+
+            if ($subscription->exists && $attributes['status'] === SubscriptionStatus::Active && $periodStart !== null && $subscription->current_period_starts_at?->lt($periodStart) === true) {
+                $subscription->forceFill(['credits_plan_id' => null]);
+            }
+
             $subscription->forceFill($attributes);
 
             if ($subscription->exists && $subscription->isDirty('ends_at')) {
@@ -105,12 +112,30 @@ final readonly class ApplySubscriptionUpdate
             $this->checkTrialCard($workspace, $subscription, $update->card);
         }
 
+        $this->warnOfSecondSubscription($workspace, $existing, $subscription);
+
         $workspace = Workspace::query()->findOrFail($workspace->id);
 
         $this->usagePeriods->sync($workspace);
         $this->announce($workspace, $existing, $subscription);
 
         return $subscription;
+    }
+
+    /** Flag a workspace now paying twice; nothing is cancelled or refunded without a person deciding. */
+    private function warnOfSecondSubscription(Workspace $workspace, ?Subscription $before, Subscription $after): void
+    {
+        $justStarted = ! $before instanceof Subscription || ! $before->isLive() || $before->status === SubscriptionStatus::Incomplete;
+
+        if (! $justStarted || ! $after->isLive() || $after->status === SubscriptionStatus::Incomplete) {
+            return;
+        }
+
+        $others = $workspace->subscriptions()->billable()->whereKeyNot($after->id)->whereNull('ends_at')->pluck('id');
+
+        if ($others->isNotEmpty()) {
+            Log::critical('A workspace has two renewing subscriptions; cancel and refund one by hand', ['workspace_id' => $workspace->id, 'new' => $after->id, 'earlier' => $others->all()]);
+        }
     }
 
     /** Find the workspace from the id our checkout stamped on the subscription, or from its gateway customer. */

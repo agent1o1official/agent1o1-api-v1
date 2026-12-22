@@ -34,6 +34,9 @@ interface PaymentDriver
     /** Stop an unfinished subscription checkout from being paid, before another one is opened. */
     public function abandonCheckout(Workspace $workspace): void;
 
+    /** Close an earlier one-payment checkout where the gateway can; one already paid is refused. */
+    public function closeOneTimeCheckout(string $reference): void;
+
     /** Start a checkout for one payment. */
     public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession;
 
