@@ -7,8 +7,11 @@ namespace App\Services\Billing\Credits;
 use App\Data\Billing\CreditSpend;
 use App\Enums\Billing\CreditGrantSource;
 use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditGrantAllocation;
+use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +112,16 @@ final class CreditWallet
         $spendable = (int) CreditGrant::query()->where('workspace_id', $workspace->id)->spendable()->reorder()->sum('remaining');
 
         return $spendable - $workspace->credit_debt;
+    }
+
+    /** Get the size of the pool a period spends from: what is spendable now, plus what its charges already took. */
+    public function periodTotal(Workspace $workspace, UsagePeriod $period): int
+    {
+        $spent = (int) CreditGrantAllocation::query()
+            ->whereHas('transaction', fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id)->where('usage_period_id', $period->id))
+            ->sum('credits');
+
+        return max(0, $this->balance($workspace)) + $spent;
     }
 
     /**
