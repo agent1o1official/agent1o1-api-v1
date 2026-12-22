@@ -55,6 +55,7 @@ it('gives the home screen in one request', function (): void {
         ->assertJsonPath('data.counts.workflows', 1)
         ->assertJsonPath('data.credits.available', 0)
         ->assertJsonPath('data.getting_started.dismissed', false)
-        ->assertJsonCount(1, 'data.recent_runs');
+        ->assertJsonCount(1, 'data.recent_runs')
+        ->assertJsonPath('data.recent_runs.0.workflow_name', 'A');
     $this->getJson("{$url}?days=500")->assertUnprocessable();
 });

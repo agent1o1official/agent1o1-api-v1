@@ -16,6 +16,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Runs\RunOwners;
 use App\Services\Workflows\Diagnostics\NodeTester;
 use App\Services\Workflows\Usage\WorkspaceUsage;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,7 +35,7 @@ final readonly class HomeOverview
     /**
      * Create a new service instance.
      */
-    public function __construct(private WorkspaceUsage $usage, private GettingStarted $gettingStarted, private CreditWallet $wallet, private UsagePeriods $periods) {}
+    public function __construct(private WorkspaceUsage $usage, private GettingStarted $gettingStarted, private CreditWallet $wallet, private UsagePeriods $periods, private RunOwners $owners) {}
 
     /**
      * Get the overview for a member, over the last days, with the credit balance when they may see billing.
@@ -85,12 +86,19 @@ final readonly class HomeOverview
     }
 
     /**
-     * Get the latest top-level runs, leaving out tests of a single step.
+     * Get the latest top-level runs with the names of their workflow and agent, leaving out tests of a single step.
      *
      * @return Collection<int, Run>
      */
     public function recentRuns(Workspace $workspace): Collection
     {
-        return Run::query()->where('workspace_id', $workspace->id)->whereNull('parent_run_id')->where(fn (Builder $query): Builder => $query->whereNull('trigger_type')->orWhere('trigger_type', '!=', NodeTester::TRIGGER_TYPE))->with('nodeRuns.creditTransaction')->latest()->latest('id')->limit(self::RECENT_RUNS)->get();
+        $runs = Run::query()->where('workspace_id', $workspace->id)->whereNull('parent_run_id')->where(fn (Builder $query): Builder => $query->whereNull('trigger_type')->orWhere('trigger_type', '!=', NodeTester::TRIGGER_TYPE))->with('nodeRuns.creditTransaction')->latest()->latest('id')->limit(self::RECENT_RUNS)->get();
+        $owners = $this->owners->of($runs);
+
+        foreach ($runs as $run) {
+            $run->setAttribute('owner', $owners[$run->id] ?? null);
+        }
+
+        return $runs;
     }
 }
