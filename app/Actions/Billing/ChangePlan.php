@@ -42,6 +42,15 @@ final readonly class ChangePlan
             throw new BillingRequestRejected("{$subscription->gateway->label()} payments are not available right now.");
         }
 
+        // Razorpay can't undo a scheduled cancellation, so a change then would leave the end date in doubt.
+        if ($subscription->gateway === PaymentGateway::Razorpay && $subscription->onGracePeriod()) {
+            throw new BillingRequestRejected('This subscription is cancelled. Subscribe again once it ends.', 409);
+        }
+
+        if ($plan->id !== $subscription->plan_id && ! $plan->is_public) {
+            throw new BillingRequestRejected("Plan [{$plan->slug}] is not on sale.");
+        }
+
         if (! $interval->isRecurring() || ! $plan->isSoldOn($interval, $subscription->gateway)) {
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$subscription->gateway->label()}.");
         }

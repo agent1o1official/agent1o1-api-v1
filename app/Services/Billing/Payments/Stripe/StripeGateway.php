@@ -14,6 +14,7 @@ use App\Data\Billing\SubscriptionCheckout;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Exceptions\Billing\BillingRequestRejected;
+use App\Exceptions\Billing\ChargeUnconfirmed;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PricingCoupon;
@@ -21,6 +22,7 @@ use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Support\Facades\Cache;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Invoice as StripeInvoice;
 use Stripe\StripeClient;
@@ -72,6 +74,8 @@ final readonly class StripeGateway implements PaymentDriver
             'interval' => $checkout->interval->value,
         ];
 
+        $this->abandonCheckout($checkout->workspace);
+
         $session = $this->call(fn () => $this->stripe->checkout->sessions->create([
             'mode' => 'subscription',
             'customer' => $this->customers->createOrGet($checkout->workspace),
@@ -87,7 +91,32 @@ final readonly class StripeGateway implements PaymentDriver
             ...(PricingCoupon::query()->where('is_active', true)->exists() ? ['allow_promotion_codes' => true] : []),
         ]));
 
+        // Stripe closes a session by itself after a day, so it needs remembering no longer.
+        Cache::put($this->checkoutKey($checkout->workspace), $session->id, now()->addDay());
+
         return CheckoutSession::redirect(PaymentGateway::Stripe, $session->id, (string) $session->url);
+    }
+
+    /**
+     * Expire the workspace's last checkout session; one already paid and not yet reported blocks another.
+     *
+     * @throws BillingRequestRejected
+     */
+    public function abandonCheckout(Workspace $workspace): void
+    {
+        $sessionId = Cache::get($this->checkoutKey($workspace));
+
+        if (! is_string($sessionId)) {
+            return;
+        }
+
+        try {
+            $this->stripe->checkout->sessions->expire($sessionId);
+        } catch (ApiErrorException) {
+            $this->assertNotAwaitingConfirmation($sessionId);
+        }
+
+        Cache::forget($this->checkoutKey($workspace));
     }
 
     /**
@@ -292,6 +321,7 @@ final readonly class StripeGateway implements PaymentDriver
      *
      * @throws PaymentGatewayFailed
      * @throws BillingRequestRejected
+     * @throws ChargeUnconfirmed
      */
     public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string
     {
@@ -318,10 +348,14 @@ final readonly class StripeGateway implements PaymentDriver
             $this->stripe->invoices->pay($invoice->id);
         } catch (ApiErrorException $exception) {
             // A lost answer can follow a successful charge, which must not be billed again.
-            if ($this->call(fn (): StripeInvoice => $this->stripe->invoices->retrieve($invoice->id))->status !== 'paid') {
-                $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
+            try {
+                if ($this->stripe->invoices->retrieve($invoice->id)->status !== 'paid') {
+                    $this->stripe->invoices->voidInvoice($invoice->id);
 
-                throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+                    throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+                }
+            } catch (ApiErrorException $unknown) {
+                throw new ChargeUnconfirmed(PaymentGateway::Stripe, $unknown->getMessage(), $unknown);
             }
         }
 
@@ -358,6 +392,34 @@ final readonly class StripeGateway implements PaymentDriver
 
             $this->stripe->subscriptions->update($subscription->gateway_id, ['discounts' => [...$discounts, ['coupon' => $couponId]]]);
         });
+    }
+
+    /**
+     * Refuse a new checkout while a completed one has no subscription here yet.
+     *
+     * @throws BillingRequestRejected
+     */
+    private function assertNotAwaitingConfirmation(string $sessionId): void
+    {
+        try {
+            $session = $this->stripe->checkout->sessions->retrieve($sessionId);
+        } catch (ApiErrorException $exception) {
+            report($exception);
+
+            return;
+        }
+
+        $subscriptionId = is_string($session->subscription) ? $session->subscription : $session->subscription?->id;
+
+        if ($session->status === 'complete' && ! Subscription::query()->where('gateway', PaymentGateway::Stripe)->where('gateway_id', $subscriptionId)->exists()) {
+            throw new BillingRequestRejected('Your last checkout is still being confirmed. Try again in a moment.', 409);
+        }
+    }
+
+    /** Get the cache key of the workspace's last checkout session. */
+    private function checkoutKey(Workspace $workspace): string
+    {
+        return "billing:checkout-session:{$workspace->id}";
     }
 
     /**

@@ -93,7 +93,7 @@ final class RazorpayClient
         if ($response->failed()) {
             $message = $response->json('error.description');
 
-            throw new PaymentGatewayFailed(PaymentGateway::Razorpay, is_string($message) ? $message : "Razorpay answered HTTP {$response->status()}.");
+            throw new PaymentGatewayFailed(PaymentGateway::Razorpay, is_string($message) ? $message : "Razorpay answered HTTP {$response->status()}.", $response->toException());
         }
 
         $data = $response->json();

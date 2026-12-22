@@ -30,6 +30,7 @@ class PlanFactory extends Factory
             'credits_monthly' => 1000,
             'limits' => [],
             'features' => [],
+            'is_public' => true,
         ];
     }
 

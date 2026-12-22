@@ -31,6 +31,9 @@ interface PaymentDriver
     /** Start a subscription checkout. */
     public function checkoutSubscription(SubscriptionCheckout $checkout): CheckoutSession;
 
+    /** Stop an unfinished subscription checkout from being paid, before another one is opened. */
+    public function abandonCheckout(Workspace $workspace): void;
+
     /** Start a checkout for one payment. */
     public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession;
 

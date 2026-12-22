@@ -41,6 +41,14 @@ final readonly class CheckoutLifetimePlan
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold for life through {$gateway->label()}.");
         }
 
+        if (! $plan->is_public) {
+            throw new BillingRequestRejected("Plan [{$plan->slug}] is not on sale.");
+        }
+
+        if ($workspace->hasRenewingSubscription()) {
+            throw new BillingRequestRejected('Cancel your subscription before buying a plan for life, so you are not billed for both.', 409);
+        }
+
         if ($workspace->planGrants()->active()->where('plan_id', $plan->id)->exists()) {
             throw new BillingRequestRejected("This workspace already holds plan [{$plan->slug}] for life.");
         }
