@@ -10,6 +10,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Services\Channels\ChannelDestinations;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Validate renaming, pausing or re-pointing an account. */
 final class UpdateChannelAccountRequest extends FormRequest
@@ -31,6 +32,29 @@ final class UpdateChannelAccountRequest extends FormRequest
             'answers_groups' => [$this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
             'allow_chat_approvals' => [$this->isKind(ChannelKind::Slack) || $this->isKind(ChannelKind::Teams) || $this->isKind(ChannelKind::Discord) || $this->isKind(ChannelKind::Telegram) ? 'sometimes' : 'prohibited', 'boolean:strict'],
         ];
+    }
+
+    /**
+     * Refuse handing messages to an agent deployment of another workspace.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $account = $this->route('account');
+
+            if (! $account instanceof ChannelAccount || (! $this->has('destination') && ! $this->has('destination_id'))) {
+                return;
+            }
+
+            $destination = $this->has('destination') ? $this->input('destination') : $account->destination;
+            $id = $this->has('destination_id') ? $this->input('destination_id') : $account->destination_id;
+
+            if (! StoreChannelAccountRequest::isOwnDestination($account->workspace_id, $destination, $id)) {
+                $validator->errors()->add('destination_id', 'That agent deployment isn\'t in this workspace.');
+            }
+        }];
     }
 
     /** Determine whether the account is of a kind. */

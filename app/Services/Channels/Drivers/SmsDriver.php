@@ -95,9 +95,13 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
         }
     }
 
-    /** Answer nothing on the shared number's URL: every text is checked against its signature when read. */
+    /** Check the shared number's signature before anything is counted or looked up for the sender it names; there is nothing to answer. */
     public function platformHandshake(Request $request): ?Response
     {
+        if ($this->platform->isConfigured()) {
+            $this->verify($request, $this->platform->credential('auth_token'));
+        }
+
         return null;
     }
 
@@ -120,19 +124,7 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
      */
     public function parse(Request $request, ChannelAccount $account): array
     {
-        $fields = $request->post();
-        ksort($fields);
-        $signed = $request->fullUrl();
-
-        foreach ($fields as $key => $value) {
-            $signed .= $key.Cast::string($value);
-        }
-
-        $expected = base64_encode(hash_hmac('sha1', $signed, $this->credential($account, 'auth_token'), true));
-
-        if (! hash_equals($expected, Cast::string($request->header('X-Twilio-Signature')))) {
-            throw new InvalidChannelSignature;
-        }
+        $this->verify($request, $this->credential($account, 'auth_token'));
 
         $from = Cast::string($request->input('From'));
         $text = trim(Cast::string($request->input('Body')));
@@ -158,6 +150,33 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
             context: ['to' => $from],
             files: $files,
         )];
+    }
+
+    /**
+     * Refuse a call Twilio didn't sign, over the URL and the posted fields.
+     *
+     * @throws InvalidChannelSignature
+     */
+    private function verify(Request $request, string $token): void
+    {
+        $fields = $request->post();
+        $body = $request->getContent();
+
+        // Twilio signs the fields as it posted them, before Laravel trims them.
+        if ($body !== '') {
+            parse_str($body, $fields);
+        }
+
+        ksort($fields);
+        $signed = $request->fullUrl();
+
+        foreach ($fields as $key => $value) {
+            $signed .= $key.Cast::string($value);
+        }
+
+        if (! hash_equals(base64_encode(hash_hmac('sha1', $signed, $token, true)), Cast::string($request->header('X-Twilio-Signature')))) {
+            throw new InvalidChannelSignature;
+        }
     }
 
     /** Fetch a picture message's file, only ever sending the login to Twilio. */

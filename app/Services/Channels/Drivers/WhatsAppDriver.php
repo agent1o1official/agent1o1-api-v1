@@ -141,22 +141,36 @@ final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
         $body = $message->buttons === []
             ? ['type' => 'text', 'text' => ['body' => $text, 'preview_url' => false]]
             : ['type' => 'interactive', 'interactive' => ['type' => 'button', 'body' => ['text' => $text], 'action' => ['buttons' => array_map(fn (Button $button): array => ['type' => 'reply', 'reply' => ['id' => substr($button->id, 0, 256), 'title' => mb_substr($button->label, 0, 20)]], array_slice($message->buttons, 0, 3))]]];
+        $template = $account->credential('template_name');
+
+        // Meta can accept a plain message and only report it undelivered later, so a closed window goes straight to the template.
+        if ($template !== null && $conversation->last_inbound_at?->lt(now()->subDay()) === true) {
+            return $this->deliver($account, $to, $this->template($account, $template, $message->text));
+        }
 
         try {
             return $this->deliver($account, $to, $body);
         } catch (RuntimeException $exception) {
-            $template = $account->credential('template_name');
-
             if ($exception->getCode() !== self::OUTSIDE_WINDOW || $template === null) {
                 throw $exception;
             }
 
-            return $this->deliver($account, $to, ['type' => 'template', 'template' => [
-                'name' => $template,
-                'language' => ['code' => $account->credential('template_language') ?? 'en'],
-                'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => mb_substr(trim((string) preg_replace('/\s+/', ' ', $message->text)), 0, 1000)]]]],
-            ]]);
+            return $this->deliver($account, $to, $this->template($account, $template, $message->text));
         }
+    }
+
+    /**
+     * Put the text into the account's approved template, as one line.
+     *
+     * @return array<string, mixed>
+     */
+    private function template(ChannelAccount $account, string $name, string $text): array
+    {
+        return ['type' => 'template', 'template' => [
+            'name' => $name,
+            'language' => ['code' => $account->credential('template_language') ?? 'en'],
+            'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => mb_substr(trim((string) preg_replace('/\s+/', ' ', $text)), 0, 1000)]]]],
+        ]];
     }
 
     /** Fetch a file someone sent: Meta gives an address for its id, opened with the same token. */

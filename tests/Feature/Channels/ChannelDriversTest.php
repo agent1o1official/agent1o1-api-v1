@@ -193,3 +193,14 @@ it('reports a half set up channel and fails, and passes once it is complete or o
     config()->set('channels.teams', ['app_id' => 'app', 'app_password' => 'secret']);
     $this->artisan('channels:doctor')->expectsOutputToContain('✓ Microsoft Teams')->expectsOutputToContain('Messaging endpoint: '.route('hooks.channels.platform', ['kind' => 'teams']))->assertSuccessful();
 });
+
+it('sends a WhatsApp reply straight through the template once the 24-hour window has closed', function (): void {
+    Http::fake(['graph.facebook.com/v21.0/1234567/messages' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'whatsapp', 'name' => 'Acme', 'external_id' => '1234567', 'webhook_secret' => str_repeat('a', 64), 'credentials' => ['phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'template_name' => 'follow_up']]);
+    $conversation = ChannelConversation::query()->create(['workspace_id' => $this->workspace->id, 'account_id' => $account->id, 'thread_key' => '15550001', 'context' => ['wa_id' => '15550001'], 'last_inbound_at' => now()->subDays(2)]);
+
+    resolve(ChannelOutbox::class)->send($conversation, new OutgoingMessage('Your order has arrived.'));
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (HttpRequest $request): bool => ($request['type'] ?? null) === 'template' && $request['template']['name'] === 'follow_up');
+});

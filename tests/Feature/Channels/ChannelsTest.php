@@ -16,6 +16,7 @@ use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\ChannelManager;
 use App\Services\Channels\ChannelOutbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeChannelDestination;
 use Tests\Fakes\FakeChannelDriver;
@@ -57,6 +58,7 @@ it('connects an account through its driver without exposing its secrets, and ref
         ->and(AuditLog::query()->where('action', 'channel_account.connected')->exists())->toBeTrue();
 
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'abc']])->assertUnprocessable()->assertJsonPath('message', 'This Telegram account is already connected to a workspace. Disconnect it there first.');
+    expect($this->driver->connectedWebhook)->toContain("/hooks/channels/{$account->id}/{$account->webhook_secret}");
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'bad']])->assertUnprocessable();
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => []])->assertJsonValidationErrors('credentials.token');
     $this->postJson("{$this->base}/accounts", ['kind' => 'discord', 'credentials' => []])->assertUnprocessable()->assertJsonPath('message', 'Install Discord from Settings → Channels → Discord.');
@@ -139,4 +141,28 @@ it('limits how often a member tries to connect a channel account', function (): 
     }
 
     $this->postJson("{$this->base}/accounts", ['kind' => 'telegram'])->assertTooManyRequests();
+});
+
+it('refuses to hand messages to an agent deployment of another workspace', function (): void {
+    $account = connectBot($this);
+
+    $this->patchJson("{$this->base}/accounts/{$account->id}", ['destination' => 'fake_destination', 'destination_id' => 'anything'])->assertOk();
+    $this->postJson("{$this->base}/accounts", ['kind' => 'telegram', 'credentials' => ['token' => 'x'], 'destination_id' => (string) Str::uuid7(), 'destination' => 'agent'])
+        ->assertJsonValidationErrors('destination_id');
+});
+
+it('keeps another member\'s chat with Orb out of the conversations others can read', function (): void {
+    $account = connectBot($this);
+    $identity = ChannelIdentity::query()->create(['account_id' => $account->id, 'external_user_id' => 'u1', 'user_id' => $this->workspace->owner_id, 'linked_at' => now()]);
+    $conversation = ChannelConversation::query()->create(['workspace_id' => $this->workspace->id, 'account_id' => $account->id, 'identity_id' => $identity->id, 'thread_key' => 'c1', 'destination' => 'orb']);
+    $url = "{$this->base}/accounts/{$account->id}/conversations";
+
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'data');
+
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Member, 'joined_at' => now()]);
+    Passport::actingAs($member);
+
+    $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$url}/{$conversation->id}")->assertNotFound();
 });
