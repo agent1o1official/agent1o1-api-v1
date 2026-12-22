@@ -54,12 +54,27 @@ final readonly class GatewayRefunds
                 throw new AdminRefused('That payment does not belong to this workspace.', 422);
             }
 
-            return $this->stripe->refunds->create(array_filter(['payment_intent' => $paymentIntentId, 'amount' => $amountCents]))->id;
+            return $this->stripe->refunds->create(
+                array_filter(['payment_intent' => $paymentIntentId, 'amount' => $amountCents]),
+                $this->idempotency($paymentIntentId, $amountCents),
+            )->id;
         } catch (InvalidRequestException) {
             throw new AdminRefused('Stripe has no such payment.', 404);
         } catch (ApiErrorException $e) {
             throw new AdminRefused('Stripe refused the refund: '.$e->getMessage(), 502);
         }
+    }
+
+    /**
+     * Get the key that makes a retried request refund once at Stripe, from the one the client sent; two refunds asked for separately stay two.
+     *
+     * @return array{idempotency_key?: string}
+     */
+    private function idempotency(string $paymentIntentId, ?int $amountCents): array
+    {
+        $key = request()->headers->get('Idempotency-Key');
+
+        return $key === null || $key === '' ? [] : ['idempotency_key' => 'admin-refund:'.hash('sha256', "{$paymentIntentId}|{$amountCents}|{$key}")];
     }
 
     /**
