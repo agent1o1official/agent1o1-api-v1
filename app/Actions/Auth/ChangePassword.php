@@ -29,7 +29,12 @@ final readonly class ChangePassword
             throw ValidationException::withMessages(['current_password' => 'The current password is incorrect.']);
         }
 
-        $user->forceFill(['password' => $newPassword])->save();
+        // A change of email asked for under the old password must not outlive it.
+        $user->forceFill([
+            'password' => $newPassword,
+            'pending_email' => null,
+            'pending_email_requested_at' => null,
+        ])->save();
 
         if ($revokeOtherSessions) {
             $token = $user->token();
