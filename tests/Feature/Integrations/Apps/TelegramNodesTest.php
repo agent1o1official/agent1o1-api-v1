@@ -127,10 +127,10 @@ describe('telegram nodes', function (): void {
         $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '@teamchat', 'text' => 'hi']));
 
         expect(telegramSent('sendMessage')['chat_id'])->toBe('@teamchat')
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => 'Ada', 'text' => 'hi'])))->toThrow(InvalidArgumentException::class, 'is not a Telegram chat')
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => ''])))->toThrow(InvalidArgumentException::class, 'message is required')
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => str_repeat('x', 4097)])))->toThrow(InvalidArgumentException::class, 'over Telegram\'s limit of 4096')
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x', 'parse_mode' => 'Wiki'])))->toThrow(InvalidArgumentException::class, 'not a Telegram format');
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => 'Ada', 'text' => 'hi'])))->toThrow(InvalidArgumentException::class, 'is not a Telegram chat')
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => ''])))->toThrow(InvalidArgumentException::class, 'message is required')
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => str_repeat('x', 4097)])))->toThrow(InvalidArgumentException::class, 'over Telegram\'s limit of 4096')
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x', 'parse_mode' => 'Wiki'])))->toThrow(InvalidArgumentException::class, 'not a Telegram format');
     });
 
     it('turns inline buttons, rows of buttons and a reply keyboard into Telegram\'s markup', function (): void {
@@ -149,13 +149,13 @@ describe('telegram nodes', function (): void {
         $node->execute($run, telegramConfig(['chat_id' => '1', 'text' => 'Pick', 'keyboard' => ['Yes', 'No'], 'one_time_keyboard' => true]));
         expect(telegramSent('sendMessage')['reply_markup'])->toBe(['keyboard' => [[['text' => 'Yes'], ['text' => 'No']]], 'resize_keyboard' => true, 'one_time_keyboard' => true]);
 
-        expect(fn () => $node->execute($run, telegramConfig(['chat_id' => '1', 'text' => 'x', 'buttons' => [['text' => 'Big', 'callback_data' => str_repeat('d', 65)]]])))->toThrow(InvalidArgumentException::class, '64 bytes');
+        expect(fn (): array => $node->execute($run, telegramConfig(['chat_id' => '1', 'text' => 'x', 'buttons' => [['text' => 'Big', 'callback_data' => str_repeat('d', 65)]]])))->toThrow(InvalidArgumentException::class, '64 bytes');
     });
 
     it('turns Telegram\'s refusal into an error that says what it said', function (): void {
         fakeTelegram(['sendMessage' => fn () => Http::response(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 5', 'parameters' => ['retry_after' => 5]], 429)]);
 
-        expect(fn () => (new TelegramSendMessageNode)->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x'])))
+        expect(fn (): array => (new TelegramSendMessageNode)->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x'])))
             ->toThrow(RuntimeException::class, 'Telegram error 429: Too Many Requests: retry after 5 (try again in 5s)');
     });
 
@@ -167,7 +167,7 @@ describe('telegram nodes', function (): void {
 
         expect($output['count'])->toBe(2)
             ->and(telegramSent('sendMediaGroup')['media'])->toBe([['type' => 'photo', 'media' => 'https://x.test/a.jpg', 'caption' => 'Trip'], ['type' => 'photo', 'media' => 'https://x.test/b.jpg']])
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'media' => ['https://x.test/a.jpg']])))->toThrow(InvalidArgumentException::class, 'between 2 and 10');
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'media' => ['https://x.test/a.jpg']])))->toThrow(InvalidArgumentException::class, 'between 2 and 10');
     });
 
     it('sends a poll or a quiz, and checks the quiz has a right answer', function (): void {
@@ -178,8 +178,8 @@ describe('telegram nodes', function (): void {
 
         expect($output['poll_id'])->toBe('poll-9')
             ->and(telegramSent('sendPoll'))->toMatchArray(['type' => 'quiz', 'correct_option_id' => 1, 'is_anonymous' => false, 'options' => [['text' => 'Pizza'], ['text' => 'Sushi']]])
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'question' => 'Q', 'options' => ['A', 'B'], 'poll_type' => 'quiz'])))->toThrow(InvalidArgumentException::class, 'right answer')
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'question' => 'Q', 'options' => ['A']])))->toThrow(InvalidArgumentException::class, 'between 2 and 10');
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'question' => 'Q', 'options' => ['A', 'B'], 'poll_type' => 'quiz'])))->toThrow(InvalidArgumentException::class, 'right answer')
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'question' => 'Q', 'options' => ['A']])))->toThrow(InvalidArgumentException::class, 'between 2 and 10');
     });
 
     it('answers a button press, bans with an optional time, and deletes in bulk', function (): void {
@@ -214,7 +214,7 @@ describe('telegram nodes', function (): void {
         $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['commands' => '[{"command": "/Start", "description": "Say hello"}]']));
 
         expect(telegramSent('setMyCommands')['commands'])->toBe([['command' => 'start', 'description' => 'Say hello']])
-            ->and(fn () => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['commands' => [['command' => 'bad command', 'description' => 'x']]])))->toThrow(InvalidArgumentException::class, 'needs a name');
+            ->and(fn (): array => $node->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['commands' => [['command' => 'bad command', 'description' => 'x']]])))->toThrow(InvalidArgumentException::class, 'needs a name');
     });
 });
 
@@ -290,7 +290,6 @@ function telegramTrigger(string $nodeType = 'telegram_new_message', array $nodeC
     ]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('telegram', ['api_key' => TELEGRAM_TOKEN], $workspace);
 
@@ -303,7 +302,7 @@ function telegramTrigger(string $nodeType = 'telegram_new_message', array $nodeC
     ]);
 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-    SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+    dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
 
     return $trigger->fresh();
 }

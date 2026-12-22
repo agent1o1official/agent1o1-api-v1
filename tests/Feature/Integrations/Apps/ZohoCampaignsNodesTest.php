@@ -140,14 +140,14 @@ describe('zoho campaigns nodes', function (): void {
         $output = (new ZohoCampaignsUnsubscribeNode)->execute(zcampRun(), ['list_key' => ZCAMP_LIST, 'email' => 'ada@example.com']);
 
         expect($output['unsubscribed'])->toBeTrue()
-            ->and(fn () => (new ZohoCampaignsUnsubscribeNode)->execute(zcampRun(), ['list_key' => 'a&b=c', 'email' => 'ada@example.com']))->toThrow(InvalidArgumentException::class)
-            ->and(fn () => (new ZohoCampaignsUnsubscribeNode)->execute(zcampRun(), ['list_key' => ZCAMP_LIST, 'email' => 'nope']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoCampaignsUnsubscribeNode)->execute(zcampRun(), ['list_key' => 'a&b=c', 'email' => 'ada@example.com']))->toThrow(InvalidArgumentException::class)
+            ->and(fn (): array => (new ZohoCampaignsUnsubscribeNode)->execute(zcampRun(), ['list_key' => ZCAMP_LIST, 'email' => 'nope']))->toThrow(InvalidArgumentException::class);
     });
 
     it('treats a 200 answer that says error as an error', function (): void {
         fakeZohoCampaigns(['POST /sendcampaign' => ['status' => 'error', 'code' => '2401', 'message' => 'Campaign is not ready']]);
 
-        expect(fn () => (new ZohoCampaignsSendCampaignNode)->execute(zcampRun(), ['campaign_key' => ZCAMP_LIST]))->toThrow(RuntimeException::class, 'Campaign is not ready');
+        expect(fn (): array => (new ZohoCampaignsSendCampaignNode)->execute(zcampRun(), ['campaign_key' => ZCAMP_LIST]))->toThrow(RuntimeException::class, 'Campaign is not ready');
     });
 
     it('lists subscribers newest first and campaigns by status', function (): void {
@@ -189,7 +189,7 @@ describe('zoho campaigns triggers', function (): void {
             'edges' => [['from' => 'start', 'to' => 'next']],
         ]);
         $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
         $poll = fn (array $emails) => fakeZohoCampaigns(['GET /getlistsubscribers' => ['list_of_details' => array_map(fn (string $email): array => ['contact_email' => $email], $emails)]]);
 
         $poll(['a@x.com']);

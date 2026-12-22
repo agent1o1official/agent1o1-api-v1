@@ -127,12 +127,12 @@ describe('hubspot nodes', function (): void {
         fakeHubSpot([]);
         $run = appContext('hubspot', ['api_key' => 'pat-hub']);
 
-        expect(fn () => (new HubSpotCreateContactNode)->execute($run, hubspotConfig()))->toThrow(InvalidArgumentException::class, 'at least one property')
-            ->and(fn () => (new HubSpotCreateContactNode)->execute($run, hubspotConfig(['properties' => '{"a b": 1}'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot property name')
-            ->and(fn () => (new HubSpotCreateContactNode)->execute($run, hubspotConfig(['properties' => '["x"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
-            ->and(fn () => (new HubSpotUpdateCompanyNode)->execute($run, hubspotConfig(['record_id' => '12/../x', 'name' => 'Acme'])))->toThrow(InvalidArgumentException::class, 'must be a HubSpot id')
-            ->and(fn () => (new HubSpotUpdateCompanyNode)->execute($run, hubspotConfig(['record_id' => '12'])))->toThrow(InvalidArgumentException::class, 'Change at least one property')
-            ->and(fn () => (new HubSpotDeleteDealNode)->execute($run, hubspotConfig()))->toThrow(InvalidArgumentException::class, 'The deal is required');
+        expect(fn (): array => (new HubSpotCreateContactNode)->execute($run, hubspotConfig()))->toThrow(InvalidArgumentException::class, 'at least one property')
+            ->and(fn (): array => (new HubSpotCreateContactNode)->execute($run, hubspotConfig(['properties' => '{"a b": 1}'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot property name')
+            ->and(fn (): array => (new HubSpotCreateContactNode)->execute($run, hubspotConfig(['properties' => '["x"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
+            ->and(fn (): array => (new HubSpotUpdateCompanyNode)->execute($run, hubspotConfig(['record_id' => '12/../x', 'name' => 'Acme'])))->toThrow(InvalidArgumentException::class, 'must be a HubSpot id')
+            ->and(fn (): array => (new HubSpotUpdateCompanyNode)->execute($run, hubspotConfig(['record_id' => '12'])))->toThrow(InvalidArgumentException::class, 'Change at least one property')
+            ->and(fn (): array => (new HubSpotDeleteDealNode)->execute($run, hubspotConfig()))->toThrow(InvalidArgumentException::class, 'The deal is required');
         Http::assertNothingSent();
     });
 
@@ -160,7 +160,7 @@ describe('hubspot nodes', function (): void {
     });
 
     it('searches with one condition, newest first, following the cursor', function (): void {
-        fakeHubSpot(['POST /crm/v3/objects/contacts/search' => fn (Request $request) => ($request['after'] ?? null) === 'cur1'
+        fakeHubSpot(['POST /crm/v3/objects/contacts/search' => fn (Request $request): array => ($request['after'] ?? null) === 'cur1'
             ? ['results' => [hubspotRecord('53')]]
             : ['results' => [hubspotRecord('51'), hubspotRecord('52')], 'paging' => ['next' => ['after' => 'cur1']]]]);
 
@@ -183,8 +183,8 @@ describe('hubspot nodes', function (): void {
         $node->execute($run, hubspotConfig(['filters' => '[{"propertyName": "lifecyclestage", "operator": "EQ", "value": "lead"}, {"propertyName": "phone", "operator": "HAS_PROPERTY"}]']));
 
         expect(hubspotBody('POST /crm/v3/objects/contacts/search')['filterGroups'][0]['filters'])->toBe([['propertyName' => 'lifecyclestage', 'operator' => 'EQ', 'value' => 'lead'], ['propertyName' => 'phone', 'operator' => 'HAS_PROPERTY']])
-            ->and(fn () => $node->execute($run, hubspotConfig(['filters' => '[{"propertyName": "x", "operator": "DROP", "value": "1"}]'])))->toThrow(InvalidArgumentException::class, 'not a search operator')
-            ->and(fn () => $node->execute($run, hubspotConfig(['property' => 'email) OR (1', 'value' => 'a'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot property name');
+            ->and(fn (): array => $node->execute($run, hubspotConfig(['filters' => '[{"propertyName": "x", "operator": "DROP", "value": "1"}]'])))->toThrow(InvalidArgumentException::class, 'not a search operator')
+            ->and(fn (): array => $node->execute($run, hubspotConfig(['property' => 'email) OR (1', 'value' => 'a'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot property name');
     });
 
     it('creates or updates a contact by email, and says which', function (): void {
@@ -195,7 +195,7 @@ describe('hubspot nodes', function (): void {
 
         expect($output['created'])->toBeTrue()
             ->and(hubspotBody('POST /crm/v3/objects/contacts/batch/upsert'))->toBe(['inputs' => [['id' => 'ada@example.com', 'idProperty' => 'email', 'properties' => ['email' => 'ada@example.com', 'firstname' => 'Ada']]]])
-            ->and(fn () => $node->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
+            ->and(fn (): array => $node->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
     });
 
     it('logs a note and a task on a record with the right association', function (): void {
@@ -211,36 +211,36 @@ describe('hubspot nodes', function (): void {
             ->and(hubspotBody('POST /crm/v3/objects/notes')['properties']['hs_note_body'])->toBe('Sent the quote')
             ->and(hubspotBody('POST /crm/v3/objects/tasks')['properties'])->toBe(['hs_task_subject' => 'Call back', 'hs_timestamp' => '2026-03-05T09:00:00.000Z', 'hs_task_status' => 'NOT_STARTED', 'hs_task_priority' => 'HIGH', 'hubspot_owner_id' => '99'])
             ->and(hubspotBody('POST /crm/v3/objects/tasks')['associations'][0]['types'][0]['associationTypeId'])->toBe(204)
-            ->and(fn () => (new HubSpotAddNoteNode)->execute($run, hubspotConfig(['object' => 'leads', 'record_id' => '7', 'text' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot record type');
+            ->and(fn (): array => (new HubSpotAddNoteNode)->execute($run, hubspotConfig(['object' => 'leads', 'record_id' => '7', 'text' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a HubSpot record type');
     });
 
     it('links two records, lists owners across pages, and changes a static list in batches', function (): void {
         fakeHubSpot([
             'PUT /crm/v4/objects/contacts/51/associations/default/companies/12' => [],
-            'GET /crm/v3/owners' => fn (Request $request) => str_contains($request->url(), 'after=o2') ? ['results' => [['id' => '2', 'email' => 'bob@acme.com', 'firstName' => 'Bob', 'lastName' => 'Smith']]] : ['results' => [['id' => '1', 'email' => 'ada@acme.com', 'firstName' => 'Ada', 'lastName' => '']], 'paging' => ['next' => ['after' => 'o2']]],
+            'GET /crm/v3/owners' => fn (Request $request): array => str_contains($request->url(), 'after=o2') ? ['results' => [['id' => '2', 'email' => 'bob@acme.com', 'firstName' => 'Bob', 'lastName' => 'Smith']]] : ['results' => [['id' => '1', 'email' => 'ada@acme.com', 'firstName' => 'Ada', 'lastName' => '']], 'paging' => ['next' => ['after' => 'o2']]],
             'PUT /crm/v3/lists/44/memberships/add' => ['recordsIdsAdded' => []],
         ]);
         $run = appContext('hubspot', ['api_key' => 'pat-hub']);
 
         $linked = (new HubSpotAssociateNode)->execute($run, hubspotConfig(['from_object' => 'contacts', 'from_id' => '51', 'to_object' => 'companies', 'to_id' => '12']));
         $owners = (new HubSpotListOwnersNode)->execute($run, hubspotConfig());
-        $listed = (new HubSpotAddToListNode)->execute($run, hubspotConfig(['list_id' => '44', 'contact_ids' => array_map('strval', range(1, 150))]));
+        $listed = (new HubSpotAddToListNode)->execute($run, hubspotConfig(['list_id' => '44', 'contact_ids' => array_map(strval(...), range(1, 150))]));
 
         expect($linked)->toBe(['linked' => true, 'from' => 'contacts/51', 'to' => 'companies/12'])
             ->and(array_column($owners['owners'], 'name'))->toBe(['Ada', 'Bob Smith'])
             ->and($listed)->toBe(['added' => 150, 'list_id' => '44']);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/memberships/add') && count($request->data()) === 100);
-        expect(fn () => (new HubSpotAddToListNode)->execute($run, hubspotConfig(['list_id' => '44', 'contact_ids' => ['a1']])))->toThrow(InvalidArgumentException::class, 'must be a HubSpot id');
+        expect(fn (): array => (new HubSpotAddToListNode)->execute($run, hubspotConfig(['list_id' => '44', 'contact_ids' => ['a1']])))->toThrow(InvalidArgumentException::class, 'must be a HubSpot id');
     });
 
     it('says what HubSpot said when it refuses', function (): void {
         fakeHubSpot(['POST /crm/v3/objects/contacts' => fn () => Http::response(['status' => 'error', 'message' => 'Property values were not valid', 'category' => 'VALIDATION_ERROR'], 400)]);
 
-        expect(fn () => (new HubSpotCreateContactNode)->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'HubSpot error: Property values were not valid (VALIDATION_ERROR).');
+        expect(fn (): array => (new HubSpotCreateContactNode)->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'HubSpot error: Property values were not valid (VALIDATION_ERROR).');
 
         fakeHubSpot(['POST /crm/v3/objects/contacts' => fn () => Http::response(['message' => 'missing scopes'], 403)]);
 
-        expect(fn () => (new HubSpotCreateContactNode)->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'scope this needs');
+        expect(fn (): array => (new HubSpotCreateContactNode)->execute(appContext('hubspot', ['api_key' => 'pat-hub']), hubspotConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'scope this needs');
     });
 });
 

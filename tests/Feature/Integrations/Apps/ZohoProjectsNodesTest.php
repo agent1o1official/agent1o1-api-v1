@@ -149,8 +149,8 @@ describe('zoho projects nodes', function (): void {
     it('refuses a connection without the portal id, and a bad id', function (): void {
         fakeZohoProjects([]);
 
-        expect(fn () => (new ZohoProjectsGetTaskNode)->execute(zprojRun(['portal_id' => '']), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID]))->toThrow(InvalidArgumentException::class, 'portal id')
-            ->and(fn () => (new ZohoProjectsGetTaskNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => '../x']))->toThrow(InvalidArgumentException::class);
+        expect(fn (): array => (new ZohoProjectsGetTaskNode)->execute(zprojRun(['portal_id' => '']), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID]))->toThrow(InvalidArgumentException::class, 'portal id')
+            ->and(fn (): array => (new ZohoProjectsGetTaskNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => '../x']))->toThrow(InvalidArgumentException::class);
     });
 
     it('says a missing task is not found', function (): void {
@@ -161,7 +161,7 @@ describe('zoho projects nodes', function (): void {
 
     it('lists projects across pages with index and range', function (): void {
         $page = 0;
-        fakeZohoProjects(['GET /projects' => function () use (&$page) {
+        fakeZohoProjects(['GET /projects' => function () use (&$page): array {
             $page++;
 
             return $page === 1 ? ['projects' => array_map(fn (int $n): array => ['id' => (string) (1234500000000000 + $n), 'name' => "P{$n}"], range(1, 200))] : ['projects' => [['id' => '1234500000009999', 'name' => 'Last']]];
@@ -178,7 +178,7 @@ describe('zoho projects nodes', function (): void {
         (new ZohoProjectsUpdateTaskNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID, 'percent_complete' => 150]);
 
         expect(zprojBody('PATCH /projects/'.ZPROJ_ID.'/tasks/'.ZPROJ_ID))->toBe(['percent_complete' => 100])
-            ->and(fn () => (new ZohoProjectsUpdateTaskNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID]))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoProjectsUpdateTaskNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID]))->toThrow(InvalidArgumentException::class);
     });
 
     it('adds a comment and logs hours as hours and minutes', function (): void {
@@ -190,13 +190,13 @@ describe('zoho projects nodes', function (): void {
         expect($comment['id'])->toBe('55')
             ->and($log)->toBe(['logged' => true, 'task_id' => ZPROJ_ID, 'hours' => 2.5])
             ->and(zprojBody('POST /projects/'.ZPROJ_ID.'/tasks/'.ZPROJ_ID.'/timelogs'))->toMatchArray(['date' => '2026-03-02', 'daily_log_hours' => '02:30', 'bill_status' => 'Billable'])
-            ->and(fn () => (new ZohoProjectsLogTimeNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID, 'hours' => '30']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoProjectsLogTimeNode)->execute(zprojRun(), ['project_id' => ZPROJ_ID, 'task_id' => ZPROJ_ID, 'hours' => '30']))->toThrow(InvalidArgumentException::class);
     });
 
     it('explains an error with a hint', function (): void {
         fakeZohoProjects(['GET /projects' => fn () => Http::response(['message' => 'INVALID_OAUTHTOKEN'], 401)]);
 
-        expect(fn () => (new ZohoProjectsListProjectsNode)->execute(zprojRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Projects');
+        expect(fn (): array => (new ZohoProjectsListProjectsNode)->execute(zprojRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Projects');
     });
 });
 
@@ -223,7 +223,6 @@ function zprojTrigger(string $nodeType = 'zoho_projects_list_new_tasks'): Trigge
     fakeZohoProjects([]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('zoho_projects', zprojData(), $workspace);
 
@@ -236,7 +235,7 @@ function zprojTrigger(string $nodeType = 'zoho_projects_list_new_tasks'): Trigge
     ]);
 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-    SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+    dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
 
     return $trigger->fresh();
 }

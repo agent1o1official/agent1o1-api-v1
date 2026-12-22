@@ -117,8 +117,8 @@ describe('mailchimp nodes', function (): void {
 
     it('works out the host from the data center the key ends with, and refuses a key without one', function (): void {
         expect(AbstractMailchimpNode::baseUrl('k-us21'))->toBe('https://us21.api.mailchimp.com/3.0')
-            ->and(fn () => AbstractMailchimpNode::baseUrl('nokeysuffix'))->toThrow(InvalidArgumentException::class, 'ends with its data center')
-            ->and(fn () => AbstractMailchimpNode::baseUrl('k-nodatacenter!'))->toThrow(InvalidArgumentException::class, 'ends with its data center');
+            ->and(fn (): string => AbstractMailchimpNode::baseUrl('nokeysuffix'))->toThrow(InvalidArgumentException::class, 'ends with its data center')
+            ->and(fn (): string => AbstractMailchimpNode::baseUrl('k-nodatacenter!'))->toThrow(InvalidArgumentException::class, 'ends with its data center');
     });
 
     it('adds or updates a member by the hash of the lower-case email, with only what is set', function (): void {
@@ -141,9 +141,9 @@ describe('mailchimp nodes', function (): void {
         $node = new MailchimpAddOrUpdateMemberNode;
         $run = appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]);
 
-        expect(fn () => $node->execute($run, mailchimpConfig(['email' => 'not-an-email'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, mailchimpConfig(['list_id' => 'Newsletter', 'email' => 'a@b.co'])))->toThrow(InvalidArgumentException::class, 'not a Mailchimp audience id')
-            ->and(fn () => $node->execute($run, mailchimpConfig(['email' => 'a@b.co', 'status_if_new' => 'cleaned'])))->toThrow(InvalidArgumentException::class, 'not a status for a new member');
+        expect(fn (): array => $node->execute($run, mailchimpConfig(['email' => 'not-an-email'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, mailchimpConfig(['list_id' => 'Newsletter', 'email' => 'a@b.co'])))->toThrow(InvalidArgumentException::class, 'not a Mailchimp audience id')
+            ->and(fn (): array => $node->execute($run, mailchimpConfig(['email' => 'a@b.co', 'status_if_new' => 'cleaned'])))->toThrow(InvalidArgumentException::class, 'not a status for a new member');
         Http::assertNothingSent();
     });
 
@@ -155,7 +155,7 @@ describe('mailchimp nodes', function (): void {
         $node->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), mailchimpConfig(['email' => 'ada@example.com', 'last_name' => 'Byron', 'new_email' => 'ada@new.test']));
 
         expect(mailchimpSent('PATCH /lists/'.MAILCHIMP_LIST."/members/{$hash}"))->toBe(['email_address' => 'ada@new.test', 'merge_fields' => ['LNAME' => 'Byron']])
-            ->and(fn () => $node->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), mailchimpConfig(['email' => 'ada@example.com'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+            ->and(fn (): array => $node->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), mailchimpConfig(['email' => 'ada@example.com'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
     });
 
     it('unsubscribes, tags and untags', function (): void {
@@ -171,11 +171,11 @@ describe('mailchimp nodes', function (): void {
 
         expect($unsubscribed['status'])->toBe('unsubscribed')
             ->and(mailchimpSent('POST /lists/'.MAILCHIMP_LIST."/members/{$hash}/tags"))->toBe(['tags' => [['name' => 'a', 'status' => 'active'], ['name' => 'b', 'status' => 'active']]])
-            ->and(fn () => (new MailchimpAddTagsNode)->execute($run, mailchimpConfig(['email' => 'ada@example.com', 'tags' => ''])))->toThrow(InvalidArgumentException::class, 'at least one tag');
+            ->and(fn (): array => (new MailchimpAddTagsNode)->execute($run, mailchimpConfig(['email' => 'ada@example.com', 'tags' => ''])))->toThrow(InvalidArgumentException::class, 'at least one tag');
     });
 
     it('lists members page by page and filters by tag', function (): void {
-        fakeMailchimp(['GET /lists/'.MAILCHIMP_LIST.'/members' => fn (Request $request) => str_contains($request->url(), 'offset=0')
+        fakeMailchimp(['GET /lists/'.MAILCHIMP_LIST.'/members' => fn (Request $request): array => str_contains($request->url(), 'offset=0')
             ? ['members' => [mailchimpMember('a@x.co'), mailchimpMember('b@x.co', ['tags' => []])]]
             : ['members' => [mailchimpMember('c@x.co')]]]);
 
@@ -205,7 +205,7 @@ describe('mailchimp nodes', function (): void {
                 'recipients' => ['list_id' => MAILCHIMP_LIST, 'segment_opts' => ['saved_segment_id' => 42]],
                 'settings' => ['subject_line' => 'March news', 'title' => 'March news', 'from_name' => 'Acme', 'reply_to' => 'hello@acme.com', 'template_id' => 7],
             ])
-            ->and(fn () => (new MailchimpScheduleCampaignNode)->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), ['access_token' => MAILCHIMP_KEY, 'campaign_id' => 'cafe123456', 'send_at' => '2020-01-01 10:00:00']))->toThrow(InvalidArgumentException::class, 'in the future');
+            ->and(fn (): array => (new MailchimpScheduleCampaignNode)->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), ['access_token' => MAILCHIMP_KEY, 'campaign_id' => 'cafe123456', 'send_at' => '2020-01-01 10:00:00']))->toThrow(InvalidArgumentException::class, 'in the future');
     });
 
     it('schedules in UTC and says what is missing before a send', function (): void {
@@ -225,7 +225,7 @@ describe('mailchimp nodes', function (): void {
     it('turns Mailchimp\'s refusal into an error that says what it said', function (): void {
         fakeMailchimp(['PUT /lists/*' => fn () => Http::response(['title' => 'Forgotten Email Not Subscribed', 'status' => 400, 'detail' => 'ada@example.com was permanently deleted from this list and cannot be re-imported.', 'errors' => [['field' => 'email_address', 'message' => 'blocked']]], 400)]);
 
-        expect(fn () => (new MailchimpAddOrUpdateMemberNode)->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), mailchimpConfig(['email' => 'ada@example.com'])))
+        expect(fn (): array => (new MailchimpAddOrUpdateMemberNode)->execute(appContext('mailchimp', ['api_key' => MAILCHIMP_KEY]), mailchimpConfig(['email' => 'ada@example.com'])))
             ->toThrow(RuntimeException::class, 'Mailchimp error: ada@example.com was permanently deleted from this list and cannot be re-imported. (email_address blocked)');
     });
 });
@@ -260,7 +260,6 @@ function mailchimpTrigger(string $nodeType = 'mailchimp_list_new_subscribers', a
     fakeMailchimp($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('mailchimp', ['api_key' => MAILCHIMP_KEY], $workspace);
 
@@ -275,7 +274,7 @@ function mailchimpTrigger(string $nodeType = 'mailchimp_list_new_subscribers', a
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
@@ -292,7 +291,7 @@ function mailchimpDelivery(string $token, array $fields = ['type' => 'subscribe'
 }
 
 describe('mailchimp triggers', function (): void {
-    it('reads each kind of change from the audience, newest first, since a look-back', function (string $type, array $expected, string $id) {
+    it('reads each kind of change from the audience, newest first, since a look-back', function (string $type, array $expected, string $id): void {
         fakeMailchimp(['GET /lists/'.MAILCHIMP_LIST.'/members' => ['members' => [mailchimpMember('ada@example.com', ['status' => 'unsubscribed'])]]]);
         $node = resolve(NodeRegistry::class)->resolve($type);
 

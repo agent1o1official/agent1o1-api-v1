@@ -7,6 +7,7 @@ use App\Data\Integrations\NodeContext;
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Triggers\TriggerType;
 use App\Enums\Workspaces\Role;
 use App\Jobs\Triggers\PollTriggerJob;
 use App\Models\Admin\SuperAdmin;
@@ -219,4 +220,19 @@ function pollNow(PollTriggerJob $job): void
 function finishQueuedPoll(Trigger $trigger): void
 {
     new UniqueLock(Cache::driver())->release(new PollTriggerJob($trigger));
+}
+
+/**
+ * Make a webhook trigger for a published workflow in a workspace.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function webhookTrigger(Workspace $workspace, array $attributes = []): Trigger
+{
+    $workflow = appWorkflow($workspace);
+    publishAppGraph($workflow, ['nodes' => [['key' => 'start', 'type' => 'transform', 'config' => ['mapping' => []]]], 'edges' => []]);
+    $trigger = new Trigger;
+    $trigger->forceFill(['workspace_id' => $workspace->id, 'target_type' => 'workflow', 'target_id' => $workflow->id, 'type' => TriggerType::Webhook, 'token' => str()->random(64), 'config' => [], 'is_active' => true, 'created_by' => $workspace->owner_id, ...$attributes])->save();
+
+    return $trigger;
 }

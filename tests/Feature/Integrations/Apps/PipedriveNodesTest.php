@@ -151,13 +151,13 @@ describe('pipedrive nodes', function (): void {
         fakePipedrive([]);
         $run = appContext('pipedrive', ['api_key' => 'pd_token']);
 
-        expect(fn () => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'value' => 'lots'])))->toThrow(InvalidArgumentException::class, 'must be a number')
-            ->and(fn () => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'person_id' => '5/../x'])))->toThrow(InvalidArgumentException::class, 'must be a Pipedrive id')
-            ->and(fn () => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'custom_fields' => '{"a b": 1}'])))->toThrow(InvalidArgumentException::class, 'is not a Pipedrive field key')
-            ->and(fn () => (new PipedriveCreatePersonNode)->execute($run, pipedriveConfig(['name' => 'Ada', 'emails' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => (new PipedriveUpdateDealNode)->execute($run, pipedriveConfig(['record_id' => '7'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
-            ->and(fn () => (new PipedriveUpdateLeadNode)->execute($run, pipedriveConfig(['record_id' => '7', 'title' => 'x'])))->toThrow(InvalidArgumentException::class, 'lead id (a UUID)')
-            ->and(fn () => (new PipedriveCreateActivityNode)->execute($run, pipedriveConfig(['subject' => 'x', 'due_time' => '2pm'])))->toThrow(InvalidArgumentException::class, 'HH:MM');
+        expect(fn (): array => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'value' => 'lots'])))->toThrow(InvalidArgumentException::class, 'must be a number')
+            ->and(fn (): array => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'person_id' => '5/../x'])))->toThrow(InvalidArgumentException::class, 'must be a Pipedrive id')
+            ->and(fn (): array => (new PipedriveCreateDealNode)->execute($run, pipedriveConfig(['title' => 'x', 'custom_fields' => '{"a b": 1}'])))->toThrow(InvalidArgumentException::class, 'is not a Pipedrive field key')
+            ->and(fn (): array => (new PipedriveCreatePersonNode)->execute($run, pipedriveConfig(['name' => 'Ada', 'emails' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => (new PipedriveUpdateDealNode)->execute($run, pipedriveConfig(['record_id' => '7'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
+            ->and(fn (): array => (new PipedriveUpdateLeadNode)->execute($run, pipedriveConfig(['record_id' => '7', 'title' => 'x'])))->toThrow(InvalidArgumentException::class, 'lead id (a UUID)')
+            ->and(fn (): array => (new PipedriveCreateActivityNode)->execute($run, pipedriveConfig(['subject' => 'x', 'due_time' => '2pm'])))->toThrow(InvalidArgumentException::class, 'HH:MM');
         Http::assertNothingSent();
     });
 
@@ -194,11 +194,11 @@ describe('pipedrive nodes', function (): void {
 
         expect($marked)->toMatchArray(['status' => 'lost', 'lost_time' => '2026-03-01 10:00:00'])
             ->and(pipedriveBody('PUT /deals/7'))->toBe(['status' => 'lost', 'lost_reason' => 'Went with a competitor'])
-            ->and(fn () => (new PipedriveMarkDealNode)->execute($run, pipedriveConfig(['record_id' => '7', 'status' => 'archived'])))->toThrow(InvalidArgumentException::class, 'not a deal status');
+            ->and(fn (): array => (new PipedriveMarkDealNode)->execute($run, pipedriveConfig(['record_id' => '7', 'status' => 'archived'])))->toThrow(InvalidArgumentException::class, 'not a deal status');
     });
 
     it('lists deals newest first page by page, with the status Pipedrive spells', function (): void {
-        fakePipedrive(['GET /deals' => fn (Request $request) => str_contains($request->url(), 'start=500') ? pipedriveOk([pipedriveDeal(9)]) : pipedriveOk(array_map(fn (int $i): array => pipedriveDeal($i), range(1, 500)), true, 500)]);
+        fakePipedrive(['GET /deals' => fn (Request $request): array => str_contains($request->url(), 'start=500') ? pipedriveOk([pipedriveDeal(9)]) : pipedriveOk(array_map(fn (int $i): array => pipedriveDeal($i), range(1, 500)), true, 500)]);
 
         $output = (new PipedriveListDealsNode)->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['limit' => 501]));
 
@@ -214,7 +214,7 @@ describe('pipedrive nodes', function (): void {
         $output = $node->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['term' => 'ada']));
 
         expect($output['persons'][0]['id'])->toBe(51)
-            ->and(fn () => $node->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['term' => 'a'])))->toThrow(InvalidArgumentException::class, 'at least 2 characters');
+            ->and(fn (): array => $node->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['term' => 'a'])))->toThrow(InvalidArgumentException::class, 'at least 2 characters');
     });
 
     it('adds a note to exactly one record', function (): void {
@@ -224,18 +224,18 @@ describe('pipedrive nodes', function (): void {
 
         expect($node->execute($run, pipedriveConfig(['content' => 'Sent the quote', 'deal_id' => '7'])))->toBe(['id' => 3, 'content' => 'Sent the quote', 'created_at' => '2026-03-01 10:00:00'])
             ->and(pipedriveBody('POST /notes'))->toBe(['content' => 'Sent the quote', 'deal_id' => 7])
-            ->and(fn () => $node->execute($run, pipedriveConfig(['content' => 'x'])))->toThrow(InvalidArgumentException::class, 'exactly one')
-            ->and(fn () => $node->execute($run, pipedriveConfig(['content' => 'x', 'deal_id' => '7', 'person_id' => '51'])))->toThrow(InvalidArgumentException::class, 'exactly one');
+            ->and(fn (): array => $node->execute($run, pipedriveConfig(['content' => 'x'])))->toThrow(InvalidArgumentException::class, 'exactly one')
+            ->and(fn (): array => $node->execute($run, pipedriveConfig(['content' => 'x', 'deal_id' => '7', 'person_id' => '51'])))->toThrow(InvalidArgumentException::class, 'exactly one');
     });
 
     it('says what Pipedrive said when it refuses, even for a 200 that says it failed', function (): void {
         fakePipedrive(['POST /deals' => fn () => Http::response(['success' => false, 'error' => 'Title is required', 'error_info' => 'Please check the documentation'], 400)]);
 
-        expect(fn () => (new PipedriveCreateDealNode)->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['title' => 'x'])))->toThrow(RuntimeException::class, 'Pipedrive error: Title is required. Please check the documentation');
+        expect(fn (): array => (new PipedriveCreateDealNode)->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['title' => 'x'])))->toThrow(RuntimeException::class, 'Pipedrive error: Title is required. Please check the documentation');
 
         fakePipedrive(['POST /deals' => fn () => Http::response(['success' => false, 'error' => 'Unauthorized'], 200)]);
 
-        expect(fn () => (new PipedriveCreateDealNode)->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['title' => 'x'])))->toThrow(RuntimeException::class, 'Pipedrive error: Unauthorized.');
+        expect(fn (): array => (new PipedriveCreateDealNode)->execute(appContext('pipedrive', ['api_key' => 'pd_token']), pipedriveConfig(['title' => 'x'])))->toThrow(RuntimeException::class, 'Pipedrive error: Unauthorized.');
     });
 });
 
@@ -244,7 +244,7 @@ describe('pipedrive dropdowns', function (): void {
         fakePipedrive([
             'GET /users' => pipedriveOk([['id' => 1, 'name' => 'Ada', 'email' => 'ada@acme.com', 'active_flag' => true], ['id' => 2, 'name' => 'Gone', 'email' => 'gone@acme.com', 'active_flag' => false]]),
             'GET /pipelines' => pipedriveOk([['id' => 1, 'name' => 'Sales'], ['id' => 2, 'name' => 'Renewals']]),
-            'GET /stages' => fn (Request $request) => pipedriveOk(array_values(array_filter([['id' => 3, 'name' => 'Qualified', 'pipeline_id' => 1], ['id' => 9, 'name' => 'Upcoming', 'pipeline_id' => 2]], fn (array $stage): bool => ! str_contains($request->url(), 'pipeline_id=') || str_contains($request->url(), 'pipeline_id='.$stage['pipeline_id'])))),
+            'GET /stages' => fn (Request $request): array => pipedriveOk(array_values(array_filter([['id' => 3, 'name' => 'Qualified', 'pipeline_id' => 1], ['id' => 9, 'name' => 'Upcoming', 'pipeline_id' => 2]], fn (array $stage): bool => ! str_contains($request->url(), 'pipeline_id=') || str_contains($request->url(), 'pipeline_id='.$stage['pipeline_id'])))),
         ]);
         $workspace = Workspace::factory()->create();
         $query = fn (array $config = []): NodeOptionsQuery => new NodeOptionsQuery($workspace, User::factory()->create(), $config, 'pd_token');
@@ -269,7 +269,6 @@ function pipedriveTrigger(string $nodeType = 'pipedrive_list_new_deals', array $
     fakePipedrive($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('pipedrive', ['api_key' => 'pd_token'], $workspace);
 
@@ -284,7 +283,7 @@ function pipedriveTrigger(string $nodeType = 'pipedrive_list_new_deals', array $
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

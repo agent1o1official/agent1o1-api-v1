@@ -96,8 +96,8 @@ it('changes labels on many messages at once, after checking the list', function 
 
     expect($output)->toBe(['modified' => 2, 'message_ids' => ['a1', 'b2']])
         ->and(gmailExtraBody('POST', '/messages/batchModify'))->toBe(['ids' => ['a1', 'b2'], 'addLabelIds' => [], 'removeLabelIds' => ['UNREAD']])
-        ->and(fn () => $node->execute($run, [...GMAIL_EXTRA, 'message_ids' => [], 'remove_label_ids' => ['UNREAD']]))->toThrow(InvalidArgumentException::class, 'between 1 and 1000')
-        ->and(fn () => $node->execute($run, [...GMAIL_EXTRA, 'message_ids' => ['a1']]))->toThrow(InvalidArgumentException::class, 'Pick labels');
+        ->and(fn (): array => $node->execute($run, [...GMAIL_EXTRA, 'message_ids' => [], 'remove_label_ids' => ['UNREAD']]))->toThrow(InvalidArgumentException::class, 'between 1 and 1000')
+        ->and(fn (): array => $node->execute($run, [...GMAIL_EXTRA, 'message_ids' => ['a1']]))->toThrow(InvalidArgumentException::class, 'Pick labels');
 });
 
 it('forwards the text of a message with a note, as a new email', function (): void {
@@ -138,7 +138,7 @@ it('edits and deletes a label, and needs something to change', function (): void
 
     expect($updated)->toBe(['id' => 'Label_1', 'name' => 'Clients/Acme', 'type' => 'user'])
         ->and(gmailExtraBody('PATCH', '/labels/Label_1'))->toBe(['name' => 'Clients/Acme', 'labelListVisibility' => 'labelHide'])
-        ->and(fn () => (new GmailUpdateLabelNode)->execute($run, [...GMAIL_EXTRA, 'label_id' => 'Label_1']))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+        ->and(fn (): array => (new GmailUpdateLabelNode)->execute($run, [...GMAIL_EXTRA, 'label_id' => 'Label_1']))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
 
     gmailExtraFake(['gmail.googleapis.com/*' => Http::response(null, 204)]);
 
@@ -170,6 +170,6 @@ it('lists, reads, updates and deletes drafts', function (): void {
 it('asks for an id instead of calling Gmail with an empty path', function (): void {
     Http::fake();
 
-    expect(fn () => (new GmailTrashMessageNode)->execute(appContext('gmail', ['api_key' => 'test-token']), [...GMAIL_EXTRA, 'message_id' => ' ']))->toThrow(InvalidArgumentException::class, 'The message is required');
+    expect(fn (): array => (new GmailTrashMessageNode)->execute(appContext('gmail', ['api_key' => 'test-token']), [...GMAIL_EXTRA, 'message_id' => ' ']))->toThrow(InvalidArgumentException::class, 'The message is required');
     Http::assertNothingSent();
 });

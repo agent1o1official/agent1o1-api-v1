@@ -113,9 +113,9 @@ describe('activecampaign nodes', function (): void {
     it('only sends the key to ActiveCampaign\'s own domains', function (): void {
         expect(AbstractActiveCampaignNode::apiRoot('https://acme.api-us1.com/'))->toBe('https://acme.api-us1.com/api/3')
             ->and(AbstractActiveCampaignNode::apiRoot('https://acme.activehosted.com'))->toBe('https://acme.activehosted.com/api/3')
-            ->and(fn () => AbstractActiveCampaignNode::apiRoot('https://acme.api-us1.com.evil.test'))->toThrow(InvalidArgumentException::class, 'account URL looks like')
-            ->and(fn () => AbstractActiveCampaignNode::apiRoot('http://acme.api-us1.com'))->toThrow(InvalidArgumentException::class, 'account URL looks like')
-            ->and(fn () => AbstractActiveCampaignNode::apiRoot('https://evil.test'))->toThrow(InvalidArgumentException::class, 'account URL looks like');
+            ->and(fn (): string => AbstractActiveCampaignNode::apiRoot('https://acme.api-us1.com.evil.test'))->toThrow(InvalidArgumentException::class, 'account URL looks like')
+            ->and(fn (): string => AbstractActiveCampaignNode::apiRoot('http://acme.api-us1.com'))->toThrow(InvalidArgumentException::class, 'account URL looks like')
+            ->and(fn (): string => AbstractActiveCampaignNode::apiRoot('https://evil.test'))->toThrow(InvalidArgumentException::class, 'account URL looks like');
     });
 
     it('adds or updates a contact by email with custom fields, and reads its fields back by id', function (): void {
@@ -138,16 +138,16 @@ describe('activecampaign nodes', function (): void {
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'email=ada%40example.com'));
 
         fakeActiveCampaign(['GET /contacts' => ['contacts' => []]]);
-        expect(fn () => $node->execute(acRun(), ['contact' => 'ghost@example.com', 'first_name' => 'x']))->toThrow(InvalidArgumentException::class, 'no contact with the email')
-            ->and(fn () => $node->execute(acRun(), ['contact' => '9']))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+        expect(fn (): array => $node->execute(acRun(), ['contact' => 'ghost@example.com', 'first_name' => 'x']))->toThrow(InvalidArgumentException::class, 'no contact with the email')
+            ->and(fn (): array => $node->execute(acRun(), ['contact' => '9']))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
     });
 
     it('lists contacts by page with the filters ActiveCampaign understands', function (): void {
         $calls = 0;
-        fakeActiveCampaign(['GET /contacts' => function (Request $request) use (&$calls) {
+        fakeActiveCampaign(['GET /contacts' => function (Request $request) use (&$calls): array {
             $calls++;
 
-            return ['contacts' => str_contains($request->url(), 'offset=0') ? array_map('acContact', range(1, 100)) : [acContact(101)]];
+            return ['contacts' => str_contains($request->url(), 'offset=0') ? array_map(acContact(...), range(1, 100)) : [acContact(101)]];
         }]);
 
         $output = (new ActiveCampaignListContactsNode)->execute(acRun(), ['list_id' => 4, 'tag_id' => 7, 'created_after' => '2026-03-01 00:00:00', 'limit' => 150]);
@@ -206,7 +206,7 @@ describe('activecampaign nodes', function (): void {
             ->and(acSent('POST /deals'))->toBe(['deal' => ['contact' => 9, 'title' => 'Annual', 'value' => 490000, 'currency' => 'usd', 'group' => 1, 'stage' => 2, 'status' => 0]])
             ->and($updated['status'])->toBe('won')
             ->and(acSent('PUT /deals/5'))->toBe(['deal' => ['value' => 500000, 'status' => 1]])
-            ->and(fn () => (new ActiveCampaignCreateDealNode)->execute($run, ['contact' => '9', 'title' => 'x', 'value' => 'lots', 'pipeline_id' => 1, 'stage_id' => 2]))->toThrow(InvalidArgumentException::class, 'must be a number');
+            ->and(fn (): array => (new ActiveCampaignCreateDealNode)->execute($run, ['contact' => '9', 'title' => 'x', 'value' => 'lots', 'pipeline_id' => 1, 'stage_id' => 2]))->toThrow(InvalidArgumentException::class, 'must be a number');
     });
 
     it('lists pipelines with their stages grouped', function (): void {
@@ -235,7 +235,7 @@ describe('activecampaign nodes', function (): void {
     it('says what ActiveCampaign said when it refuses', function (): void {
         fakeActiveCampaign(['POST /contact/sync' => fn () => Http::response(['errors' => [['title' => 'Email address is invalid.']]], 422)]);
 
-        expect(fn () => (new ActiveCampaignSyncContactNode)->execute(acRun(), ['email' => 'a@b.co']))->toThrow(RuntimeException::class, 'ActiveCampaign error: Email address is invalid.');
+        expect(fn (): array => (new ActiveCampaignSyncContactNode)->execute(acRun(), ['email' => 'a@b.co']))->toThrow(RuntimeException::class, 'ActiveCampaign error: Email address is invalid.');
     });
 });
 
@@ -266,7 +266,6 @@ function acTrigger(string $nodeType = 'activecampaign_list_contacts', array $nod
     fakeActiveCampaign($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('activecampaign', ['api_url' => $apiUrl, 'api_key' => 'ac_key'], $workspace);
 
@@ -281,7 +280,7 @@ function acTrigger(string $nodeType = 'activecampaign_list_contacts', array $nod
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
@@ -290,7 +289,7 @@ function acTrigger(string $nodeType = 'activecampaign_list_contacts', array $nod
 describe('activecampaign triggers', function (): void {
     it('polls new contacts: a baseline first, then one run for each', function (): void {
         $trigger = acTrigger(sync: false);
-        $poll = fn (array $ids) => fakeActiveCampaign(['GET /contacts' => ['contacts' => array_map('acContact', $ids)]]);
+        $poll = fn (array $ids) => fakeActiveCampaign(['GET /contacts' => ['contacts' => array_map(acContact(...), $ids)]]);
 
         $poll([1]);
         pollNow(new PollTriggerJob($trigger));
@@ -325,7 +324,7 @@ describe('activecampaign triggers', function (): void {
         Queue::assertPushed(PollTriggerJob::class, 1);
     });
 
-    it('listens for the right events per trigger', function (string $type, string $key, array $events) {
+    it('listens for the right events per trigger', function (string $type, string $key, array $events): void {
         acTrigger($type, [], ['POST /webhooks' => ['webhook' => ['id' => '1']]]);
 
         expect(ProviderWatch::query()->sole()->resource_key)->toBe($key)

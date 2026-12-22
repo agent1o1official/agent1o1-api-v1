@@ -156,8 +156,8 @@ describe('zoho desk nodes', function (): void {
     it('refuses a connection without the organization id, and a bad ticket id', function (): void {
         fakeZohoDesk([]);
 
-        expect(fn () => (new ZohoDeskGetTicketNode)->execute(zdeskRun(['org_id' => '']), ['ticket_id' => ZDESK_TICKET]))->toThrow(InvalidArgumentException::class, 'organization id')
-            ->and(fn () => (new ZohoDeskGetTicketNode)->execute(zdeskRun(), ['ticket_id' => '../x']))->toThrow(InvalidArgumentException::class);
+        expect(fn (): array => (new ZohoDeskGetTicketNode)->execute(zdeskRun(['org_id' => '']), ['ticket_id' => ZDESK_TICKET]))->toThrow(InvalidArgumentException::class, 'organization id')
+            ->and(fn (): array => (new ZohoDeskGetTicketNode)->execute(zdeskRun(), ['ticket_id' => '../x']))->toThrow(InvalidArgumentException::class);
     });
 
     it('says a missing ticket is not found, and a found one is', function (): void {
@@ -172,7 +172,7 @@ describe('zoho desk nodes', function (): void {
 
     it('lists tickets across pages and treats an empty answer as none', function (): void {
         $page = 0;
-        fakeZohoDesk(['GET /tickets' => function () use (&$page) {
+        fakeZohoDesk(['GET /tickets' => function () use (&$page): array {
             $page++;
 
             return $page === 1 ? ['data' => array_map(fn (int $n): array => zdeskTicket((string) (4876876000000000000 + $n)), range(1, 100))] : ['data' => [zdeskTicket('4876876000000009999')]];
@@ -192,7 +192,7 @@ describe('zoho desk nodes', function (): void {
         (new ZohoDeskUpdateTicketNode)->execute(zdeskRun(), ['ticket_id' => ZDESK_TICKET, 'status' => 'On Hold']);
 
         expect(zdeskBody('PATCH /tickets/'.ZDESK_TICKET))->toBe(['status' => 'On Hold'])
-            ->and(fn () => (new ZohoDeskUpdateTicketNode)->execute(zdeskRun(), ['ticket_id' => ZDESK_TICKET]))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoDeskUpdateTicketNode)->execute(zdeskRun(), ['ticket_id' => ZDESK_TICKET]))->toThrow(InvalidArgumentException::class);
     });
 
     it('moves a ticket to the trash by id list', function (): void {
@@ -234,8 +234,8 @@ describe('zoho desk nodes', function (): void {
     it('explains a Desk error with a hint', function (): void {
         fakeZohoDesk(['GET /tickets/'.ZDESK_TICKET => fn () => Http::response(['errorCode' => 'OAUTH_SCOPE_MISMATCH', 'message' => 'The scope is not allowed'], 401), 'GET /tickets' => fn () => Http::response(['message' => 'Slow down'], 429)]);
 
-        expect(fn () => (new ZohoDeskGetTicketNode)->execute(zdeskRun(), ['ticket_id' => ZDESK_TICKET]))->toThrow(RuntimeException::class, 'Reconnect Zoho Desk')
-            ->and(fn () => (new ZohoDeskListTicketsNode)->execute(zdeskRun(), []))->toThrow(RuntimeException::class, 'rate limiting');
+        expect(fn (): array => (new ZohoDeskGetTicketNode)->execute(zdeskRun(), ['ticket_id' => ZDESK_TICKET]))->toThrow(RuntimeException::class, 'Reconnect Zoho Desk')
+            ->and(fn (): array => (new ZohoDeskListTicketsNode)->execute(zdeskRun(), []))->toThrow(RuntimeException::class, 'rate limiting');
     });
 });
 
@@ -263,7 +263,6 @@ function zdeskTrigger(string $nodeType = 'zoho_desk_list_new_tickets', array $ro
     fakeZohoDesk($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('zoho_desk', zdeskData(), $workspace);
 
@@ -278,7 +277,7 @@ function zdeskTrigger(string $nodeType = 'zoho_desk_list_new_tickets', array $ro
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

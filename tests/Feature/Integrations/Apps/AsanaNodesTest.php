@@ -151,10 +151,10 @@ describe('asana nodes', function (): void {
         $run = appContext('asana', ['api_key' => 'asana_pat']);
         fakeAsana([]);
 
-        expect(fn () => $node->execute($run, asanaConfig(['name' => 'x', 'project_id' => '../projects'])))->toThrow(InvalidArgumentException::class, 'must be an Asana id')
-            ->and(fn () => $node->execute($run, asanaConfig(['name' => 'x', 'project_id' => '55', 'assignee' => 'someone else'])))->toThrow(InvalidArgumentException::class, 'Assign to "me"')
-            ->and(fn () => $node->execute($run, asanaConfig(['project_id' => '55'])))->toThrow(InvalidArgumentException::class, 'The name is required')
-            ->and(fn () => (new AsanaUpdateTaskNode)->execute($run, asanaConfig(['task_id' => '1001'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+        expect(fn (): array => $node->execute($run, asanaConfig(['name' => 'x', 'project_id' => '../projects'])))->toThrow(InvalidArgumentException::class, 'must be an Asana id')
+            ->and(fn (): array => $node->execute($run, asanaConfig(['name' => 'x', 'project_id' => '55', 'assignee' => 'someone else'])))->toThrow(InvalidArgumentException::class, 'Assign to "me"')
+            ->and(fn (): array => $node->execute($run, asanaConfig(['project_id' => '55'])))->toThrow(InvalidArgumentException::class, 'The name is required')
+            ->and(fn (): array => (new AsanaUpdateTaskNode)->execute($run, asanaConfig(['task_id' => '1001'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
         Http::assertNothingSent();
     });
 
@@ -173,7 +173,7 @@ describe('asana nodes', function (): void {
     });
 
     it('pages through a project\'s tasks by offset, and keeps the completed ones when asked', function (): void {
-        fakeAsana(['GET /projects/55/tasks' => fn (Request $request) => str_contains($request->url(), 'offset=off1')
+        fakeAsana(['GET /projects/55/tasks' => fn (Request $request): array => str_contains($request->url(), 'offset=off1')
             ? ['data' => [asanaTask('1003', ['completed' => true])], 'next_page' => null]
             : ['data' => [asanaTask('1001'), asanaTask('1002', ['completed' => true])], 'next_page' => ['offset' => 'off1']]]);
 
@@ -182,7 +182,7 @@ describe('asana nodes', function (): void {
         expect(array_column($output['tasks'], 'id'))->toBe(['1002', '1003']);
         Http::assertSentCount(2);
         Http::assertSent(fn (Request $request): bool => str_contains(urldecode($request->url()), 'modified_since=2026-03-01T00:00:00+00:00') || str_contains($request->url(), 'modified_since='));
-        expect(fn () => (new AsanaListTasksNode)->execute(appContext('asana', ['api_key' => 'asana_pat']), asanaConfig()))->toThrow(InvalidArgumentException::class, 'Pick a project, a section or an assignee');
+        expect(fn (): array => (new AsanaListTasksNode)->execute(appContext('asana', ['api_key' => 'asana_pat']), asanaConfig()))->toThrow(InvalidArgumentException::class, 'Pick a project, a section or an assignee');
     });
 
     it('lists comments only, not the activity around them', function (): void {
@@ -219,7 +219,7 @@ describe('asana nodes', function (): void {
     it('says a search needs a paid plan, using what Asana said', function (): void {
         fakeAsana(['GET /workspaces/12/tasks/search' => fn () => Http::response(['errors' => [['message' => 'Search is available to premium users only']]], 402)]);
 
-        expect(fn () => (new AsanaSearchTasksNode)->execute(appContext('asana', ['api_key' => 'asana_pat']), asanaConfig(['workspace_id' => '12', 'text' => 'launch'])))
+        expect(fn (): array => (new AsanaSearchTasksNode)->execute(appContext('asana', ['api_key' => 'asana_pat']), asanaConfig(['workspace_id' => '12', 'text' => 'launch'])))
             ->toThrow(RuntimeException::class, 'Asana error: Search is available to premium users only. This needs a paid Asana plan.');
     });
 });
@@ -254,7 +254,6 @@ function asanaTrigger(string $nodeType = 'asana_list_new_tasks', array $nodeConf
     fakeAsana($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('asana', ['api_key' => 'asana_pat'], $workspace);
 
@@ -269,7 +268,7 @@ function asanaTrigger(string $nodeType = 'asana_list_new_tasks', array $nodeConf
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

@@ -142,8 +142,8 @@ describe('twilio nodes', function (): void {
         $node->execute(twilioRun(), ['messaging_service_sid' => 'MG44444444444444444444444444444444', 'to' => '+14155550199', 'body' => 'Hi']);
 
         expect(twilioSent('POST /Messages.json'))->toBe(['To' => '+14155550199', 'MessagingServiceSid' => 'MG44444444444444444444444444444444', 'Body' => 'Hi'])
-            ->and(fn () => $node->execute(twilioRun(), ['from' => '+14155550123', 'messaging_service_sid' => 'MG44444444444444444444444444444444', 'to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'not both')
-            ->and(fn () => $node->execute(twilioRun(), ['to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'Choose a From number');
+            ->and(fn (): array => $node->execute(twilioRun(), ['from' => '+14155550123', 'messaging_service_sid' => 'MG44444444444444444444444444444444', 'to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'not both')
+            ->and(fn (): array => $node->execute(twilioRun(), ['to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'Choose a From number');
     });
 
     it('checks numbers and text before a message is charged for', function (): void {
@@ -151,23 +151,23 @@ describe('twilio nodes', function (): void {
         $node = new TwilioSendSmsNode;
         $run = twilioRun();
 
-        expect(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '(415) 555-0199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'international format')
-            ->and(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199']))->toThrow(InvalidArgumentException::class, 'some text or media')
-            ->and(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => str_repeat('x', 1601)]))->toThrow(InvalidArgumentException::class, '1600 characters')
-            ->and(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x', 'media_urls' => ['ftp://x']]))->toThrow(InvalidArgumentException::class, 'must start with http');
+        expect(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '(415) 555-0199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'international format')
+            ->and(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199']))->toThrow(InvalidArgumentException::class, 'some text or media')
+            ->and(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => str_repeat('x', 1601)]))->toThrow(InvalidArgumentException::class, '1600 characters')
+            ->and(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x', 'media_urls' => ['ftp://x']]))->toThrow(InvalidArgumentException::class, 'must start with http');
         Http::assertNothingSent();
     });
 
     it('needs both halves of the connection', function (): void {
         $run = appContext('twilio', ['api_key' => 'token-only']);
 
-        expect(fn () => (new TwilioSendSmsNode)->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'Account SID');
+        expect(fn (): array => (new TwilioSendSmsNode)->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x']))->toThrow(InvalidArgumentException::class, 'Account SID');
     });
 
     it('says what Twilio said when it refuses', function (): void {
         fakeTwilio(['POST /Messages.json' => fn () => Http::response(['code' => 21211, 'message' => "The 'To' number +1415 is not a valid phone number.", 'status' => 400], 400)]);
 
-        expect(fn () => (new TwilioSendSmsNode)->execute(twilioRun(), ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x']))
+        expect(fn (): array => (new TwilioSendSmsNode)->execute(twilioRun(), ['from' => '+14155550123', 'to' => '+14155550199', 'body' => 'x']))
             ->toThrow(RuntimeException::class, "Twilio error 21211: The 'To' number +1415 is not a valid phone number.");
     });
 
@@ -187,12 +187,10 @@ describe('twilio nodes', function (): void {
     });
 
     it('lists messages page by page, and filters direction and status itself', function (): void {
-        $page = fn (array $messages, ?string $next) => ['messages' => $messages, 'next_page_uri' => $next];
-        fakeTwilio(['GET /Messages.json' => function (Request $request) use ($page) {
-            return str_contains($request->url(), 'PageToken=2')
-                ? $page([twilioMessage(['sid' => 'SM3333333333333333333333333333333c', 'direction' => 'inbound', 'status' => 'received'])], null)
-                : $page([twilioMessage(['sid' => 'SM3333333333333333333333333333333a', 'direction' => 'inbound', 'status' => 'received']), twilioMessage(['sid' => 'SM3333333333333333333333333333333b'])], '/2010-04-01/Accounts/'.TWILIO_SID.'/Messages.json?PageSize=5&PageToken=2');
-        }]);
+        $page = fn (array $messages, ?string $next): array => ['messages' => $messages, 'next_page_uri' => $next];
+        fakeTwilio(['GET /Messages.json' => fn (Request $request): array => str_contains($request->url(), 'PageToken=2')
+            ? $page([twilioMessage(['sid' => 'SM3333333333333333333333333333333c', 'direction' => 'inbound', 'status' => 'received'])], null)
+            : $page([twilioMessage(['sid' => 'SM3333333333333333333333333333333a', 'direction' => 'inbound', 'status' => 'received']), twilioMessage(['sid' => 'SM3333333333333333333333333333333b'])], '/2010-04-01/Accounts/'.TWILIO_SID.'/Messages.json?PageSize=5&PageToken=2')]);
 
         $output = (new TwilioListMessagesNode)->execute(twilioRun(), ['direction' => 'inbound', 'to' => '+14155550123', 'sent_after' => '2026-03-01 00:00:00', 'limit' => 5]);
 
@@ -211,8 +209,8 @@ describe('twilio nodes', function (): void {
         fakeTwilio(['POST /Calls.json' => ['sid' => 'CA66666666666666666666666666666666']]);
         $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'mode' => 'url', 'twiml_url' => 'https://x.test/voice.xml']);
         expect(twilioSent('POST /Calls.json')['Url'])->toBe('https://x.test/voice.xml')
-            ->and(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'mode' => 'twiml', 'twiml' => '<Say>no</Say>']))->toThrow(InvalidArgumentException::class, 'must start with <Response>')
-            ->and(fn () => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'mode' => 'url', 'twiml_url' => 'ftp://x']))->toThrow(InvalidArgumentException::class, 'must start with http');
+            ->and(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'mode' => 'twiml', 'twiml' => '<Say>no</Say>']))->toThrow(InvalidArgumentException::class, 'must start with <Response>')
+            ->and(fn (): array => $node->execute($run, ['from' => '+14155550123', 'to' => '+14155550199', 'mode' => 'url', 'twiml_url' => 'ftp://x']))->toThrow(InvalidArgumentException::class, 'must start with http');
     });
 
     it('hangs up, cancels or redirects a call', function (): void {
@@ -226,8 +224,8 @@ describe('twilio nodes', function (): void {
         fakeTwilio(["POST /Calls/{$sid}.json" => ['sid' => $sid]]);
         $node->execute(twilioRun(), ['call_sid' => $sid, 'action' => 'redirect', 'twiml_url' => 'https://x.test/next.xml']);
         expect(twilioSent("POST /Calls/{$sid}.json"))->toBe(['Url' => 'https://x.test/next.xml'])
-            ->and(fn () => $node->execute(twilioRun(), ['call_sid' => 'nope']))->toThrow(InvalidArgumentException::class, 'is not a Call SID')
-            ->and(fn () => $node->execute(twilioRun(), ['call_sid' => $sid, 'action' => 'redirect']))->toThrow(InvalidArgumentException::class, 'needs TwiML');
+            ->and(fn (): array => $node->execute(twilioRun(), ['call_sid' => 'nope']))->toThrow(InvalidArgumentException::class, 'is not a Call SID')
+            ->and(fn (): array => $node->execute(twilioRun(), ['call_sid' => $sid, 'action' => 'redirect']))->toThrow(InvalidArgumentException::class, 'needs TwiML');
     });
 
     it('lists calls and keeps only the direction asked for', function (): void {
@@ -253,7 +251,7 @@ describe('twilio nodes', function (): void {
 
         expect($plain)->toMatchArray(['valid' => true, 'national_format' => '(415) 555-0199', 'validation_errors' => []])
             ->and($rich)->toMatchArray(['line_type' => 'mobile', 'carrier' => 'Acme Wireless'])
-            ->and(fn () => $node->execute(twilioRun(), ['phone_number' => 'call me']))->toThrow(InvalidArgumentException::class, 'look like a phone number');
+            ->and(fn (): array => $node->execute(twilioRun(), ['phone_number' => 'call me']))->toThrow(InvalidArgumentException::class, 'look like a phone number');
         Http::assertSent(fn (Request $request): bool => str_contains(urldecode($request->url()), 'Fields=line_type_intelligence'));
     });
 
@@ -277,7 +275,7 @@ describe('twilio nodes', function (): void {
 
         fakeTwilio(["POST verify /v2/Services/{$service}/VerificationCheck" => fn () => Http::response(['code' => 20404, 'message' => 'The requested resource was not found', 'status' => 404], 404)]);
         expect($check->execute(twilioRun(), $config))->toMatchArray(['valid' => false, 'status' => 'not_found'])
-            ->and(fn () => $check->execute(twilioRun(), [...$config, 'code' => 'abcd']))->toThrow(InvalidArgumentException::class, '4 to 10 digits');
+            ->and(fn (): array => $check->execute(twilioRun(), [...$config, 'code' => 'abcd']))->toThrow(InvalidArgumentException::class, '4 to 10 digits');
     });
 });
 
@@ -315,7 +313,6 @@ function twilioTrigger(string $nodeType, array $nodeConfig = [], array $routes =
     fakeTwilio($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('twilio', ['account_sid' => TWILIO_SID, 'api_key' => TWILIO_TOKEN], $workspace);
 
@@ -330,7 +327,7 @@ function twilioTrigger(string $nodeType, array $nodeConfig = [], array $routes =
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
@@ -374,7 +371,7 @@ describe('twilio triggers', function (): void {
         Queue::fake([FireTriggerEventJob::class]);
         $trigger = twilioTrigger('twilio_list_new_incoming_messages', ['channel' => 'sms'], sync: false);
         $poll = fn (array $messages, array $more = []) => fakeTwilio(['GET /Messages.json' => ['messages' => $messages], ...$more]);
-        $received = fn (string $sid, array $extra = []) => twilioMessage(['sid' => $sid, 'direction' => 'inbound', 'status' => 'received', ...$extra]);
+        $received = fn (string $sid, array $extra = []): array => twilioMessage(['sid' => $sid, 'direction' => 'inbound', 'status' => 'received', ...$extra]);
 
         $poll([$received('SM3333333333333333333333333333333a')]);
         pollNow(new PollTriggerJob($trigger));

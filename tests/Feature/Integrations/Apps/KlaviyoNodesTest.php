@@ -115,8 +115,8 @@ describe('klaviyo nodes', function (): void {
                 'email' => 'ada@example.com', 'phone_number' => '+14155550123', 'first_name' => 'Ada', 'location' => ['city' => 'London'], 'properties' => ['plan' => 'pro'],
             ]]]);
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Klaviyo-API-Key pk_test') && $request->hasHeader('revision', '2024-10-15') && $request->hasHeader('Content-Type', 'application/vnd.api+json'));
-        expect(fn () => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => ''])))->toThrow(InvalidArgumentException::class, 'email address is required')
-            ->and(fn () => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => 'a@b.co', 'phone' => '555-0123'])))->toThrow(InvalidArgumentException::class, 'international format');
+        expect(fn (): array => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => ''])))->toThrow(InvalidArgumentException::class, 'email address is required')
+            ->and(fn (): array => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => 'a@b.co', 'phone' => '555-0123'])))->toThrow(InvalidArgumentException::class, 'international format');
     });
 
     it('finds a profile by email with a quoted filter, and takes an id as it is', function (): void {
@@ -128,8 +128,8 @@ describe('klaviyo nodes', function (): void {
         Http::assertSent(fn (Request $request): bool => str_contains(urldecode($request->url()), 'filter=equals(email,"ada@example.com")'));
 
         fakeKlaviyo(['GET /profiles' => ['data' => []]]);
-        expect(fn () => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['profile' => 'ghost@example.com', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'no profile with the email')
-            ->and(fn () => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['profile' => 'nope', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a Klaviyo profile id');
+        expect(fn (): array => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['profile' => 'ghost@example.com', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'no profile with the email')
+            ->and(fn (): array => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['profile' => 'nope', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a Klaviyo profile id');
     });
 
     it('lists profiles newest first with a date and your own filter combined', function (): void {
@@ -143,7 +143,7 @@ describe('klaviyo nodes', function (): void {
 
     it('follows the cursor Klaviyo hands out', function (): void {
         $calls = 0;
-        fakeKlaviyo(['GET /lists' => function (Request $request) use (&$calls) {
+        fakeKlaviyo(['GET /lists' => function (Request $request) use (&$calls): array {
             $calls++;
 
             return str_contains(urldecode($request->url()), 'page[cursor]=c2')
@@ -171,7 +171,7 @@ describe('klaviyo nodes', function (): void {
                 'relationships' => ['list' => ['data' => ['type' => 'list', 'id' => 'LIST1']]],
             ])
             ->and(klaviyoSent('POST /profile-subscription-bulk-delete-jobs/')['data']['relationships']['list']['data']['id'])->toBe('LIST1')
-            ->and(fn () => (new KlaviyoSubscribeProfileNode)->execute($run, klaviyoConfig(['list_id' => 'LIST1', 'email' => 'ada@example.com', 'sms' => true])))->toThrow(InvalidArgumentException::class, 'needs a phone number');
+            ->and(fn (): array => (new KlaviyoSubscribeProfileNode)->execute($run, klaviyoConfig(['list_id' => 'LIST1', 'email' => 'ada@example.com', 'sms' => true])))->toThrow(InvalidArgumentException::class, 'needs a phone number');
     });
 
     it('tracks an event with its metric, profile, value and unique id', function (): void {
@@ -184,7 +184,7 @@ describe('klaviyo nodes', function (): void {
             'metric' => ['data' => ['type' => 'metric', 'attributes' => ['name' => 'Placed Order']]],
             'profile' => ['data' => ['type' => 'profile', 'attributes' => ['email' => 'ada@example.com', 'first_name' => 'Ada']]],
         ])
-            ->and(fn () => (new KlaviyoTrackEventNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['metric_name' => 'X', 'email' => 'a@b.co', 'value' => 'lots'])))->toThrow(InvalidArgumentException::class, 'must be a number');
+            ->and(fn (): array => (new KlaviyoTrackEventNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['metric_name' => 'X', 'email' => 'a@b.co', 'value' => 'lots'])))->toThrow(InvalidArgumentException::class, 'must be a number');
     });
 
     it('lists the events of one metric since a time, with the metric\'s name', function (): void {
@@ -212,13 +212,13 @@ describe('klaviyo nodes', function (): void {
         $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['flow_id' => 'FLOW1', 'status' => 'draft']));
 
         expect(klaviyoSent('PATCH /flows/FLOW1/'))->toBe(['data' => ['type' => 'flow', 'id' => 'FLOW1', 'attributes' => ['status' => 'draft']]])
-            ->and(fn () => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['flow_id' => 'FLOW1', 'status' => 'paused'])))->toThrow(InvalidArgumentException::class, 'not a flow status');
+            ->and(fn (): array => $node->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['flow_id' => 'FLOW1', 'status' => 'paused'])))->toThrow(InvalidArgumentException::class, 'not a flow status');
     });
 
     it('says what Klaviyo said when it refuses', function (): void {
         fakeKlaviyo(['POST /profile-import/' => fn () => Http::response(['errors' => [['detail' => 'Invalid email address']]], 400)]);
 
-        expect(fn () => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Klaviyo error: Invalid email address.');
+        expect(fn (): array => (new KlaviyoUpsertProfileNode)->execute(appContext('klaviyo', ['api_key' => 'pk_test']), klaviyoConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Klaviyo error: Invalid email address.');
     });
 });
 

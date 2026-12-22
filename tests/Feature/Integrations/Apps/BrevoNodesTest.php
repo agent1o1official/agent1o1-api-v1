@@ -123,8 +123,8 @@ describe('brevo nodes', function (): void {
 
         $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['contact' => '7', 'email_blocked' => 'yes']));
         expect(brevoSent('PUT /contacts/7'))->toBe(['emailBlacklisted' => true])
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['contact' => '7'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['contact' => 'not-an-email', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['contact' => '7'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['contact' => 'not-an-email', 'last_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
     });
 
     it('lists contacts newest first across pages and cuts them at the creation time asked for', function (): void {
@@ -152,8 +152,8 @@ describe('brevo nodes', function (): void {
 
         expect($output)->toBe(['added' => 2, 'failed' => [], 'list_id' => 4])
             ->and(brevoSent('POST /contacts/lists/4/contacts/add'))->toBe(['emails' => ['a@x.co', 'b@x.co']])
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['list_id' => 4, 'emails' => 'a@x.co, nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['list_id' => 4, 'emails' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 150');
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['list_id' => 4, 'emails' => 'a@x.co, nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['list_id' => 4, 'emails' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 150');
     });
 
     it('sends a transactional email from a verified sender, a template or a written message', function (): void {
@@ -178,9 +178,9 @@ describe('brevo nodes', function (): void {
         fakeBrevo(['POST /smtp/email' => ['messageId' => 'm2']]);
         $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'template_id' => 12, 'params' => '{"name": "Ada"}', 'html' => 'ignored']));
         expect(brevoSent('POST /smtp/email'))->toBe(['sender' => ['email' => 'hello@acme.com'], 'to' => [['email' => 'ada@example.com']], 'templateId' => 12, 'params' => ['name' => 'Ada']])
-            ->and(fn () => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x'])))->toThrow(InvalidArgumentException::class, 'some content or a template')
-            ->and(fn () => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => '', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'At least one recipient')
-            ->and(fn () => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'html' => 'y', 'send_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
+            ->and(fn (): array => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x'])))->toThrow(InvalidArgumentException::class, 'some content or a template')
+            ->and(fn (): array => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => '', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'At least one recipient')
+            ->and(fn (): array => $node->execute($run, brevoConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'html' => 'y', 'send_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
     });
 
     it('sends a text with a checked sender and number', function (): void {
@@ -191,8 +191,8 @@ describe('brevo nodes', function (): void {
 
         expect($output)->toMatchArray(['sent' => true, 'message_id' => 55, 'credits_left' => 99, 'recipient' => '14155550199'])
             ->and(brevoSent('POST /transactionalSMS/sms'))->toBe(['sender' => 'Acme', 'recipient' => '14155550199', 'content' => 'Your code is 1234', 'type' => 'transactional'])
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['sender' => 'A very long sender', 'recipient' => '+14155550199', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'up to 11 letters')
-            ->and(fn () => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['sender' => 'Acme', 'recipient' => '555', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'international phone number');
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['sender' => 'A very long sender', 'recipient' => '+14155550199', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'up to 11 letters')
+            ->and(fn (): array => $node->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['sender' => 'Acme', 'recipient' => '555', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'international phone number');
     });
 
     it('tracks an event for a contact', function (): void {
@@ -217,7 +217,7 @@ describe('brevo nodes', function (): void {
     it('says what Brevo said when it refuses', function (): void {
         fakeBrevo(['POST /contacts' => fn () => Http::response(['code' => 'invalid_parameter', 'message' => 'Invalid email address'], 400)]);
 
-        expect(fn () => (new BrevoCreateOrUpdateContactNode)->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Brevo error: Invalid email address (invalid_parameter).');
+        expect(fn (): array => (new BrevoCreateOrUpdateContactNode)->execute(appContext('brevo', ['api_key' => 'brevo_key']), brevoConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Brevo error: Invalid email address (invalid_parameter).');
     });
 });
 

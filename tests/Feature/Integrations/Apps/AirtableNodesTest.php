@@ -101,7 +101,7 @@ function airtableBody(string $route): array
  */
 function airtableQuery(string $route): array
 {
-    return array_map('urldecode', array_values(array_filter(explode('&', (string) parse_url(airtableRequest($route)->url(), PHP_URL_QUERY)))));
+    return array_map(urldecode(...), array_values(array_filter(explode('&', (string) parse_url(airtableRequest($route)->url(), PHP_URL_QUERY)))));
 }
 
 /**
@@ -141,23 +141,23 @@ describe('airtable nodes', function (): void {
         $run = appContext('airtable', ['api_key' => 'pat_test']);
         $node = new AirtableCreateRecordNode;
 
-        expect(fn () => $node->execute($run, airtableConfig(['base_id' => '../meta', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'not an Airtable base id')
-            ->and(fn () => $node->execute($run, airtableConfig(['table' => '', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'The table is required')
-            ->and(fn () => $node->execute($run, airtableConfig(['fields' => '["a"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
-            ->and(fn () => $node->execute($run, airtableConfig(['fields' => '{}'])))->toThrow(InvalidArgumentException::class, 'JSON object')
-            ->and(fn () => (new AirtableUpdateRecordNode)->execute($run, airtableConfig(['record_id' => 'abc', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'not an Airtable record id');
+        expect(fn (): array => $node->execute($run, airtableConfig(['base_id' => '../meta', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'not an Airtable base id')
+            ->and(fn (): array => $node->execute($run, airtableConfig(['table' => '', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'The table is required')
+            ->and(fn (): array => $node->execute($run, airtableConfig(['fields' => '["a"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
+            ->and(fn (): array => $node->execute($run, airtableConfig(['fields' => '{}'])))->toThrow(InvalidArgumentException::class, 'JSON object')
+            ->and(fn (): array => (new AirtableUpdateRecordNode)->execute($run, airtableConfig(['record_id' => 'abc', 'fields' => '{"a": 1}'])))->toThrow(InvalidArgumentException::class, 'not an Airtable record id');
         Http::assertNothingSent();
     });
 
     it('creates many records ten at a time', function (): void {
-        fakeAirtable(['POST /'.AIRTABLE_BASE.'/Campaigns' => fn (Request $request) => ['records' => array_map(fn (array $row): array => airtableRecord('rec'.Str::random(8), $row['fields']), json_decode($request->body(), true)['records'])]]);
+        fakeAirtable(['POST /'.AIRTABLE_BASE.'/Campaigns' => fn (Request $request): array => ['records' => array_map(fn (array $row): array => airtableRecord('rec'.Str::random(8), $row['fields']), json_decode($request->body(), true)['records'])]]);
         $rows = array_map(fn (int $i): array => ['Name' => "Row {$i}"], range(1, 23));
 
         $output = (new AirtableCreateRecordsNode)->execute(appContext('airtable', ['api_key' => 'pat_test']), airtableConfig(['records' => json_encode($rows)]));
 
         expect($output['count'])->toBe(23);
         Http::assertSentCount(3);
-        expect(fn () => (new AirtableCreateRecordsNode)->execute(appContext('airtable', ['api_key' => 'pat_test']), airtableConfig(['records' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 500');
+        expect(fn (): array => (new AirtableCreateRecordsNode)->execute(appContext('airtable', ['api_key' => 'pat_test']), airtableConfig(['records' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 500');
     });
 
     it('updates only the fields given', function (): void {
@@ -177,12 +177,12 @@ describe('airtable nodes', function (): void {
 
         expect($output['created'])->toBeTrue()
             ->and(airtableBody('PATCH /'.AIRTABLE_BASE.'/Campaigns')['performUpsert'])->toBe(['fieldsToMergeOn' => ['Email']])
-            ->and(fn () => $node->execute($run, airtableConfig(['fields' => '{"Name": "Ada"}', 'match_fields' => ['Email']])))->toThrow(InvalidArgumentException::class, 'must also be in Fields')
-            ->and(fn () => $node->execute($run, airtableConfig(['fields' => '{"Name": "Ada"}', 'match_fields' => []])))->toThrow(InvalidArgumentException::class, 'one to three fields');
+            ->and(fn (): array => $node->execute($run, airtableConfig(['fields' => '{"Name": "Ada"}', 'match_fields' => ['Email']])))->toThrow(InvalidArgumentException::class, 'must also be in Fields')
+            ->and(fn (): array => $node->execute($run, airtableConfig(['fields' => '{"Name": "Ada"}', 'match_fields' => []])))->toThrow(InvalidArgumentException::class, 'one to three fields');
     });
 
     it('reads records page by page with the view, formula, sort and fields as Airtable spells them', function (): void {
-        fakeAirtable(['GET /'.AIRTABLE_BASE.'/Campaigns' => fn (Request $request) => str_contains($request->url(), 'offset=itr2')
+        fakeAirtable(['GET /'.AIRTABLE_BASE.'/Campaigns' => fn (Request $request): array => str_contains($request->url(), 'offset=itr2')
             ? ['records' => [airtableRecord('recC')]]
             : ['records' => [airtableRecord('recA'), airtableRecord('recB')], 'offset' => 'itr2']]);
 
@@ -190,7 +190,7 @@ describe('airtable nodes', function (): void {
 
         expect(array_column($output['records'], 'id'))->toBe(['recA', 'recB', 'recC']);
         Http::assertSentCount(2);
-        Http::assertSent(fn (Request $request): bool => ! str_contains($request->url(), 'offset=') && in_array("filterByFormula={Status} = 'Todo'", array_map('urldecode', explode('&', (string) parse_url($request->url(), PHP_URL_QUERY))), true) && str_contains(urldecode($request->url()), 'sort[0][field]=Name') && str_contains(urldecode($request->url()), 'sort[0][direction]=desc') && str_contains(urldecode($request->url()), 'fields[]=Name') && str_contains(urldecode($request->url()), 'fields[]=Status'));
+        Http::assertSent(fn (Request $request): bool => ! str_contains($request->url(), 'offset=') && in_array("filterByFormula={Status} = 'Todo'", array_map(urldecode(...), explode('&', (string) parse_url($request->url(), PHP_URL_QUERY))), true) && str_contains(urldecode($request->url()), 'sort[0][field]=Name') && str_contains(urldecode($request->url()), 'sort[0][direction]=desc') && str_contains(urldecode($request->url()), 'fields[]=Name') && str_contains(urldecode($request->url()), 'fields[]=Status'));
     });
 
     it('finds a record by a field\'s value, quoting the value so it can\'t change the formula', function (): void {
@@ -201,7 +201,7 @@ describe('airtable nodes', function (): void {
 
         expect($found['found'])->toBeTrue()->and($found['id'])->toBe(AIRTABLE_REC)
             ->and(airtableQuery('GET /'.AIRTABLE_BASE.'/Campaigns'))->toContain("filterByFormula={Email} = 'o\\'brien\\') OR (1=1'", 'maxRecords=1')
-            ->and(fn () => (new AirtableFindRecordNode)->execute($run, airtableConfig(['field' => 'Email} = 1 OR {x', 'value' => 'a'])))->toThrow(InvalidArgumentException::class, 'without braces');
+            ->and(fn (): array => (new AirtableFindRecordNode)->execute($run, airtableConfig(['field' => 'Email} = 1 OR {x', 'value' => 'a'])))->toThrow(InvalidArgumentException::class, 'without braces');
 
         fakeAirtable(['GET /'.AIRTABLE_BASE.'/Campaigns' => ['records' => []]]);
 
@@ -222,7 +222,7 @@ describe('airtable nodes', function (): void {
     it('says what Airtable said when it refuses', function (): void {
         fakeAirtable(['POST /'.AIRTABLE_BASE.'/Campaigns' => fn () => Http::response(['error' => ['type' => 'INVALID_VALUE_FOR_COLUMN', 'message' => 'Field "Budget" cannot accept the provided value']], 422)]);
 
-        expect(fn () => (new AirtableCreateRecordNode)->execute(appContext('airtable', ['api_key' => 'pat_test']), airtableConfig(['fields' => '{"Budget": "lots"}'])))->toThrow(RuntimeException::class, 'Airtable error: Field "Budget" cannot accept the provided value (INVALID_VALUE_FOR_COLUMN).');
+        expect(fn (): array => (new AirtableCreateRecordNode)->execute(appContext('airtable', ['api_key' => 'pat_test']), airtableConfig(['fields' => '{"Budget": "lots"}'])))->toThrow(RuntimeException::class, 'Airtable error: Field "Budget" cannot accept the provided value (INVALID_VALUE_FOR_COLUMN).');
     });
 });
 
@@ -255,7 +255,6 @@ function airtableTrigger(string $nodeType = 'airtable_list_new_records', array $
     fakeAirtable($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('airtable', ['api_key' => 'pat_test'], $workspace);
 
@@ -270,7 +269,7 @@ function airtableTrigger(string $nodeType = 'airtable_list_new_records', array $
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

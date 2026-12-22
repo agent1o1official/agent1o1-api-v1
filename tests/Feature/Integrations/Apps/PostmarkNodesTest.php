@@ -129,10 +129,10 @@ describe('postmark nodes', function (): void {
         $run = appContext('postmark', ['api_key' => 'pm_server']);
         $base = ['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x', 'text' => 'y'];
 
-        expect(fn () => $node->execute($run, postmarkConfig([...$base, 'text' => ''])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
-            ->and(fn () => $node->execute($run, postmarkConfig([...$base, 'to' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 50')
-            ->and(fn () => $node->execute($run, postmarkConfig([...$base, 'to' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, postmarkConfig([...$base, 'metadata' => '{bad'])))->toThrow(InvalidArgumentException::class, 'valid JSON');
+        expect(fn (): array => $node->execute($run, postmarkConfig([...$base, 'text' => ''])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
+            ->and(fn (): array => $node->execute($run, postmarkConfig([...$base, 'to' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 50')
+            ->and(fn (): array => $node->execute($run, postmarkConfig([...$base, 'to' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, postmarkConfig([...$base, 'metadata' => '{bad'])))->toThrow(InvalidArgumentException::class, 'valid JSON');
     });
 
     it('sends from a template by id or by alias', function (): void {
@@ -155,13 +155,13 @@ describe('postmark nodes', function (): void {
         $message = ['From' => 'hello@acme.com', 'To' => 'a@x.co', 'Subject' => 'Hi', 'TextBody' => 'x'];
 
         expect($node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['messages' => json_encode([$message, $message, $message])])))->toBe(['sent' => 2, 'message_ids' => ['a', 'c'], 'failed' => [['position' => 2, 'error' => 'Invalid email request']]])
-            ->and(fn () => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['messages' => json_encode([['From' => 'hello@acme.com']])])))->toThrow(InvalidArgumentException::class, 'Message 1 needs')
-            ->and(fn () => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['messages' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 500');
+            ->and(fn (): array => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['messages' => json_encode([['From' => 'hello@acme.com']])])))->toThrow(InvalidArgumentException::class, 'Message 1 needs')
+            ->and(fn (): array => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['messages' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 500');
     });
 
     it('searches sent messages page by page, with the filters Postmark takes', function (): void {
         $message = fn (int $i): array => ['MessageID' => "m{$i}", 'From' => 'hello@acme.com', 'To' => [['Email' => 'ada@example.com']], 'Subject' => 'Hi', 'Status' => 'Sent', 'ReceivedAt' => '2026-03-01T10:00:00Z', 'Tag' => 't'];
-        fakePostmark(['GET /messages/outbound' => fn (Request $request) => str_contains($request->url(), 'offset=500')
+        fakePostmark(['GET /messages/outbound' => fn (Request $request): array => str_contains($request->url(), 'offset=500')
             ? ['TotalCount' => 600, 'Messages' => array_map($message, range(501, 600))]
             : ['TotalCount' => 600, 'Messages' => array_map($message, range(1, 500))]]);
 
@@ -208,7 +208,7 @@ describe('postmark nodes', function (): void {
         $node = new PostmarkGetStatsNode;
 
         expect($node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['from_date' => '2026-03-01', 'to_date' => '2026-03-31', 'tag' => 'welcome'])))->toMatchArray(['sent' => 100, 'bounced' => 2, 'opens' => 50, 'clicks' => 10, 'from' => '2026-03-01', 'to' => '2026-03-31'])
-            ->and(fn () => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['from_date' => '2026-03-05', 'to_date' => '2026-03-01'])))->toThrow(InvalidArgumentException::class, 'before');
+            ->and(fn (): array => $node->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['from_date' => '2026-03-05', 'to_date' => '2026-03-01'])))->toThrow(InvalidArgumentException::class, 'before');
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fromdate=2026-03-01') && str_contains($request->url(), 'tag=welcome'));
     });
 
@@ -228,14 +228,14 @@ describe('postmark nodes', function (): void {
         $output = (new PostmarkListSendersNode)->execute($connect(['api_key' => 'pm_server', 'account_token' => 'pm_account']), []);
 
         expect($output['senders'][0])->toMatchArray(['email' => 'hello@acme.com', 'confirmed' => true])
-            ->and(fn () => (new PostmarkListSendersNode)->execute($connect(['api_key' => 'pm_server']), []))->toThrow(InvalidArgumentException::class, 'Account API token');
+            ->and(fn (): array => (new PostmarkListSendersNode)->execute($connect(['api_key' => 'pm_server']), []))->toThrow(InvalidArgumentException::class, 'Account API token');
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('X-Postmark-Account-Token', 'pm_account'));
     });
 
     it('says what Postmark said when it refuses', function (): void {
         fakePostmark(['POST /email' => fn () => Http::response(['ErrorCode' => 400, 'Message' => 'Sender signature not found'], 422)]);
 
-        expect(fn () => (new PostmarkSendEmailNode)->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
+        expect(fn (): array => (new PostmarkSendEmailNode)->execute(appContext('postmark', ['api_key' => 'pm_server']), postmarkConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
             ->toThrow(RuntimeException::class, 'Postmark error: Sender signature not found (code 400).');
     });
 });
@@ -267,7 +267,6 @@ function postmarkTrigger(string $nodeType = 'postmark_list_bounces', array $node
     fakePostmark($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('postmark', ['api_key' => 'pm_server'], $workspace);
 
@@ -282,7 +281,7 @@ function postmarkTrigger(string $nodeType = 'postmark_list_bounces', array $node
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

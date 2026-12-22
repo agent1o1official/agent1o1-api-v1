@@ -26,7 +26,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -132,10 +132,10 @@ describe('sendgrid nodes', function (): void {
                 'from' => ['email' => 'hello@acme.com'],
                 'template_id' => 'd-abc123',
             ])
-            ->and(fn () => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x'])))->toThrow(InvalidArgumentException::class, 'a subject and some content or a template')
-            ->and(fn () => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => '', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'At least one recipient')
-            ->and(fn () => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'nope', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'html' => 'y', 'send_at' => now()->addDays(5)->toIso8601String()])))->toThrow(InvalidArgumentException::class, 'within 72 hours');
+            ->and(fn (): array => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x'])))->toThrow(InvalidArgumentException::class, 'a subject and some content or a template')
+            ->and(fn (): array => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => '', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'At least one recipient')
+            ->and(fn (): array => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'nope', 'subject' => 'x', 'html' => 'y'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'html' => 'y', 'send_at' => now()->addDays(5)->toIso8601String()])))->toThrow(InvalidArgumentException::class, 'within 72 hours');
     });
 
     it('schedules an email as a unix time', function (): void {
@@ -150,7 +150,7 @@ describe('sendgrid nodes', function (): void {
     it('says what SendGrid said when it refuses', function (): void {
         fakeSendGrid(['POST /mail/send' => fn () => Http::response(['errors' => [['message' => 'The from address does not match a verified Sender Identity.', 'field' => 'from']]], 403)]);
 
-        expect(fn () => (new SendGridSendEmailNode)->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
+        expect(fn (): array => (new SendGridSendEmailNode)->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
             ->toThrow(RuntimeException::class, 'SendGrid error: The from address does not match a verified Sender Identity. (from)');
     });
 
@@ -196,8 +196,8 @@ describe('sendgrid nodes', function (): void {
         expect(array_column($output['contacts'], 'id'))->toBe(['c1', 'c2'])
             ->and($output['total'])->toBe(2)
             ->and(sendgridSent('POST /marketing/contacts/search')['query'])->toBe("(email LIKE 'ada%') AND CONTAINS(list_ids, 'abc-123') AND created_at > TIMESTAMP '2026-03-01T10:00:00Z'")
-            ->and(fn () => $node->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig()))->toThrow(InvalidArgumentException::class, 'Give a query')
-            ->and(fn () => $node->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['list_id' => "x') OR (1=1"])))->toThrow(InvalidArgumentException::class, 'not a valid id');
+            ->and(fn (): array => $node->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig()))->toThrow(InvalidArgumentException::class, 'Give a query')
+            ->and(fn (): array => $node->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['list_id' => "x') OR (1=1"])))->toThrow(InvalidArgumentException::class, 'not a valid id');
     });
 
     it('adds up the stats for the days asked for', function (): void {
@@ -210,7 +210,7 @@ describe('sendgrid nodes', function (): void {
 
         expect((array) $output['totals'])->toBe(['requests' => 30, 'delivered' => 27, 'opens' => 12])
             ->and($output['count'])->toBe(2)
-            ->and(fn () => (new SendGridGetStatsNode)->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['start_date' => '2026-03-05', 'end_date' => '2026-03-01'])))->toThrow(InvalidArgumentException::class, 'before');
+            ->and(fn (): array => (new SendGridGetStatsNode)->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['start_date' => '2026-03-05', 'end_date' => '2026-03-01'])))->toThrow(InvalidArgumentException::class, 'before');
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'start_date=2026-03-01') && str_contains($request->url(), 'aggregated_by=day'));
     });
 
@@ -220,7 +220,7 @@ describe('sendgrid nodes', function (): void {
 
         expect($remove->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['email' => 'Ada@Example.com', 'group' => 'bounces'])))->toBe(['removed' => true, 'email' => 'ada@example.com', 'group' => 'bounces'])
             ->and($remove->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['email' => 'ada@example.com', 'group' => 'unsubscribes']))['removed'])->toBeTrue()
-            ->and(fn () => $remove->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['email' => 'ada@example.com', 'group' => '../x'])))->toThrow(InvalidArgumentException::class, 'not a suppression list')
+            ->and(fn (): array => $remove->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['email' => 'ada@example.com', 'group' => '../x'])))->toThrow(InvalidArgumentException::class, 'not a suppression list')
             ->and((new SendGridAddGlobalUnsubscribeNode)->execute(appContext('sendgrid', ['api_key' => 'SG.key']), sendgridConfig(['emails' => 'a@x.co, A@x.co'])))->toBe(['unsubscribed' => 1, 'emails' => ['a@x.co']])
             ->and(sendgridSent('POST /asm/suppressions/global'))->toBe(['recipient_emails' => ['a@x.co']]);
     });
@@ -235,7 +235,7 @@ describe('sendgrid nodes', function (): void {
 
         expect(array_column($output['bounces'], 'email'))->toBe(['new@x.co', 'old@x.co'])
             ->and($output['bounces'][0]['created_at'])->toBe('2026-02-26T10:00:00+00:00');
-        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'start_time='.Carbon::parse('2026-02-01T00:00:00Z')->timestamp) && str_contains($request->url(), 'limit=50'));
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'start_time='.Date::parse('2026-02-01T00:00:00Z')->timestamp) && str_contains($request->url(), 'limit=50'));
     });
 });
 

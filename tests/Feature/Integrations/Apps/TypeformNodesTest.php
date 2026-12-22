@@ -139,7 +139,7 @@ describe('typeform nodes', function (): void {
 
     it('lists forms page by page', function (): void {
         $calls = 0;
-        fakeTypeform(['GET /forms' => function (Request $request) use (&$calls) {
+        fakeTypeform(['GET /forms' => function (Request $request) use (&$calls): array {
             $calls++;
 
             return str_contains($request->url(), 'page=2')
@@ -162,7 +162,7 @@ describe('typeform nodes', function (): void {
 
         expect($output)->toMatchArray(['id' => 'AbC123', 'title' => 'Customer survey', 'workspace_id' => 'ws1', 'url' => 'https://acme.typeform.com/to/AbC123', 'question_count' => 5])
             ->and(array_column($output['questions'], 'title'))->toBe(['Your name?', 'Email', 'Plan', 'More', 'Newsletter?'])
-            ->and(fn () => (new TypeformGetFormNode)->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'not a form!'])))->toThrow(InvalidArgumentException::class, 'not a Typeform form id');
+            ->and(fn (): array => (new TypeformGetFormNode)->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'not a form!'])))->toThrow(InvalidArgumentException::class, 'not a Typeform form id');
     });
 
     it('lists responses with each answer next to its question, by title and by ref', function (): void {
@@ -193,11 +193,11 @@ describe('typeform nodes', function (): void {
     });
 
     it('gets one response by its token, and says when there is none', function (): void {
-        fakeTypeform(['GET /forms/AbC123/responses' => fn (Request $request) => str_contains($request->url(), 'included_response_ids=resp1') ? ['items' => [typeformResponse('resp1')]] : ['items' => []], 'GET /forms/AbC123' => typeformForm()]);
+        fakeTypeform(['GET /forms/AbC123/responses' => fn (Request $request): array => str_contains($request->url(), 'included_response_ids=resp1') ? ['items' => [typeformResponse('resp1')]] : ['items' => []], 'GET /forms/AbC123' => typeformForm()]);
         $node = new TypeformGetResponseNode;
 
         expect($node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123', 'response_id' => 'resp1']))['email'])->toBe('ada@example.com')
-            ->and(fn () => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123', 'response_id' => 'nope'])))->toThrow(RuntimeException::class, 'no response "nope"');
+            ->and(fn (): array => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123', 'response_id' => 'nope'])))->toThrow(RuntimeException::class, 'no response "nope"');
     });
 
     it('creates a form with questions, hidden fields and a workspace link', function (): void {
@@ -213,7 +213,7 @@ describe('typeform nodes', function (): void {
                 'title' => 'Survey', 'fields' => [['type' => 'short_text', 'title' => 'Name?']], 'hidden' => ['utm_source', 'utm_medium'], 'settings' => ['is_public' => false],
                 'workspace' => ['href' => 'https://api.typeform.com/workspaces/ws1'],
             ])
-            ->and(fn () => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['title' => 'S', 'fields' => [['type' => 'short_text']]])))->toThrow(InvalidArgumentException::class, 'type and a title');
+            ->and(fn (): array => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['title' => 'S', 'fields' => [['type' => 'short_text']]])))->toThrow(InvalidArgumentException::class, 'type and a title');
     });
 
     it('updates only what is filled in, as JSON Patch', function (): void {
@@ -228,8 +228,8 @@ describe('typeform nodes', function (): void {
             ['op' => 'replace', 'path' => '/workspace', 'value' => ['href' => 'https://api.typeform.com/workspaces/ws2']],
             ['op' => 'replace', 'path' => '/settings/show_progress_bar', 'value' => true],
         ])
-            ->and(fn () => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
-            ->and(fn () => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123', 'patch' => [['op' => 'move', 'path' => '/x']]])))->toThrow(InvalidArgumentException::class, 'op (add, remove or replace)');
+            ->and(fn (): array => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
+            ->and(fn (): array => $node->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123', 'patch' => [['op' => 'move', 'path' => '/x']]])))->toThrow(InvalidArgumentException::class, 'op (add, remove or replace)');
     });
 
     it('deletes responses by token and checks webhook details', function (): void {
@@ -242,14 +242,14 @@ describe('typeform nodes', function (): void {
 
         (new TypeformCreateWebhookNode)->execute($run, typeformConfig(['form_id' => 'AbC123', 'tag' => 'crm-sync', 'url' => 'https://x.test/h', 'secret' => 's3']));
         expect(typeformSent('PUT /forms/AbC123/webhooks/crm-sync'))->toBe(['url' => 'https://x.test/h', 'enabled' => true, 'secret' => 's3', 'verify_ssl' => true, 'event_types' => ['form_response' => true]])
-            ->and(fn () => (new TypeformCreateWebhookNode)->execute($run, typeformConfig(['form_id' => 'AbC123', 'tag' => 'a b', 'url' => 'https://x.test'])))->toThrow(InvalidArgumentException::class, 'letters, digits')
-            ->and(fn () => (new TypeformCreateWebhookNode)->execute($run, typeformConfig(['form_id' => 'AbC123', 'tag' => 'ok', 'url' => 'http://x.test'])))->toThrow(InvalidArgumentException::class, 'https');
+            ->and(fn (): array => (new TypeformCreateWebhookNode)->execute($run, typeformConfig(['form_id' => 'AbC123', 'tag' => 'a b', 'url' => 'https://x.test'])))->toThrow(InvalidArgumentException::class, 'letters, digits')
+            ->and(fn (): array => (new TypeformCreateWebhookNode)->execute($run, typeformConfig(['form_id' => 'AbC123', 'tag' => 'ok', 'url' => 'http://x.test'])))->toThrow(InvalidArgumentException::class, 'https');
     });
 
     it('turns Typeform\'s refusal into an error that says what to do', function (): void {
         fakeTypeform(['GET /forms/AbC123' => fn () => Http::response(['code' => 'AUTHENTICATION_FAILED', 'description' => 'Authentication credentials not valid'], 401)]);
 
-        expect(fn () => (new TypeformGetFormNode)->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123'])))
+        expect(fn (): array => (new TypeformGetFormNode)->execute(appContext('typeform', ['api_key' => 'tf_test']), typeformConfig(['form_id' => 'AbC123'])))
             ->toThrow(RuntimeException::class, 'Authentication credentials not valid. Reconnect Typeform');
     });
 
@@ -293,7 +293,6 @@ function typeformTrigger(array $nodeConfig = ['form_id' => 'AbC123'], array $rou
     fakeTypeform($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('typeform', ['api_key' => 'tf_test'], $workspace);
 
@@ -308,7 +307,7 @@ function typeformTrigger(array $nodeConfig = ['form_id' => 'AbC123'], array $rou
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

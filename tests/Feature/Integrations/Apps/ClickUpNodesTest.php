@@ -99,7 +99,7 @@ function clickupBody(string $route): array
  */
 function clickupQuery(string $route): array
 {
-    return array_map('urldecode', array_values(array_filter(explode('&', (string) parse_url(clickupRequest($route)->url(), PHP_URL_QUERY)))));
+    return array_map(urldecode(...), array_values(array_filter(explode('&', (string) parse_url(clickupRequest($route)->url(), PHP_URL_QUERY)))));
 }
 
 /**
@@ -139,11 +139,11 @@ describe('clickup nodes', function (): void {
         $run = appContext('clickup', ['api_key' => 'pk_test']);
         $node = new ClickUpCreateTaskNode;
 
-        expect(fn () => $node->execute($run, clickupConfig(['list_id' => '9/../1', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'must be a ClickUp id')
-            ->and(fn () => $node->execute($run, clickupConfig(['name' => 'x'])))->toThrow(InvalidArgumentException::class, 'The list is required')
-            ->and(fn () => $node->execute($run, clickupConfig(['list_id' => '901', 'name' => 'x', 'assignee_ids' => ['7', 'me']])))->toThrow(InvalidArgumentException::class, 'must be a ClickUp id')
-            ->and(fn () => (new ClickUpUpdateTaskNode)->execute($run, clickupConfig(['task_id' => '86abc1'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
-            ->and(fn () => (new ClickUpUpdateTaskNode)->execute($run, clickupConfig(['task_id' => '../team', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a ClickUp task id');
+        expect(fn (): array => $node->execute($run, clickupConfig(['list_id' => '9/../1', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'must be a ClickUp id')
+            ->and(fn (): array => $node->execute($run, clickupConfig(['name' => 'x'])))->toThrow(InvalidArgumentException::class, 'The list is required')
+            ->and(fn (): array => $node->execute($run, clickupConfig(['list_id' => '901', 'name' => 'x', 'assignee_ids' => ['7', 'me']])))->toThrow(InvalidArgumentException::class, 'must be a ClickUp id')
+            ->and(fn (): array => (new ClickUpUpdateTaskNode)->execute($run, clickupConfig(['task_id' => '86abc1'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
+            ->and(fn (): array => (new ClickUpUpdateTaskNode)->execute($run, clickupConfig(['task_id' => '../team', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'not a ClickUp task id');
         Http::assertNothingSent();
     });
 
@@ -157,7 +157,7 @@ describe('clickup nodes', function (): void {
 
     it('lists a list\'s tasks page by page with the filters as ClickUp spells them', function (): void {
         $page = fn (int $from, int $count): array => ['tasks' => array_map(fn (int $i): array => clickupTask("t{$i}"), range($from, $from + $count - 1))];
-        fakeClickUp(['GET /list/901/task' => fn (Request $request) => str_contains($request->url(), 'page=1') ? $page(101, 20) : $page(1, 100)]);
+        fakeClickUp(['GET /list/901/task' => fn (Request $request): array => str_contains($request->url(), 'page=1') ? $page(101, 20) : $page(1, 100)]);
 
         $output = (new ClickUpListTasksNode)->execute(appContext('clickup', ['api_key' => 'pk_test']), clickupConfig(['list_id' => '901', 'limit' => 110, 'statuses' => ['in progress', 'to do'], 'updated_after' => '2026-03-01T00:00:00Z', 'include_closed' => true]));
 
@@ -187,7 +187,7 @@ describe('clickup nodes', function (): void {
             ->and(clickupBody('POST /task/86abc1/comment'))->toBe(['comment_text' => 'Looks good', 'assignee' => 7, 'notify_all' => false])
             ->and($tag['added'])->toBeTrue()
             ->and($field['set'])->toBeTrue()->and(clickupBody('POST /task/86abc1/field/ab12-cd'))->toBe(['value' => 42])
-            ->and(fn () => (new ClickUpSetCustomFieldNode)->execute($run, clickupConfig(['task_id' => '86abc1', 'field_id' => 'a/b', 'value' => '1'])))->toThrow(InvalidArgumentException::class, 'not a ClickUp field id');
+            ->and(fn (): array => (new ClickUpSetCustomFieldNode)->execute($run, clickupConfig(['task_id' => '86abc1', 'field_id' => 'a/b', 'value' => '1'])))->toThrow(InvalidArgumentException::class, 'not a ClickUp field id');
     });
 
     it('adds a checklist with items, and logs time in milliseconds', function (): void {
@@ -200,13 +200,13 @@ describe('clickup nodes', function (): void {
         expect($checklist)->toBe(['id' => 'chk-1', 'name' => 'Launch', 'task_id' => '86abc1', 'items_added' => 2])
             ->and($time)->toBe(['id' => '99', 'task_id' => '86abc1', 'minutes' => 30])
             ->and(clickupBody('POST /team/12/time_entries'))->toBe(['tid' => '86abc1', 'start' => 1772355600000, 'duration' => 1800000])
-            ->and(fn () => (new ClickUpCreateTimeEntryNode)->execute($run, clickupConfig(['workspace_id' => '12', 'task_id' => '86abc1', 'minutes' => 0])))->toThrow(InvalidArgumentException::class, 'between 1 and 1440');
+            ->and(fn (): array => (new ClickUpCreateTimeEntryNode)->execute($run, clickupConfig(['workspace_id' => '12', 'task_id' => '86abc1', 'minutes' => 0])))->toThrow(InvalidArgumentException::class, 'between 1 and 1440');
     });
 
     it('says what ClickUp said when it refuses', function (): void {
         fakeClickUp(['POST /list/901/task' => fn () => Http::response(['err' => 'Status not found', 'ECODE' => 'CRTSK_004'], 400)]);
 
-        expect(fn () => (new ClickUpCreateTaskNode)->execute(appContext('clickup', ['api_key' => 'pk_test']), clickupConfig(['list_id' => '901', 'name' => 'x', 'status' => 'nope'])))->toThrow(RuntimeException::class, 'ClickUp error: Status not found (CRTSK_004).');
+        expect(fn (): array => (new ClickUpCreateTaskNode)->execute(appContext('clickup', ['api_key' => 'pk_test']), clickupConfig(['list_id' => '901', 'name' => 'x', 'status' => 'nope'])))->toThrow(RuntimeException::class, 'ClickUp error: Status not found (CRTSK_004).');
     });
 });
 
@@ -245,7 +245,6 @@ function clickupTrigger(string $nodeType = 'clickup_list_new_tasks', array $node
     fakeClickUp($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('clickup', ['api_key' => 'pk_test'], $workspace);
 
@@ -260,7 +259,7 @@ function clickupTrigger(string $nodeType = 'clickup_list_new_tasks', array $node
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

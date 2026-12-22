@@ -173,13 +173,13 @@ describe('zoho nodes', function (): void {
     it('refuses an unknown data center, missing fields, and a login Zoho refuses', function (): void {
         fakeZoho([]);
 
-        expect(fn () => (new ZohoGetMeNode)->execute(zohoRun(['region' => 'mars']), []))->toThrow(InvalidArgumentException::class, 'region must be one of')
-            ->and(fn () => (new ZohoGetMeNode)->execute(zohoRun(['refresh_token' => '']), []))->toThrow(InvalidArgumentException::class, 'refresh token');
+        expect(fn (): array => (new ZohoGetMeNode)->execute(zohoRun(['region' => 'mars']), []))->toThrow(InvalidArgumentException::class, 'region must be one of')
+            ->and(fn (): array => (new ZohoGetMeNode)->execute(zohoRun(['refresh_token' => '']), []))->toThrow(InvalidArgumentException::class, 'refresh token');
 
         Http::swap(new Factory);
         Http::fake(['*' => Http::response(['error' => 'invalid_code'], 200)]);
 
-        expect(fn () => (new ZohoGetMeNode)->execute(zohoRun(['refresh_token' => 'bad']), []))->toThrow(RuntimeException::class, 'Zoho refused the login: invalid_code');
+        expect(fn (): array => (new ZohoGetMeNode)->execute(zohoRun(['refresh_token' => 'bad']), []))->toThrow(RuntimeException::class, 'Zoho refused the login: invalid_code');
     });
 
     it('creates a lead with lookups as ids, and reads the new id from the reply', function (): void {
@@ -206,18 +206,18 @@ describe('zoho nodes', function (): void {
         fakeZoho([]);
         $run = zohoRun();
 
-        expect(fn () => (new ZohoCreateLeadNode)->execute($run, ['last_name' => 'x', 'fields' => '{"A b": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
-            ->and(fn () => (new ZohoCreateLeadNode)->execute($run, ['last_name' => 'x', 'owner_id' => 'me']))->toThrow(InvalidArgumentException::class, 'must be a Zoho id')
-            ->and(fn () => (new ZohoUpdateLeadNode)->execute($run, ['record_id' => '12/../x', 'last_name' => 'x']))->toThrow(InvalidArgumentException::class, 'not a Zoho id')
-            ->and(fn () => (new ZohoUpdateLeadNode)->execute($run, ['record_id' => ZOHO_ID]))->toThrow(InvalidArgumentException::class, 'Change at least one field')
-            ->and(fn () => (new ZohoRunCoqlNode)->execute($run, ['query' => 'delete from Leads']))->toThrow(InvalidArgumentException::class, 'must start with select');
+        expect(fn (): array => (new ZohoCreateLeadNode)->execute($run, ['last_name' => 'x', 'fields' => '{"A b": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
+            ->and(fn (): array => (new ZohoCreateLeadNode)->execute($run, ['last_name' => 'x', 'owner_id' => 'me']))->toThrow(InvalidArgumentException::class, 'must be a Zoho id')
+            ->and(fn (): array => (new ZohoUpdateLeadNode)->execute($run, ['record_id' => '12/../x', 'last_name' => 'x']))->toThrow(InvalidArgumentException::class, 'not a Zoho id')
+            ->and(fn (): array => (new ZohoUpdateLeadNode)->execute($run, ['record_id' => ZOHO_ID]))->toThrow(InvalidArgumentException::class, 'Change at least one field')
+            ->and(fn (): array => (new ZohoRunCoqlNode)->execute($run, ['query' => 'delete from Leads']))->toThrow(InvalidArgumentException::class, 'must start with select');
         Http::assertNothingSent();
     });
 
     it('says what Zoho said about a record it refuses, even though it answers 200', function (): void {
         fakeZoho(['POST /Leads' => ['data' => [['code' => 'MANDATORY_NOT_FOUND', 'details' => ['api_name' => 'Last_Name'], 'message' => 'required field not found', 'status' => 'error']]]]);
 
-        expect(fn () => (new ZohoCreateLeadNode)->execute(zohoRun(), ['last_name' => 'x']))->toThrow(RuntimeException::class, 'Zoho error: required field not found [MANDATORY_NOT_FOUND]');
+        expect(fn (): array => (new ZohoCreateLeadNode)->execute(zohoRun(), ['last_name' => 'x']))->toThrow(RuntimeException::class, 'Zoho error: required field not found [MANDATORY_NOT_FOUND]');
     });
 
     it('updates a lead by PUT and deletes it by ids', function (): void {
@@ -256,8 +256,8 @@ describe('zoho nodes', function (): void {
         fakeZoho(['GET /Contacts/search' => null]);
 
         expect($node->execute($run, ['word' => 'nobody']))->toBe(['contacts' => [], 'count' => 0])
-            ->and(fn () => $node->execute($run, []))->toThrow(InvalidArgumentException::class, 'Give words to search for')
-            ->and(fn () => $node->execute($run, ['field' => 'Email) or (x', 'value' => 'a']))->toThrow(InvalidArgumentException::class, 'must be an API name');
+            ->and(fn (): array => $node->execute($run, []))->toThrow(InvalidArgumentException::class, 'Give words to search for')
+            ->and(fn (): array => $node->execute($run, ['field' => 'Email) or (x', 'value' => 'a']))->toThrow(InvalidArgumentException::class, 'must be an API name');
     });
 
     it('creates or updates by the fields it matches on, and says which', function (): void {
@@ -269,11 +269,11 @@ describe('zoho nodes', function (): void {
 
         expect($output)->toBe(['id' => ZOHO_ID, 'module' => 'Contacts', 'created' => false])
             ->and(zohoBody('POST /Contacts/upsert')['duplicate_check_fields'])->toBe(['Email'])
-            ->and(fn () => $node->execute($run, ['module' => 'Contacts', 'duplicate_fields' => ['Phone'], 'fields' => '{"Last_Name": "x"}']))->toThrow(InvalidArgumentException::class, 'must also be in Fields');
+            ->and(fn (): array => $node->execute($run, ['module' => 'Contacts', 'duplicate_fields' => ['Phone'], 'fields' => '{"Last_Name": "x"}']))->toThrow(InvalidArgumentException::class, 'must also be in Fields');
     });
 
     it('runs COQL in pages when it has no limit, and as written when it has one', function (): void {
-        fakeZoho(['POST /coql' => fn (Request $request) => str_ends_with($request['select_query'], 'limit 200, 100')
+        fakeZoho(['POST /coql' => fn (Request $request): array => str_ends_with($request['select_query'], 'limit 200, 100')
             ? ['data' => [zohoRecord('4876876000000000003')], 'info' => ['more_records' => false]]
             : ['data' => array_map(fn (int $i): array => zohoRecord('48768760000000000'.str_pad((string) $i, 2, '0', STR_PAD_LEFT)), range(1, 200)), 'info' => ['more_records' => true]]]);
         $node = new ZohoRunCoqlNode;
@@ -303,7 +303,7 @@ describe('zoho nodes', function (): void {
     it('says what Zoho said when it refuses the whole request', function (): void {
         fakeZoho(['GET /users' => fn () => Http::response(['code' => 'OAUTH_SCOPE_MISMATCH', 'message' => 'invalid oauth scope to access this API', 'status' => 'error'], 401)]);
 
-        expect(fn () => (new ZohoGetMeNode)->execute(zohoRun(), []))->toThrow(RuntimeException::class, 'Zoho error: invalid oauth scope to access this API (OAUTH_SCOPE_MISMATCH).');
+        expect(fn (): array => (new ZohoGetMeNode)->execute(zohoRun(), []))->toThrow(RuntimeException::class, 'Zoho error: invalid oauth scope to access this API (OAUTH_SCOPE_MISMATCH).');
     });
 });
 
@@ -334,7 +334,6 @@ function zohoTrigger(string $nodeType = 'zoho_list_new_leads', array $routes = [
     fakeZoho($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('zoho', zohoData(), $workspace);
 
@@ -349,7 +348,7 @@ function zohoTrigger(string $nodeType = 'zoho_list_new_leads', array $routes = [
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

@@ -125,10 +125,10 @@ describe('monday nodes', function (): void {
         fakeMonday([]);
         $run = appContext('monday', ['api_key' => 'mon_token']);
 
-        expect(fn () => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55) { id } mutation { x', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'must be a monday.com id')
-            ->and(fn () => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'name' => 'x', 'group_id' => 'a b'])))->toThrow(InvalidArgumentException::class, 'is not a monday.com id')
-            ->and(fn () => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'name' => 'x', 'column_values' => '["a"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
-            ->and(fn () => (new MondayUpdateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'item_id' => '1001'])))->toThrow(InvalidArgumentException::class, 'JSON object');
+        expect(fn (): array => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55) { id } mutation { x', 'name' => 'x'])))->toThrow(InvalidArgumentException::class, 'must be a monday.com id')
+            ->and(fn (): array => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'name' => 'x', 'group_id' => 'a b'])))->toThrow(InvalidArgumentException::class, 'is not a monday.com id')
+            ->and(fn (): array => (new MondayCreateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'name' => 'x', 'column_values' => '["a"]'])))->toThrow(InvalidArgumentException::class, 'JSON object')
+            ->and(fn (): array => (new MondayUpdateItemNode)->execute($run, mondayConfig(['board_id' => '55', 'item_id' => '1001'])))->toThrow(InvalidArgumentException::class, 'JSON object');
         Http::assertNothingSent();
     });
 
@@ -158,7 +158,7 @@ describe('monday nodes', function (): void {
 
         fakeMonday(['boards(ids: $ids) { id name description' => ['boards' => []]]);
 
-        expect(fn () => (new MondayGetBoardNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55'])))->toThrow(RuntimeException::class, 'that board was not found');
+        expect(fn (): array => (new MondayGetBoardNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55'])))->toThrow(RuntimeException::class, 'that board was not found');
     });
 
     it('lists a board\'s items newest first by creation, filtered to a group, following the cursor', function (): void {
@@ -187,17 +187,17 @@ describe('monday nodes', function (): void {
 
         fakeMonday(['items(ids: $ids) { id name state' => ['items' => []]]);
 
-        expect(fn () => (new MondayGetItemNode)->execute($run, mondayConfig(['item_id' => '1001'])))->toThrow(RuntimeException::class, 'that item was not found');
+        expect(fn (): array => (new MondayGetItemNode)->execute($run, mondayConfig(['item_id' => '1001'])))->toThrow(RuntimeException::class, 'that item was not found');
     });
 
     it('says what monday.com said when it refuses, even though it answers 200', function (): void {
         fakeMonday(['create_item' => fn () => Http::response(['errors' => [['message' => 'Column not found', 'extensions' => ['code' => 'ColumnValueException']]]])]);
 
-        expect(fn () => (new MondayCreateItemNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55', 'name' => 'x'])))->toThrow(RuntimeException::class, 'monday.com error: Column not found (ColumnValueException).');
+        expect(fn (): array => (new MondayCreateItemNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55', 'name' => 'x'])))->toThrow(RuntimeException::class, 'monday.com error: Column not found (ColumnValueException).');
 
         fakeMonday(['create_item' => fn () => Http::response(['error_message' => 'Not Authenticated', 'error_code' => 'UserUnauthorizedException'], 200)]);
 
-        expect(fn () => (new MondayCreateItemNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55', 'name' => 'x'])))->toThrow(RuntimeException::class, 'Reconnect monday.com');
+        expect(fn (): array => (new MondayCreateItemNode)->execute(appContext('monday', ['api_key' => 'mon_token']), mondayConfig(['board_id' => '55', 'name' => 'x'])))->toThrow(RuntimeException::class, 'Reconnect monday.com');
     });
 });
 
@@ -231,7 +231,6 @@ function mondayTrigger(string $nodeType = 'monday_list_new_items', array $nodeCo
     fakeMonday($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('monday', ['api_key' => 'mon_token'], $workspace);
 
@@ -246,7 +245,7 @@ function mondayTrigger(string $nodeType = 'monday_list_new_items', array $nodeCo
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

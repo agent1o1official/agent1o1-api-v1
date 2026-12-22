@@ -119,7 +119,7 @@ describe('zoho cliq nodes', function (): void {
         expect($output)->toBe(['sent' => true, 'channel' => 'general', 'id' => 'M1'])
             ->and(zcliqBody('POST /channelsbyname/general/message'))->toBe(['text' => 'Deploy done'])
             ->and(zcliqRequest('POST /channelsbyname/general/message')->url())->toContain('bot_unique_name=deploybot')
-            ->and(fn () => (new ZohoCliqSendChannelMessageNode)->execute(zcliqRun(), ['channel' => '../x', 'text' => 'y']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoCliqSendChannelMessageNode)->execute(zcliqRun(), ['channel' => '../x', 'text' => 'y']))->toThrow(InvalidArgumentException::class);
     });
 
     it('messages a person by email and a chat by id', function (): void {
@@ -129,7 +129,7 @@ describe('zoho cliq nodes', function (): void {
         $chat = (new ZohoCliqSendChatMessageNode)->execute(zcliqRun(), ['chat_id' => 'CT_9', 'text' => 'Hi all']);
 
         expect($dm['id'])->toBe('M2')->and($chat['id'])->toBe('M3')
-            ->and(fn () => (new ZohoCliqSendDirectMessageNode)->execute(zcliqRun(), ['email' => 'nope', 'text' => 'x']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoCliqSendDirectMessageNode)->execute(zcliqRun(), ['email' => 'nope', 'text' => 'x']))->toThrow(InvalidArgumentException::class);
     });
 
     it('reads a channel through its chat, newest first', function (): void {
@@ -143,7 +143,7 @@ describe('zoho cliq nodes', function (): void {
     it('explains an error with a hint', function (): void {
         fakeZohoCliq(['GET /channels' => fn () => Http::response(['message' => 'oauth_token_invalid'], 401)]);
 
-        expect(fn () => (new ZohoCliqListChannelsNode)->execute(zcliqRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Cliq');
+        expect(fn (): array => (new ZohoCliqListChannelsNode)->execute(zcliqRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Cliq');
     });
 });
 
@@ -174,7 +174,7 @@ describe('zoho cliq trigger', function (): void {
             'edges' => [['from' => 'start', 'to' => 'next']],
         ]);
         $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
         $poll = fn (array $ids) => fakeZohoCliq(['GET /chats/CT_1/messages' => ['data' => array_map(fn (string $id, int $n): array => ['id' => $id, 'time' => 1772000000000 + $n, 'text' => $id], $ids, array_keys($ids))]]);
 
         $poll(['m1']);

@@ -147,18 +147,18 @@ describe('salesforce nodes', function (): void {
     it('refuses a domain that is not Salesforce, an instance that is not Salesforce, and a login Salesforce refuses', function (): void {
         fakeSalesforce([]);
 
-        expect(fn () => (new SalesforceGetOrgNode)->execute(salesforceRun(['domain' => 'evil.example.com']), []))->toThrow(InvalidArgumentException::class, 'My Domain')
-            ->and(fn () => (new SalesforceGetOrgNode)->execute(salesforceRun(['domain' => 'acme.my.salesforce.com.evil.com']), []))->toThrow(InvalidArgumentException::class, 'My Domain')
-            ->and(fn () => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => '']), []))->toThrow(InvalidArgumentException::class, 'client id and client secret');
+        expect(fn (): array => (new SalesforceGetOrgNode)->execute(salesforceRun(['domain' => 'evil.example.com']), []))->toThrow(InvalidArgumentException::class, 'My Domain')
+            ->and(fn (): array => (new SalesforceGetOrgNode)->execute(salesforceRun(['domain' => 'acme.my.salesforce.com.evil.com']), []))->toThrow(InvalidArgumentException::class, 'My Domain')
+            ->and(fn (): array => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => '']), []))->toThrow(InvalidArgumentException::class, 'client id and client secret');
 
         fakeSalesforce([], 'https://evil.example.com');
 
-        expect(fn () => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => 'other']), []))->toThrow(RuntimeException::class, 'not Salesforce');
+        expect(fn (): array => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => 'other']), []))->toThrow(RuntimeException::class, 'not Salesforce');
 
         Http::swap(new Factory);
         Http::fake(['*' => Http::response(['error' => 'invalid_client', 'error_description' => 'invalid client credentials'], 400)]);
 
-        expect(fn () => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => 'bad']), []))->toThrow(RuntimeException::class, 'Salesforce refused the login: invalid client credentials');
+        expect(fn (): array => (new SalesforceGetOrgNode)->execute(salesforceRun(['client_id' => 'bad']), []))->toThrow(RuntimeException::class, 'Salesforce refused the login: invalid client credentials');
     });
 
     it('creates a lead from its fields and the JSON map', function (): void {
@@ -174,12 +174,12 @@ describe('salesforce nodes', function (): void {
         fakeSalesforce([]);
         $run = salesforceRun();
 
-        expect(fn () => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead/../User', 'fields' => '{"A": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
-            ->and(fn () => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead', 'fields' => '{"A b": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
-            ->and(fn () => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead', 'fields' => '{}']))->toThrow(InvalidArgumentException::class, 'at least one field')
-            ->and(fn () => (new SalesforceUpdateOpportunityNode)->execute($run, ['record_id' => '006/../x', 'stage' => 'Won']))->toThrow(InvalidArgumentException::class, 'not a Salesforce id')
-            ->and(fn () => (new SalesforceUpdateOpportunityNode)->execute($run, ['record_id' => SF_ID]))->toThrow(InvalidArgumentException::class, 'Change at least one field')
-            ->and(fn () => (new SalesforceDeleteRecordNode)->execute($run, ['object' => 'Lead', 'record_id' => '']))->toThrow(InvalidArgumentException::class, 'The record is required');
+        expect(fn (): array => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead/../User', 'fields' => '{"A": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
+            ->and(fn (): array => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead', 'fields' => '{"A b": 1}']))->toThrow(InvalidArgumentException::class, 'must be an API name')
+            ->and(fn (): array => (new SalesforceCreateRecordNode)->execute($run, ['object' => 'Lead', 'fields' => '{}']))->toThrow(InvalidArgumentException::class, 'at least one field')
+            ->and(fn (): array => (new SalesforceUpdateOpportunityNode)->execute($run, ['record_id' => '006/../x', 'stage' => 'Won']))->toThrow(InvalidArgumentException::class, 'not a Salesforce id')
+            ->and(fn (): array => (new SalesforceUpdateOpportunityNode)->execute($run, ['record_id' => SF_ID]))->toThrow(InvalidArgumentException::class, 'Change at least one field')
+            ->and(fn (): array => (new SalesforceDeleteRecordNode)->execute($run, ['object' => 'Lead', 'record_id' => '']))->toThrow(InvalidArgumentException::class, 'The record is required');
     });
 
     it('updates an opportunity by PATCH, with the amount as a number', function (): void {
@@ -203,7 +203,7 @@ describe('salesforce nodes', function (): void {
 
         expect($output['count'])->toBe(3)->and($output['records'][0])->toMatchArray(['id' => '001Hn00001AaAaAaAa', 'object' => 'Account'])
             ->and((array) $output['records'][0]['fields'])->toBe(['Id' => '001Hn00001AaAaAaAa', 'Name' => 'Acme annual plan', 'CreatedDate' => '2026-03-01T10:00:00.000+0000', 'SystemModstamp' => '2026-03-01T11:00:00.000+0000'])
-            ->and(fn () => $node->execute($run, ['query' => 'DELETE FROM Account']))->toThrow(InvalidArgumentException::class, 'must start with SELECT');
+            ->and(fn (): array => $node->execute($run, ['query' => 'DELETE FROM Account']))->toThrow(InvalidArgumentException::class, 'must start with SELECT');
     });
 
     it('follows a paging link only inside the data API', function (): void {
@@ -223,7 +223,7 @@ describe('salesforce nodes', function (): void {
 
         expect($found['found'])->toBeTrue()->and($found['id'])->toBe('003Hn00001AbCdEFGH')
             ->and(salesforceQuery('GET /query')['q'])->toBe("SELECT Id, FirstName, LastName, Email, Phone, Title, AccountId, OwnerId, CreatedDate, SystemModstamp, Department FROM Contact WHERE Email = 'o\\'brien\\' OR Name != \\'' ORDER BY CreatedDate DESC LIMIT 1")
-            ->and(fn () => (new SalesforceFindRecordNode)->execute($run, ['object' => 'Contact', 'field' => 'Email = 1 OR Name', 'value' => 'a']))->toThrow(InvalidArgumentException::class, 'The field must be an API name');
+            ->and(fn (): array => (new SalesforceFindRecordNode)->execute($run, ['object' => 'Contact', 'field' => 'Email = 1 OR Name', 'value' => 'a']))->toThrow(InvalidArgumentException::class, 'The field must be an API name');
 
         fakeSalesforce(['GET /query' => ['records' => []]]);
 
@@ -277,7 +277,7 @@ describe('salesforce nodes', function (): void {
     it('says what Salesforce said when it refuses', function (): void {
         fakeSalesforce(['POST /sobjects/Lead' => fn () => Http::response([['message' => 'Required fields are missing: [Company]', 'errorCode' => 'REQUIRED_FIELD_MISSING', 'fields' => ['Company']]], 400)]);
 
-        expect(fn () => (new SalesforceCreateLeadNode)->execute(salesforceRun(), ['last_name' => 'Lovelace']))->toThrow(RuntimeException::class, 'Salesforce error: Required fields are missing: [Company] (REQUIRED_FIELD_MISSING).');
+        expect(fn (): array => (new SalesforceCreateLeadNode)->execute(salesforceRun(), ['last_name' => 'Lovelace']))->toThrow(RuntimeException::class, 'Salesforce error: Required fields are missing: [Company] (REQUIRED_FIELD_MISSING).');
     });
 });
 

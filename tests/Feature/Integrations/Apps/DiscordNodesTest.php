@@ -156,18 +156,18 @@ describe('discord nodes', function (): void {
         $node = new DiscordSendMessageNode;
         $run = appContext('discord', ['api_key' => 'bot_test']);
 
-        expect(fn () => $node->execute($run, discordConfig(['channel_id' => 'general', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'is not a Discord id')
-            ->and(fn () => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL])))->toThrow(InvalidArgumentException::class, 'needs some text or an embed')
-            ->and(fn () => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => str_repeat('x', 2001)])))->toThrow(InvalidArgumentException::class, 'limit of 2000')
-            ->and(fn () => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'embed_title' => 'x', 'embed_color' => 'teal'])))->toThrow(InvalidArgumentException::class, 'not a colour')
-            ->and(fn () => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => 'x', 'buttons' => [['label' => 'Go', 'style' => 'huge']]])))->toThrow(InvalidArgumentException::class, 'not a button style');
+        expect(fn (): array => $node->execute($run, discordConfig(['channel_id' => 'general', 'content' => 'x'])))->toThrow(InvalidArgumentException::class, 'is not a Discord id')
+            ->and(fn (): array => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL])))->toThrow(InvalidArgumentException::class, 'needs some text or an embed')
+            ->and(fn (): array => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => str_repeat('x', 2001)])))->toThrow(InvalidArgumentException::class, 'limit of 2000')
+            ->and(fn (): array => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'embed_title' => 'x', 'embed_color' => 'teal'])))->toThrow(InvalidArgumentException::class, 'not a colour')
+            ->and(fn (): array => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => 'x', 'buttons' => [['label' => 'Go', 'style' => 'huge']]])))->toThrow(InvalidArgumentException::class, 'not a button style');
         Http::assertNothingSent();
     });
 
     it('turns a refusal into an error that says what Discord said and what to do', function (): void {
         fakeDiscord(['POST /channels/'.DISCORD_CHANNEL.'/messages' => fn () => Http::response(['message' => 'Missing Access', 'code' => 50001], 403)]);
 
-        expect(fn () => (new DiscordSendMessageNode)->execute(appContext('discord', ['api_key' => 'bot_test']), discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => 'x'])))
+        expect(fn (): array => (new DiscordSendMessageNode)->execute(appContext('discord', ['api_key' => 'bot_test']), discordConfig(['channel_id' => DISCORD_CHANNEL, 'content' => 'x'])))
             ->toThrow(RuntimeException::class, 'Discord error: Missing Access (code 50001). Give the bot that permission');
     });
 
@@ -211,7 +211,7 @@ describe('discord nodes', function (): void {
 
         expect($output['count'])->toBe(2)
             ->and(discordSent('POST /channels/'.DISCORD_CHANNEL.'/messages/bulk-delete'))->toBe(['messages' => ['555555555555555551', '555555555555555552']])
-            ->and(fn () => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'message_ids' => ['555555555555555551']])))->toThrow(InvalidArgumentException::class, 'between 2 and 100');
+            ->and(fn (): array => $node->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'message_ids' => ['555555555555555551']])))->toThrow(InvalidArgumentException::class, 'between 2 and 100');
     });
 
     it('lists messages newest first and can leave out bots', function (): void {
@@ -249,7 +249,7 @@ describe('discord nodes', function (): void {
         fakeDiscord(['PATCH /guilds/'.DISCORD_GUILD.'/members/'.DISCORD_USER => ['user' => ['id' => DISCORD_USER, 'username' => 'ada'], 'roles' => []]]);
         (new DiscordTimeoutMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'minutes' => 30]));
         expect(discordSent('PATCH /guilds/'.DISCORD_GUILD.'/members/'.DISCORD_USER)['communication_disabled_until'])->toBeString()
-            ->and(fn () => (new DiscordTimeoutMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'minutes' => 99999])))->toThrow(InvalidArgumentException::class, '28 days');
+            ->and(fn (): array => (new DiscordTimeoutMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'minutes' => 99999])))->toThrow(InvalidArgumentException::class, '28 days');
     });
 
     it('creates channels, threads, invites and bans with Discord\'s own numbers', function (): void {
@@ -267,7 +267,7 @@ describe('discord nodes', function (): void {
         fakeDiscord(['PUT /guilds/'.DISCORD_GUILD.'/bans/'.DISCORD_USER => null]);
         (new DiscordBanMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'delete_days' => 2]));
         expect(discordSent('PUT /guilds/'.DISCORD_GUILD.'/bans/'.DISCORD_USER))->toBe(['delete_message_seconds' => 172800])
-            ->and(fn () => (new DiscordBanMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'delete_days' => 9])))->toThrow(InvalidArgumentException::class, '0 to 7');
+            ->and(fn (): array => (new DiscordBanMemberNode)->execute($run, discordConfig(['guild' => DISCORD_GUILD, 'user_id' => DISCORD_USER, 'delete_days' => 9])))->toThrow(InvalidArgumentException::class, '0 to 7');
     });
 
     it('starts a thread from a message, on its own, and as a forum post', function (): void {
@@ -289,7 +289,7 @@ describe('discord nodes', function (): void {
         Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/888888888888888888/messages'));
 
         fakeDiscord(['GET /channels/'.DISCORD_CHANNEL => ['id' => DISCORD_CHANNEL, 'type' => 15]]);
-        expect(fn () => (new DiscordCreateThreadNode)->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'name' => 'Idea'])))->toThrow(InvalidArgumentException::class, 'forum post needs a first message');
+        expect(fn (): array => (new DiscordCreateThreadNode)->execute($run, discordConfig(['channel_id' => DISCORD_CHANNEL, 'name' => 'Idea'])))->toThrow(InvalidArgumentException::class, 'forum post needs a first message');
     });
 
     it('registers a slash command with typed options, required first, and finds one to delete by name', function (): void {
@@ -309,8 +309,8 @@ describe('discord nodes', function (): void {
                     ['name' => 'priority', 'description' => 'How urgent', 'type' => 3, 'choices' => [['name' => 'low', 'value' => 'low'], ['name' => 'high', 'value' => 'high']]],
                 ],
             ])
-            ->and(fn () => (new DiscordRegisterCommandNode)->execute($run, discordConfig(['application_id' => DISCORD_APP, 'name' => 'bad name', 'description' => 'x'])))->toThrow(InvalidArgumentException::class, '1 to 32')
-            ->and(fn () => (new DiscordRegisterCommandNode)->execute($run, discordConfig(['name' => 'ok', 'description' => 'x'])))->toThrow(InvalidArgumentException::class, 'Application ID');
+            ->and(fn (): array => (new DiscordRegisterCommandNode)->execute($run, discordConfig(['application_id' => DISCORD_APP, 'name' => 'bad name', 'description' => 'x'])))->toThrow(InvalidArgumentException::class, '1 to 32')
+            ->and(fn (): array => (new DiscordRegisterCommandNode)->execute($run, discordConfig(['name' => 'ok', 'description' => 'x'])))->toThrow(InvalidArgumentException::class, 'Application ID');
 
         fakeDiscord(['GET /applications/'.DISCORD_APP.'/commands' => [['id' => '999999999999999999', 'name' => 'ticket']], 'DELETE /applications/'.DISCORD_APP.'/commands/999999999999999999' => null]);
         $deleted = (new DiscordDeleteCommandNode)->execute($run, discordConfig(['application_id' => DISCORD_APP, 'command' => '/Ticket']));
@@ -339,7 +339,7 @@ describe('discord nodes', function (): void {
 
         expect($output['id'])->toBe('1');
         Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '?wait=true') && $request['username'] === 'Deploy bot' && ! isset($request['components']));
-        expect(fn () => $node->execute($run, ['webhook_url' => 'https://evil.test/api/webhooks/123456789012345678/abc', 'content' => 'x']))->toThrow(InvalidArgumentException::class, 'not a Discord webhook URL');
+        expect(fn (): array => $node->execute($run, ['webhook_url' => 'https://evil.test/api/webhooks/123456789012345678/abc', 'content' => 'x']))->toThrow(InvalidArgumentException::class, 'not a Discord webhook URL');
     });
 });
 
@@ -408,7 +408,6 @@ function discordTrigger(string $nodeType = 'discord_new_slash_command', array $n
     fakeDiscord(['GET /applications/@me' => $app, 'PATCH /applications/@me' => $app, ...$routes]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('discord', $credentialData ?? ['api_key' => 'bot_test', 'application_id' => DISCORD_APP, 'public_key' => $publicKey ?? str_repeat('ab', 32)], $workspace);
 
@@ -421,7 +420,7 @@ function discordTrigger(string $nodeType = 'discord_new_slash_command', array $n
     ]);
 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-    SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+    dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
 
     return $trigger->fresh();
 }

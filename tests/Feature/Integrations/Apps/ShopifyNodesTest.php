@@ -162,14 +162,14 @@ describe('shopify nodes', function (): void {
 
         (new ShopifyGetOrderNode)->execute($run, ['order_id' => 'gid://shopify/Order/1001']);
 
-        expect(fn () => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1001/../shop']))->toThrow(InvalidArgumentException::class, 'is not a Shopify order id')
-            ->and(fn () => (new ShopifyGetOrderNode)->execute($run, []))->toThrow(InvalidArgumentException::class, 'required');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1001/../shop']))->toThrow(InvalidArgumentException::class, 'is not a Shopify order id')
+            ->and(fn (): array => (new ShopifyGetOrderNode)->execute($run, []))->toThrow(InvalidArgumentException::class, 'required');
     });
 
     it('needs a store address on the connection', function (): void {
         fakeShopify([]);
 
-        expect(fn () => (new ShopifyGetOrderNode)->execute(shopifyRun(['shop' => 'evil.test']), ['order_id' => '1']))->toThrow(InvalidArgumentException::class, 'store address');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute(shopifyRun(['shop' => 'evil.test']), ['order_id' => '1']))->toThrow(InvalidArgumentException::class, 'store address');
         Http::assertNothingSent();
     });
 
@@ -229,11 +229,11 @@ describe('shopify nodes', function (): void {
         $run = shopifyRun();
         $node = new ShopifyCreateOrderNode;
 
-        expect(fn () => $node->execute($run, ['line_items' => '[]']))->toThrow(InvalidArgumentException::class, 'at least one')
-            ->and(fn () => $node->execute($run, ['line_items' => '[{"quantity": 1}]']))->toThrow(InvalidArgumentException::class, 'variant_id')
-            ->and(fn () => $node->execute($run, ['line_items' => '[{"title": "x", "price": "free"}]']))->toThrow(InvalidArgumentException::class, 'amount such as')
-            ->and(fn () => $node->execute($run, ['line_items' => '[{"variant_id": 1}]', 'financial_status' => 'refunded']))->toThrow(InvalidArgumentException::class, 'pending or paid')
-            ->and(fn () => $node->execute($run, ['line_items' => 'not json']))->toThrow(InvalidArgumentException::class, 'valid JSON');
+        expect(fn (): array => $node->execute($run, ['line_items' => '[]']))->toThrow(InvalidArgumentException::class, 'at least one')
+            ->and(fn (): array => $node->execute($run, ['line_items' => '[{"quantity": 1}]']))->toThrow(InvalidArgumentException::class, 'variant_id')
+            ->and(fn (): array => $node->execute($run, ['line_items' => '[{"title": "x", "price": "free"}]']))->toThrow(InvalidArgumentException::class, 'amount such as')
+            ->and(fn (): array => $node->execute($run, ['line_items' => '[{"variant_id": 1}]', 'financial_status' => 'refunded']))->toThrow(InvalidArgumentException::class, 'pending or paid')
+            ->and(fn (): array => $node->execute($run, ['line_items' => 'not json']))->toThrow(InvalidArgumentException::class, 'valid JSON');
         Http::assertNothingSent();
     });
 
@@ -244,7 +244,7 @@ describe('shopify nodes', function (): void {
         (new ShopifyUpdateOrderNode)->execute($run, ['order_id' => '1001', 'note' => 'Gift', 'tags' => 'a, b']);
 
         expect(shopifySent('PUT /orders/1001.json'))->toBe(['order' => ['id' => 1001, 'note' => 'Gift', 'tags' => 'a, b']])
-            ->and(fn () => (new ShopifyUpdateOrderNode)->execute($run, ['order_id' => '1001']))->toThrow(InvalidArgumentException::class, 'something to change');
+            ->and(fn (): array => (new ShopifyUpdateOrderNode)->execute($run, ['order_id' => '1001']))->toThrow(InvalidArgumentException::class, 'something to change');
     });
 
     it('cancels an order with the reason and real booleans', function (): void {
@@ -255,7 +255,7 @@ describe('shopify nodes', function (): void {
 
         expect(shopifySent('POST /orders/1001/cancel.json'))->toBe(['reason' => 'inventory', 'restock' => true, 'email' => false])
             ->and($node->effect([]))->toBe(ActionEffect::Destructive)
-            ->and(fn () => $node->execute(shopifyRun(), ['order_id' => '1', 'reason' => 'boredom']))->toThrow(InvalidArgumentException::class, 'reasons');
+            ->and(fn (): array => $node->execute(shopifyRun(), ['order_id' => '1', 'reason' => 'boredom']))->toThrow(InvalidArgumentException::class, 'reasons');
     });
 
     it('ships what is left to ship, with tracking, and tells the customer by default', function (): void {
@@ -278,7 +278,7 @@ describe('shopify nodes', function (): void {
     it('refuses to fulfil an order with nothing left to ship', function (): void {
         fakeShopify(['GET /orders/1001/fulfillment_orders.json' => ['fulfillment_orders' => [['id' => 52, 'status' => 'closed']]]]);
 
-        expect(fn () => (new ShopifyCreateFulfillmentNode)->execute(shopifyRun(), ['order_id' => '1001']))->toThrow(RuntimeException::class, 'nothing is left to ship');
+        expect(fn (): array => (new ShopifyCreateFulfillmentNode)->execute(shopifyRun(), ['order_id' => '1001']))->toThrow(RuntimeException::class, 'nothing is left to ship');
     });
 
     it('refunds the items and money named, and refuses an empty refund', function (): void {
@@ -298,8 +298,8 @@ describe('shopify nodes', function (): void {
             'shipping' => ['full_refund' => true],
             'note' => 'Damaged',
             'notify' => true,
-        ]])->and(fn () => $node->execute($run, ['order_id' => '1001']))->toThrow(InvalidArgumentException::class, 'Name the items')
-            ->and(fn () => $node->execute($run, ['order_id' => '1001', 'transactions' => '[{"amount": "lots"}]']))->toThrow(InvalidArgumentException::class, 'amount such as')
+        ]])->and(fn (): array => $node->execute($run, ['order_id' => '1001']))->toThrow(InvalidArgumentException::class, 'Name the items')
+            ->and(fn (): array => $node->execute($run, ['order_id' => '1001', 'transactions' => '[{"amount": "lots"}]']))->toThrow(InvalidArgumentException::class, 'amount such as')
             ->and($node->effect([]))->toBe(ActionEffect::External);
     });
 
@@ -312,7 +312,7 @@ describe('shopify nodes', function (): void {
 
         expect(shopifySent('POST /customers.json'))->toBe(['customer' => ['email' => 'ada@example.com', 'first_name' => 'Ada', 'tags' => 'vip', 'accepts_marketing' => true]])
             ->and(shopifySent('PUT /customers/207119551.json'))->toBe(['customer' => ['id' => 207119551, 'last_name' => 'Lovelace']])
-            ->and(fn () => (new ShopifyCreateCustomerNode)->execute($run, ['first_name' => 'Ada']))->toThrow(InvalidArgumentException::class, 'email address or a phone number');
+            ->and(fn (): array => (new ShopifyCreateCustomerNode)->execute($run, ['first_name' => 'Ada']))->toThrow(InvalidArgumentException::class, 'email address or a phone number');
     });
 
     it('creates a product with one variant from a price and SKU', function (): void {
@@ -323,8 +323,8 @@ describe('shopify nodes', function (): void {
 
         expect(shopifySent('POST /products.json'))->toBe(['product' => [
             'title' => 'Cotton t-shirt', 'vendor' => 'Acme', 'status' => 'draft', 'tags' => 'summer, cotton', 'variants' => [['price' => '19.99', 'sku' => 'TS-1']],
-        ]])->and(fn () => (new ShopifyCreateProductNode)->execute($run, ['price' => '1']))->toThrow(InvalidArgumentException::class, 'title')
-            ->and(fn () => (new ShopifyCreateProductNode)->execute($run, ['title' => 'x', 'price' => 'a lot']))->toThrow(InvalidArgumentException::class, 'amount such as');
+        ]])->and(fn (): array => (new ShopifyCreateProductNode)->execute($run, ['price' => '1']))->toThrow(InvalidArgumentException::class, 'title')
+            ->and(fn (): array => (new ShopifyCreateProductNode)->execute($run, ['title' => 'x', 'price' => 'a lot']))->toThrow(InvalidArgumentException::class, 'amount such as');
     });
 
     it('updates a variant\'s price, and wants something to change', function (): void {
@@ -334,7 +334,7 @@ describe('shopify nodes', function (): void {
         (new ShopifyUpdateVariantNode)->execute($run, ['variant_id' => '808950810', 'price' => '24.50', 'compare_at_price' => '30']);
 
         expect(shopifySent('PUT /variants/808950810.json'))->toBe(['variant' => ['id' => 808950810, 'price' => '24.50', 'compare_at_price' => '30']])
-            ->and(fn () => (new ShopifyUpdateVariantNode)->execute($run, ['variant_id' => '808950810']))->toThrow(InvalidArgumentException::class, 'something to change');
+            ->and(fn (): array => (new ShopifyUpdateVariantNode)->execute($run, ['variant_id' => '808950810']))->toThrow(InvalidArgumentException::class, 'something to change');
     });
 
     it('sets and adjusts stock with whole numbers', function (): void {
@@ -346,8 +346,8 @@ describe('shopify nodes', function (): void {
 
         expect(shopifySent('POST /inventory_levels/set.json'))->toBe(['location_id' => 905684977, 'inventory_item_id' => 808950810, 'available' => 5])
             ->and(shopifySent('POST /inventory_levels/adjust.json'))->toBe(['location_id' => 905684977, 'inventory_item_id' => 808950810, 'available_adjustment' => -2])
-            ->and(fn () => (new ShopifySetInventoryLevelNode)->execute($run, ['inventory_item_id' => '1', 'location_id' => '2', 'available' => -1]))->toThrow(InvalidArgumentException::class, 'zero or more')
-            ->and(fn () => (new ShopifyAdjustInventoryLevelNode)->execute($run, ['inventory_item_id' => '1', 'location_id' => '2', 'adjustment' => 0]))->toThrow(InvalidArgumentException::class, 'other than zero');
+            ->and(fn (): array => (new ShopifySetInventoryLevelNode)->execute($run, ['inventory_item_id' => '1', 'location_id' => '2', 'available' => -1]))->toThrow(InvalidArgumentException::class, 'zero or more')
+            ->and(fn (): array => (new ShopifyAdjustInventoryLevelNode)->execute($run, ['inventory_item_id' => '1', 'location_id' => '2', 'adjustment' => 0]))->toThrow(InvalidArgumentException::class, 'other than zero');
     });
 
     it('completes a draft order with the payment pending by default', function (): void {
@@ -366,27 +366,27 @@ describe('shopify nodes', function (): void {
         $node->execute($run, ['topic' => 'orders/create', 'address' => 'https://example.com/hook']);
 
         expect(shopifySent('POST /webhooks.json'))->toBe(['webhook' => ['topic' => 'orders/create', 'address' => 'https://example.com/hook', 'format' => 'json']])
-            ->and(fn () => $node->execute($run, ['topic' => 'orders create', 'address' => 'https://example.com']))->toThrow(InvalidArgumentException::class, 'orders/create')
-            ->and(fn () => $node->execute($run, ['topic' => 'orders/create', 'address' => 'http://example.com']))->toThrow(InvalidArgumentException::class, 'https');
+            ->and(fn (): array => $node->execute($run, ['topic' => 'orders create', 'address' => 'https://example.com']))->toThrow(InvalidArgumentException::class, 'orders/create')
+            ->and(fn (): array => $node->execute($run, ['topic' => 'orders/create', 'address' => 'http://example.com']))->toThrow(InvalidArgumentException::class, 'https');
     });
 
     it('turns a Shopify error into a sentence, with a hint for a refused token, a missing scope or a limit', function (): void {
         $run = shopifyRun();
 
         fakeShopify(['GET /orders/1.json' => fn () => Http::response(['errors' => 'Not Found'], 404)]);
-        expect(fn () => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'Shopify error: Not Found.');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'Shopify error: Not Found.');
 
         fakeShopify(['GET /orders/1.json' => fn () => Http::response(['errors' => '[API] Invalid API key or access token'], 401)]);
-        expect(fn () => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'Reconnect Shopify');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'Reconnect Shopify');
 
         fakeShopify(['GET /orders/1.json' => fn () => Http::response(['errors' => 'This action requires merchant approval for read_orders scope.'], 403)]);
-        expect(fn () => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'access scopes');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'access scopes');
 
         fakeShopify(['GET /orders/1.json' => fn () => Http::response(['errors' => 'Exceeded 2 calls per second'], 429)]);
-        expect(fn () => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'rate limiting');
+        expect(fn (): array => (new ShopifyGetOrderNode)->execute($run, ['order_id' => '1']))->toThrow(RuntimeException::class, 'rate limiting');
 
         fakeShopify(['POST /customers.json' => fn () => Http::response(['errors' => ['email' => ['has already been taken'], 'phone' => ['is invalid']]], 422)]);
-        expect(fn () => (new ShopifyCreateCustomerNode)->execute($run, ['email' => 'ada@example.com']))->toThrow(RuntimeException::class, 'email has already been taken; phone is invalid');
+        expect(fn (): array => (new ShopifyCreateCustomerNode)->execute($run, ['email' => 'ada@example.com']))->toThrow(RuntimeException::class, 'email has already been taken; phone is invalid');
     });
 });
 
@@ -454,7 +454,6 @@ function shopifyTrigger(string $nodeType = 'shopify_list_orders', array $nodeCon
     fakeShopify($routes + ['POST /webhooks.json' => ['webhook' => ['id' => 4759306]]]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('shopify', ['shop' => SHOPIFY_SHOP, 'api_key' => SHOPIFY_TOKEN, 'api_secret' => SHOPIFY_SECRET, ...$data], $workspace);
 
@@ -469,7 +468,7 @@ function shopifyTrigger(string $nodeType = 'shopify_list_orders', array $nodeCon
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

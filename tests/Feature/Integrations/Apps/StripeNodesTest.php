@@ -155,7 +155,7 @@ describe('stripe nodes', function (): void {
 
     it('lists customers page by page up to the limit', function (): void {
         $calls = [];
-        fakeStripe(['GET /v1/customers' => function (Request $request) use (&$calls) {
+        fakeStripe(['GET /v1/customers' => function (Request $request) use (&$calls): array {
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
             $calls[] = $query;
 
@@ -186,12 +186,12 @@ describe('stripe nodes', function (): void {
         fakeStripe([]);
         $run = appContext('stripe', ['api_key' => 'sk_test_123']);
 
-        expect(fn () => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'pi_123'])))->toThrow(InvalidArgumentException::class, 'not a Stripe customer id')
-            ->and(fn () => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'cus_1/../account'])))->toThrow(InvalidArgumentException::class)
-            ->and(fn () => (new StripeGetCustomerNode)->execute($run, stripeConfig([])))->toThrow(InvalidArgumentException::class, 'required')
-            ->and(fn () => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 19.99, 'currency' => 'usd'])))->toThrow(InvalidArgumentException::class, 'smallest unit')
-            ->and(fn () => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 1999, 'currency' => 'dollars'])))->toThrow(InvalidArgumentException::class, 'three-letter')
-            ->and(fn () => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 1999, 'currency' => 'usd', 'confirm' => true])))->toThrow(InvalidArgumentException::class, 'needs a payment method');
+        expect(fn (): array => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'pi_123'])))->toThrow(InvalidArgumentException::class, 'not a Stripe customer id')
+            ->and(fn (): array => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'cus_1/../account'])))->toThrow(InvalidArgumentException::class)
+            ->and(fn (): array => (new StripeGetCustomerNode)->execute($run, stripeConfig([])))->toThrow(InvalidArgumentException::class, 'required')
+            ->and(fn (): array => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 19.99, 'currency' => 'usd'])))->toThrow(InvalidArgumentException::class, 'smallest unit')
+            ->and(fn (): array => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 1999, 'currency' => 'dollars'])))->toThrow(InvalidArgumentException::class, 'three-letter')
+            ->and(fn (): array => (new StripeCreatePaymentIntentNode)->execute($run, stripeConfig(['amount' => 1999, 'currency' => 'usd', 'confirm' => true])))->toThrow(InvalidArgumentException::class, 'needs a payment method');
 
         Http::assertNothingSent();
     });
@@ -224,8 +224,8 @@ describe('stripe nodes', function (): void {
         $node->execute($run, stripeConfig(['payment_intent_id' => 'pi_1', 'amount' => 500, 'reason' => 'duplicate', 'idempotency_key' => 'refund-order-1']));
 
         expect(stripeSent('POST /v1/refunds'))->toBe(['payment_intent' => 'pi_1', 'amount' => '500', 'reason' => 'duplicate'])
-            ->and(fn () => $node->execute($run, stripeConfig([])))->toThrow(InvalidArgumentException::class, 'either')
-            ->and(fn () => $node->execute($run, stripeConfig(['payment_intent_id' => 'pi_1', 'charge_id' => 'ch_1'])))->toThrow(InvalidArgumentException::class, 'either')
+            ->and(fn (): array => $node->execute($run, stripeConfig([])))->toThrow(InvalidArgumentException::class, 'either')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['payment_intent_id' => 'pi_1', 'charge_id' => 'ch_1'])))->toThrow(InvalidArgumentException::class, 'either')
             ->and($node->effect([]))->toBe(ActionEffect::External);
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Idempotency-Key', 'refund-order-1'));
     });
@@ -273,19 +273,19 @@ describe('stripe nodes', function (): void {
 
         expect($output['url'])->toStartWith('https://checkout.stripe.com')
             ->and(stripeSent('POST /v1/checkout/sessions'))->toBe(['mode' => 'payment', 'line_items' => [['price' => 'price_1', 'quantity' => '2']], 'success_url' => 'https://example.com/thanks', 'customer' => 'cus_1'])
-            ->and(fn () => $node->execute($run, stripeConfig(['line_items' => '[]', 'success_url' => 'https://example.com'])))->toThrow(InvalidArgumentException::class, 'at least one line item')
-            ->and(fn () => $node->execute($run, stripeConfig(['line_items' => '[{"price":"prod_1"}]', 'success_url' => 'https://example.com'])))->toThrow(InvalidArgumentException::class, 'price id');
+            ->and(fn (): array => $node->execute($run, stripeConfig(['line_items' => '[]', 'success_url' => 'https://example.com'])))->toThrow(InvalidArgumentException::class, 'at least one line item')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['line_items' => '[{"price":"prod_1"}]', 'success_url' => 'https://example.com'])))->toThrow(InvalidArgumentException::class, 'price id');
     });
 
     it('turns a Stripe error into a sentence, with a hint for a refused or limited key', function (): void {
         fakeStripe(['GET /v1/customers/cus_1' => fn () => Http::response(['error' => ['type' => 'invalid_request_error', 'message' => 'No such customer: cus_1', 'param' => 'id']], 404)]);
-        expect(fn () => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'Stripe error: No such customer: cus_1 (field: id).');
+        expect(fn (): array => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'Stripe error: No such customer: cus_1 (field: id).');
 
         fakeStripe(['GET /v1/customers/cus_1' => fn () => Http::response(['error' => ['message' => 'Invalid API Key provided']], 401)]);
-        expect(fn () => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'Reconnect Stripe');
+        expect(fn (): array => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'Reconnect Stripe');
 
         fakeStripe(['GET /v1/customers/cus_1' => fn () => Http::response(['error' => ['message' => 'The provided key does not have the required permissions']], 403)]);
-        expect(fn () => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'restricted key');
+        expect(fn (): array => (new StripeGetCustomerNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['customer_id' => 'cus_1'])))->toThrow(RuntimeException::class, 'restricted key');
     });
 
     it('gets an event with the object it is about next to it', function (): void {
@@ -346,10 +346,9 @@ describe('stripe events', function (): void {
 function stripeTrigger(array $nodeConfig = ['types' => ['invoice.paid']], array $routes = [], bool $sync = true, ?ConnectorCredential $credential = null, string $nodeType = 'stripe_list_events'): Trigger
 {
     Queue::fake([FireTriggerEventJob::class, PollTriggerJob::class]);
-    fakeStripe($routes + ['POST /v1/webhook_endpoints' => fn () => stripeEndpoint()]);
+    fakeStripe($routes + ['POST /v1/webhook_endpoints' => fn (): array => stripeEndpoint()]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential ??= connectAccount('stripe', ['api_key' => 'sk_test_123'], $workspace);
 
@@ -364,7 +363,7 @@ function stripeTrigger(array $nodeConfig = ['types' => ['invoice.paid']], array 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
@@ -490,8 +489,8 @@ describe('stripe triggers', function (): void {
     });
 
     it('files an event under the endpoint whose secret signed it', function (): void {
-        stripeTrigger(['types' => ['invoice.paid']], ['POST /v1/webhook_endpoints' => fn () => stripeEndpoint('we_A', 'whsec_A')]);
-        stripeTrigger(['types' => ['customer.created']], ['POST /v1/webhook_endpoints' => fn () => stripeEndpoint('we_B', 'whsec_B')]);
+        stripeTrigger(['types' => ['invoice.paid']], ['POST /v1/webhook_endpoints' => fn (): array => stripeEndpoint('we_A', 'whsec_A')]);
+        stripeTrigger(['types' => ['customer.created']], ['POST /v1/webhook_endpoints' => fn (): array => stripeEndpoint('we_B', 'whsec_B')]);
 
         stripeDelivery('whsec_B', 'evt_5')->assertOk();
 
@@ -518,7 +517,7 @@ describe('stripe triggers', function (): void {
     });
 
     it('refuses an endpoint Stripe made without a secret rather than watching what it can\'t verify', function (): void {
-        $trigger = stripeTrigger(['types' => ['invoice.paid']], ['POST /v1/webhook_endpoints' => fn () => ['id' => 'we_1', 'status' => 'enabled']]);
+        $trigger = stripeTrigger(['types' => ['invoice.paid']], ['POST /v1/webhook_endpoints' => fn (): array => ['id' => 'we_1', 'status' => 'enabled']]);
 
         expect($trigger->subscription->status)->toBe(SubscriptionStatus::Failed);
     });
@@ -535,7 +534,7 @@ describe('stripe triggers', function (): void {
 
         fakeStripe([
             'GET /v1/webhook_endpoints/we_1' => fn () => Http::response(['error' => ['message' => 'No such webhook endpoint']], 404),
-            'POST /v1/webhook_endpoints' => fn () => stripeEndpoint('we_2', 'whsec_second'),
+            'POST /v1/webhook_endpoints' => fn (): array => stripeEndpoint('we_2', 'whsec_second'),
         ]);
         resolve(WatchManager::class)->renew($source, $watch->fresh());
         expect($watch->fresh())->status->toBe(SubscriptionStatus::Active)->external_id->toBe('we_2')->secret->toBe('whsec_second')
@@ -652,7 +651,7 @@ describe('stripe dropdowns', function (): void {
 describe('stripe more nodes', function (): void {
     it('searches customers page by page with Stripe\'s own query', function (): void {
         $calls = [];
-        fakeStripe(['GET /v1/customers/search' => function (Request $request) use (&$calls) {
+        fakeStripe(['GET /v1/customers/search' => function (Request $request) use (&$calls): array {
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
             $calls[] = $query;
 
@@ -666,7 +665,7 @@ describe('stripe more nodes', function (): void {
         expect(array_column($output['customers'], 'id'))->toBe(['cus_1', 'cus_2', 'cus_3'])
             ->and($calls[0]['query'])->toBe("email:'ada@example.com'")
             ->and($calls[1]['page'])->toBe('pg_2')
-            ->and(fn () => (new StripeSearchCustomersNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig([])))->toThrow(InvalidArgumentException::class, 'query');
+            ->and(fn (): array => (new StripeSearchCustomersNode)->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig([])))->toThrow(InvalidArgumentException::class, 'query');
     });
 
     it('creates a coupon for a percent or an amount, and refuses the muddled ones', function (): void {
@@ -681,11 +680,11 @@ describe('stripe more nodes', function (): void {
         $node->execute($run, stripeConfig(['amount_off' => 500, 'currency' => 'USD', 'duration' => 'forever']));
         expect(stripeSent('POST /v1/coupons'))->toBe(['amount_off' => '500', 'currency' => 'usd', 'duration' => 'forever']);
 
-        expect(fn () => $node->execute($run, stripeConfig(['duration' => 'once'])))->toThrow(InvalidArgumentException::class, 'either a percent off or an amount')
-            ->and(fn () => $node->execute($run, stripeConfig(['percent_off' => '20', 'amount_off' => 5, 'currency' => 'usd'])))->toThrow(InvalidArgumentException::class, 'either')
-            ->and(fn () => $node->execute($run, stripeConfig(['percent_off' => '150'])))->toThrow(InvalidArgumentException::class, 'up to 100')
-            ->and(fn () => $node->execute($run, stripeConfig(['percent_off' => '10', 'duration' => 'repeating'])))->toThrow(InvalidArgumentException::class, 'months')
-            ->and(fn () => $node->execute($run, stripeConfig(['amount_off' => 500, 'currency' => 'dollars'])))->toThrow(InvalidArgumentException::class, 'three-letter');
+        expect(fn (): array => $node->execute($run, stripeConfig(['duration' => 'once'])))->toThrow(InvalidArgumentException::class, 'either a percent off or an amount')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['percent_off' => '20', 'amount_off' => 5, 'currency' => 'usd'])))->toThrow(InvalidArgumentException::class, 'either')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['percent_off' => '150'])))->toThrow(InvalidArgumentException::class, 'up to 100')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['percent_off' => '10', 'duration' => 'repeating'])))->toThrow(InvalidArgumentException::class, 'months')
+            ->and(fn (): array => $node->execute($run, stripeConfig(['amount_off' => 500, 'currency' => 'dollars'])))->toThrow(InvalidArgumentException::class, 'three-letter');
     });
 
     it('deletes a coupon by its own id and keeps odd ids out of the path', function (): void {
@@ -693,7 +692,7 @@ describe('stripe more nodes', function (): void {
         $node = new StripeDeleteCouponNode;
 
         expect($node->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['coupon_id' => 'SUMMER20'])))->toBe(['deleted' => true, 'coupon_id' => 'SUMMER20'])
-            ->and(fn () => $node->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['coupon_id' => '../account'])))->toThrow(InvalidArgumentException::class, 'not a Stripe coupon id')
+            ->and(fn (): array => $node->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['coupon_id' => '../account'])))->toThrow(InvalidArgumentException::class, 'not a Stripe coupon id')
             ->and($node->effect([]))->toBe(ActionEffect::Destructive);
     });
 
@@ -708,7 +707,7 @@ describe('stripe more nodes', function (): void {
             ->and(stripeSent('GET /v1/promotion_codes'))->toMatchArray(['code' => 'SUMMER20', 'active' => 'true']);
         Http::assertSentCount(2);
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Stripe-Version', '2024-06-20'));
-        expect(fn () => (new StripeCreatePromotionCodeNode)->execute($run, stripeConfig(['coupon_id' => 'X', 'code' => 'no spaces!'])))->toThrow(InvalidArgumentException::class, 'letters and numbers');
+        expect(fn (): array => (new StripeCreatePromotionCodeNode)->execute($run, stripeConfig(['coupon_id' => 'X', 'code' => 'no spaces!'])))->toThrow(InvalidArgumentException::class, 'letters and numbers');
     });
 
     it('does not pin a version for the other nodes', function (): void {
@@ -727,7 +726,7 @@ describe('stripe more nodes', function (): void {
 
         expect(stripeSent('POST /v1/payouts'))->toBe(['amount' => '10000', 'currency' => 'usd', 'method' => 'standard'])
             ->and($node->effect([]))->toBe(ActionEffect::External)
-            ->and(fn () => $node->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['amount' => 100, 'currency' => 'usd', 'method' => 'fast'])))->toThrow(InvalidArgumentException::class, 'standard or instant');
+            ->and(fn (): array => $node->execute(appContext('stripe', ['api_key' => 'sk_test_123']), stripeConfig(['amount' => 100, 'currency' => 'usd', 'method' => 'fast'])))->toThrow(InvalidArgumentException::class, 'standard or instant');
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Idempotency-Key', 'payout-june'));
     });
 
@@ -748,7 +747,7 @@ describe('stripe more nodes', function (): void {
 
         expect((new StripeCloseDisputeNode)->effect([]))->toBe(ActionEffect::Destructive)
             ->and($node->effect([]))->toBe(ActionEffect::External)
-            ->and(fn () => $node->execute($run, stripeConfig(['dispute_id' => 'ch_1'])))->toThrow(InvalidArgumentException::class, 'not a Stripe dispute id');
+            ->and(fn (): array => $node->execute($run, stripeConfig(['dispute_id' => 'ch_1'])))->toThrow(InvalidArgumentException::class, 'not a Stripe dispute id');
     });
 });
 
@@ -768,7 +767,7 @@ describe('stripe connect', function (): void {
         (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'cus_1']));
         Http::assertSent(fn (Request $request): bool => ! $request->hasHeader('Stripe-Account'));
 
-        expect(fn () => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'cus_1', 'stripe_account' => 'cus_1'])))->toThrow(InvalidArgumentException::class, 'connected account id');
+        expect(fn (): array => (new StripeGetCustomerNode)->execute($run, stripeConfig(['customer_id' => 'cus_1', 'stripe_account' => 'cus_1'])))->toThrow(InvalidArgumentException::class, 'connected account id');
     });
 
     it('offers the account on every node', function (): void {
@@ -805,7 +804,7 @@ describe('stripe trigger presets', function (): void {
     });
 
     it('lists only paid checkout sessions, not the ones still waiting for a bank', function (): void {
-        $session = fn (string $status) => ['object' => ['id' => 'cs_test_1', 'object' => 'checkout.session', 'payment_status' => $status]];
+        $session = fn (string $status): array => ['object' => ['id' => 'cs_test_1', 'object' => 'checkout.session', 'payment_status' => $status]];
         fakeStripe(['GET /v1/events' => ['has_more' => false, 'data' => [
             stripeEvent('evt_1', 'checkout.session.completed', ['data' => $session('paid')]),
             stripeEvent('evt_2', 'checkout.session.completed', ['data' => $session('unpaid')]),
@@ -847,7 +846,7 @@ describe('stripe trigger presets', function (): void {
 
     it('starts one run for each new dispute, once', function (): void {
         $trigger = stripeTrigger([], sync: false, nodeType: 'stripe_dispute_opened');
-        $dispute = fn (string $id) => stripeEvent($id, 'charge.dispute.created', ['data' => ['object' => ['id' => 'dp_'.$id, 'object' => 'dispute', 'amount' => 500]]]);
+        $dispute = fn (string $id): array => stripeEvent($id, 'charge.dispute.created', ['data' => ['object' => ['id' => 'dp_'.$id, 'object' => 'dispute', 'amount' => 500]]]);
         $poll = fn (array $events) => fakeStripe(['GET /v1/events' => ['has_more' => false, 'data' => $events]]);
 
         $poll([$dispute('evt_1')]);

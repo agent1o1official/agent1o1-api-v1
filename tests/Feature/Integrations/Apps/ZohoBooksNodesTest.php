@@ -154,8 +154,8 @@ describe('zoho books nodes', function (): void {
     it('refuses a connection without the organization id, and a bad id', function (): void {
         fakeZohoBooks([]);
 
-        expect(fn () => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(['organization_id' => '']), ['invoice_id' => ZBOOKS_ID]))->toThrow(InvalidArgumentException::class, 'organization id')
-            ->and(fn () => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(), ['invoice_id' => '../x']))->toThrow(InvalidArgumentException::class);
+        expect(fn (): array => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(['organization_id' => '']), ['invoice_id' => ZBOOKS_ID]))->toThrow(InvalidArgumentException::class, 'organization id')
+            ->and(fn (): array => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(), ['invoice_id' => '../x']))->toThrow(InvalidArgumentException::class);
     });
 
     it('creates an invoice from lines, with the send option only when asked', function (): void {
@@ -171,8 +171,8 @@ describe('zoho books nodes', function (): void {
     it('needs lines that name an item, and says what a line looks like', function (): void {
         fakeZohoBooks([]);
 
-        expect(fn () => (new ZohoBooksCreateInvoiceNode)->execute(zbooksRun(), ['customer_id' => ZBOOKS_ID, 'line_items' => '[]']))->toThrow(InvalidArgumentException::class, 'JSON list')
-            ->and(fn () => (new ZohoBooksCreateInvoiceNode)->execute(zbooksRun(), ['customer_id' => ZBOOKS_ID, 'line_items' => [['rate' => 5]]]))->toThrow(InvalidArgumentException::class, 'item_id');
+        expect(fn (): array => (new ZohoBooksCreateInvoiceNode)->execute(zbooksRun(), ['customer_id' => ZBOOKS_ID, 'line_items' => '[]']))->toThrow(InvalidArgumentException::class, 'JSON list')
+            ->and(fn (): array => (new ZohoBooksCreateInvoiceNode)->execute(zbooksRun(), ['customer_id' => ZBOOKS_ID, 'line_items' => [['rate' => 5]]]))->toThrow(InvalidArgumentException::class, 'item_id');
     });
 
     it('says a missing invoice is not found, and shows the lines of one that is', function (): void {
@@ -187,7 +187,7 @@ describe('zoho books nodes', function (): void {
 
     it('lists invoices across pages, newest first, and stops when Books says there is no more', function (): void {
         $page = 0;
-        fakeZohoBooks(['GET /invoices' => function () use (&$page) {
+        fakeZohoBooks(['GET /invoices' => function () use (&$page): array {
             $page++;
 
             return $page === 1
@@ -218,7 +218,7 @@ describe('zoho books nodes', function (): void {
 
         expect($output['id'])->toBe('460000000077')
             ->and(zbooksBody('POST /customerpayments'))->toMatchArray(['customer_id' => '460000000000111', 'amount' => 240, 'payment_mode' => 'banktransfer', 'date' => '2026-03-02', 'invoices' => [['invoice_id' => ZBOOKS_ID, 'amount_applied' => 240]]])
-            ->and(fn () => (new ZohoBooksRecordPaymentNode)->execute(zbooksRun(), ['customer_id' => '460000000000111', 'amount' => '0']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoBooksRecordPaymentNode)->execute(zbooksRun(), ['customer_id' => '460000000000111', 'amount' => '0']))->toThrow(InvalidArgumentException::class);
     });
 
     it('creates a bill from account lines', function (): void {
@@ -241,13 +241,13 @@ describe('zoho books nodes', function (): void {
     it('explains a Books error with a hint', function (): void {
         fakeZohoBooks(['GET /invoices/'.ZBOOKS_ID => fn () => Http::response(['code' => 57, 'message' => 'You are not authorized to perform this operation'], 401)]);
 
-        expect(fn () => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(), ['invoice_id' => ZBOOKS_ID]))->toThrow(RuntimeException::class, 'Reconnect Zoho Books');
+        expect(fn (): array => (new ZohoBooksGetInvoiceNode)->execute(zbooksRun(), ['invoice_id' => ZBOOKS_ID]))->toThrow(RuntimeException::class, 'Reconnect Zoho Books');
     });
 
     it('treats a 200 answer with an error code as an error', function (): void {
         fakeZohoBooks(['POST /items' => fn () => Http::response(['code' => 1001, 'message' => 'Item name already exists.'])]);
 
-        expect(fn () => (new ZohoBooksCreateItemNode)->execute(zbooksRun(), ['name' => 'X', 'rate' => '5']))->toThrow(RuntimeException::class, 'already exists');
+        expect(fn (): array => (new ZohoBooksCreateItemNode)->execute(zbooksRun(), ['name' => 'X', 'rate' => '5']))->toThrow(RuntimeException::class, 'already exists');
     });
 });
 
@@ -274,7 +274,6 @@ function zbooksTrigger(string $nodeType = 'zoho_books_list_new_invoices'): Trigg
     fakeZohoBooks([]);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('zoho_books', zbooksData(), $workspace);
 
@@ -287,7 +286,7 @@ function zbooksTrigger(string $nodeType = 'zoho_books_list_new_invoices'): Trigg
     ]);
 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-    SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+    dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
 
     return $trigger->fresh();
 }

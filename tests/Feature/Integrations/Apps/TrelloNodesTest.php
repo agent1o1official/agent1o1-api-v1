@@ -144,11 +144,11 @@ describe('trello nodes', function (): void {
         $node = new TrelloCreateCardNode;
         $run = trelloRun();
 
-        expect(fn () => $node->execute($run, ['list_id' => '../boards', 'name' => 'x']))->toThrow(InvalidArgumentException::class, 'not a valid Trello id')
-            ->and(fn () => $node->execute($run, ['name' => 'x']))->toThrow(InvalidArgumentException::class, 'The list is required')
-            ->and(fn () => $node->execute($run, ['list_id' => TRELLO_LIST, 'name' => 'x', 'url_source' => 'javascript:alert(1)']))->toThrow(InvalidArgumentException::class, 'must start with http')
-            ->and(fn () => $node->execute($run, ['list_id' => TRELLO_LIST, 'name' => 'x', 'label_ids' => ['ok', 'bad/id']]))->toThrow(InvalidArgumentException::class, 'not a valid Trello id')
-            ->and(fn () => $node->execute(new NodeContext(Workspace::factory()->create()->id), ['list_id' => TRELLO_LIST, 'name' => 'x']))->toThrow(ConnectorFailed::class);
+        expect(fn (): array => $node->execute($run, ['list_id' => '../boards', 'name' => 'x']))->toThrow(InvalidArgumentException::class, 'not a valid Trello id')
+            ->and(fn (): array => $node->execute($run, ['name' => 'x']))->toThrow(InvalidArgumentException::class, 'The list is required')
+            ->and(fn (): array => $node->execute($run, ['list_id' => TRELLO_LIST, 'name' => 'x', 'url_source' => 'javascript:alert(1)']))->toThrow(InvalidArgumentException::class, 'must start with http')
+            ->and(fn (): array => $node->execute($run, ['list_id' => TRELLO_LIST, 'name' => 'x', 'label_ids' => ['ok', 'bad/id']]))->toThrow(InvalidArgumentException::class, 'not a valid Trello id')
+            ->and(fn (): array => $node->execute(new NodeContext(Workspace::factory()->create()->id), ['list_id' => TRELLO_LIST, 'name' => 'x']))->toThrow(ConnectorFailed::class);
         Http::assertNothingSent();
     });
 
@@ -158,7 +158,7 @@ describe('trello nodes', function (): void {
 
         $output = (new TrelloUpdateCardNode)->execute($run, ['card_id' => TRELLO_CARD, 'due_complete' => 'done', 'archived' => 'yes']);
         expect($output['archived'])->toBeTrue()->and(trelloBody('PUT /cards/'.TRELLO_CARD))->toBe(['dueComplete' => true, 'closed' => true])
-            ->and(fn () => (new TrelloUpdateCardNode)->execute($run, ['card_id' => TRELLO_CARD]))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+            ->and(fn (): array => (new TrelloUpdateCardNode)->execute($run, ['card_id' => TRELLO_CARD]))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
 
         fakeTrello(['PUT /cards/'.TRELLO_CARD => trelloCard()]);
         (new TrelloMoveCardNode)->execute($run, ['card_id' => TRELLO_CARD, 'list_id' => TRELLO_LIST, 'board_id' => TRELLO_BOARD, 'position' => 'bottom']);
@@ -176,7 +176,7 @@ describe('trello nodes', function (): void {
         expect($listed['count'])->toBe(1)
             ->and($found['cards'][0]['id'])->toBe(TRELLO_CARD)
             ->and(trelloQuery('GET /search'))->toMatchArray(['query' => 'launch', 'modelTypes' => 'cards', 'idBoards' => TRELLO_BOARD])
-            ->and(fn () => (new TrelloListCardsNode)->execute($run, []))->toThrow(InvalidArgumentException::class, 'The board or the list is required');
+            ->and(fn (): array => (new TrelloListCardsNode)->execute($run, []))->toThrow(InvalidArgumentException::class, 'The board or the list is required');
     });
 
     it('comments, adds and removes labels', function (): void {
@@ -209,7 +209,7 @@ describe('trello nodes', function (): void {
         $run = trelloRun();
 
         expect((new TrelloCreateLabelNode)->execute($run, ['board_id' => TRELLO_BOARD, 'name' => 'Urgent', 'color' => 'red']))->toBe(['id' => 'l9', 'name' => 'Urgent', 'color' => 'red'])
-            ->and(fn () => (new TrelloCreateLabelNode)->execute($run, ['board_id' => TRELLO_BOARD, 'name' => 'x', 'color' => 'teal']))->toThrow(InvalidArgumentException::class, 'not a Trello label colour')
+            ->and(fn (): array => (new TrelloCreateLabelNode)->execute($run, ['board_id' => TRELLO_BOARD, 'name' => 'x', 'color' => 'teal']))->toThrow(InvalidArgumentException::class, 'not a Trello label colour')
             ->and((new TrelloUpdateListNode)->execute($run, ['list_id' => TRELLO_LIST, 'name' => 'Done', 'archived' => 'yes']))->toBe(['id' => TRELLO_LIST, 'name' => 'Done', 'archived' => true])
             ->and(trelloBody('PUT /lists/'.TRELLO_LIST))->toBe(['name' => 'Done', 'closed' => true]);
     });
@@ -225,7 +225,7 @@ describe('trello nodes', function (): void {
 
         expect($output['activity'][0])->toBe(['id' => 'a2', 'type' => 'updateCard', 'date' => '2026-03-01T11:00:00.000Z', 'member' => 'Ada', 'username' => 'ada', 'card_id' => TRELLO_CARD, 'card_name' => 'Write the email', 'board_id' => TRELLO_BOARD, 'list' => 'Doing', 'list_before' => 'To do', 'text' => null])
             ->and(trelloQuery('GET /boards/'.TRELLO_BOARD.'/actions'))->toMatchArray(['filter' => 'updateCard:idList', 'since' => '2026-03-01T00:00:00.000Z'])
-            ->and(fn () => $node->execute(trelloRun(), ['board_id' => TRELLO_BOARD, 'event' => 'bogus']))->toThrow(InvalidArgumentException::class, 'not a kind of board activity');
+            ->and(fn (): array => $node->execute(trelloRun(), ['board_id' => TRELLO_BOARD, 'event' => 'bogus']))->toThrow(InvalidArgumentException::class, 'not a kind of board activity');
     });
 
     it('keeps only the archivings when asked for archived cards', function (): void {
@@ -242,7 +242,7 @@ describe('trello nodes', function (): void {
     it('says what Trello said when it refuses', function (): void {
         fakeTrello(['POST /cards' => fn () => Http::response('invalid token', 401)]);
 
-        expect(fn () => (new TrelloCreateCardNode)->execute(trelloRun(), ['list_id' => TRELLO_LIST, 'name' => 'x']))->toThrow(RuntimeException::class, 'Trello error: invalid token.');
+        expect(fn (): array => (new TrelloCreateCardNode)->execute(trelloRun(), ['list_id' => TRELLO_LIST, 'name' => 'x']))->toThrow(RuntimeException::class, 'Trello error: invalid token.');
     });
 });
 
@@ -278,7 +278,6 @@ function trelloTrigger(array $nodeConfig = [], array $routes = [], bool $sync = 
     fakeTrello($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('trello', ['app_key' => 'appkey1', 'api_key' => 'tok1'], $workspace);
 
@@ -293,7 +292,7 @@ function trelloTrigger(array $nodeConfig = [], array $routes = [], bool $sync = 
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

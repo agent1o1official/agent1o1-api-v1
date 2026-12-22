@@ -131,11 +131,11 @@ describe('resend nodes', function (): void {
         $run = appContext('resend', ['api_key' => 're_key']);
         $base = ['sender_email' => 'hello@acme.com', 'to' => 'ada@example.com', 'subject' => 'x', 'text' => 'y'];
 
-        expect(fn () => $node->execute($run, resendConfig([...$base, 'text' => ''])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
-            ->and(fn () => $node->execute($run, resendConfig([...$base, 'to' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 50')
-            ->and(fn () => $node->execute($run, resendConfig([...$base, 'to' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, resendConfig([...$base, 'scheduled_at' => now()->addDays(40)->toIso8601String()])))->toThrow(InvalidArgumentException::class, 'within 30 days')
-            ->and(fn () => $node->execute($run, resendConfig([...$base, 'tags' => '{bad'])))->toThrow(InvalidArgumentException::class, 'valid JSON');
+        expect(fn (): array => $node->execute($run, resendConfig([...$base, 'text' => ''])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
+            ->and(fn (): array => $node->execute($run, resendConfig([...$base, 'to' => ''])))->toThrow(InvalidArgumentException::class, 'between 1 and 50')
+            ->and(fn (): array => $node->execute($run, resendConfig([...$base, 'to' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, resendConfig([...$base, 'scheduled_at' => now()->addDays(40)->toIso8601String()])))->toThrow(InvalidArgumentException::class, 'within 30 days')
+            ->and(fn (): array => $node->execute($run, resendConfig([...$base, 'tags' => '{bad'])))->toThrow(InvalidArgumentException::class, 'valid JSON');
     });
 
     it('schedules an email, then reschedules and cancels it', function (): void {
@@ -150,7 +150,7 @@ describe('resend nodes', function (): void {
         expect($sent['scheduled'])->toBeTrue()
             ->and($moved['scheduled_at'])->toBe($at->copy()->addHour()->utc()->toIso8601String())
             ->and($canceled)->toBe(['canceled' => true, 'id' => 'em_2'])
-            ->and(fn () => (new ResendRescheduleEmailNode)->execute($run, resendConfig(['email_id' => 'em_2', 'scheduled_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
+            ->and(fn (): array => (new ResendRescheduleEmailNode)->execute($run, resendConfig(['email_id' => 'em_2', 'scheduled_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
     });
 
     it('sends a batch after checking each message', function (): void {
@@ -164,14 +164,14 @@ describe('resend nodes', function (): void {
 
         expect($node->execute($run, resendConfig(['messages' => json_encode($messages)])))->toBe(['sent' => 2, 'ids' => ['a', 'b']])
             ->and(resendSent('POST /emails/batch'))->toBe($messages)
-            ->and(fn () => $node->execute($run, resendConfig(['messages' => json_encode([['from' => 'hello@acme.com', 'to' => 'a@x.co']])])))->toThrow(InvalidArgumentException::class, 'Message 1 needs')
-            ->and(fn () => $node->execute($run, resendConfig(['messages' => json_encode([['from' => 'f@x.co', 'to' => ['nope'], 'subject' => 's', 'text' => 't']])])))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, resendConfig(['messages' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 100');
+            ->and(fn (): array => $node->execute($run, resendConfig(['messages' => json_encode([['from' => 'hello@acme.com', 'to' => 'a@x.co']])])))->toThrow(InvalidArgumentException::class, 'Message 1 needs')
+            ->and(fn (): array => $node->execute($run, resendConfig(['messages' => json_encode([['from' => 'f@x.co', 'to' => ['nope'], 'subject' => 's', 'text' => 't']])])))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, resendConfig(['messages' => '[]'])))->toThrow(InvalidArgumentException::class, 'between 1 and 100');
     });
 
     it('filters emails by their latest event and pages by the last id', function (): void {
         $pages = [
-            'GET /emails' => fn (Request $request) => str_contains($request->url(), 'after=e100')
+            'GET /emails' => fn (Request $request): array => str_contains($request->url(), 'after=e100')
                 ? ['data' => [resendEmail('e101', 'bounced')], 'has_more' => false]
                 : ['data' => array_map(fn (int $i): array => resendEmail("e{$i}", 'delivered'), range(1, 100)), 'has_more' => true],
         ];
@@ -215,14 +215,14 @@ describe('resend nodes', function (): void {
         $later = (new ResendSendBroadcastNode)->execute($run, resendConfig(['broadcast_id' => 'b1', 'scheduled_at' => now()->addDay()->toIso8601String()]));
 
         expect($created)->toBe(['id' => 'b1', 'sent' => true])->and($later['sent'])->toBeTrue()
-            ->and(fn () => (new ResendCreateBroadcastNode)->execute($run, resendConfig(['audience_id' => 'aud1', 'sender_email' => 'hello@acme.com', 'subject' => 'News'])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
-            ->and(fn () => (new ResendSendBroadcastNode)->execute($run, resendConfig(['broadcast_id' => 'b1', 'scheduled_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
+            ->and(fn (): array => (new ResendCreateBroadcastNode)->execute($run, resendConfig(['audience_id' => 'aud1', 'sender_email' => 'hello@acme.com', 'subject' => 'News'])))->toThrow(InvalidArgumentException::class, 'HTML or plain text')
+            ->and(fn (): array => (new ResendSendBroadcastNode)->execute($run, resendConfig(['broadcast_id' => 'b1', 'scheduled_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
     });
 
     it('says what Resend said when it refuses', function (): void {
         fakeResend(['POST /emails' => fn () => Http::response(['statusCode' => 403, 'name' => 'validation_error', 'message' => 'The acme.com domain is not verified.'], 403)]);
 
-        expect(fn () => (new ResendSendEmailNode)->execute(appContext('resend', ['api_key' => 're_key']), resendConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
+        expect(fn (): array => (new ResendSendEmailNode)->execute(appContext('resend', ['api_key' => 're_key']), resendConfig(['sender_email' => 'hello@acme.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y'])))
             ->toThrow(RuntimeException::class, 'Resend error: The acme.com domain is not verified. (validation_error)');
     });
 });
@@ -251,7 +251,6 @@ function resendTrigger(string $nodeType = 'resend_list_emails', array $nodeConfi
     fakeResend($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('resend', ['api_key' => 're_key'], $workspace);
 
@@ -266,7 +265,7 @@ function resendTrigger(string $nodeType = 'resend_list_emails', array $nodeConfi
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();

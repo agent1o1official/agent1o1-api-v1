@@ -84,7 +84,7 @@ it('adds, removes and replaces categories', function (): void {
 
     $stub();
     expect($node->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'categories' => ['Only one'], 'mode' => 'replace'])['categories'])->toBe(['Only one'])
-        ->and(fn () => $node->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'categories' => [], 'mode' => 'add']))->toThrow(InvalidArgumentException::class, 'at least one category');
+        ->and(fn (): array => $node->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'categories' => [], 'mode' => 'add']))->toThrow(InvalidArgumentException::class, 'at least one category');
 });
 
 it('forwards, replies to all, copies and sends a draft', function (): void {
@@ -94,11 +94,11 @@ it('forwards, replies to all, copies and sends a draft', function (): void {
     $forwarded = (new OutlookForwardMessageNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'to' => 'bob@example.com, Carol <carol@example.com>', 'comment' => 'FYI']);
     expect($forwarded)->toBe(['forwarded' => true, 'message_id' => 'AAMk1', 'to' => ['bob@example.com', 'carol@example.com']])
         ->and(outlookExtraBody('POST', '/me/messages/AAMk1/forward'))->toBe(['comment' => 'FYI', 'toRecipients' => [['emailAddress' => ['address' => 'bob@example.com']], ['emailAddress' => ['address' => 'carol@example.com']]]])
-        ->and(fn () => (new OutlookForwardMessageNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'to' => '']))->toThrow(InvalidArgumentException::class, 'At least one recipient');
+        ->and(fn (): array => (new OutlookForwardMessageNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'to' => '']))->toThrow(InvalidArgumentException::class, 'At least one recipient');
 
     expect((new OutlookReplyAllNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'comment' => 'Thanks all']))->toBe(['replied' => true, 'message_id' => 'AAMk1'])
         ->and((new OutlookSendDraftNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk9']))->toBe(['sent' => true, 'message_id' => 'AAMk9'])
-        ->and(fn () => (new OutlookReplyAllNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'comment' => ' ']))->toThrow(InvalidArgumentException::class, 'The reply is required');
+        ->and(fn (): array => (new OutlookReplyAllNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'comment' => ' ']))->toThrow(InvalidArgumentException::class, 'The reply is required');
 
     outlookExtraFake(['graph.microsoft.com/*' => Http::response(['id' => 'AAMk2', 'parentFolderId' => 'folder-archive'])]);
     $copied = (new OutlookCopyMessageNode)->execute($run, [...OUTLOOK_EXTRA, 'message_id' => 'AAMk1', 'folder' => 'archive']);
@@ -150,9 +150,9 @@ it('reads and sets the automatic replies, scheduled in UTC', function (): void {
         'status' => 'scheduled', 'externalAudience' => 'contactsOnly', 'internalReplyMessage' => 'Away until the 8th', 'externalReplyMessage' => 'Away until the 8th',
         'scheduledStartDateTime' => ['dateTime' => '2026-03-01T00:00:00', 'timeZone' => 'UTC'], 'scheduledEndDateTime' => ['dateTime' => '2026-03-08T00:00:00', 'timeZone' => 'UTC'],
     ]])
-        ->and(fn () => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'alwaysEnabled']))->toThrow(InvalidArgumentException::class, 'Write the reply')
-        ->and(fn () => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'scheduled', 'internal_message' => 'x']))->toThrow(InvalidArgumentException::class, 'needs a start and an end')
-        ->and(fn () => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'scheduled', 'internal_message' => 'x', 'starts_at' => '2026-03-08T00:00:00Z', 'ends_at' => '2026-03-01T00:00:00Z']))->toThrow(InvalidArgumentException::class, 'before the start');
+        ->and(fn (): array => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'alwaysEnabled']))->toThrow(InvalidArgumentException::class, 'Write the reply')
+        ->and(fn (): array => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'scheduled', 'internal_message' => 'x']))->toThrow(InvalidArgumentException::class, 'needs a start and an end')
+        ->and(fn (): array => $node->execute($run, [...OUTLOOK_EXTRA, 'status' => 'scheduled', 'internal_message' => 'x', 'starts_at' => '2026-03-08T00:00:00Z', 'ends_at' => '2026-03-01T00:00:00Z']))->toThrow(InvalidArgumentException::class, 'before the start');
 });
 
 it('turns the automatic reply off without asking for a message, and reads the profile', function (): void {

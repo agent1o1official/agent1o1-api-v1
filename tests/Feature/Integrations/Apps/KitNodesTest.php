@@ -121,7 +121,7 @@ describe('kit nodes', function (): void {
 
         expect($output)->toMatchArray(['id' => 7, 'email' => 's7@example.com', 'first_name' => 'Ada', 'state' => 'active'])
             ->and(kitSent('POST /subscribers'))->toBe(['email_address' => 'ada@example.com', 'first_name' => 'Ada', 'state' => 'active', 'fields' => ['company' => 'Acme']])
-            ->and(fn () => (new KitCreateOrUpdateSubscriberNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
+            ->and(fn (): array => (new KitCreateOrUpdateSubscriberNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'nope'])))->toThrow(InvalidArgumentException::class, 'is not an email address');
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('X-Kit-Api-Key', 'kit_key'));
     });
 
@@ -138,8 +138,8 @@ describe('kit nodes', function (): void {
         Http::assertSentCount(1);
 
         fakeKit(['GET /subscribers' => kitPage('subscribers', [])]);
-        expect(fn () => $node->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['subscriber' => 'ghost@example.com', 'first_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'no subscriber with the email')
-            ->and(fn () => $node->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['subscriber' => '9'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
+        expect(fn (): array => $node->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['subscriber' => 'ghost@example.com', 'first_name' => 'x'])))->toThrow(InvalidArgumentException::class, 'no subscriber with the email')
+            ->and(fn (): array => $node->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['subscriber' => '9'])))->toThrow(InvalidArgumentException::class, 'Change at least one thing');
     });
 
     it('tags by email in one call, by id on a known subscriber, and untags by id', function (): void {
@@ -153,7 +153,7 @@ describe('kit nodes', function (): void {
         $untagged = (new KitUntagSubscriberNode)->execute($run, kitConfig(['tag_id' => 5, 'subscriber' => 'ada@example.com']));
 
         expect($untagged)->toBe(['untagged' => true, 'tag_id' => 5, 'subscriber_id' => 9])
-            ->and(fn () => (new KitTagSubscriberNode)->execute($run, kitConfig(['subscriber' => 'ada@example.com'])))->toThrow(InvalidArgumentException::class, 'The tag is required');
+            ->and(fn (): array => (new KitTagSubscriberNode)->execute($run, kitConfig(['subscriber' => 'ada@example.com'])))->toThrow(InvalidArgumentException::class, 'The tag is required');
     });
 
     it('adds a subscriber to a form by email', function (): void {
@@ -166,7 +166,7 @@ describe('kit nodes', function (): void {
 
     it('lists subscribers across pages with the cursor and the filters Kit understands', function (): void {
         $calls = 0;
-        fakeKit(['GET /subscribers' => function (Request $request) use (&$calls) {
+        fakeKit(['GET /subscribers' => function (Request $request) use (&$calls): array {
             $calls++;
 
             return str_contains($request->url(), 'after=cur1') ? kitPage('subscribers', [kitSubscriber(3)]) : kitPage('subscribers', [kitSubscriber(1), kitSubscriber(2)], 'cur1');
@@ -190,7 +190,7 @@ describe('kit nodes', function (): void {
             'subject' => 'News', 'content' => '<p>Hi</p>', 'send_at' => $at->utc()->toIso8601String(), 'email_template_id' => 2,
             'subscriber_filter' => [['all' => [['type' => 'tag', 'ids' => [4, 5]]]]],
         ])
-            ->and(fn () => $node->execute($run, kitConfig(['subject' => 'News', 'content' => 'x', 'send_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
+            ->and(fn (): array => $node->execute($run, kitConfig(['subject' => 'News', 'content' => 'x', 'send_at' => '2020-01-01 10:00:00'])))->toThrow(InvalidArgumentException::class, 'in the future');
 
         fakeKit(['POST /broadcasts' => ['broadcast' => ['id' => 12]]]);
         $node->execute($run, kitConfig(['subject' => 'Draft', 'content' => 'x']));
@@ -205,13 +205,13 @@ describe('kit nodes', function (): void {
         expect($output)->toMatchArray(['id' => 4, 'total' => 49.0])
             ->and(kitSent('POST /purchases')['purchase'])->toMatchArray(['email_address' => 'ada@example.com', 'transaction_id' => 'order-1', 'status' => 'paid', 'currency' => 'USD'])
             ->and(kitSent('POST /purchases')['purchase']['products'][0])->toMatchArray(['name' => 'Course', 'quantity' => 1, 'unit_price' => 49.0])
-            ->and(fn () => (new KitCreatePurchaseNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'a@b.co', 'transaction_id' => 't', 'product_name' => 'p', 'unit_price' => 'free'])))->toThrow(InvalidArgumentException::class, 'must be a number');
+            ->and(fn (): array => (new KitCreatePurchaseNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'a@b.co', 'transaction_id' => 't', 'product_name' => 'p', 'unit_price' => 'free'])))->toThrow(InvalidArgumentException::class, 'must be a number');
     });
 
     it('says what Kit said when it refuses', function (): void {
         fakeKit(['POST /subscribers' => fn () => Http::response(['errors' => ['Email address is invalid']], 422)]);
 
-        expect(fn () => (new KitCreateOrUpdateSubscriberNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Kit error: Email address is invalid.');
+        expect(fn (): array => (new KitCreateOrUpdateSubscriberNode)->execute(appContext('kit', ['api_key' => 'kit_key']), kitConfig(['email' => 'a@b.co'])))->toThrow(RuntimeException::class, 'Kit error: Email address is invalid.');
     });
 });
 
@@ -239,7 +239,6 @@ function kitTrigger(string $nodeType = 'kit_list_subscribers', array $nodeConfig
     fakeKit($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('kit', ['api_key' => 'kit_key'], $workspace);
 
@@ -254,7 +253,7 @@ function kitTrigger(string $nodeType = 'kit_list_subscribers', array $nodeConfig
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
@@ -283,7 +282,7 @@ describe('kit triggers', function (): void {
             ->and($left->triggerItemId(['id' => 1, 'updated_at' => 'a']))->not->toBe($left->triggerItemId(['id' => 1, 'updated_at' => 'b']));
     });
 
-    it('reads unsubscribes and bounces by state, changed since a look-back', function (string $type, string $status) {
+    it('reads unsubscribes and bounces by state, changed since a look-back', function (string $type, string $status): void {
         fakeKit(['GET /subscribers' => kitPage('subscribers', [kitSubscriber(1)])]);
         $node = resolve(NodeRegistry::class)->resolve($type);
 

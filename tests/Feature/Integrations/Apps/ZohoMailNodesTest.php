@@ -158,7 +158,7 @@ describe('zoho mail nodes', function (): void {
         (new ZohoMailSearchMessagesNode)->execute(zmailRun(), ['from' => 'ada@example.com', 'subject' => 'Hello']);
 
         expect(zmailQuery('GET /accounts/'.ZMAIL_ACCOUNT.'/messages/search')['searchKey'])->toBe('from:ada@example.com::subject:Hello')
-            ->and(fn () => (new ZohoMailSearchMessagesNode)->execute(zmailRun(), []))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoMailSearchMessagesNode)->execute(zmailRun(), []))->toThrow(InvalidArgumentException::class);
     });
 
     it('says a missing message is not found, and returns the content of one that is', function (): void {
@@ -179,7 +179,7 @@ describe('zoho mail nodes', function (): void {
 
         expect($output)->toMatchArray(['sent' => true, 'from' => 'me@acme.com', 'to' => ['ada@example.com', 'bob@example.com'], 'id' => '77'])
             ->and(zmailBody('POST /accounts/'.ZMAIL_ACCOUNT.'/messages'))->toMatchArray(['fromAddress' => 'me@acme.com', 'toAddress' => 'ada@example.com,bob@example.com', 'ccAddress' => 'cc@example.com', 'mailFormat' => 'plaintext'])
-            ->and(fn () => (new ZohoMailSendEmailNode)->execute(zmailRun(), ['to' => 'nope', 'subject' => 'x', 'content' => 'y']))->toThrow(InvalidArgumentException::class);
+            ->and(fn (): array => (new ZohoMailSendEmailNode)->execute(zmailRun(), ['to' => 'nope', 'subject' => 'x', 'content' => 'y']))->toThrow(InvalidArgumentException::class);
     });
 
     it('marks a message read or unread and moves it', function (): void {
@@ -198,7 +198,7 @@ describe('zoho mail nodes', function (): void {
     it('explains an error with a hint', function (): void {
         fakeZohoMail(['GET /accounts/'.ZMAIL_ACCOUNT.'/folders' => fn () => Http::response(['data' => ['errorCode' => 'INVALID_OAUTHTOKEN']], 401)]);
 
-        expect(fn () => (new ZohoMailListFoldersNode)->execute(zmailRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Mail');
+        expect(fn (): array => (new ZohoMailListFoldersNode)->execute(zmailRun(), []))->toThrow(RuntimeException::class, 'Reconnect Zoho Mail');
     });
 });
 
@@ -229,8 +229,8 @@ describe('zoho mail trigger', function (): void {
             'edges' => [['from' => 'start', 'to' => 'next']],
         ]);
         $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
-        $poll = fn (array $ids) => fakeZohoMail(['GET /accounts/'.ZMAIL_ACCOUNT.'/messages/view' => ['data' => array_map(fn (string $id): array => zmailMessage($id), $ids)]]);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
+        $poll = fn (array $ids) => fakeZohoMail(['GET /accounts/'.ZMAIL_ACCOUNT.'/messages/view' => ['data' => array_map(zmailMessage(...), $ids)]]);
 
         $poll(['1700000000000001']);
         pollNow(new PollTriggerJob($trigger->fresh()));

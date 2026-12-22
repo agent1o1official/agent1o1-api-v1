@@ -31,7 +31,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -85,7 +85,7 @@ function mailgunForm(string $route): array
 
     expect($found)->toHaveCount(1);
 
-    return array_map(fn (string $pair): array => array_map('urldecode', explode('=', $pair, 2)), array_values(array_filter(explode('&', $found[0][0]->body()))));
+    return array_map(fn (string $pair): array => array_map(urldecode(...), explode('=', $pair, 2)), array_values(array_filter(explode('&', $found[0][0]->body()))));
 }
 
 /**
@@ -157,11 +157,11 @@ describe('mailgun nodes', function (): void {
         $run = mailgunRun();
         $base = ['sender_email' => 'hello@mg.example.com', 'to' => 'ada@example.com', 'subject' => 'x', 'text' => 'y'];
 
-        expect(fn () => $node->execute($run, [...$base, 'to' => '']))->toThrow(InvalidArgumentException::class, 'between 1 and 1000')
-            ->and(fn () => $node->execute($run, [...$base, 'text' => '']))->toThrow(InvalidArgumentException::class, 'a subject and some content or a template')
-            ->and(fn () => $node->execute($run, [...$base, 'to' => 'nope']))->toThrow(InvalidArgumentException::class, 'is not an email address')
-            ->and(fn () => $node->execute($run, [...$base, 'deliver_at' => now()->addDays(10)->toIso8601String()]))->toThrow(InvalidArgumentException::class, 'within 7 days')
-            ->and(fn () => $node->execute(mailgunRun(['domain' => 'bad domain/../x']), $base))->toThrow(InvalidArgumentException::class, 'sending domain');
+        expect(fn (): array => $node->execute($run, [...$base, 'to' => '']))->toThrow(InvalidArgumentException::class, 'between 1 and 1000')
+            ->and(fn (): array => $node->execute($run, [...$base, 'text' => '']))->toThrow(InvalidArgumentException::class, 'a subject and some content or a template')
+            ->and(fn (): array => $node->execute($run, [...$base, 'to' => 'nope']))->toThrow(InvalidArgumentException::class, 'is not an email address')
+            ->and(fn (): array => $node->execute($run, [...$base, 'deliver_at' => now()->addDays(10)->toIso8601String()]))->toThrow(InvalidArgumentException::class, 'within 7 days')
+            ->and(fn (): array => $node->execute(mailgunRun(['domain' => 'bad domain/../x']), $base))->toThrow(InvalidArgumentException::class, 'sending domain');
 
         fakeMailgun(['POST /v3/mg.example.com/messages' => ['id' => 'x']]);
         $at = now()->addDay()->startOfSecond();
@@ -176,7 +176,7 @@ describe('mailgun nodes', function (): void {
         $output = (new MailgunListEventsNode)->execute(mailgunRun(), ['event' => 'permanent_fail', 'since' => '2026-03-01T00:00:00Z', 'recipient' => 'ada@example.com']);
 
         expect($output['events'][0])->toMatchArray(['id' => 'ev2', 'event' => 'failed', 'severity' => 'permanent', 'recipient' => 'ada@example.com', 'subject' => 'Hi', 'message_id' => 'mid1', 'status_code' => 550, 'status_message' => 'No such user', 'at' => '2026-02-26T10:00:00+00:00', 'tags' => ['welcome']]);
-        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'event=failed') && str_contains($request->url(), 'severity=permanent') && str_contains($request->url(), 'ascending=no') && str_contains($request->url(), 'end='.Carbon::parse('2026-03-01T00:00:00Z')->timestamp));
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'event=failed') && str_contains($request->url(), 'severity=permanent') && str_contains($request->url(), 'ascending=no') && str_contains($request->url(), 'end='.Date::parse('2026-03-01T00:00:00Z')->timestamp));
     });
 
     it('follows the paging link, but only on the Mailgun host', function (): void {
@@ -190,7 +190,7 @@ describe('mailgun nodes', function (): void {
 
         fakeMailgun(['GET /v3/mg.example.com/events' => ['items' => [mailgunEvent('ev1')], 'paging' => ['next' => 'https://evil.example.com/steal']]]);
 
-        expect(fn () => (new MailgunListEventsNode)->execute(mailgunRun(), ['limit' => 10]))->toThrow(RuntimeException::class, 'unexpected address');
+        expect(fn (): array => (new MailgunListEventsNode)->execute(mailgunRun(), ['limit' => 10]))->toThrow(RuntimeException::class, 'unexpected address');
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'evil.example.com'));
     });
 
@@ -204,7 +204,7 @@ describe('mailgun nodes', function (): void {
         $output = $node->execute(mailgunRun(), ['start_date' => '2026-03-01', 'end_date' => '2026-03-02']);
 
         expect((array) $output['totals'])->toMatchArray(['accepted' => 15, 'delivered' => 13, 'failed' => 3, 'opened' => 5])
-            ->and(fn () => $node->execute(mailgunRun(), ['start_date' => '2026-03-05', 'end_date' => '2026-03-01']))->toThrow(InvalidArgumentException::class, 'before');
+            ->and(fn (): array => $node->execute(mailgunRun(), ['start_date' => '2026-03-05', 'end_date' => '2026-03-01']))->toThrow(InvalidArgumentException::class, 'before');
         Http::assertSent(fn (Request $request): bool => substr_count($request->url(), 'event=') === 7 && str_contains($request->url(), 'resolution=day'));
     });
 
@@ -231,8 +231,8 @@ describe('mailgun nodes', function (): void {
 
         $node->execute($run, ['list' => 'news@mg.example.com', 'email' => 'ada@example.com', 'subscribed' => 'no']);
         expect(mailgunForm('PUT /v3/lists/news@mg.example.com/members/ada@example.com'))->toBe([['subscribed', 'no']])
-            ->and(fn () => $node->execute($run, ['list' => 'news@mg.example.com', 'email' => 'ada@example.com']))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
-            ->and(fn () => $node->execute($run, ['list' => 'not-a-list', 'email' => 'ada@example.com', 'name' => 'x']))->toThrow(InvalidArgumentException::class, 'is not an email address');
+            ->and(fn (): array => $node->execute($run, ['list' => 'news@mg.example.com', 'email' => 'ada@example.com']))->toThrow(InvalidArgumentException::class, 'Change at least one thing')
+            ->and(fn (): array => $node->execute($run, ['list' => 'not-a-list', 'email' => 'ada@example.com', 'name' => 'x']))->toThrow(InvalidArgumentException::class, 'is not an email address');
 
         $members = (new MailgunListMembersNode)->execute($run, ['list' => 'news@mg.example.com', 'subscribed' => 'yes']);
 
@@ -250,13 +250,13 @@ describe('mailgun nodes', function (): void {
         (new MailgunAddSuppressionNode)->execute($run, ['email' => 'ada@example.com', 'kind' => 'bounces', 'reason' => 'Mailbox full']);
         expect(mailgunForm('POST /v3/mg.example.com/bounces'))->toBe([['address', 'ada@example.com'], ['error', 'Mailbox full']])
             ->and((new MailgunRemoveSuppressionNode)->execute($run, ['email' => 'ada@example.com', 'kind' => 'bounces']))->toBe(['removed' => true, 'found' => true, 'email' => 'ada@example.com', 'kind' => 'bounces'])
-            ->and(fn () => (new MailgunRemoveSuppressionNode)->execute($run, ['email' => 'ada@example.com', 'kind' => '../x']))->toThrow(InvalidArgumentException::class, 'not a suppression list');
+            ->and(fn (): array => (new MailgunRemoveSuppressionNode)->execute($run, ['email' => 'ada@example.com', 'kind' => '../x']))->toThrow(InvalidArgumentException::class, 'not a suppression list');
     });
 
     it('says what Mailgun said when it refuses', function (): void {
         fakeMailgun(['POST /v3/mg.example.com/messages' => fn () => Http::response(['message' => 'Sandbox subdomains are for test purposes only.'], 403)]);
 
-        expect(fn () => (new MailgunSendEmailNode)->execute(mailgunRun(), ['sender_email' => 'hello@mg.example.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y']))
+        expect(fn (): array => (new MailgunSendEmailNode)->execute(mailgunRun(), ['sender_email' => 'hello@mg.example.com', 'to' => 'a@b.co', 'subject' => 'x', 'text' => 'y']))
             ->toThrow(RuntimeException::class, 'Mailgun error: Sandbox subdomains are for test purposes only.');
     });
 });
@@ -289,7 +289,6 @@ function mailgunTrigger(array $nodeConfig = [], array $routes = [], bool $sync =
     fakeMailgun($routes);
 
     $workspace = Workspace::factory()->create();
-    $owner = $workspace->owner;
     $workflow = appWorkflow($workspace);
     $credential = connectAccount('mailgun', ['api_key' => 'key-mg', 'domain' => 'mg.example.com', ...$data], $workspace);
 
@@ -304,7 +303,7 @@ function mailgunTrigger(array $nodeConfig = [], array $routes = [], bool $sync =
     $trigger = Trigger::query()->where('target_id', $workflow->id)->where('trigger_node_key', 'start')->firstOrFail();
 
     if ($sync) {
-        SyncTriggerSubscriptionJob::dispatchSync($trigger->id);
+        dispatch_sync(new SyncTriggerSubscriptionJob($trigger->id));
     }
 
     return $trigger->fresh();
