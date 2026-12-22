@@ -9,6 +9,7 @@ use App\Enums\Approvals\ApprovalRecommendation;
 use App\Enums\Orb\MessageKind;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Approvals\Approval;
+use App\Models\Billing\CreditTransaction;
 use App\Models\Orb\Message;
 use App\Models\Orb\Rule;
 use App\Models\Runtime\Turn;
@@ -73,7 +74,8 @@ it('lets a rule run an action only when the safety check comes back clear', func
 
     $this->postJson("{$this->base}/messages", ['text' => 'Tell Sam the meeting moved'])->assertCreated();
     expect(FakeActionTool::$ran)->toBe(['send_note'])
-        ->and(Approval::query()->sole()->recommendation_reason)->toBe('The safety check wants you to look at this: You asked to tell Sam, not everyone.');
+        ->and(Approval::query()->sole()->recommendation_reason)->toBe('The safety check wants you to look at this: You asked to tell Sam, not everyone.')
+        ->and(CreditTransaction::query()->where('reason', 'Safety check')->count())->toBe(2);
 });
 
 it('never sends logins, card, bank or ID numbers, and always asks before sharing health, money or private details', function (): void {

@@ -73,7 +73,7 @@ final readonly class EvalGrader
     {
         try {
             $outcome = $this->calls->run(
-                new AiCallRequest($run->workspace, 'agent_eval_judge', model: $model, chargedFor: $run, reason: 'Agent evaluation'),
+                new AiCallRequest($run->workspace, 'agent_eval_judge', model: $model, reason: 'Agent evaluation'),
                 fn (array $providers): StructuredAgentResponse => new EvalJudgeAgent()->prompt(EvalJudgeAgent::promptFor($rubric, $input, $answer), provider: $providers),
             );
         } catch (Throwable $e) {

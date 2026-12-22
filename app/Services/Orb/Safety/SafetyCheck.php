@@ -53,7 +53,7 @@ final readonly class SafetyCheck
 
         try {
             $outcome = $this->calls->run(
-                new AiCallRequest($session->workspace, 'orb_safety_check', userId: $session->user_id, model: $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog'), chargedFor: $session, reason: 'Safety check'),
+                new AiCallRequest($session->workspace, 'orb_safety_check', userId: $session->user_id, model: $this->models->default($session->workspace_id)->slug ?? config()->string('orb.model_catalog'), reason: 'Safety check'),
                 fn (array $providers): StructuredAgentResponse => new SafetyReviewerAgent()->prompt(SafetyReviewerAgent::promptFor($this->requests($session), $this->rules($session), UntrustedContent::wrap('proposed_action', Str::limit($action, 4000))), provider: $providers),
             );
             $answer = $outcome->result->toArray();

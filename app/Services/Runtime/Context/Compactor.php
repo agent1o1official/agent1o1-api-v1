@@ -10,7 +10,6 @@ use App\Enums\Runtime\MessageRole;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\Session;
-use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +41,7 @@ final readonly class Compactor
     }
 
     /** Fold everything but the recent tail into a recap, getting it, or null when nothing is old enough. */
-    public function compact(Session $session, Turn $turn, string $model, string $reason): ?Message
+    public function compact(Session $session, string $model, string $reason): ?Message
     {
         $older = $this->older($this->live($session));
 
@@ -55,7 +54,7 @@ final readonly class Compactor
             .$older->map(fn (Message $message): string => ($message->role === MessageRole::User ? 'Person' : 'Assistant').': '.trim($message->content))->implode("\n\n");
 
         $outcome = $this->calls->run(
-            new AiCallRequest($session->workspace, 'runtime_recap', userId: $session->user_id, model: $model, chargedFor: $turn, reason: "{$reason} conversation summary"),
+            new AiCallRequest($session->workspace, 'runtime_recap', userId: $session->user_id, model: $model, reason: "{$reason} conversation summary"),
             fn (array $providers): AgentResponse => new RecapAgent()->prompt($transcript, provider: $providers),
         );
 

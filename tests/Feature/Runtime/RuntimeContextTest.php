@@ -8,6 +8,7 @@ use App\Ai\Tools\Runtime\ReadToolResultTool;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Ai\ModelCatalog;
+use App\Models\Billing\CreditTransaction;
 use App\Models\Runtime\Memory;
 use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
@@ -114,6 +115,8 @@ it('summarizes a long session into a recap the next turns are told about', funct
     expect($recap->content)->toBe('They asked three questions.')
         ->and($this->session->messages()->where('compacted_into_id', $recap->id)->count())->toBe(4);
     RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->agent->instructions(), 'They asked three questions.') && count($prompt->agent->messages()) === 2);
+    // The summary and the reply are each charged.
+    expect(CreditTransaction::query()->count())->toBe(2);
 });
 
 it('pairs each reply with its own question when messages queued behind a running turn', function (): void {
