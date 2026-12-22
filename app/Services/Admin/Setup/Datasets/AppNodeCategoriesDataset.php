@@ -38,7 +38,7 @@ final class AppNodeCategoriesDataset extends SetupDatasetBase
      */
     public function dependencies(): array
     {
-        return ['node-categories'];
+        return ['node-categories', 'app-taxonomy'];
     }
 
     /** Count its rows. */
@@ -58,13 +58,30 @@ final class AppNodeCategoriesDataset extends SetupDatasetBase
     }
 
     /**
-     * Find apps listed twice.
+     * Find apps listed twice or filed under a function or vendor that isn't defined.
      *
      * @return list<string>
      */
     public function problems(): array
     {
-        return array_map(fn (string $slug): string => "App category [{$slug}] appears more than once.", $this->duplicates(array_column($this->categories(), 'slug')));
+        $taxonomy = Cast::array(require $this->setupPath('app-taxonomy.php'));
+        $functions = Cast::strings(array_column(Cast::rows($taxonomy['functions'] ?? []), 'slug'));
+        $vendors = array_column(Cast::rows($taxonomy['vendors'] ?? []), 'slug');
+        $problems = array_map(fn (string $slug): string => "App category [{$slug}] appears more than once.", $this->duplicates(array_column($this->categories(), 'slug')));
+
+        foreach ($this->categories() as $category) {
+            $slug = Cast::string($category['slug'] ?? '');
+
+            if (array_diff(Cast::strings($category['functions'] ?? []), $functions) !== []) {
+                $problems[] = "App category [{$slug}] is filed under a function that isn't defined.";
+            }
+
+            if (isset($category['vendor']) && ! in_array($category['vendor'], $vendors, true)) {
+                $problems[] = "App category [{$slug}] is filed under a vendor that isn't defined.";
+            }
+        }
+
+        return $problems;
     }
 
     /**
@@ -74,7 +91,7 @@ final class AppNodeCategoriesDataset extends SetupDatasetBase
      */
     protected function dataFiles(): array
     {
-        return [$this->setupPath('app-node-categories.php')];
+        return [$this->setupPath('app-node-categories.php'), $this->setupPath('app-taxonomy.php')];
     }
 
     /**

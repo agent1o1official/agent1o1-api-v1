@@ -33,6 +33,8 @@ final class AiProviderCredentialResource extends JsonResource
 
         return [
             'id' => $this->id,
+            // The page a provider sends people back to after signing in sits outside any workspace, so it needs to know which one to return to.
+            'workspace_id' => $this->workspace_id,
             'execution_provider' => $this->execution_provider,
             'provider_label' => $settings->label($this->execution_provider),
             'scope' => $this->scope->value,

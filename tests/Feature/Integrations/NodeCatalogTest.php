@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Integrations\CatalogFunction;
 use App\Models\Integrations\CatalogNodeOverride;
+use App\Models\Integrations\CatalogVendor;
 use App\Models\Integrations\CustomNode;
 use App\Models\Integrations\NodeCategory;
 use App\Models\Workspaces\Workspace;
@@ -122,4 +124,43 @@ it('lets a viewer read nodes but not create them', function (): void {
 
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/nodes")->assertOk();
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/nodes", ['category_id' => $category->id, 'name' => 'Nope', 'config_schema' => ['type' => 'object']])->assertForbidden();
+});
+
+it('files each app under its functions, in their order, and its vendor', function (): void {
+    $categories = collect($this->getJson('/api/v1/node-categories')->assertOk()->json('data.categories'))->keyBy('slug');
+
+    expect($categories['gmail'])->toMatchArray([
+        'functions' => [['slug' => 'email', 'label' => 'Email', 'order' => 1], ['slug' => 'productivity', 'label' => 'Productivity', 'order' => 5]],
+        'vendor' => ['slug' => 'google', 'label' => 'Google'],
+    ])
+        ->and($categories['slack'])->toMatchArray(['functions' => [['slug' => 'messaging', 'label' => 'Messaging', 'order' => 2]], 'vendor' => null])
+        ->and($categories['triggers-events'])->toMatchArray(['functions' => [], 'vendor' => null]);
+
+    $this->getJson("/api/v1/node-categories/{$categories['gmail']['id']}")->assertOk()->assertJsonPath('data.category.vendor.slug', 'google');
+});
+
+it('shows a function the way an admin renamed it, and leaves out one that is gone', function (): void {
+    CatalogFunction::query()->where('slug', 'email')->update(['label' => 'Mail']);
+    CatalogFunction::query()->where('slug', 'productivity')->delete();
+    CatalogVendor::query()->where('slug', 'google')->delete();
+
+    $gmail = collect($this->getJson('/api/v1/node-categories')->json('data.categories'))->firstWhere('slug', 'gmail');
+
+    expect(array_column($gmail['functions'], 'label'))->toBe(['Mail'])
+        ->and($gmail['vendor'])->toBeNull();
+});
+
+it('offers the trigger settings on every app reader, and only there', function (): void {
+    $nodes = collect($this->getJson("/api/v1/workspaces/{$this->workspace->id}/nodes")->assertOk()->json('data.nodes'));
+    $readers = $nodes->where('supports_trigger', true);
+
+    expect($readers)->not->toBeEmpty();
+
+    foreach ($readers as $reader) {
+        expect($reader['config_schema']['properties'])->toHaveKeys(['activate', 'poll_interval_minutes', 'start_from', 'if_already_running', 'max_failures', 'max_runs_per_minute', 'max_concurrent_runs', 'batch_seconds', 'debounce_seconds', 'storm_limit'], $reader['type']);
+    }
+
+    expect($nodes->firstWhere('type', 'gmail_list_messages')['config_schema']['properties'])
+        ->activate->toMatchArray(['type' => 'boolean', 'x-hidden' => true])
+        ->and($nodes->firstWhere('type', 'slack_post_message')['config_schema']['properties'])->not->toHaveKey('activate');
 });

@@ -6,6 +6,7 @@ namespace App\Services\Admin\Setup;
 
 use App\Contracts\Admin\SetupDataset;
 use App\Services\Admin\Setup\Datasets\AppNodeCategoriesDataset;
+use App\Services\Admin\Setup\Datasets\AppTaxonomyDataset;
 use App\Services\Admin\Setup\Datasets\ConnectorsDataset;
 use App\Services\Admin\Setup\Datasets\CreditPacksDataset;
 use App\Services\Admin\Setup\Datasets\ModelCatalogDataset;
@@ -27,6 +28,7 @@ final readonly class SetupRegistry
         CreditPacksDataset::class,
         ReferralProgramDataset::class,
         NodeCategoriesDataset::class,
+        AppTaxonomyDataset::class,
         AppNodeCategoriesDataset::class,
         ConnectorsDataset::class,
         ModelCatalogDataset::class,

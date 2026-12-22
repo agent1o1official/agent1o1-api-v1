@@ -119,7 +119,9 @@ it('connects openrouter in one click, once, only for the person who started it',
     $started = $this->postJson("{$this->base}/ai-providers/openrouter/connect");
     parse_str((string) parse_url((string) $started->json('data.authorize_url'), PHP_URL_QUERY), $query);
 
-    $this->postJson('/api/v1/ai-providers/connect/complete', ['state' => $query['state'], 'code' => 'c1'])->assertOk()->assertJsonPath('data.ai_provider_credential.execution_provider', 'openrouter');
+    $this->postJson('/api/v1/ai-providers/connect/complete', ['state' => $query['state'], 'code' => 'c1'])->assertOk()
+        ->assertJsonPath('data.ai_provider_credential.execution_provider', 'openrouter')
+        ->assertJsonPath('data.ai_provider_credential.workspace_id', $this->workspace->id);
     $this->postJson('/api/v1/ai-providers/connect/complete', ['state' => $query['state'], 'code' => 'c1'])->assertUnprocessable();
 
     expect(AiProviderCredential::query()->sole()->apiKey())->toBe('sk-or-connected-key-55');
