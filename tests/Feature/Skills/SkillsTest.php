@@ -124,6 +124,24 @@ it('hides a private skill from everyone but its creator', function (): void {
     $this->postJson("{$this->base}/{$skill->id}/copy")->assertNotFound();
 });
 
+it('passes a private skill whose creator is gone to those who manage skills', function (): void {
+    $creator = User::factory()->create();
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'created_by' => $creator->id, 'name' => 'Left', 'slug' => 'left', 'instructions' => 'x']);
+    $creator->delete();
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => 'member']);
+
+    $this->getJson($this->base)->assertJsonCount(1, 'data');
+    $this->patchJson("{$this->base}/{$skill->id}", ['color' => '#EF4444'])->assertOk();
+
+    Passport::actingAs($member);
+
+    $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$this->base}/{$skill->id}")->assertNotFound();
+    $session = (new Session)->forceFill(['workspace_id' => $this->workspace->id, 'user_id' => $member->id]);
+    expect((new UseSkillTool($session))->handle(new Request(['slug' => 'left'])))->toBe('No such skill.');
+});
+
 it('numbers the names of copies and of skills made without validation', function (): void {
     $skill = resolve(CreateSkill::class)->handle($this->workspace, $this->workspace->owner, ['name' => 'Triage', 'instructions' => 'x']);
 

@@ -8,11 +8,11 @@ use App\Enums\Agents\AgentToolKind;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentTool;
+use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Skills\Skill;
 use App\Models\Workflows\Workflow;
 use App\Rules\Agents\ActionRuleConditions;
-use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use Closure;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -68,7 +68,7 @@ final class AgentToolRequest extends FormRequest
         $exists = match (AgentToolKind::tryFrom($this->string('kind')->toString())) {
             AgentToolKind::Node => resolve(NodeRegistry::class)->has($ref),
             AgentToolKind::Playbook => Workflow::query()->where('workspace_id', $agent->workspace_id)->whereKey($ref)->exists(),
-            AgentToolKind::Skill => Skill::query()->where('workspace_id', $agent->workspace_id)->visibleTo(Cast::string($this->user()?->getAuthIdentifier()))->whereKey($ref)->exists(),
+            AgentToolKind::Skill => Skill::query()->where('workspace_id', $agent->workspace_id)->visibleTo($this->user() instanceof User ? $this->user() : null, $agent->workspace)->whereKey($ref)->exists(),
             AgentToolKind::Subagent => $ref !== $agent->id && Agent::query()->where('workspace_id', $agent->workspace_id)->whereKey($ref)->exists(),
             AgentToolKind::Knowledge => $ref !== '',
             null => true,

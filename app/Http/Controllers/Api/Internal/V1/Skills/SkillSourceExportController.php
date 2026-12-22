@@ -27,7 +27,7 @@ final class SkillSourceExportController extends Controller
     {
         $this->authorizeSource($workspace, $skillSource);
 
-        $skill = Skill::query()->where('workspace_id', $workspace->id)->visibleTo($user->id)->findOrFail($request->string('skill_id')->toString());
+        $skill = Skill::query()->where('workspace_id', $workspace->id)->visibleTo($user, $workspace)->findOrFail($request->string('skill_id')->toString());
 
         return $this->onGitHub(function () use ($sources, $skillSource, $skill, $request): JsonResponse {
             $sources->export($skillSource, $skill, $request->string('path')->toString());

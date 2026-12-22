@@ -32,7 +32,7 @@ final class SkillController extends Controller
         $skills = Skill::query()
             ->with('source')
             ->where('workspace_id', $workspace->id)
-            ->visibleTo($user->id)
+            ->visibleTo($user, $workspace)
             ->latest()
             ->orderByDesc('id')
             ->cursorPaginate(min(max($request->integer('per_page', 20), 1), 100))
@@ -56,7 +56,7 @@ final class SkillController extends Controller
     public function show(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
-        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
         return ApiResponse::success(['skill' => SkillResource::make($skill)]);
     }
@@ -65,7 +65,7 @@ final class SkillController extends Controller
     public function update(UpdateSkillRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, UpdateSkill $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
         /** @var array<string, mixed> $data */
         $data = $request->validated();
@@ -77,7 +77,7 @@ final class SkillController extends Controller
     public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): Response
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
         $skill->ensureEditable();
         $skill->delete();

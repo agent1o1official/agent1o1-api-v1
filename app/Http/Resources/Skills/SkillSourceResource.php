@@ -8,6 +8,7 @@ use App\Enums\Workspaces\Permission;
 use App\Models\Auth\User;
 use App\Models\Skills\Skill;
 use App\Models\Skills\SkillSource;
+use App\Models\Workspaces\Workspace;
 use App\Services\Skills\Sources\TwoWaySkillSync;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -66,8 +67,9 @@ final class SkillSourceResource extends JsonResource
             return [];
         }
 
-        $hidden = $this->resource instanceof SkillSource
-            ? $this->resource->skills()->withTrashed()->get()->reject(fn (Skill $skill): bool => $skill->isVisibleTo($user))->pluck('source_path')->all()
+        $workspace = $request->route('workspace');
+        $hidden = $this->resource instanceof SkillSource && $workspace instanceof Workspace
+            ? $this->resource->skills()->withTrashed()->get()->reject(fn (Skill $skill): bool => $skill->isVisibleTo($user, $workspace))->pluck('source_path')->all()
             : [];
 
         return array_values(array_filter($conflicts, fn (array $conflict): bool => ! in_array($conflict['path'] ?? null, $hidden, true)));

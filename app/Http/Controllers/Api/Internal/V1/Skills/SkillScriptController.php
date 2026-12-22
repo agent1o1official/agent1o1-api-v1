@@ -25,7 +25,7 @@ final class SkillScriptController extends Controller
     public function index(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
         return ApiResponse::success(['scripts' => SkillScriptResource::collection($skill->scripts)]);
     }
@@ -66,7 +66,7 @@ final class SkillScriptController extends Controller
     private function authorizeChange(Workspace $workspace, Skill $skill, User $user): void
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
-        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user), 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
         $skill->ensureEditable();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Skills;
 
+use App\Enums\Workspaces\Permission;
 use App\Exceptions\Skills\SkillIsSynced;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
@@ -122,22 +123,39 @@ class Skill extends Model
         return $candidate;
     }
 
-    /** Determine whether a member may see it: a private skill is only its creator's. */
-    public function isVisibleTo(User $user): bool
+    /**
+     * Determine whether a member of its workspace may see and change it.
+     *
+     * A private skill is only its creator's; once that account is gone, it passes to those who manage skills.
+     */
+    public function isVisibleTo(User $user, Workspace $workspace): bool
     {
-        return $this->is_shared || $this->created_by === $user->id;
+        return $this->is_shared
+            || $this->created_by === $user->id
+            || ($this->created_by === null && $workspace->allows($user, Permission::AgentSkillManage));
     }
 
     /**
-     * Keep the shared skills and the member's own.
+     * Keep the skills isVisibleTo() allows; without a member, only the shared ones.
      *
      * @param  Builder<static>  $query
      */
     #[Scope]
-    protected function visibleTo(Builder $query, ?string $userId): void
+    protected function visibleTo(Builder $query, ?User $user, Workspace $workspace): void
     {
-        $query->where(fn (Builder $query): Builder => $query->where('is_shared', true)
-            ->when($userId !== null, fn (Builder $query): Builder => $query->orWhere('created_by', $userId)));
+        $query->where(function (Builder $query) use ($user, $workspace): void {
+            $query->where('is_shared', true);
+
+            if ($user === null) {
+                return;
+            }
+
+            $query->orWhere('created_by', $user->id);
+
+            if ($workspace->allows($user, Permission::AgentSkillManage)) {
+                $query->orWhereNull('created_by');
+            }
+        });
     }
 
     /** Determine whether it is synced from a repository. */
