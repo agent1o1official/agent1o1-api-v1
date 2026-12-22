@@ -17,6 +17,9 @@ use Illuminate\Validation\Validator;
 /** Validate changes to a trigger; one owned by a workflow node is edited on the canvas instead. */
 final class UpdateTriggerRequest extends FormRequest
 {
+    /** The settings that say where the account is sent, and what for. */
+    private const array DESTINATION_KEYS = ['url', 'method', 'cursor_param', 'node_type', 'node_config'];
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -65,7 +68,7 @@ final class UpdateTriggerRequest extends FormRequest
     private function sendsHiddenAccount(Trigger $trigger): bool
     {
         $id = $this->has('credential_id') ? $this->input('credential_id') : $trigger->credential_id;
-        $moves = $this->has('config') && (($this->input('config.url') !== ($trigger->config['url'] ?? null)) || ($this->input('config.node_config') != ($trigger->config['node_config'] ?? null)));
+        $moves = $this->has('config') && array_any(self::DESTINATION_KEYS, fn (string $key): bool => $this->input("config.{$key}") != ($trigger->config[$key] ?? null));
         $user = $this->user();
 
         if (! $moves || ! is_string($id) || ! $user instanceof User) {

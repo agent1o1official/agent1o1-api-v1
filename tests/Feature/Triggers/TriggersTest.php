@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
@@ -217,3 +218,21 @@ it('shows a webhook URL only to members who manage triggers', function (): void 
         ->assertJsonMissingPath('data.0.token')
         ->assertJsonMissingPath('data.0.webhook_url');
 });
+
+it('keeps someone else\'s private account where it was pointed', function (string $key, string $value): void {
+    $owner = $this->workspace->owner;
+    $account = connectAccount('http', ['api_key' => 'secret'], $this->workspace);
+    $account->update(['scope' => ConnectorCredentialScope::Personal, 'created_by' => $owner->id]);
+    $config = ['url' => 'https://8.8.8.8/items', 'method' => 'GET', 'cursor_param' => 'since'];
+    $trigger = Trigger::query()->create(['workspace_id' => $this->workspace->id, 'target_type' => 'fake_target', 'target_id' => $this->targetId, 'type' => TriggerType::Polling, 'config' => $config, 'credential_id' => $account->id, 'is_active' => true, 'created_by' => $owner->id]);
+    Passport::actingAs(workspaceMember($this->workspace, Role::Admin));
+
+    $this->patchJson("{$this->base}/{$trigger->id}", ['config' => [...$config, $key => $value]])->assertUnprocessable()->assertJsonValidationErrors('credential_id');
+
+    expect($trigger->refresh()->config)->toEqualCanonicalizing($config);
+})->with([
+    'another address' => ['url', 'https://1.1.1.1/items'],
+    'another method' => ['method', 'POST'],
+    'another query parameter' => ['cursor_param', 'delete'],
+    'another node' => ['node_type', 'gmail_send_email'],
+]);
