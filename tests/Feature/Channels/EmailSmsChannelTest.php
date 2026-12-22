@@ -174,6 +174,14 @@ it('connects a Twilio number, reads signed texts, and replies from the same numb
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'Messages.json') && $request['To'] === '+15550123' && $request['From'] === '+15550100' && str_contains($request['Body'], 'Reply: Hours'));
 });
 
+it('says a number could not be texted when Twilio refuses it or can\'t be reached', function (bool $reachable): void {
+    Http::fake(['api.twilio.com/*' => $reachable ? Http::response(['message' => 'Invalid number'], 400) : Http::failedConnection()]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'sms', 'name' => 'Text line', 'credentials' => ['account_sid' => 'AC'.str_repeat('1', 32), 'auth_token' => str_repeat('t', 32), 'phone_number' => '+15005550006'], 'webhook_secret' => 'x']);
+    $account->forceFill(['external_id' => '+15005550006'])->save();
+
+    $this->postJson("{$this->base}/phone-link", ['phone' => '+14155550123'])->assertUnprocessable()->assertJsonPath('message', "We couldn't text that number. Check it and try again.");
+})->with(['refused' => true, 'unreachable' => false]);
+
 it('refuses an account the platform\'s shared address', function (): void {
     config()->set('channels.email', [...config()->array('channels.email'), 'platform_address' => 'orb', 'platform_aliases' => ['hi']]);
 
