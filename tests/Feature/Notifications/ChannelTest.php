@@ -107,6 +107,16 @@ it('counts a failure toward switching the channel off only once its retries are 
     expect($channel->fresh()?->consecutive_failures)->toBe(1);
 });
 
+it('keeps the channel url out of a connection error', function (): void {
+    Http::fake(['hooks.example.com/*' => Http::failedConnection('cURL error 28: Operation timed out for https://hooks.example.com/services/tok_abc123')]);
+    [$channel] = webhookChannel($this->workspace, 'https://hooks.example.com/services/tok_abc123');
+
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/test");
+
+    expect($channel->fresh()?->last_error)->toContain('Could not reach the channel')->not->toContain('tok_abc123')
+        ->and($channel->deliveries()->sole()->error)->not->toContain('tok_abc123');
+});
+
 it('shows only the url host and rotates the secret', function (): void {
     [$channel, $secret] = webhookChannel($this->workspace);
 

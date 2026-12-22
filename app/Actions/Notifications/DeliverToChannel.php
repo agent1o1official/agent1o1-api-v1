@@ -43,7 +43,10 @@ final readonly class DeliverToChannel
         } catch (InvalidArgumentException $exception) {
             return $this->fail($delivery, $exception->getMessage(), retryable: false, lastAttempt: $lastAttempt);
         } catch (Throwable $exception) {
-            return $this->fail($delivery, 'Could not reach the channel: '.$exception->getMessage(), retryable: true, lastAttempt: $lastAttempt);
+            // The HTTP client names the full URL, which can be the channel's secret, and viewers can read this error.
+            $reason = preg_replace('~https?://[^\s"\'<>]+~i', '[redacted]', $exception->getMessage()) ?? '';
+
+            return $this->fail($delivery, 'Could not reach the channel: '.$reason, retryable: true, lastAttempt: $lastAttempt);
         }
 
         if (! $response->successful()) {
