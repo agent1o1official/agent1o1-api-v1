@@ -107,7 +107,7 @@ final readonly class ReceiveMessage
             ->mapWithKeys(fn (Artifact $file): array => [$file->id => $this->name($file, $incoming->user)])->all();
     }
 
-    /** Name a file; one Orb made for the member comes with what a tool needs to save its next version. */
+    /** Get a file's name as Orb is told of it, with how to save its next version when Orb made it for the member. */
     private function name(Artifact $file, User $member): string
     {
         $tool = match (true) {

@@ -94,7 +94,7 @@ it('names the piece a member wants changed, so the change becomes its next versi
 
     RuntimeAgent::fake([
         new ToolCall('c3', 'save_work', ['title' => 'Q4 brief', 'kind' => 'brief', 'content' => '# Q4, shorter', 'replaces' => $brief->id]),
-        new ToolCall('c4', 'create_file', ['filename' => 'report.pdf', 'content' => '# Shorter', 'replaces' => $report->id]),
+        new ToolCall('c4', 'create_file', ['filename' => 'shorter.pdf', 'content' => '# Shorter', 'replaces' => $report->id]),
         'Done.',
     ]);
     $this->postJson("{$this->base}/messages", ['text' => 'Make these shorter', 'attachments' => [$brief->id, $report->id, $upload->id]])->assertCreated();
@@ -103,7 +103,8 @@ it('names the piece a member wants changed, so the change becomes its next versi
         && $prompt->contains("Report (report.pdf, id {$report->id}; to change it, use create_file")
         && $prompt->contains('notes') && ! $prompt->contains($upload->id));
     expect(Artifact::query()->where('group_id', $brief->group_id)->max('version'))->toBe(2)
-        ->and(Artifact::query()->where('group_id', $report->group_id)->max('version'))->toBe(2);
+        ->and(Artifact::query()->where('group_id', $report->group_id)->max('version'))->toBe(2)
+        ->and(Artifact::query()->where('group_id', $report->group_id)->pluck('filename')->unique()->all())->toBe(['report.pdf']);
 });
 
 it('makes no new version of a file of another type or another member', function (): void {

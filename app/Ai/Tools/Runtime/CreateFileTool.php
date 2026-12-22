@@ -60,7 +60,7 @@ final readonly class CreateFileTool implements Tool
         $replaces = $request->filled('replaces') ? $this->replaced($request->string('replaces')->toString(), $type) : null;
 
         if ($request->filled('replaces') && ! $replaces instanceof Artifact) {
-            return "There is no {$extension} file of theirs under that id; leave replaces out to make a new file.";
+            return "There is no {$extension} file made for them under that id; leave replaces out to make a new file.";
         }
 
         try {
@@ -70,7 +70,7 @@ final readonly class CreateFileTool implements Tool
         }
 
         $session = $this->session->loadMissing(['workspace', 'user']);
-        $filename = Artifact::fitFilename($filename);
+        $filename = Artifact::fitFilename($replaces instanceof Artifact ? $replaces->filename : $filename);
         $previous = $replaces ?? Artifact::withTrashed()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
         $title = $request->filled('title') ? Str::limit($request->string('title')->toString(), 200, '') : null;
         $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'turn_id' => $this->turn->id, 'made_by' => $session->host]);
@@ -90,7 +90,7 @@ final readonly class CreateFileTool implements Tool
             'filename' => $schema->string()->required()->description('With its extension, such as report.pdf.'),
             'content' => $schema->string()->required()->description('The text. For pdf and docx: Markdown. For pptx: Markdown with slides separated by a line with ---, each with a # title and a few short bullets. For xlsx: JSON, either a list of rows (objects or lists) or {"sheets": [{"name": "...", "rows": [[...]]}]}.'),
             'title' => $schema->string(),
-            'replaces' => $schema->string()->description('The id of a file you made before, to save this as its next version. Keep its extension.'),
+            'replaces' => $schema->string()->description('The id of a file you made before, to save this as its next version. It keeps that file\'s name.'),
         ];
     }
 

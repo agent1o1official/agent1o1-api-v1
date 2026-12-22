@@ -76,3 +76,16 @@ it('tells the model it can\'t open a PDF, and still shows it the pictures', func
         ->toContain("You can't open lease.pdf")->toContain('data:image/png;base64,'.base64_encode('png-bytes'))
         ->and(Message::query()->where('role', 'orb')->sole()->content)->toBe('Read it.');
 });
+
+it('shares one limit for the text of all the files sent, and says what it left out', function (): void {
+    $first = uploadedFile($this->workspace, 'first.txt', 'text/plain', str_repeat('Q', 100000));
+    $second = uploadedFile($this->workspace, 'second.txt', 'text/plain', str_repeat('Z', 100000));
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Read both', 'attachments' => [$first->id, $second->id]])->assertCreated();
+
+    $sent = json_encode(lastUserContents(), JSON_THROW_ON_ERROR);
+
+    expect(substr_count($sent, 'Q'))->toBe(100000)
+        ->and(substr_count($sent, 'Z'))->toBe(20000)
+        ->and($sent)->toContain('cut short');
+});
