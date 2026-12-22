@@ -37,6 +37,12 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     /** How the result of a step that failed starts. */
     public const string FAILED = 'The step failed:';
 
+    /** The settings that name who a call reaches. */
+    private const array RECIPIENT_FIELDS = ['to', 'cc', 'bcc', 'recipient', 'recipients', 'attendees', 'guests', 'email', 'emails', 'phone', 'phone_number', 'user', 'users', 'user_id'];
+
+    /** The settings that name where a call lands; web addresses with their own token are left out. */
+    private const array DESTINATION_FIELDS = ['channel', 'channel_id', 'chat_id', 'room_id', 'space', 'group_id', 'calendar_id', 'repo', 'spreadsheet_id', 'list_id', 'board_id', 'folder_id'];
+
     public function __construct(
         private Node $node,
         private NodeBinding $binding,
@@ -87,15 +93,48 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     }
 
     /**
-     * Describe a call for the person deciding on it, without the fixed settings.
+     * Describe a call for the person deciding on it; of the fixed settings, only who it reaches and where are shown.
      *
      * @param  array<string, mixed>  $arguments
      */
     public function preview(array $arguments): ActionPreview
     {
         $settable = array_intersect_key($arguments, array_flip($this->settableKeys()));
+        $config = $this->effective($arguments);
 
-        return new ActionPreview(title: $this->node->name(), summary: $this->node->description(), contentPreview: json_encode($settable, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: null);
+        return new ActionPreview(
+            title: $this->node->name(),
+            summary: $this->node->description(),
+            destination: implode(', ', $this->named($config, self::DESTINATION_FIELDS)) ?: null,
+            recipients: $this->named($config, self::RECIPIENT_FIELDS),
+            contentPreview: json_encode($settable, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: null,
+        );
+    }
+
+    /**
+     * Get what the named settings hold, one entry per address or place.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  list<string>  $fields
+     *
+     * @return list<string>
+     */
+    private function named(array $config, array $fields): array
+    {
+        $values = [];
+
+        foreach (array_intersect_key($config, array_flip($fields)) as $value) {
+            foreach (is_array($value) ? $value : [$value] as $item) {
+                $item = is_array($item) ? ($item['email'] ?? null) : $item;
+
+                foreach (is_string($item) || is_int($item) ? (preg_split('/[,;]/', (string) $item) ?: []) : [] as $entry) {
+                    // "Sam <sam@acme.com>" is matched by its address.
+                    $values[] = trim(preg_match('/<([^<>]+)>/', $entry, $found) === 1 ? $found[1] : $entry);
+                }
+            }
+        }
+
+        return array_values(array_unique(array_filter($values, fn (string $entry): bool => $entry !== '')));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Orb\RuleEffect;
 use App\Actions\Orb\RunTask;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Contracts\Runtime\ToolSource;
@@ -180,4 +181,14 @@ it('saves a rule asked for in chat only after the member allows it, and lets the
     $this->getJson("{$this->base}/rules")->assertOk()->assertJsonPath('data.rules.0.description', 'Send notes to my team');
     $this->patchJson("{$this->base}/rules/{$rule->id}", ['enabled' => false])->assertOk()->assertJsonPath('data.rule.enabled', false);
     $this->deleteJson("{$this->base}/rules/{$rule->id}")->assertNoContent();
+});
+
+it('lets a limited rule run only what it can check, and stop whatever it might cover', function (): void {
+    $allow = new Rule(['effect' => RuleEffect::Allow, 'recipients' => ['@acme.com']]);
+    $deny = new Rule(['effect' => RuleEffect::Deny, 'recipients' => ['x@evil.com']]);
+
+    expect($allow->covers(null, []))->toBeFalse()
+        ->and($deny->covers(null, []))->toBeTrue()
+        ->and($deny->covers(null, ['kim@acme.com', 'x@evil.com']))->toBeTrue()
+        ->and($deny->covers(null, ['kim@acme.com']))->toBeFalse();
 });
