@@ -14,8 +14,9 @@ use App\Models\Notifications\NotificationPreference;
 /**
  * Work out where someone gets a notification.
  *
- * A setting for the event wins over one for its category, which wins over
- * the event's defaults; a mandatory event always uses its defaults.
+ * Field by field, a setting for the event wins over one for its category,
+ * which wins over the event's defaults; a mandatory event always uses its
+ * defaults.
  */
 final class PreferenceResolver
 {
@@ -34,8 +35,13 @@ final class PreferenceResolver
             ? NotificationPreference::query()->where('workspace_id', $workspaceId)->where('user_id', $user->id)->whereIn('key', $keys)->get()
             : AccountNotificationPreference::query()->where('user_id', $user->id)->whereIn('key', $keys)->get();
 
-        $row = $rows->firstWhere('key', $event->value) ?? $rows->firstWhere('key', $definition->category->preferenceKey());
+        $own = $rows->firstWhere('key', $event->value);
+        $category = $rows->firstWhere('key', $definition->category->preferenceKey());
 
-        return $row === null ? $defaults : new ResolvedPreference($row->in_app, $row->email, $row->email_digest);
+        return new ResolvedPreference(
+            $own->in_app ?? $category->in_app ?? $defaults->inApp,
+            $own->email ?? $category->email ?? $defaults->email,
+            $own->email_digest ?? $category->email_digest ?? $defaults->digest,
+        );
     }
 }
