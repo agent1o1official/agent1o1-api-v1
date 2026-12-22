@@ -100,7 +100,7 @@ it('carries a share of the unused plan credits into the next period, once, howev
     $subscription = Subscription::factory()->create(['workspace_id' => $workspace->id, 'plan_id' => $plan->id, 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
     charge($workspace->fresh(), 400);
 
-    $this->travelTo($ended === 'early' ? now()->addDays(10) : now()->addMonthNoOverflow()->addMinute());
+    $this->travelTo(now()->addMonthNoOverflow()->addMinute());
     $subscription->update(['current_period_starts_at' => now()->subSecond(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
 
     if ($ended === 'expired') {
@@ -118,7 +118,25 @@ it('carries a share of the unused plan credits into the next period, once, howev
     $this->travelTo(now()->addMonthNoOverflow()->addMinute());
     $subscription->update(['current_period_starts_at' => now()->subSecond(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
     expect(resolve(CreditGate::class)->available($workspace->fresh()))->toBe(1100);
-})->with(['with its cycle' => 'naturally', 'before its cycle' => 'early', 'after the expiry sweep' => 'expired']);
+})->with(['with its cycle' => 'naturally', 'after the expiry sweep' => 'expired']);
+
+it('rolls nothing over when a cycle restarts early, since the new allowance still holds what was left', function (): void {
+    $workspace = Workspace::factory()->create();
+    $plan = Plan::factory()->create(['credits_monthly' => 1000, 'limits' => ['credit_rollover_percent' => 10]]);
+    $subscription = Subscription::factory()->create(['workspace_id' => $workspace->id, 'plan_id' => $plan->id, 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
+    charge($workspace->fresh(), 400);
+
+    $this->travelTo(now()->addDays(10));
+    $subscription->update(['current_period_starts_at' => now()->subSecond(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
+    resolve(UsagePeriods::class)->sync($workspace->fresh());
+
+    expect(CreditGrant::query()->where('source', CreditGrantSource::Rollover)->exists())->toBeFalse()
+        ->and(resolve(CreditGate::class)->available($workspace->fresh()))->toBe(600);
+
+    $this->travelTo(now()->addMonthNoOverflow()->addMinute());
+    $subscription->update(['current_period_starts_at' => now()->subSecond(), 'current_period_ends_at' => now()->addMonthNoOverflow()]);
+    expect(resolve(CreditGate::class)->available($workspace->fresh()))->toBe(1060);
+});
 
 it('carries nothing over on a plan that does not allow it', function (): void {
     $workspace = Workspace::factory()->create();

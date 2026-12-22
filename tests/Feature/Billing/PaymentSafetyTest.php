@@ -83,22 +83,21 @@ function pendingStripePack(Workspace $workspace): CreditPack
 
 it('asks the gateway to send a webhook again while another request is still handling it', function (): void {
     $event = ['id' => 'evt_busy', 'type' => 'customer.created', 'data' => ['object' => []]];
-    $lock = Cache::lock('billing-webhook:stripe:evt_busy', 60);
-    $lock->get();
+    $claim = ProcessedWebhookEvent::query()->create(['gateway' => PaymentGateway::Stripe, 'event_id' => 'evt_busy', 'type' => 'customer.created', 'processed_at' => now()]);
 
     $this->postJson('/api/stripe/webhook', $event)->assertConflict();
-    expect(ProcessedWebhookEvent::query()->count())->toBe(0);
 
-    $lock->release();
+    // The other request failed and let its claim go.
+    $claim->delete();
     $this->postJson('/api/stripe/webhook', $event)->assertOk()->assertSeeText('Webhook handled.');
     $this->postJson('/api/stripe/webhook', $event)->assertSeeText('Webhook already processed.');
 });
 
 it('remembers a webhook only once it was handled, so one cut short is handled again', function (): void {
     $pack = pendingStripePack($this->workspace);
-    $rememberedWhileHandling = null;
-    CreditPack::updating(function () use (&$rememberedWhileHandling): void {
-        $rememberedWhileHandling ??= ProcessedWebhookEvent::query()->exists();
+    $completedWhileHandling = null;
+    CreditPack::updating(function () use (&$completedWhileHandling): void {
+        $completedWhileHandling ??= ProcessedWebhookEvent::query()->whereNotNull('completed_at')->exists();
     });
 
     $this->postJson('/api/stripe/webhook', ['id' => 'evt_1', 'type' => 'checkout.session.completed', 'data' => ['object' => [
@@ -106,8 +105,8 @@ it('remembers a webhook only once it was handled, so one cut short is handled ag
         'metadata' => ['type' => 'credit_pack', 'purchase_id' => $pack->id],
     ]]])->assertOk();
 
-    expect($rememberedWhileHandling)->toBeFalse()
-        ->and(ProcessedWebhookEvent::query()->count())->toBe(1);
+    expect($completedWhileHandling)->toBeFalse()
+        ->and(ProcessedWebhookEvent::query()->whereNotNull('completed_at')->count())->toBe(1);
 });
 
 it('does not turn a plan back on when it was revoked while its confirmation waited', function (): void {
