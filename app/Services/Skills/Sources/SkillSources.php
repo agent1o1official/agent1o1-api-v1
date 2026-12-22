@@ -252,11 +252,11 @@ final readonly class SkillSources
             'branch' => filled($data['branch'] ?? null) ? $data['branch'] : $location['branch'],
             'path' => filled($data['path'] ?? null) ? $data['path'] : $location['path'],
         ], [
-            'repo' => ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
-            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/'],
+            'repo' => ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/', 'not_regex:/(^|\/)\.{1,2}(\/|$)/'],
+            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/', 'not_regex:/\.\./'],
             'path' => ['nullable', 'string', 'max:500', 'not_regex:/(^|\/)\.\.(\/|$)/'],
             'credential_id' => ['nullable', 'string'],
-        ], ['repo.regex' => 'Enter a GitHub repository as owner/name, or paste its link.'])->validate();
+        ], ['repo.regex' => 'Enter a GitHub repository as owner/name, or paste its link.', 'repo.not_regex' => 'Enter a GitHub repository as owner/name, or paste its link.'])->validate();
 
         $credentialId = Cast::string($validated['credential_id'] ?? null);
         $credential = $credentialId !== '' ? $this->accounts->pick($workspace, $user, 'github', $credentialId) : $this->accounts->usable($workspace, $user, 'github')->first();

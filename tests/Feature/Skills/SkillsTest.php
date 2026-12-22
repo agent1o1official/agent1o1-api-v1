@@ -2,14 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Ai\Tools\Runtime\UseSkillTool;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Runtime\Session;
 use App\Models\Skills\Skill;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Ai\Tools\Request;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -59,6 +62,27 @@ it('keeps a synced skill to its repository, apart from how it is shown and share
     $this->patchJson("{$this->base}/{$skill->id}", ['instructions' => 'Changed here.'])->assertUnprocessable()->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'synced from GitHub'));
     $this->postJson("{$this->base}/{$skill->id}/scripts", ['name' => 'x', 'language' => 'bash', 'code' => 'echo'])->assertUnprocessable();
     $this->deleteJson("{$this->base}/{$skill->id}")->assertUnprocessable();
+
+    Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Own', 'slug' => 'own', 'instructions' => 'x']);
+    $this->getJson($this->base)->assertOk()->assertJsonCount(2, 'data');
+});
+
+it('changes and removes a script', function (): void {
+    $id = $this->postJson($this->base, ['name' => 'Totals', 'instructions' => 'x'])->json('data.skill.id');
+    $script = $this->postJson("{$this->base}/{$id}/scripts", ['name' => 'sum', 'language' => 'python', 'code' => 'print(1)'])->assertCreated()->json('data.script.id');
+
+    $this->patchJson("{$this->base}/{$id}/scripts/{$script}", ['code' => 'print(2)'])->assertOk()->assertJsonPath('data.script.code', 'print(2)');
+    $this->deleteJson("{$this->base}/{$id}/scripts/{$script}")->assertNoContent();
+
+    expect(Skill::query()->findOrFail($id)->scripts()->count())->toBe(0);
+});
+
+it('gives an agent a skill\'s reference material with its instructions', function (): void {
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Triage', 'slug' => 'triage', 'instructions' => 'Sort tickets.', 'is_shared' => true]);
+    $skill->references()->create(['title' => 'Levels', 'content' => 'P1, P2']);
+    $session = (new Session)->forceFill(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id]);
+
+    expect((new UseSkillTool($session))->handle(new Request(['slug' => 'triage'])))->toBe("# Skill: Triage\nSort tickets.\n\n## Reference: Levels\nP1, P2");
 });
 
 it('lets members read skills but only editors change them', function (): void {

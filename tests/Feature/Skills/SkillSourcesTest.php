@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Skills\Skill;
@@ -186,4 +187,20 @@ it('advances a synced skill\'s version when only its references change, and leav
     $this->github['head'] = 'sha3';
     $this->postJson("{$this->base}/{$id}/sync")->assertOk();
     expect($skill->refresh()->version)->toBe(3);
+});
+
+it('refuses a repository name made of dot segments', function (): void {
+    $this->postJson("{$this->base}/preview", ['repo' => '../user'])->assertJsonValidationErrors('repo');
+});
+
+it('keeps conflicting file contents to those who manage skills', function (): void {
+    SkillSource::query()->create(['workspace_id' => $this->workspace->id, 'repo' => 'acme/skills'])->forceFill(['sync_conflicts' => [['path' => 'triage', 'local' => ['run.py' => 'print(1)']]]])->save();
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => 'member']);
+
+    $this->getJson($this->base)->assertJsonCount(1, 'data.sources.0.conflicts');
+
+    Passport::actingAs($viewer);
+
+    $this->getJson($this->base)->assertOk()->assertJsonCount(0, 'data.sources.0.conflicts');
 });

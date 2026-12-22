@@ -14,6 +14,7 @@ use App\Services\Skills\Packages\SkillPackageParser;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
@@ -54,7 +55,7 @@ final readonly class SkillSync
         $skill = Skill::withTrashed()->where('skill_source_id', $source->id)->where('source_path', $package->path)->first();
 
         if ($skill === null) {
-            $skill = new Skill(['workspace_id' => $source->workspace_id, 'created_by' => $source->created_by, 'slug' => Str::slug($package->name).'-'.Str::lower(Str::random(6)), 'is_shared' => $source->is_shared, 'skill_source_id' => $source->id, 'source_path' => $package->path]);
+            $skill = new Skill(['workspace_id' => $source->workspace_id, 'created_by' => $source->created_by, 'slug' => Str::limit(Str::slug($package->name), 248, '').'-'.Str::lower(Str::random(6)), 'is_shared' => $source->is_shared, 'skill_source_id' => $source->id, 'source_path' => $package->path]);
         } elseif ($skill->trashed()) {
             $skill->restore();
         }
@@ -151,6 +152,7 @@ final readonly class SkillSync
     /** Get a failure message fit to show the member. */
     public static function failure(Throwable $e): string
     {
-        return $e instanceof ApiException || $e instanceof RuntimeException ? $e->getMessage() : 'Something went wrong syncing this repository. Try syncing it again.';
+        // A database error is a RuntimeException too, but its message holds SQL and values.
+        return ($e instanceof ApiException || $e instanceof RuntimeException) && ! $e instanceof PDOException ? $e->getMessage() : 'Something went wrong syncing this repository. Try syncing it again.';
     }
 }

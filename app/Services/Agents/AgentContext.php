@@ -61,7 +61,7 @@ final readonly class AgentContext
         $id = Cast::string($turn?->userMessage->meta['skill_id'] ?? '');
         $skill = $id !== '' && in_array($id, $agent->refsOf(AgentToolKind::Skill), true) ? Skill::query()->where('workspace_id', $session->workspace_id)->find($id) : null;
 
-        return $skill instanceof Skill ? "The person picked the skill \"{$skill->name}\" for this message. Follow it for this reply; it is already loaded:\n{$skill->instructions}" : '';
+        return $skill instanceof Skill ? "The person picked the skill \"{$skill->name}\" for this message. Follow it for this reply; it is already loaded:\n{$skill->toPrompt()}" : '';
     }
 
     /** Get how this person's other recent chats with the agent ended, on any channel, when nobody else reads this one. */

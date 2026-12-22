@@ -41,7 +41,7 @@ final readonly class UseSkillTool implements Tool
     {
         $skill = self::visible($this->session, $this->skillIds)->where('slug', $request->string('slug')->toString())->first();
 
-        return $skill instanceof Skill ? "Skill \"{$skill->name}\":\n{$skill->instructions}" : 'No such skill.';
+        return $skill instanceof Skill ? $skill->toPrompt() : 'No such skill.';
     }
 
     /**

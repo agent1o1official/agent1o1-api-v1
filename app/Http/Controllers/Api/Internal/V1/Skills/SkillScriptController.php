@@ -10,7 +10,7 @@ use App\Http\Requests\Skills\SkillScriptRequest;
 use App\Http\Resources\Skills\SkillScriptResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Skills\Skill;
-use App\Models\Skills\SkillReference;
+use App\Models\Skills\SkillScript;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -39,7 +39,7 @@ final class SkillScriptController extends Controller
     }
 
     /** Change a script. */
-    public function update(SkillScriptRequest $request, Workspace $workspace, Skill $skill, SkillReference $script): JsonResponse
+    public function update(SkillScriptRequest $request, Workspace $workspace, Skill $skill, SkillScript $script): JsonResponse
     {
         $this->authorizeChange($workspace, $skill);
         abort_if($script->skill_id !== $skill->id, 404);
@@ -50,7 +50,7 @@ final class SkillScriptController extends Controller
     }
 
     /** Remove a script. */
-    public function destroy(Workspace $workspace, Skill $skill, SkillReference $script): Response
+    public function destroy(Workspace $workspace, Skill $skill, SkillScript $script): Response
     {
         $this->authorizeChange($workspace, $skill);
         abort_if($script->skill_id !== $skill->id, 404);

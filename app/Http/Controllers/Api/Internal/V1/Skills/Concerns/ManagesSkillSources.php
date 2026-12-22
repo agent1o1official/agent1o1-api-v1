@@ -11,6 +11,7 @@ use App\Models\Workspaces\Workspace;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
+use PDOException;
 use RuntimeException;
 
 /** Check access to a workspace's skill repositories, and answer GitHub failures as errors the member can read. */
@@ -33,6 +34,8 @@ trait ManagesSkillSources
     {
         try {
             return $step();
+        } catch (PDOException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             return ApiResponse::error($e->getMessage(), 422);
         }

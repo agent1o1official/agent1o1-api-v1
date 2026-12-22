@@ -30,6 +30,7 @@ final class SkillController extends Controller
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 
         $skills = Skill::query()
+            ->with('source')
             ->where('workspace_id', $workspace->id)
             ->latest()
             ->orderByDesc('id')

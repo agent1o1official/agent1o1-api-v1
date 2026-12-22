@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Skills;
 
+use App\Enums\Workspaces\Permission;
 use App\Models\Skills\SkillSource;
 use App\Services\Skills\Sources\TwoWaySkillSync;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ final class SkillSourceResource extends JsonResource
             'fork_request' => $this->fork_request === null ? null : ['repo' => $this->fork_request['repo']],
             'publish_once' => $this->publish_once,
             'two_way' => $this->two_way,
-            'conflicts' => $this->sync_conflicts ?? [],
+            'conflicts' => $request->user()?->can('perform', [$request->route('workspace'), Permission::AgentSkillManage]) === true ? $this->sync_conflicts ?? [] : [],
             'repo' => $this->repo,
             'branch' => $this->branch,
             'path' => $this->path,
