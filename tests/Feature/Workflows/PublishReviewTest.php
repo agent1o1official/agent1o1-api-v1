@@ -79,6 +79,17 @@ it('publishes exactly the reviewed copy when someone else approves it', function
     Notification::assertSentTo($this->editor, PublishRequestDecided::class);
 });
 
+it('says in the workspace queue which live version each request would replace', function (): void {
+    $this->postJson("{$this->base}/workflows/{$this->workflow->id}/versions")->assertCreated();
+    $this->workspace->forceFill(['require_publish_approval' => true])->save();
+    $this->putJson("{$this->base}/workflows/{$this->workflow->id}/graph", ['nodes' => [['key' => 'read', 'type' => 'rss_read', 'config' => ['url' => 'https://example.com/other'], 'position' => ['x' => 0, 'y' => 0]]], 'edges' => []])->assertOk();
+
+    Passport::actingAs($this->editor);
+    $this->postJson("{$this->base}/workflows/{$this->workflow->id}/publish-requests")->assertCreated();
+
+    $this->getJson("{$this->base}/publish-requests")->assertOk()->assertJsonPath('data.0.base_version', ['id' => $this->workflow->fresh()->current_version_id, 'version' => 1]);
+});
+
 it('lets the requester withdraw and a reviewer reject, once', function (): void {
     $this->workspace->forceFill(['require_publish_approval' => true])->save();
     $admin = reviewMember($this->workspace, Role::Admin);
