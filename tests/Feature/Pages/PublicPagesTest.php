@@ -108,6 +108,27 @@ it('lets members use and test pages, see each submission, export them, and read 
     $this->get("{$this->api}/pages/{$this->page->id}/submissions/export")->assertForbidden();
 });
 
+it('lists and exports only the submissions matching the filters, each with what the page showed and how long it took', function (): void {
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Ana']])->assertStatus(202);
+    $this->postJson("{$this->public}/submissions", ['input' => ['name' => 'Bo']])->assertStatus(202);
+    $bo = PageSubmission::query()->latest('id')->firstOrFail();
+    $bo->forceFill(['variant' => 'b', 'created_at' => now()->subDays(10)])->save();
+    $bo->run->forceFill(['started_at' => now()->subSeconds(12), 'finished_at' => now()])->save();
+    Passport::actingAs($this->workspace->owner);
+
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions?variant=b&status=completed")->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.submissions.0.outputs', ['greeting' => 'Hello Bo'])
+        ->assertJsonPath('data.submissions.0.duration_seconds', 12);
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions")->assertOk()->assertJsonPath('data.total', 2);
+
+    $export = fn (string $filters): string => $this->get("{$this->api}/pages/{$this->page->id}/submissions/export?{$filters}")->assertOk()->streamedContent();
+    expect($export('variant=b'))->toContain('Hello Bo')->not->toContain('Hello Ana')
+        ->and($export('from='.now()->subDay()->toDateString()))->toContain('Hello Ana')->not->toContain('Hello Bo')
+        ->and($export('status=failed'))->not->toContain('Hello');
+    $this->getJson("{$this->api}/pages/{$this->page->id}/submissions/export?status=nope")->assertJsonValidationErrors('status');
+});
+
 it('keeps a password page\'s text and images out of its link card', function (): void {
     $content = $this->page->published_content;
     $content['blocks'] = [
