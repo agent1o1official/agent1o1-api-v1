@@ -64,12 +64,25 @@ it('connects a Teams organisation with a code, checks Bot Framework tokens, and 
     $code = $this->postJson("{$this->base}/teams/connect-code")->assertOk()->json('data.code');
 
     $send($activity('a0', 'hi'), $token(['aud' => 'someone-else']))->assertUnauthorized();
+    $said = fn (string $text): Closure => fn (HttpRequest $request): bool => str_contains($request->url(), 'conversations/conv-1/activities') && str_contains((string) ($request['text'] ?? ''), $text);
+    $added = ['type' => 'conversationUpdate', 'recipient' => ['id' => '28:bot'], 'membersAdded' => [['id' => '28:bot']]];
+    $send($activity('g0', '', $added), $token())->assertOk();
+    Http::assertSent($said('Hi! To connect this organisation, get a code'));
+    $send($activity('g1', '<at>Bot</at> hello?'), $token())->assertOk();
+    Http::assertSent($said('isn\'t connected yet'));
+    $send($activity('g2', 'connect ZZZZ9999'), $token())->assertOk();
+    Http::assertSent($said('That code has expired'));
+    expect(ChannelAccount::query()->exists())->toBeFalse();
+
     $send($activity('a1', "<at>Bot</at> connect {$code}"), $token())->assertOk();
 
     $account = ChannelAccount::query()->sole();
     $account->update(['destination' => 'fake_destination']);
     expect($account->external_id)->toBe('tenant-1')->and($account->workspace_id)->toBe($this->workspace->id);
     Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'conversations/conv-1/activities') && str_contains($request['text'], 'now connected'));
+
+    $send($activity('g3', '', $added), $token())->assertOk();
+    Http::assertSent($said('Mention me with a question'));
 
     $send($activity('a2', '<at>Bot</at> what is on today?'), $token())->assertOk();
     $send($activity('a3', '', ['value' => ['button_id' => 'yes']]), $token())->assertOk();

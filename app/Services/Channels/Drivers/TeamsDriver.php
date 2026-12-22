@@ -37,7 +37,8 @@ use Throwable;
  * Microsoft Teams through the platform's Azure bot: every activity arrives at one URL with a Bot Framework token, checked against Microsoft's signing keys, and names its organisation (tenant).
  *
  * A workspace claims an organisation when a member sends the bot
- * `connect CODE` with a code from the app; replies go through the Bot
+ * `connect CODE` with a code from the app, which the bot explains to an
+ * organisation nobody claimed yet; replies go through the Bot
  * Connector API, with buttons on a card.
  */
 final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, RoutesByPayload, ShowsActivity
@@ -49,6 +50,8 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
     private const string ISSUER = 'https://api.botframework.com';
 
     private const int LEEWAY_SECONDS = 300;
+
+    private const string HOW_TO_CONNECT = 'get a code in the app, in Settings → Channels, then send "connect CODE" here.';
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -106,8 +109,20 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
             return $account;
         }
 
-        if (preg_match('/\bconnect\s+([A-Z0-9]{8})\b/i', $this->text($request), $match) === 1) {
-            $this->claim($request, $tenant, Str::upper($match[1]));
+        if ($this->isGreeting($request)) {
+            $this->answer($request, 'Hi! To connect this organisation, '.self::HOW_TO_CONNECT);
+
+            return null;
+        }
+
+        if ($request->input('type') !== 'message') {
+            return null;
+        }
+
+        if (preg_match('/\bconnect\s+([A-Z0-9]{8})\b/i', $this->text($request), $match) !== 1) {
+            $this->answer($request, 'This Microsoft 365 organisation isn\'t connected yet. To connect it, '.self::HOW_TO_CONNECT);
+        } elseif (! $this->claim($request, $tenant, Str::upper($match[1]))) {
+            $this->answer($request, 'That code has expired or was already used. Get a new one in the app, in Settings → Channels.');
         }
 
         return null;
@@ -120,6 +135,10 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
      */
     public function parse(Request $request, ChannelAccount $account): array
     {
+        if ($this->isGreeting($request)) {
+            $this->answer($request, 'Hi! Mention me with a question and I\'ll answer in the thread. Send !help to see what else you can do.');
+        }
+
         if ($request->input('type') !== 'message') {
             return [];
         }
@@ -217,13 +236,13 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
         return 'channels:teams-connect:'.Str::upper($code);
     }
 
-    /** Claim an organisation for the workspace that issued the code, and tell the person in Teams. */
-    private function claim(Request $request, string $tenant, string $code): void
+    /** Claim an organisation for the workspace that issued the code, and tell the person in Teams; false for a code that doesn't work. */
+    private function claim(Request $request, string $tenant, string $code): bool
     {
         $issued = Cache::pull(self::codeKey($code));
 
         if (! is_array($issued)) {
-            return;
+            return false;
         }
 
         $account = ChannelAccount::query()->create([
@@ -236,8 +255,24 @@ final class TeamsDriver implements ChannelDriver, DownloadsFiles, EditsMessages,
             'created_by' => Cast::string($issued['user_id'] ?? null),
         ]);
 
+        $this->answer($request, "This Teams organisation is now connected to {$account->workspace->name}.");
+
+        return true;
+    }
+
+    /** Determine whether the activity is the bot itself being added to a chat or team. */
+    private function isGreeting(Request $request): bool
+    {
+        $bot = Cast::string(Cast::array($request->input('recipient', []))['id'] ?? null);
+
+        return $request->input('type') === 'conversationUpdate' && $bot !== '' && array_any(Cast::rows($request->input('membersAdded', [])), fn (array $member): bool => ($member['id'] ?? null) === $bot);
+    }
+
+    /** Answer where an activity came from; best effort. */
+    private function answer(Request $request, string $text): void
+    {
         try {
-            $this->activity(Cast::string($request->input('serviceUrl')), Cast::string(Cast::array($request->input('conversation', []))['id'] ?? null), ['type' => 'message', 'text' => "This Teams organisation is now connected to {$account->workspace->name}."]);
+            $this->activity(Cast::string($request->input('serviceUrl')), Cast::string(Cast::array($request->input('conversation', []))['id'] ?? null), ['type' => 'message', 'text' => $text]);
         } catch (Throwable $exception) {
             report($exception);
         }
