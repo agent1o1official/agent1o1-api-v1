@@ -82,10 +82,13 @@ it('keeps versions to restore, a version B to test, copies, a fresh link, and sa
     $this->patchJson("{$this->api}/pages/{$page->id}", ['content' => ['blocks' => [['id' => 'h1', 'type' => 'heading', 'props' => ['text' => 'New']]]]])->assertOk();
     $this->postJson("{$this->api}/pages/{$page->id}/versions/1/restore")->assertOk();
     expect($page->refresh()->content)->toEqual($original)->and($page->versions()->count())->toBe(2);
+    $owner = $this->workspace->owner;
+    $this->getJson("{$this->api}/pages/{$page->id}/versions")->assertOk()->assertJsonPath('data.versions.1.creator', ['id' => $owner->id, 'name' => $owner->name])->assertJsonPath('data.versions.1.has_variant', false);
     $this->getJson("{$this->api}/pages/{$page->id}/versions/2")->assertOk()->assertJsonPath('data.version.kind', 'before_restore')->assertJsonPath('data.version.content.blocks.0.props.text', 'New');
 
     $this->postJson("{$this->api}/pages/{$page->id}/variant")->assertOk();
     $this->postJson("{$this->api}/pages/{$page->id}/variant")->assertConflict();
+    $this->postJson("{$this->api}/pages/{$page->id}/versions")->assertCreated()->assertJsonPath('data.version.has_variant', true);
     $this->patchJson("{$this->api}/pages/{$page->id}", ['variant_content' => ['blocks' => [['id' => 'b1', 'type' => 'heading', 'props' => ['text' => 'Version B']]]]])->assertOk();
     $this->postJson("{$this->api}/pages/{$page->id}/variant/promote")->assertOk()->assertJsonPath('data.page.content.blocks.0.props.text', 'Version B')->assertJsonPath('data.page.variant_content', null);
 

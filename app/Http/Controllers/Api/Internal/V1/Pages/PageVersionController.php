@@ -26,7 +26,7 @@ final class PageVersionController extends Controller
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
-        return ApiResponse::success(['versions' => PageVersionResource::collection($page->versions()->latest('number')->get())]);
+        return ApiResponse::success(['versions' => PageVersionResource::collection($page->versions()->with('creator')->latest('number')->get())]);
     }
 
     /** Save the draft as a version, with an optional label. */
