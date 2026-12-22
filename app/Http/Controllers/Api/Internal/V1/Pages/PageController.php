@@ -35,6 +35,7 @@ final class PageController extends Controller
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageView]);
+        $request->validate(['workflow_id' => ['nullable', 'uuid']]);
 
         $search = $request->string('search')->trim()->toString();
         $pages = Page::query()

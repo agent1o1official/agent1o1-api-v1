@@ -8,9 +8,10 @@ use App\Enums\Billing\Feature;
 use App\Enums\Pages\PageAccess;
 use App\Models\Pages\Page;
 use App\Models\Workflows\Workflow;
+use App\Models\Workspaces\Workspace;
 use Illuminate\Http\Request;
 
-/** Find a page at its public link: one that is private, unpublished, switched off, in a suspended workspace or on a plan without public pages is simply not there. */
+/** Find a page at its public link: one that is private, unpublished, switched off, in a suspended or deleted workspace or on a plan without public pages is simply not there. */
 final readonly class PublicPages
 {
     public function __construct(private PageAccessTokens $tokens) {}
@@ -20,7 +21,7 @@ final readonly class PublicPages
     {
         $page = Page::query()->where('public_token', $token)->with(['workflow', 'workspace', 'creator', 'publisher'])->first();
 
-        abort_if(! $page instanceof Page || ! $page->isPubliclyAvailable() || ! $page->workflow instanceof Workflow || $page->workflow->trashed() || $page->workspace->isSuspended() || ! $this->planAllowsPublicPages($page), 404, 'This page is not available.');
+        abort_if(! $page instanceof Page || ! $page->isPubliclyAvailable() || ! $page->workflow instanceof Workflow || $page->workflow->trashed() || ! $page->getRelation('workspace') instanceof Workspace || $page->workspace->isSuspended() || ! $this->planAllowsPublicPages($page), 404, 'This page is not available.');
 
         return $page;
     }

@@ -33,6 +33,8 @@ final readonly class SubmitPage
 {
     private const int LOCK_SECONDS = 10;
 
+    private const int MAX_VISITOR_INPUT_BYTES = 100_000;
+
     /** Create a new action instance. */
     public function __construct(private WorkflowInterface $interface, private StartWorkflowRun $start) {}
 
@@ -54,6 +56,12 @@ final readonly class SubmitPage
         abort_if(! $workflow instanceof Workflow || $workflow->trashed(), 404, 'This page is not available.');
 
         $input = $this->validated($workflow, $input);
+
+        // Text inputs have no length limit of their own, and a visitor's text is paid for by the workspace.
+        if ($user === null && strlen((string) json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) > self::MAX_VISITOR_INPUT_BYTES) {
+            throw ValidationException::withMessages(['input' => 'That is too much to send at once. Shorten it and try again.']);
+        }
+
         $secret = Str::random(40);
         $submission = $this->reserve($page, [
             'workspace_id' => $page->workspace_id,

@@ -17,6 +17,7 @@ use App\Models\Pages\Page;
 use App\Models\Runtime\Session;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 
@@ -53,11 +54,14 @@ final readonly class PublishPageTool implements ActsWithEffect, Tool
         }
 
         try {
-            if ($this->sharesOutside($request->all()) && ! $page->access->isPublic()) {
-                resolve(UpdatePage::class)->handle($page, ['access' => PageAccess::Link->value]);
-            }
+            // Together, so a publish that is refused can't leave an older live version open to anyone with the link.
+            $page = DB::transaction(function () use ($page, $request, $user): Page {
+                if ($this->sharesOutside($request->all()) && ! $page->access->isPublic()) {
+                    resolve(UpdatePage::class)->handle($page, ['access' => PageAccess::Link->value]);
+                }
 
-            $page = resolve(PublishPage::class)->handle($page->load('workflow'), $user);
+                return resolve(PublishPage::class)->handle($page->load('workflow'), $user);
+            });
         } catch (PageChangeRefused $e) {
             return "Couldn't publish it: {$e->getMessage()} ".implode(' ', $e->problems);
         } catch (ApiException $e) {
