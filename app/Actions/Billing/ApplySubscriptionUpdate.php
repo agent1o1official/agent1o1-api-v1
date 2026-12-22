@@ -69,6 +69,14 @@ final readonly class ApplySubscriptionUpdate
                 return $subscription;
             }
 
+            // A subscription never goes back to awaiting its first payment, so such a snapshot arrived late.
+            if ($subscription->exists && $update->attributes['status'] === SubscriptionStatus::Incomplete && $subscription->status !== SubscriptionStatus::Incomplete
+                && $subscription->isLive() && ($subscription->status !== SubscriptionStatus::Trialing || $subscription->onTrial())) {
+                $stale = true;
+
+                return $subscription;
+            }
+
             $attributes = array_filter($update->attributes, fn (mixed $value, string $key): bool => $value !== null || $key === 'ends_at', ARRAY_FILTER_USE_BOTH);
 
             // Razorpay never reports a cancellation scheduled for the cycle end, which we recorded when it was asked for.
