@@ -38,7 +38,7 @@ final readonly class CreateTaskTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Adds a task to the person\'s task list, with its own page and chat. Use it for work that takes more than one reply, that they want tracked, or that repeats: a morning brief, check-ins, a follow-up at a set time, or a routine. It starts at once in its own chat, and its result comes to their main chat, so don\'t do the same work here too. A preset fills in a sensible title, instructions and schedule. Schedules are cron expressions in the workspace time zone, or run_once_at for a single time.';
+        return 'Adds a task to the person\'s task list, with its own page and chat. Use it for work that takes more than one reply, that they want tracked, or that repeats: a morning brief, check-ins, a follow-up at a set time, or a routine. It starts at once in its own chat, and its result comes to their main chat, so don\'t do the same work here too. A preset fills in a sensible title, instructions and schedule. Schedules are cron expressions in the person\'s time zone, or run_once_at for a single time.';
     }
 
     /** Execute the tool. */
