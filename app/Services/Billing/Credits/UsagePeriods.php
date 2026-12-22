@@ -53,13 +53,16 @@ final readonly class UsagePeriods
             $now = CarbonImmutable::now();
             [$windowStart, $windowEnd] = $this->window($subscription, $now);
 
+            $carried = 0;
+
             if ($current instanceof UsagePeriod && $subscription?->current_period_starts_at !== null && $windowStart->gt($current->starts_at)) {
+                $carried = $this->restartedEarly($current, $subscription, $windowStart) ? $this->allowanceUsed($current) : 0;
                 $this->close($current, $windowStart);
                 $current = null;
             }
 
             if (! $current instanceof UsagePeriod) {
-                return $this->open($workspace);
+                return $this->open($workspace, $carried);
             }
 
             [$plan, $source, $credits] = $this->allowance($workspace);
@@ -88,7 +91,7 @@ final readonly class UsagePeriods
     }
 
     /** Open the period covering now, with its allowance as a grant that lapses with it. */
-    private function open(Workspace $workspace): UsagePeriod
+    private function open(Workspace $workspace, int $carried = 0): UsagePeriod
     {
         $subscription = $workspace->activeSubscription();
         [$plan, $source, $credits] = $this->allowance($workspace);
@@ -106,7 +109,7 @@ final readonly class UsagePeriods
 
         $period = UsagePeriod::query()->firstOrCreate(
             ['workspace_id' => $workspace->id, 'starts_at' => $startsAt],
-            ['ends_at' => $endsAt, 'plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits],
+            ['ends_at' => $endsAt, 'plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits, 'carried_allowance_used' => $carried],
         );
 
         if ($period->wasRecentlyCreated) {
@@ -157,10 +160,7 @@ final readonly class UsagePeriods
             return;
         }
 
-        // A smaller or empty allowance in between must not forget what the period had already used.
-        $used = (int) CreditGrantAllocation::query()->whereIn('credit_grant_id', $this->allowanceHistory($period)->select('id'))->sum('credits')
-            + (int) $this->allowanceHistory($period)->sum('debt_settled');
-        $spent = max($used, $current === null ? 0 : $current->amount - $current->remaining);
+        $spent = $this->allowanceUsed($period);
         $version = $this->allowanceHistory($period)->count() + 1;
 
         if ($current !== null) {
@@ -180,6 +180,26 @@ final readonly class UsagePeriods
             'settle_debt' => $current === null,
             'reason' => $current === null ? 'Allowance for the period' : 'Allowance changed with the plan',
         ]);
+    }
+
+    /** Get how much of its allowance the period has used; a smaller or empty allowance in between must not forget it. */
+    private function allowanceUsed(UsagePeriod $period): int
+    {
+        $current = $this->allowanceGrants($period)->latest()->first();
+        $recorded = $period->carried_allowance_used
+            + (int) CreditGrantAllocation::query()->whereIn('credit_grant_id', $this->allowanceHistory($period)->select('id'))->sum('credits')
+            + (int) $this->allowanceHistory($period)->sum('debt_settled');
+
+        return max($recorded, $current === null ? 0 : $current->amount - $current->remaining);
+    }
+
+    /** Determine whether the same paid subscription started a new cycle before the old one was over, as a switch of billing interval can. */
+    private function restartedEarly(UsagePeriod $period, Subscription $subscription, CarbonImmutable $restartsAt): bool
+    {
+        return $subscription->status === SubscriptionStatus::Active
+            && $period->getAttribute('subscription_id') === $subscription->id
+            && $period->ends_at->gt($restartsAt->addDay())
+            && $this->allowanceHistory($period)->latest()->first()?->source === CreditGrantSource::Plan;
     }
 
     /** End a period early, when a new billing cycle starts, and retire what is left of its allowance. */
