@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace App\Services\Runtime\Context;
 
 use App\Models\Artifacts\Artifact;
+use App\Services\Ai\Providers\DocumentSupport;
 use App\Services\Ai\UntrustedContent;
 use Closure;
-use Laravel\Ai\AiManager;
 use Laravel\Ai\Files\Base64Document;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\PendingStep;
-use Laravel\Ai\Providers\Provider;
 
 /**
  * Put attached documents in the message as text for a provider that takes images only, since it refuses the whole call otherwise.
@@ -30,14 +29,12 @@ final readonly class PlainDocuments
     /**
      * Create a new plain documents instance.
      */
-    public function __construct(private AiManager $ai) {}
+    public function __construct(private DocumentSupport $support) {}
 
     /** Give the step its messages the way its provider reads them. */
     public function handle(PendingStep $step, Closure $next): mixed
     {
-        $provider = $this->ai->textProvider($step->provider);
-
-        if (! $provider instanceof Provider || ! in_array($provider->driver(), config()->array('ai.image_only_drivers'), true)) {
+        if (! $this->support->isImageOnly($step->provider)) {
             return $next($step);
         }
 
