@@ -26,7 +26,7 @@ use Throwable;
 #[Timeout(85)]
 #[Tries(40)]
 #[UniqueFor(300)]
-#[FailOnTimeout(true)]
+#[FailOnTimeout]
 #[MaxExceptions(1)]
 final class SyncSkillSourceJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
