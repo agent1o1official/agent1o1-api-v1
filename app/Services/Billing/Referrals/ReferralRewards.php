@@ -29,6 +29,8 @@ use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\Stripe\StripeBalance;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -51,13 +53,23 @@ final readonly class ReferralRewards
     /** Earn what the programme gives for a step; one that can happen again names the occasion. */
     public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null): void
     {
+        DB::transaction(function () use ($referral, $trigger, $occasion): void {
+            // Locking the referrer's code makes their rewards be earned one at a time, so caps hold when steps arrive together.
+            $code = ReferralCode::query()->where('user_id', $referral->referrer_id)->lockForUpdate()->first();
+
+            $this->earnLocked($referral, $trigger, $occasion, $code?->multiplier() ?? 1.0);
+        });
+    }
+
+    /** Earn each rule's reward for a step, with the referrer's rewards locked. */
+    private function earnLocked(Referral $referral, ReferralTrigger $trigger, ?string $occasion, float $multiplier): void
+    {
         $joinedPlan = $this->codes->rewardWorkspace($referral->referred)?->currentPlan();
         $paidWith = match ($trigger) {
             ReferralTrigger::RepeatPayment => ['subscription'],
             ReferralTrigger::FirstPayment => $this->milestones->paidWith($referral->referred),
             default => null,
         };
-        $multiplier = ReferralCode::query()->where('user_id', $referral->referrer_id)->first()?->multiplier() ?? 1.0;
 
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
@@ -108,7 +120,7 @@ final readonly class ReferralRewards
     {
         $granted = 0;
 
-        foreach (ReferralReward::query()->with(['user', 'referral'])->where('status', ReferralRewardStatus::Held)->where('grant_after', '<=', now())->lazyById(100) as $reward) {
+        foreach (ReferralReward::query()->with(['user', 'referral.referred', 'plan'])->where('status', ReferralRewardStatus::Held)->where('grant_after', '<=', now())->lazyById(100) as $reward) {
             $granted += $this->grant($reward) ? 1 : 0;
         }
 
@@ -160,6 +172,8 @@ final readonly class ReferralRewards
                 return false;
             }
 
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+
             $plan = $locked->reward === ReferralRewardType::PlanTime ? $locked->plan : null;
             $current = $workspace->currentPlan();
             $ruleId = $locked->getAttribute('rule_id');
@@ -192,6 +206,14 @@ final readonly class ReferralRewards
 
                 $locked->plan_grant_id = $this->givePlanTime($workspace, $plan, $locked->days)->id;
             } elseif (($locked->credits ?? 0) > 0) {
+                $locked->credits = $this->creditsStillAllowed($locked);
+
+                if ($locked->credits === 0) {
+                    $locked->fill(['status' => ReferralRewardStatus::Revoked, 'revoked_at' => now(), 'reason' => 'The monthly credit limit is already reached.'])->save();
+
+                    return false;
+                }
+
                 $locked->credit_grant_id = $this->wallet->grant($workspace, CreditGrantSource::Referral, (int) $locked->credits, ['idempotency_key' => "referral-reward:{$locked->id}", 'reference' => $locked, 'reason' => 'Referral reward'])->id;
             } else {
                 return false;
@@ -242,10 +264,12 @@ final readonly class ReferralRewards
         $reward->refresh();
     }
 
-    /** Count the paying people a member has brought. */
+    /** Count the paying people a member has brought, leaving out those whose payment was taken back. */
     public function convertedBy(User $user): int
     {
-        return Referral::query()->where('referrer_id', $user->id)->where('status', ReferralStatus::Converted)->count();
+        return Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', ReferralStatus::Converted)->get()
+            ->reject(fn (Referral $referral): bool => $this->milestones->wasRefunded($referral))
+            ->count();
     }
 
     /** Scale a reward value by the referrer's code multiplier. */
@@ -263,9 +287,35 @@ final readonly class ReferralRewards
             return $credits;
         }
 
-        $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth())->sum('credits');
+        return max(0, min($credits, $cap - (int) $this->creditRewards($recipient->id, now())->sum('credits')));
+    }
+
+    /** Get the credits a reward may still give: plan time that turns into credits counts against the referrer's month too. */
+    private function creditsStillAllowed(ReferralReward $reward): int
+    {
+        $credits = (int) $reward->credits;
+        $referral = $reward->referral;
+        $cap = $reward->reward === ReferralRewardType::PlanTime && $referral instanceof Referral && $reward->user_id === $referral->referrer_id ? $referral->program->monthly_credit_cap : null;
+
+        if ($cap === null) {
+            return $credits;
+        }
+
+        $earned = (int) $this->creditRewards($reward->user_id, $reward->created_at ?? now())->whereKeyNot($reward->id)->sum('credits');
 
         return max(0, min($credits, $cap - $earned));
+    }
+
+    /**
+     * Query the rewards that count as a person's credits for a month.
+     *
+     * @return Builder<ReferralReward>
+     */
+    private function creditRewards(string $userId, CarbonInterface $month): Builder
+    {
+        return ReferralReward::query()->where('user_id', $userId)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)
+            ->where(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::Credits)->orWhereNotNull('credit_grant_id'))
+            ->whereBetween('created_at', [$month->toImmutable()->startOfMonth(), $month->toImmutable()->endOfMonth()]);
     }
 
     /** Trim a referrer's plan time so the reward time still ahead of them stays within the programme's cap; the person who joined is never capped. */

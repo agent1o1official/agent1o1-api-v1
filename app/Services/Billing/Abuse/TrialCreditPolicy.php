@@ -48,10 +48,11 @@ final readonly class TrialCreditPolicy
             config()->boolean('billing.trials.block_prepaid_cards') && $card->funding === 'prepaid' => 'Trials are not available with prepaid cards.',
             $card->fingerprint !== null && config()->boolean('billing.trials.one_per_card') && TrialClaim::query()
                 ->where('card_fingerprint', $card->fingerprint)
-                ->where('workspace_id', '!=', $workspace->id)
+                ->where(fn (Builder $query): Builder => $query->whereNull('workspace_id')->orWhere('workspace_id', '!=', $workspace->id))
                 ->whereIn('decision', [ClaimDecision::Granted, ClaimDecision::ShadowDenied])
                 ->exists() => 'This card was already used for a trial.',
-            default => null,
+            // Several checkouts opened before any trial started all pass the checkout check, so the person is checked again here.
+            default => $this->usedTrialReason($workspace, [$workspace->owner]),
         };
 
         $decision = match (true) {
@@ -75,17 +76,27 @@ final readonly class TrialCreditPolicy
             return 'This workspace already had a trial.';
         }
 
+        return $this->usedTrialReason($workspace, [$buyer, $workspace->owner]);
+    }
+
+    /**
+     * Get why one of these people already had their trial on another workspace, or null.
+     *
+     * @param  list<?User>  $people
+     */
+    private function usedTrialReason(Workspace $workspace, array $people): ?string
+    {
         if (! config()->boolean('billing.trials.one_per_user')) {
             return null;
         }
 
-        foreach (array_filter([$buyer, $workspace->owner]) as $person) {
+        foreach (array_filter($people) as $person) {
             $emailHash = $this->signals->emailHash($person);
             $oauthHash = $this->signals->oauthHash($person);
 
             $earlier = TrialClaim::query()
                 ->whereIn('decision', [ClaimDecision::Granted, ClaimDecision::ShadowDenied])
-                ->where('workspace_id', '!=', $workspace->id)
+                ->where(fn (Builder $query): Builder => $query->whereNull('workspace_id')->orWhere('workspace_id', '!=', $workspace->id))
                 ->where(fn (Builder $query): Builder => $query->where('user_id', $person->id)->orWhere('email_hash', $emailHash)
                     ->when($oauthHash !== null, fn (Builder $query): Builder => $query->orWhere('oauth_hash', $oauthHash)))
                 ->exists();

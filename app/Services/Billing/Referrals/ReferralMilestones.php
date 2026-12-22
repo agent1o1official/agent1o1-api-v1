@@ -71,7 +71,8 @@ final readonly class ReferralMilestones
             return false;
         }
 
-        if (Subscription::query()->whereIn('workspace_id', $this->owned($user))->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])->exists()) {
+        // A subscription left during its trial never charged anything, so it can't stand in for the refunded purchase.
+        if (Subscription::query()->whereIn('workspace_id', $this->owned($user))->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhereColumn('current_period_starts_at', '>=', 'trial_ends_at'))->exists()) {
             return false;
         }
 

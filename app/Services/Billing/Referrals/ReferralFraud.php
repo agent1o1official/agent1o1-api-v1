@@ -6,12 +6,15 @@ namespace App\Services\Billing\Referrals;
 
 use App\Enums\Billing\ReferralStatus;
 use App\Models\Auth\User;
+use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralBlockedDomain;
 use App\Models\Billing\ReferralProgram;
+use App\Models\Billing\TrialClaim;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceMember;
 use App\Services\Billing\Abuse\IdentitySignals;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /** Decide at sign-up whether a link counts, getting the reason when it doesn't. */
@@ -27,6 +30,14 @@ final readonly class ReferralFraud
     {
         if ($referrer->id === $joined->id || $this->signals->emailHash($referrer) === $this->signals->emailHash($joined)) {
             return 'You can\'t refer yourself.';
+        }
+
+        if (Referral::query()->where('referrer_id', $joined->id)->where('referred_id', $referrer->id)->exists()) {
+            return 'Two accounts can\'t refer each other.';
+        }
+
+        if ($this->hadAnAccountBefore($joined)) {
+            return 'They already had an account.';
         }
 
         if ($program->block_disposable_email && $this->signals->isDisposableEmail($joined)) {
@@ -66,6 +77,16 @@ final readonly class ReferralFraud
         }
 
         return null;
+    }
+
+    /** Determine whether the same inbox already had free credits or a trial under another account, deleted ones included. */
+    private function hadAnAccountBefore(User $joined): bool
+    {
+        $emailHash = $this->signals->emailHash($joined);
+        $another = fn (Builder $query): Builder => $query->whereNull('user_id')->orWhere('user_id', '!=', $joined->id);
+
+        return FreeCreditClaim::query()->where('email_hash', $emailHash)->where($another)->exists()
+            || TrialClaim::query()->where('email_hash', $emailHash)->where($another)->exists();
     }
 
     /** Determine whether the referrer owns a workspace on one of the plans the programme rewards; any plan does when it names none. */
