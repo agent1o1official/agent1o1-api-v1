@@ -33,6 +33,7 @@ final readonly class TaskSchedules
      *
      * @param  ?array{cron?: ?string, run_once_at?: ?string, timezone?: ?string}  $schedule
      *
+     * @throws PlanLimitExceeded
      * @throws TaskChangeRefused
      */
     public function apply(Task $task, ?array $schedule): void
@@ -48,6 +49,8 @@ final readonly class TaskSchedules
 
             return;
         }
+
+        $this->assertCanSwitchOn($task);
 
         $this->triggerFor($task, TriggerType::Schedule)->forceFill(['config' => [...$config, 'if_already_running' => 'skip'], ...$this->state($task)])->save();
     }
@@ -72,9 +75,7 @@ final readonly class TaskSchedules
 
         $type = $event['type'] === self::WEBHOOK ? TriggerType::Webhook : TriggerType::Polling;
 
-        if ($task->isActive() && ! ($task->trigger->is_active ?? false)) {
-            $this->limits->assertCanCreate($task->workspace, PlanLimit::ActiveTriggers);
-        }
+        $this->assertCanSwitchOn($task);
 
         $trigger = $this->triggerFor($task, $type);
         $trigger->forceFill([
@@ -83,6 +84,18 @@ final readonly class TaskSchedules
             'token' => $type->usesToken() ? $trigger->token ?? Trigger::generateToken() : null,
             ...$this->state($task),
         ])->save();
+    }
+
+    /**
+     * Stop here if setting this would switch on one more trigger than the plan allows.
+     *
+     * @throws PlanLimitExceeded
+     */
+    private function assertCanSwitchOn(Task $task): void
+    {
+        if ($task->isActive() && ! ($task->trigger->is_active ?? false)) {
+            $this->limits->assertCanCreate($task->workspace, PlanLimit::ActiveTriggers);
+        }
     }
 
     /**

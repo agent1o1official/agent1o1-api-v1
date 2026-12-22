@@ -6,6 +6,7 @@ use App\Actions\Orb\UpdateTask;
 use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Enums\Notifications\NotificationType;
 use App\Enums\Orb\MessageKind;
+use App\Enums\Orb\TaskOrigin;
 use App\Enums\Orb\TaskStatus;
 use App\Enums\Orb\ThreadKind;
 use App\Enums\Runs\RunStatus;
@@ -13,11 +14,13 @@ use App\Enums\Triggers\TriggerDisabledReason;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Orb\BrandChanged;
+use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Jobs\Orb\AnnounceTaskUpdateJob;
 use App\Jobs\Triggers\FireTriggerEventJob;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
@@ -25,6 +28,7 @@ use App\Models\Triggers\TriggerEvent;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Orb\OrbTaskReady;
 use App\Services\Http\SafeHttp;
+use App\Services\Orb\Tasks\TaskSchedules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
@@ -345,4 +349,11 @@ it('does not start queued work for a task whose schedules were paused after it w
     expect($events[$recurring->id]->refresh()->status)->toBe(TriggerEventStatus::Skipped)
         ->and($events[$reminder->id]->refresh()->status)->toBe(TriggerEventStatus::Fired)
         ->and(Run::query()->count())->toBe(1);
+});
+
+it('counts a scheduled task against the plan\'s active triggers', function (): void {
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['active_triggers' => 0]]);
+    $task = Task::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'title' => 'Daily report', 'status' => TaskStatus::Active, 'origin' => TaskOrigin::Handoff]);
+
+    expect(fn () => resolve(TaskSchedules::class)->apply($task, ['cron' => '0 9 * * *']))->toThrow(PlanLimitExceeded::class);
 });
