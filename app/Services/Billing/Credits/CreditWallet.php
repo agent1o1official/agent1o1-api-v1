@@ -60,6 +60,7 @@ final class CreditWallet
                     'source' => $source,
                     'amount' => $amount,
                     'remaining' => $remaining - $settled,
+                    'debt_settled' => $settled,
                     'priority' => $source->defaultPriority(),
                     'starts_at' => $startsAt,
                     'expires_at' => $options['expires_at'] ?? null,
@@ -130,7 +131,7 @@ final class CreditWallet
             $locked->update(['remaining' => 0, 'revoked_at' => now(), 'revoke_reason' => Str::limit($reason, 250)]);
 
             if ($spentBecomesDebt) {
-                $workspace->increment('credit_debt', (int) $locked->allocations()->sum('credits'));
+                $workspace->increment('credit_debt', (int) $locked->allocations()->sum('credits') + $locked->debt_settled);
             }
 
             $grant->setRawAttributes($locked->getAttributes(), true);

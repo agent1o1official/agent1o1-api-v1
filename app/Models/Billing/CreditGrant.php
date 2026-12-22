@@ -20,13 +20,14 @@ use Override;
  * A batch of credits a workspace received, and how many are left.
  *
  * @property CreditGrantSource $source
+ * @property int $debt_settled credits of the workspace's debt this grant paid off when it was given
  * @property CarbonImmutable $starts_at
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $expired_at
  * @property ?CarbonImmutable $revoked_at
  */
 #[Fillable([
-    'workspace_id', 'usage_period_id', 'source', 'amount', 'remaining', 'priority', 'starts_at', 'expires_at',
+    'workspace_id', 'usage_period_id', 'source', 'amount', 'remaining', 'debt_settled', 'priority', 'starts_at', 'expires_at',
     'expired_at', 'revoked_at', 'revoke_reason', 'reference_type', 'reference_id', 'payment_reference',
     'idempotency_key', 'granted_by', 'reason',
 ])]
@@ -45,6 +46,7 @@ class CreditGrant extends Model
         'expired_at' => null,
         'revoked_at' => null,
         'reason' => null,
+        'debt_settled' => 0,
     ];
 
     /**
@@ -106,6 +108,7 @@ class CreditGrant extends Model
             'source' => CreditGrantSource::class,
             'amount' => 'integer',
             'remaining' => 'integer',
+            'debt_settled' => 'integer',
             'priority' => 'integer',
             'starts_at' => 'datetime',
             'expires_at' => 'datetime',
