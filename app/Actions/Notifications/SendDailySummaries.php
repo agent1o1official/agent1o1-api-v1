@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Notifications;
 
+use App\Enums\Notifications\NotificationType;
 use App\Models\Auth\User;
 use App\Models\Notifications\NotificationDigestItem;
 use App\Notifications\Notifications\DailySummary;
@@ -39,6 +40,15 @@ final readonly class SendDailySummaries
             }
 
             NotificationDigestItem::query()->whereKey($items->modelKeys())->delete();
+
+            // Marketing held back before someone opted out of it is dropped, not sent.
+            if ($user->marketing_opted_out_at !== null) {
+                $items = $items->reject(fn (NotificationDigestItem $item): bool => $item->event_key === NotificationType::ProductNews->value);
+
+                if ($items->isEmpty()) {
+                    return false;
+                }
+            }
 
             $most = config()->integer('notifications.digest.max_items');
             $shown = $items->take($most)->map(fn (NotificationDigestItem $item): array => ['title' => $item->title, 'body' => $item->body, 'action_url' => $item->action_url]);
