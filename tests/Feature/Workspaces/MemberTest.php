@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Workspaces\AcceptInvitation;
+use App\Actions\Workspaces\InviteMember;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
@@ -11,7 +13,10 @@ use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Workspaces\InvitedToWorkspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -179,4 +184,64 @@ it('reuses a pending invitation for the same email, so a resend keeps one reserv
 
     expect($workspace->members()->where('user_id', $ada->id)->count())->toBe(1)
         ->and(WorkspaceInvitation::query()->pending()->count())->toBe(0);
+});
+
+/** Run a change once, just before the next transaction begins, as a concurrent request would. */
+function beforeNextTransaction(Closure $change): void
+{
+    $ran = false;
+
+    DB::connection()->beforeStartingTransaction(function () use ($change, &$ran): void {
+        if (! $ran) {
+            $ran = true;
+            $change();
+        }
+    });
+}
+
+it('does not let an invitation revoked while it is being accepted add a member', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    beforeNextTransaction(fn () => WorkspaceInvitation::query()->delete());
+
+    expect(fn () => resolve(AcceptInvitation::class)->handle($ada, $token))->toThrow(ValidationException::class, 'This invitation is not valid.');
+    expect($workspace->members()->where('user_id', $ada->id)->exists())->toBeFalse();
+});
+
+it('does not invite someone who joins while the invitation is being sent', function (): void {
+    $workspace = Workspace::factory()->create();
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    beforeNextTransaction(fn () => $workspace->members()->create(['user_id' => $ada->id, 'role' => Role::Member, 'joined_at' => now()]));
+
+    expect(fn () => resolve(InviteMember::class)->handle($workspace, $ada->email, Role::Viewer, $workspace->owner))
+        ->toThrow(ValidationException::class, 'already a member');
+    expect(WorkspaceInvitation::query()->count())->toBe(0);
+});
+
+it("can't revoke an invitation that has already been accepted", function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    Passport::actingAs(User::factory()->create(['email' => 'ada@example.com']));
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertSuccessful();
+
+    resolve('auth')->forgetGuards();
+    Passport::actingAs($workspace->owner);
+    $invitation = WorkspaceInvitation::query()->sole();
+
+    $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")->assertJsonValidationErrors('invitation');
+    expect($invitation->fresh())->not->toBeNull();
+});
+
+it('forgets a role cached again before the removal committed', function (): void {
+    $user = User::factory()->create();
+    $workspace = Workspace::factory()->withMember($user, Role::Admin)->create();
+    $member = $workspace->members()->where('user_id', $user->id)->sole();
+
+    DB::transaction(function () use ($member, $workspace, $user): void {
+        $member->delete();
+        Cache::put("workspaces:{$workspace->id}:roles:{$user->id}", Role::Admin->value, 300);
+    });
+
+    expect($workspace->fresh()?->roleOf($user))->toBeNull();
 });

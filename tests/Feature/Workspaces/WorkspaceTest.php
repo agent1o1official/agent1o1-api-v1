@@ -88,3 +88,21 @@ it('switches only into workspaces the user belongs to', function (): void {
 
     $this->postJson('/api/v1/user/switch-workspace', ['workspace_id' => $other->id])->assertForbidden();
 });
+
+it('revokes the API keys of a deleted workspace', function (): void {
+    $workspace = Workspace::factory()->create();
+    $workspace->apiKeys()->create(['name' => 'CI', 'hashed_key' => hash('sha256', 'key'), 'abilities' => []]);
+    Passport::actingAs($workspace->owner);
+
+    $this->deleteJson('/api/v1/workspaces/'.$workspace->id)->assertNoContent();
+
+    expect($workspace->apiKeys()->count())->toBe(0);
+});
+
+it('keeps the slug of a long name short enough to store with a suffix', function (): void {
+    Passport::actingAs(User::factory()->create());
+    $name = str_repeat('a', 255);
+
+    $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200));
+    $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200).'-1');
+});
