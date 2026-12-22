@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
 use App\Actions\Templates\UseTemplate;
+use App\Enums\Workflows\FolderType;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Templates\TemplateNotUsable;
 use App\Http\Controllers\Controller;
@@ -12,6 +13,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Templates\Template;
 use App\Models\Workspaces\Workspace;
+use App\Rules\Workflows\WorkspaceFolder;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +33,7 @@ final class TemplateUseController extends Controller
         Gate::authorize('perform', [$workspace, Permission::TemplateView]);
         Gate::authorize('perform', [$workspace, $template->type->createPermission()]);
         abort_unless($template->isVisibleTo($workspace), 404);
-        $request->validate(['name' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', 'uuid'], 'workflow_id' => ['nullable', 'uuid']]);
+        $request->validate(['name' => ['nullable', 'string', 'max:120'], 'folder_id' => ['nullable', 'uuid', WorkspaceFolder::of($workspace, FolderType::Workflow)], 'workflow_id' => ['nullable', 'uuid']]);
 
         $made = $use->handle($template, $workspace, $user, [
             'name' => $request->filled('name') ? $request->string('name')->toString() : null,

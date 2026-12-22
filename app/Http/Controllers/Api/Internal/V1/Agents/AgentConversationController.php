@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Agents;
 
+use App\Actions\Agents\DeleteAgentConversation;
 use App\Actions\Agents\SendAgentMessage;
 use App\Actions\Agents\StartAgentConversation;
 use App\Enums\Agents\AgentAutonomy;
@@ -101,12 +102,11 @@ final class AgentConversationController extends Controller
     }
 
     /** Delete one with its messages. */
-    public function destroy(Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Agent $agent, AgentConversation $conversation, #[CurrentUser] User $user, DeleteAgentConversation $delete): Response
     {
         $this->authorizeConversation($workspace, $agent, $conversation, $user);
 
-        $conversation->runtimeSession?->delete();
-        $conversation->delete();
+        $delete->handle($conversation);
 
         return ApiResponse::noContent();
     }

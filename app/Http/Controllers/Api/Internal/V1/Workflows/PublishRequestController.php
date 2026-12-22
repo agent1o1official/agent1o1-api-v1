@@ -27,6 +27,8 @@ final class PublishRequestController extends Controller
             ->select(['id', 'workspace_id', 'workflow_id', 'requested_by', 'status', 'notes', 'base_version_id', 'reviewed_at', 'review_notes', 'created_at'])
             ->whereBelongsTo($workspace)
             ->where('status', PublishRequestStatus::Pending)
+            // A trashed Playbook's request waits until it is restored.
+            ->whereHas('workflow')
             ->with(['workflow:id,name', 'requester:id,name'])
             ->oldest()
             ->orderBy('id')

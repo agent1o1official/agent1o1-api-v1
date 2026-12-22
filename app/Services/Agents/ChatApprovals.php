@@ -85,6 +85,8 @@ final readonly class ChatApprovals
         ]);
 
         if (! in_array($channel->account->kind, self::KINDS, true) || ($channel->account->settings[self::SETTING] ?? false) !== true) {
+            // Nobody here may decide it, so this may be a customer: what would be sent stays in the app.
+            $lines = array_filter(["Approval needed: {$approval->title}", $approval->summary]);
             $link = NotificationLinks::absolute(NotificationType::AgentActionApprovalRequested->actionPath($approval->workspace_id, []));
             $this->outbox->send($channel, new OutgoingMessage(implode("\n", [...$lines, '', "Approve or decline in the app: {$link}"])), "agent-approval:{$approval->id}");
 

@@ -61,6 +61,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'super-admin.idempotent' => IdempotentSuperAdminRequest::class,
         ]);
 
+        // Spaces and line breaks in a step's settings mean something, such as a separator to split on.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/workspaces/*/workflows/*/graph', 'api/v1/workspaces/*/workflows/*/nodes/*/test', 'api/v1/workspaces/*/workflow-builder-sessions/*/draft')]);
         $middleware->prepend(TreatRequestAsHttps::class);
         $middleware->append(SecurityHeaders::class);
         $middleware->api(append: [ShareRequestContext::class, TouchAccessTokenUsage::class, BlockWritesDuringMaintenance::class]);

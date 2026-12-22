@@ -31,6 +31,7 @@ use App\Services\Workflows\Templates\ResolvedConfigCaster;
 use App\Services\Workflows\WorkflowIo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -108,7 +109,7 @@ final readonly class WorkflowRunner
 
         match ($nodeRun->type) {
             GraphAdvancer::JOIN_PATHS => $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config))),
-            'human_approval' => $this->pauseForApproval($run, $nodeRun, $config),
+            'human_approval' => $this->pauseForApproval($run, $nodeRun, $graph, $config),
             'wait' => $this->pauseForWait($nodeRun, $config),
             'subflow' => $this->subWorkflows->start($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
             'loop' => $this->loops->start($run, $nodeRun, $config, $context),
@@ -274,29 +275,38 @@ final readonly class WorkflowRunner
     /**
      * Pause the step for a decision, fixing the form as it stands so editing the workflow can't change a decision already waiting.
      *
+     * @param  Graph  $graph
      * @param  array<string, mixed>  $config
      */
-    private function pauseForApproval(Run $run, NodeRun $nodeRun, array $config): void
+    private function pauseForApproval(Run $run, NodeRun $nodeRun, array $graph, array $config): void
     {
         $title = trim(Cast::string($config['title'] ?? ''));
         $instructions = trim(Cast::string($config['instructions'] ?? ''));
         $fields = ApprovalForm::fields($config);
         $form = $title === '' && $instructions === '' && $fields === [] ? null : ['title' => $title === '' ? null : mb_substr($title, 0, 300), 'instructions' => $instructions === '' ? null : mb_substr($instructions, 0, 5000), 'fields' => $fields];
 
-        if (! $nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::AwaitingApproval, 'output' => $form === null ? null : ['approval_form' => $form]])) {
-            return;
-        }
+        try {
+            // Together, so a step never waits for an approval that doesn't exist.
+            DB::transaction(function () use ($run, $nodeRun, $title, $instructions, $form): void {
+                if (! $nodeRun->transitionFrom([NodeRunStatus::Running], ['status' => NodeRunStatus::AwaitingApproval, 'output' => $form === null ? null : ['approval_form' => $form]])) {
+                    return;
+                }
 
-        $this->requestApproval->handle(new NewApproval(
-            workspace: $run->workspace,
-            source: ApprovalSource::WorkflowStep,
-            title: $title !== '' ? $title : 'Approval needed to continue a workflow run',
-            summary: $instructions !== '' ? $instructions : null,
-            run: $run,
-            nodeRun: $nodeRun,
-            dedupeKey: "node_run:{$nodeRun->id}",
-            form: $form,
-        ));
+                $this->requestApproval->handle(new NewApproval(
+                    workspace: $run->workspace,
+                    source: ApprovalSource::WorkflowStep,
+                    title: $title !== '' ? $title : 'Approval needed to continue a workflow run',
+                    summary: $instructions !== '' ? $instructions : null,
+                    run: $run,
+                    nodeRun: $nodeRun,
+                    dedupeKey: "node_run:{$nodeRun->id}",
+                    form: $form,
+                ));
+            });
+        } catch (Throwable $e) {
+            report($e);
+            $this->failures->handle($run, $nodeRun->refresh(), $graph, $e);
+        }
     }
 
     /**

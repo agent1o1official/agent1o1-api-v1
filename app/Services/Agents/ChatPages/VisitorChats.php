@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Agents\ChatPages;
 
 use App\Actions\Artifacts\StoreArtifact;
+use App\Ai\Tools\Agents\AskUserTool;
 use App\Data\Channels\InboundMessage;
 use App\Enums\Artifacts\ArtifactOrigin;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Enums\Channels\MessageDirection;
+use App\Enums\Runtime\ToolCallStatus;
 use App\Enums\Runtime\TurnStatus;
 use App\Exceptions\Agents\ChatPageLimitReached;
 use App\Exceptions\Agents\ChatPageUnavailable;
@@ -20,6 +22,7 @@ use App\Models\Artifacts\Artifact;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Runtime\ToolCall;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Collection;
@@ -165,7 +168,19 @@ final readonly class VisitorChats
             return 'answering';
         }
 
-        $turn = $chat?->runtimeSession?->turns()->latest()->latest('id')->first();
+        $session = $chat?->runtimeSession;
+
+        // A follow-up can queue behind a paused turn, so look for the pause first.
+        if ($session?->turns()->where('status', TurnStatus::AwaitingApproval)->exists() === true) {
+            $pending = ToolCall::query()->where('session_id', $session->id)->where('status', ToolCallStatus::AwaitingApproval)->pluck('tool');
+
+            // The agent's own question is the visitor's to answer, so it is their turn to write.
+            if ($pending->isNotEmpty()) {
+                return $pending->every(fn (mixed $tool): bool => $tool === AskUserTool::NAME) ? 'idle' : 'waiting';
+            }
+        }
+
+        $turn = $session?->turns()->latest()->latest('id')->first();
 
         return match ($turn?->status) {
             TurnStatus::Queued, TurnStatus::Running, TurnStatus::Waiting => 'answering',

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests\Triggers;
 
 use App\Contracts\Triggers\ChecksTargetConfig;
+use App\Models\Auth\User;
+use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
 use App\Rules\Triggers\TriggerConfigRules;
 use App\Services\Integrations\Nodes\Cast;
@@ -42,6 +44,13 @@ final class UpdateTriggerRequest extends FormRequest
             }
 
             $trigger = $this->trigger();
+
+            if ($trigger instanceof Trigger && $validator->errors()->isEmpty() && $this->sendsHiddenAccount($trigger)) {
+                $validator->errors()->add('credential_id', 'This trigger uses someone else\'s account. Pick one of yours to change where it reads.');
+
+                return;
+            }
+
             $target = $trigger instanceof Trigger ? resolve(TriggerTargets::class)->find($trigger->target_type) : null;
 
             if ($trigger instanceof Trigger && $target instanceof ChecksTargetConfig && $this->has('config') && $validator->errors()->isEmpty()) {
@@ -50,6 +59,20 @@ final class UpdateTriggerRequest extends FormRequest
                 }
             }
         }];
+    }
+
+    /** Determine whether the change would send an account the user can't use somewhere new. */
+    private function sendsHiddenAccount(Trigger $trigger): bool
+    {
+        $id = $this->has('credential_id') ? $this->input('credential_id') : $trigger->credential_id;
+        $moves = $this->has('config') && (($this->input('config.url') !== ($trigger->config['url'] ?? null)) || ($this->input('config.node_config') != ($trigger->config['node_config'] ?? null)));
+        $user = $this->user();
+
+        if (! $moves || ! is_string($id) || ! $user instanceof User) {
+            return false;
+        }
+
+        return ConnectorCredential::query()->find($id)?->isVisibleTo($trigger->workspace, $user) !== true;
     }
 
     /** Get the route's trigger. */

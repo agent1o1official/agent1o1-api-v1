@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Triggers;
 
 use App\Enums\Billing\PlanLimit;
+use App\Enums\Triggers\TriggerType;
 use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Models\Triggers\Trigger;
 use App\Services\Billing\PlanLimits;
@@ -23,7 +24,9 @@ final readonly class UpdateTrigger
      */
     public function handle(Trigger $trigger, array $data): Trigger
     {
-        $reactivating = ($data['is_active'] ?? false) === true && ! $trigger->is_active;
+        // A one-time run switched itself off when it fired; a new time switches it back on.
+        $rescheduled = ! array_key_exists('is_active', $data) && $trigger->type === TriggerType::Schedule && $trigger->disabled_reason === null && $trigger->isRescheduledBy($data['config'] ?? []);
+        $reactivating = (($data['is_active'] ?? false) === true || $rescheduled) && ! $trigger->is_active;
 
         if ($reactivating) {
             $this->limits->assertCanCreate($trigger->workspace, PlanLimit::ActiveTriggers);
@@ -31,7 +34,7 @@ final readonly class UpdateTrigger
 
         $trigger->fill([
             'config' => array_key_exists('config', $data) ? $data['config'] ?? [] : $trigger->config,
-            'is_active' => $data['is_active'] ?? $trigger->is_active,
+            'is_active' => $data['is_active'] ?? ($reactivating ? true : $trigger->is_active),
         ]);
 
         if ($reactivating) {

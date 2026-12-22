@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands\Triggers;
 
 use App\Enums\Triggers\TriggerEventStatus;
+use App\Enums\Triggers\TriggerType;
 use App\Jobs\Triggers\FireTriggerEventJob;
 use App\Models\Triggers\TriggerEvent;
 use Illuminate\Console\Attributes\Description;
@@ -34,7 +35,8 @@ final class RetryStuckTriggerEventsCommand extends Command
             ->get();
 
         foreach ($stuck as $event) {
-            if (! $event->trigger->is_active) {
+            // A one-time schedule is off as soon as its event is queued, so off doesn't mean unwanted.
+            if (! $event->trigger->is_active && ! ($event->source === TriggerType::Schedule && $event->trigger->isOneTimeSchedule() && $event->trigger->disabled_reason === null)) {
                 $event->finish(TriggerEventStatus::Skipped, 'Trigger unavailable at retry time.');
 
                 continue;

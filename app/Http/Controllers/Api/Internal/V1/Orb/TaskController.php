@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Orb;
 
 use App\Actions\Orb\CreateTask;
+use App\Actions\Orb\DeleteThreads;
 use App\Actions\Orb\StartTask;
 use App\Actions\Orb\UpdateTask;
 use App\Data\Orb\NewTask;
@@ -21,6 +22,7 @@ use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
 use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
+use App\Models\Orb\Thread;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
@@ -132,14 +134,13 @@ final class TaskController extends Controller
     }
 
     /** Delete a task with its chat and schedule. */
-    public function destroy(Workspace $workspace, Task $task, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Task $task, #[CurrentUser] User $user, DeleteThreads $deleteThreads): Response
     {
         $this->authorizeTask($workspace, $task, $user);
 
-        $task->loadMissing(['trigger', 'thread.runtimeSession']);
+        $task->loadMissing('trigger');
         $task->trigger?->delete();
-        $task->thread?->runtimeSession?->delete();
-        $task->thread?->delete();
+        $deleteThreads->handle(Thread::query()->whereKey($task->thread_id));
         $task->delete();
 
         return ApiResponse::noContent();

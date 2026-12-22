@@ -15,7 +15,7 @@ use Illuminate\Queue\Attributes\Tries;
 use Throwable;
 
 /** Run exactly one workflow step, with its AI calls tied to the run and the step. */
-#[Timeout(120)]
+#[Timeout(210)]
 #[Tries(1)]
 final class ExecuteNodeJob implements ShouldQueue
 {

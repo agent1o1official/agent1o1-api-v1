@@ -102,3 +102,32 @@ it('counts a broken source at once but only a long run of temporary errors', fun
 
     $this->getJson("{$this->base}/{$trigger->id}/sample")->assertUnprocessable();
 });
+
+it('finds a new item past the per-poll cap', function (): void {
+    config()->set('triggers.poll_max_items', 2);
+    Http::fakeSequence('api.example.com/*')
+        ->push([['id' => 1], ['id' => 2], ['id' => 3]])
+        ->push([['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]]);
+    $trigger = poller($this, ['url' => 'https://api.example.com/items', 'poll_interval_minutes' => 5]);
+
+    $this->artisan('triggers:run-due')->assertSuccessful();
+    $this->travel(10)->minutes();
+    $this->artisan('triggers:run-due')->assertSuccessful();
+
+    expect(Run::query()->sole()->input)->toBe(['id' => 4]);
+});
+
+it('takes a new baseline when the source changes', function (): void {
+    Http::fake([
+        'api.example.com/old' => Http::response([['id' => 1]]),
+        'api.example.com/new' => Http::response([['id' => 7], ['id' => 8]]),
+    ]);
+    $trigger = poller($this, ['url' => 'https://api.example.com/old', 'poll_interval_minutes' => 5]);
+    $this->artisan('triggers:run-due')->assertSuccessful();
+
+    $this->patchJson("{$this->base}/{$trigger->id}", ['config' => ['url' => 'https://api.example.com/new', 'poll_interval_minutes' => 5]])->assertOk();
+    $this->travel(10)->minutes();
+    $this->artisan('triggers:run-due')->assertSuccessful();
+
+    expect(Run::query()->count())->toBe(0);
+});

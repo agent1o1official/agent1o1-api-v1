@@ -232,11 +232,20 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         return SourceId::resolve($source, $model->routes ?? [], ($agent->modelSource['strict'] ?? false) === true);
     }
 
-    /** Determine whether what the agent does is only simulated: the agent as it is set now whatever the version, or the conversation. */
+    /** Get the conversation a session acts for: its own, or for a handed-over task the one that handed it over. */
+    private function conversationBehind(Session $session): ?AgentConversation
+    {
+        return AgentConversation::query()->find($session->host_id)
+            ?? ($session->parent_session_id === null ? null : AgentConversation::query()->where('runtime_session_id', $session->parent_session_id)->first());
+    }
+
+    /** Determine whether what the agent does is only simulated: the agent or the one that handed it the task as set now whatever the version, or the conversation. */
     private function isTesting(AgentDefinition $agent, Session $session): bool
     {
-        return Agent::query()->whereKey($agent->agentId)->where('test_mode', true)->exists()
-            || AgentConversation::query()->whereKey($session->host_id)->where('test_mode', true)->exists();
+        $conversation = $this->conversationBehind($session);
+
+        return ($conversation->test_mode ?? false)
+            || Agent::query()->whereKey(array_filter([$agent->agentId, $conversation?->agent_id]))->where('test_mode', true)->exists();
     }
 
     /**
@@ -279,7 +288,7 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
     /** Determine whether the session answers a visitor whose chat page only lets the agent read. */
     private function isForReadOnlyVisitor(Session $session): bool
     {
-        $account = AgentConversation::query()->with('channelConversation.account')->find($session->host_id)?->channelConversation?->account;
+        $account = $this->conversationBehind($session)?->channelConversation?->account;
 
         return $account?->kind === ChannelKind::Web && ! $this->chatPages->allowsActions($account);
     }
@@ -287,10 +296,10 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
     /** Determine whether the session answers an eval case. */
     private function isEval(Session $session): bool
     {
-        return AgentConversation::query()->whereKey($session->host_id)->where('source', ConversationSource::Eval)->exists();
+        return $this->conversationBehind($session)?->source === ConversationSource::Eval;
     }
 
-    /** Get what the agent is for a session: its conversation's version, or for a handed-over task the agent itself. */
+    /** Get what the agent is for a session: its conversation's version, or for a handed-over task the agent itself, acting no more freely than the one that handed it over. */
     private function definition(Session $session): ?AgentDefinition
     {
         $conversation = AgentConversation::query()->with(['agent', 'version'])->find($session->host_id);
@@ -306,8 +315,9 @@ final readonly class AgentHost implements ScreensActions, SessionHost, TunesMode
         }
 
         $definition = $this->snapshots->forAgent($agent);
-        $asked = $session->parent_session_id === null ? null : AgentConversation::query()->where('runtime_session_id', $session->parent_session_id)->first()?->autonomy;
+        $parent = $this->conversationBehind($session);
+        $limit = $parent instanceof AgentConversation ? $this->snapshots->forConversation($parent)->autonomy : null;
 
-        return $asked !== null && $asked->rank() < $definition->autonomy->rank() ? $definition->acting($asked) : $definition;
+        return $limit !== null && $limit->rank() < $definition->autonomy->rank() ? $definition->acting($limit) : $definition;
     }
 }

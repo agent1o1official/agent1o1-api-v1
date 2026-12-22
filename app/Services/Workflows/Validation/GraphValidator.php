@@ -85,7 +85,7 @@ final readonly class GraphValidator
             ...$this->unknownTypeIssues($nodes),
             ...$this->configIssues($nodes, requireFields: true),
             ...$this->stepOptionIssues($nodes),
-            ...$this->triggerConfigIssues($nodes),
+            ...$this->triggerConfigIssues($nodes, $workflowId),
             ...$this->branchIssues($nodes, $edges),
             ...($workflowId === null ? [] : $this->selfCallIssues($nodes, $workflowId)),
             ...WorkflowIo::issues($nodes),
@@ -545,7 +545,7 @@ final readonly class GraphValidator
      *
      * @return list<ValidationIssue>
      */
-    private function triggerConfigIssues(array $nodes): array
+    private function triggerConfigIssues(array $nodes, ?string $workflowId): array
     {
         $issues = [];
 
@@ -561,7 +561,7 @@ final readonly class GraphValidator
             $type = TriggerNodeType::tryFrom($node['type']);
 
             if ($type === TriggerNodeType::Schedule) {
-                array_push($issues, ...$this->scheduleIssues($key, $config));
+                array_push($issues, ...$this->scheduleIssues($key, $config, $workflowId));
             }
 
             if (in_array($type, [TriggerNodeType::Webhook, TriggerNodeType::Polling], true)) {
@@ -599,7 +599,7 @@ final readonly class GraphValidator
      *
      * @return list<ValidationIssue>
      */
-    private function scheduleIssues(string $key, array $config): array
+    private function scheduleIssues(string $key, array $config, ?string $workflowId): array
     {
         $issues = [];
         $cron = Cast::string($config['cron'] ?? '');
@@ -617,7 +617,7 @@ final readonly class GraphValidator
             $issues[] = new ValidationIssue('Use either a repeating schedule or a one-time run, not both.', $key, 'run_once_at');
         }
 
-        if ($once !== '' && ! Trigger::nextRunFor($config, now(), true) instanceof CarbonImmutable) {
+        if ($once !== '' && ! Trigger::nextRunFor($config, now(), true) instanceof CarbonImmutable && ! $this->alreadyScheduled($workflowId, $key, $once)) {
             $issues[] = new ValidationIssue('The one-time run must be a valid date and time in the future.', $key, 'run_once_at');
         }
 
@@ -626,6 +626,18 @@ final readonly class GraphValidator
         }
 
         return $issues;
+    }
+
+    /** Determine whether this one-time run is the one already published, so having run doesn't block other edits. */
+    private function alreadyScheduled(?string $workflowId, string $key, string $once): bool
+    {
+        if ($workflowId === null) {
+            return false;
+        }
+
+        $trigger = Trigger::query()->where('target_type', 'workflow')->where('target_id', $workflowId)->where('trigger_node_key', $key)->first();
+
+        return ($trigger->config['run_once_at'] ?? null) === $once;
     }
 
     /**

@@ -115,6 +115,40 @@ final readonly class ActionResumer
         }
     }
 
+    /** Close a paused turn whose resume was lost: nothing is run again, since an approved action may already have happened. */
+    public function closeInterrupted(Turn $turn): bool
+    {
+        $lock = Cache::lock("runtime-resume:{$turn->id}", self::RESUME_LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $turn->refresh();
+
+            if ($turn->status !== TurnStatus::AwaitingApproval) {
+                return false;
+            }
+
+            $turn->toolCalls()->where('status', ToolCallStatus::Approved)->update(['status' => ToolCallStatus::Failed, 'result' => 'The action was interrupted.', 'finished_at' => now(), 'updated_at' => now()]);
+            $lines = $turn->toolCalls()->whereNotNull('approval_id')->oldest()->get()
+                ->map(fn (ToolCall $call): string => "- {$call->tool} ({$call->tool_call_id}): ".match ($call->status) {
+                    ToolCallStatus::Succeeded => 'approved and done',
+                    ToolCallStatus::Rejected => 'rejected',
+                    ToolCallStatus::Expired => 'not decided in time, so it did not run',
+                    default => 'approved, but interrupted, so it may or may not have happened; check before trying again',
+                })
+                ->implode("\n");
+
+            $this->loop->continueAfterDecisions($turn, "Decisions on the actions you asked to take:\n{$lines}\nTell the person briefly what happened and carry on.");
+
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** Run the approved calls of a paused turn this resumer holds, and continue the conversation. */
     private function resumeClaimed(Turn $turn): void
     {

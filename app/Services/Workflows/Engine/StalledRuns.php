@@ -20,7 +20,7 @@ use Throwable;
  *
  * Every nudge is safe when the job wasn't lost after all: a step is claimed once, and deciding what follows it again
  * creates nothing twice. One run that can't be helped never keeps the others from it. Work left longer than a day is not
- * begun again, so a run that stalled last week doesn't send its emails today.
+ * begun again, so a run that stalled last week doesn't send its emails today; its run is failed instead.
  */
 final readonly class StalledRuns
 {
@@ -40,6 +40,12 @@ final readonly class StalledRuns
             ->orWhere(fn (Builder $query): Builder => $query->where('updated_at', '<', $this->cutoff())->whereDoesntHave('childRuns', fn (Builder $runs): Builder => $runs->whereIn('status', RunStatus::inFlight()))->whereDoesntHave('childRuns', fn (Builder $runs): Builder => $runs->where('finished_at', '>', $this->cutoff()))));
 
         return $this->each($steps, function (NodeRun $step): void {
+            if (! in_array($step->type, ['loop', 'subflow'], true) && $step->started_at?->isBefore($this->oldest()) === true) {
+                $this->abandon($step->run);
+
+                return;
+            }
+
             $this->recovery->interrupted($step);
         });
     }
@@ -47,7 +53,13 @@ final readonly class StalledRuns
     /** Queue steps again that never began, giving a retry its time to wait. */
     private function unstartedSteps(): int
     {
-        return $this->each($this->steps()->where('status', NodeRunStatus::Pending)->whereBetween('updated_at', [$this->oldest(), $this->cutoff()]), function (NodeRun $step): bool {
+        return $this->each($this->steps()->where('status', NodeRunStatus::Pending)->where('updated_at', '<', $this->cutoff()), function (NodeRun $step): bool {
+            if ($step->updated_at?->isBefore($this->oldest()) === true) {
+                $this->abandon($step->run);
+
+                return true;
+            }
+
             if ($step->updated_at?->addSeconds(StepFailureHandler::longestWait($step))->isAfter($this->cutoff()) ?? false) {
                 return false;
             }
@@ -65,8 +77,14 @@ final readonly class StalledRuns
         return $this->each($this->steps()->where('pending_advance', true)->where('updated_at', '<', $this->cutoff()), function (NodeRun $step): bool {
             $due = $step->type === WorkflowRunner::DELAY ? $step->finished_at?->addSeconds(Cast::int($step->output['seconds'] ?? 0)) : $step->updated_at;
 
-            if ($due?->isAfter($this->cutoff()) || $due?->isBefore($this->oldest())) {
+            if ($due?->isAfter($this->cutoff())) {
                 return false;
+            }
+
+            if ($due?->isBefore($this->oldest())) {
+                $this->abandon($step->run);
+
+                return true;
             }
 
             if ($step->status === NodeRunStatus::Failed && ! $step->carried_over) {
@@ -86,7 +104,7 @@ final readonly class StalledRuns
             ->where('status', RunStatus::Running)
             ->where('runnable_type', Run::WORKFLOW_RUNNABLE)
             ->whereNotNull('workflow_version_id')
-            ->whereBetween('started_at', [$this->oldest(), $this->cutoff()])
+            ->where('started_at', '<', $this->cutoff())
             ->whereDoesntHave('nodeRuns', fn (Builder $steps): Builder => $steps->where(fn (Builder $query): Builder => $query->whereIn('status', NodeRunStatus::inFlight())->orWhere('pending_advance', true)->orWhere('updated_at', '>', $this->cutoff())));
         $nudged = 0;
 
@@ -100,6 +118,12 @@ final readonly class StalledRuns
     /** Fail a run over the failed step that should have, or else go over what every settled step leads to. */
     private function nudge(Run $run): bool
     {
+        if ($run->started_at?->isBefore($this->oldest()) === true && ! $run->nodeRuns()->where('updated_at', '>=', $this->oldest())->exists()) {
+            $this->abandon($run);
+
+            return true;
+        }
+
         $graph = RunGraph::of($run);
         $settled = $run->nodeRuns()->whereIn('status', [NodeRunStatus::Completed, NodeRunStatus::Failed])->oldest()->oldest('id')->get();
         $fatal = $settled->first(fn (NodeRun $step): bool => $step->status === NodeRunStatus::Failed && ! $step->carried_over && ! RunGraph::handlesError($graph, $step->key) && ! RunGraph::carriesOn($graph, $step->key));
@@ -118,6 +142,12 @@ final readonly class StalledRuns
         }
 
         return true;
+    }
+
+    /** Fail a run that stalled too long ago to carry on, so it doesn't hold its place forever. */
+    private function abandon(Run $run): void
+    {
+        $this->failures->failRun($run, 'The run stalled for too long, so it was stopped.');
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Orb\TaskChangeRefused;
 use App\Models\Orb\Task;
 use App\Models\Triggers\Trigger;
+use App\Services\Auth\Timezones;
 use App\Services\Billing\PlanLimits;
 use Carbon\CarbonImmutable;
 
@@ -49,7 +50,34 @@ final readonly class TaskSchedules
             return;
         }
 
+        // Schedules run on the member's clock unless they name another.
+        $config['timezone'] ??= $task->loadMissing(['user', 'workspace'])->user->timezoneIn($task->workspace);
+        $this->assertCanFire($task, $config);
+
         $this->triggerFor($task, TriggerType::Schedule)->forceFill(['config' => [...$config, 'if_already_running' => 'skip'], ...$this->state($task)])->save();
+    }
+
+    /**
+     * Stop a schedule that would never fire from being saved as if it would.
+     *
+     * @param  array<string, string>  $config
+     *
+     * @throws TaskChangeRefused
+     */
+    private function assertCanFire(Task $task, array $config): void
+    {
+        if (Timezones::canonical($config['timezone'] ?? null) === null) {
+            throw new TaskChangeRefused('That time zone is not valid.');
+        }
+
+        // A one-off time that has already run may be saved again unchanged.
+        if (isset($config['run_once_at']) && ($task->trigger->config['run_once_at'] ?? null) === $config['run_once_at']) {
+            return;
+        }
+
+        if (Trigger::nextRunFor($config, now(), allowCurrentMinute: true) === null) {
+            throw new TaskChangeRefused(isset($config['run_once_at']) ? 'That time is in the past or can\'t be read. Give a future date and time.' : 'That schedule is not a valid cron expression.');
+        }
     }
 
     /**

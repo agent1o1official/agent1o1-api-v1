@@ -35,13 +35,17 @@ class Rule extends Model
     /**
      * Determine whether it covers a call to its action with this destination and these recipients.
      *
-     * A recipient entry is an address, or "@domain" for anyone there.
+     * A recipient entry is an address, or "@domain" for anyone there. A rule that lets
+     * an action run covers a call only when everything it limits can be checked; a
+     * rule that stops or asks covers it when any recipient matches, or none can be told.
      *
      * @param  list<string>  $recipients
      */
     public function covers(?string $destination, array $recipients): bool
     {
-        if ($this->destination !== null && ($destination === null || ! str_contains(mb_strtolower($destination), mb_strtolower($this->destination)))) {
+        $lets = $this->effect === RuleEffect::Allow;
+
+        if ($this->destination !== null && ($destination === null ? $lets : ! str_contains(mb_strtolower($destination), mb_strtolower($this->destination)))) {
             return false;
         }
 
@@ -49,16 +53,19 @@ class Rule extends Model
             return true;
         }
 
-        foreach ($recipients as $recipient) {
-            $recipient = mb_strtolower(trim($recipient));
-            $allowed = array_filter($this->recipients, fn (string $entry): bool => str_starts_with($entry, '@') ? str_ends_with($recipient, mb_strtolower($entry)) : $recipient === mb_strtolower($entry));
-
-            if ($allowed === []) {
-                return false;
-            }
+        if ($recipients === []) {
+            return ! $lets;
         }
 
-        return true;
+        return $lets ? array_all($recipients, $this->names(...)) : array_any($recipients, $this->names(...));
+    }
+
+    /** Determine whether one of its recipient entries names this address. */
+    private function names(string $recipient): bool
+    {
+        $recipient = mb_strtolower(trim($recipient));
+
+        return array_any($this->recipients ?? [], fn (string $entry): bool => str_starts_with($entry, '@') ? str_ends_with($recipient, mb_strtolower($entry)) : $recipient === mb_strtolower($entry));
     }
 
     /**

@@ -213,6 +213,7 @@ use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
@@ -258,8 +259,17 @@ class AppServiceProvider extends ServiceProvider
         $this->configureSpendLimits();
         $this->configurePlanLimits();
         $this->configureBillingSettings();
+        $this->configureDevProcesses();
         Http::globalMiddleware(RetriesProviderConnections::middleware());
         Event::listen(AgentFailedOver::class, ConsumeFallbackAllowance::class);
+    }
+
+    /**
+     * Have the local queue worker take the workflow queues too, or runs never move.
+     */
+    private function configureDevProcesses(): void
+    {
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --queue=workflows-dispatch,workflows-execute,default', 'queue');
     }
 
     /**

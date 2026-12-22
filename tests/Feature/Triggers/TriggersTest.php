@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Enums\Runs\RunStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
+use App\Enums\Workspaces\Role;
 use App\Jobs\Triggers\FireTriggerEventJob;
+use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Notifications\Announcement;
 use App\Models\Runs\Run;
@@ -201,4 +203,17 @@ it('puts an event back when another worker holds the workspace\'s capacity lock,
     app()->call($retry->handle(...));
 
     expect($event->refresh()->status)->toBe(TriggerEventStatus::Fired);
+});
+
+it('shows a webhook URL only to members who manage triggers', function (): void {
+    $trigger = makeTrigger($this);
+    $viewer = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $viewer->id, 'role' => Role::Viewer, 'joined_at' => now()]);
+    Passport::actingAs($viewer);
+
+    $this->getJson($this->base)
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $trigger->id)
+        ->assertJsonMissingPath('data.0.token')
+        ->assertJsonMissingPath('data.0.webhook_url');
 });

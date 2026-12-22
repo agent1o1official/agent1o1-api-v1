@@ -169,6 +169,11 @@ final readonly class TriggerNodeSync
             }
         }
 
+        // A one-time run switched itself off when it fired; a new time switches it back on.
+        if ($trigger->exists && $row['active'] && $row['type'] === TriggerType::Schedule && $trigger->disabled_reason === null && $trigger->isRescheduledBy($row['config'])) {
+            $trigger->forceFill(['is_active' => true]);
+        }
+
         $trigger->forceFill(['type' => $row['type'], 'config' => $row['config'], 'preset_key' => null, 'credential_id' => $row['credential_id']]);
 
         if (! $row['type']->usesToken()) {
@@ -221,6 +226,24 @@ final readonly class TriggerNodeSync
     }
 
     /**
+     * Determine whether a step would send its account somewhere its trigger didn't.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function sendsElsewhere(array $config, string $credentialId, ?Trigger $trigger): bool
+    {
+        if (! $trigger instanceof Trigger || $trigger->credential_id !== $credentialId) {
+            return true;
+        }
+
+        $before = $trigger->config ?? [];
+
+        return isset($before['node_config'])
+            ? $before['node_config'] != array_diff_key($config, array_flip(self::APP_TRIGGER_KEYS))
+            : ($before['url'] ?? null) !== ($config['url'] ?? null);
+    }
+
+    /**
      * Get a polling step's account, which must be one the trigger's owner could pick: a team one or their own.
      *
      * @param  array<string, mixed>  $config
@@ -237,8 +260,10 @@ final readonly class TriggerNodeSync
 
         $owner = $trigger->creator ?? $actor;
         $credential = ConnectorCredential::query()->where('workspace_id', $workflow->workspace_id)->whereKey($id)->first();
+        // Whoever changes where an account is sent must be able to use that account themselves.
+        $hidden = fn (?User $user): bool => $user instanceof User && $credential?->isVisibleTo($workflow->workspace, $user) !== true;
 
-        if ($credential === null || ($owner instanceof User && ! $credential->isVisibleTo($workflow->workspace, $owner))) {
+        if ($credential === null || $hidden($owner) || ($this->sendsElsewhere($config, $id, $trigger) && $hidden($actor))) {
             throw new WorkflowInvalid([new ValidationIssue('That account is not available. Pick another one.', $key, 'credential_id')]);
         }
 

@@ -70,11 +70,19 @@ class Trigger extends Model
         'consecutive_skip_count' => 0,
     ];
 
+    /** The settings that say what a polling trigger reads. */
+    private const array SOURCE_KEYS = ['url', 'method', 'items_path', 'id_path', 'cursor_path', 'cursor_param', 'node_type', 'node_config'];
+
     /** Keep a schedule's next run current when its settings, type or on/off state change; other types have none. */
     #[Override]
     protected static function booted(): void
     {
         static::saving(function (self $trigger): void {
+            // What is already at a new source is not new, so the next poll takes a fresh baseline.
+            if ($trigger->exists && $trigger->type === TriggerType::Polling && $trigger->poll_cursor !== null && $trigger->readsElsewhere()) {
+                $trigger->poll_cursor = ['rebaseline' => true];
+            }
+
             if ($trigger->type !== TriggerType::Schedule) {
                 $trigger->next_run_at = null;
 
@@ -95,6 +103,28 @@ class Trigger extends Model
                 dispatch(new SyncTriggerSubscriptionJob($trigger->id))->afterCommit();
             }
         });
+    }
+
+    /** Determine whether unsaved changes make it read a different source, or an app reader a different account. */
+    public function readsElsewhere(): bool
+    {
+        $before = $this->getOriginal('config');
+        $keys = array_flip(self::SOURCE_KEYS);
+
+        return array_intersect_key(is_array($before) ? $before : [], $keys) != array_intersect_key($this->config ?? [], $keys)
+            || (isset($this->config['node_type']) && $this->isDirty('credential_id'));
+    }
+
+    /**
+     * Determine whether new settings move a one-time run to another moment still to come.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public function isRescheduledBy(array $config): bool
+    {
+        $at = $config['run_once_at'] ?? null;
+
+        return $at !== ($this->config['run_once_at'] ?? null) && self::nextRunFor($config, now(), allowCurrentMinute: true, defaultTimezone: $this->workspace->timezone ?? Timezones::DEFAULT) !== null && is_string($at) && $at !== '';
     }
 
     /**
