@@ -22,7 +22,7 @@ use App\Services\Channels\ChannelOutbox;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * The way in for customers: a message on a deployed agent's channel continues that customer's conversation, or starts one on the latest published version after a quiet spell.
+ * The way in for customers: a message on a deployed agent's channel continues that customer's conversation, or starts one on the latest published version after a quiet spell or once they asked to start afresh.
  *
  * While a person has the conversation, the message goes to them instead of
  * the agent. A paused deployment, or an agent in the
@@ -102,7 +102,7 @@ final readonly class ReceiveCustomerMessage
             ->where(fn (Builder $query): Builder => $query->where('agent_id', $agent->id)->orWhere('source', ConversationSource::Trigger))
             ->where('deployment_id', $deployment->id)
             ->where('channel_conversation_id', $channel->id)
-            ->where(fn (Builder $query): Builder => $query->whereNotNull('handed_off_at')->orWhere('last_message_at', '>=', now()->subMinutes($deployment->idle_minutes)))
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('handed_off_at')->orWhere(fn (Builder $query): Builder => $query->whereNull('ended_at')->where('last_message_at', '>=', now()->subMinutes($deployment->idle_minutes))))
             ->latest('last_message_at')
             ->first();
 

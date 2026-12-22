@@ -7,9 +7,11 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDestination;
 use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\ShowsActivity;
+use App\Contracts\Channels\StartsAfresh;
 use App\Contracts\Channels\StopsReplies;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
+use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Auth\User;
@@ -112,17 +114,31 @@ final readonly class ChannelInbox
         return $this->destinations->find(is_string($key) ? $key : null);
     }
 
-    /** Answer "!stop", "!help" or "!link" (or the same with a slash, as Telegram writes them); false for any other message. */
+    /**
+     * Answer "!stop", "!help" or "!link" (or the same with a slash, as Telegram writes them); false for any other message.
+     *
+     * Where a conversation can start afresh, "!new" does so (on WhatsApp,
+     * which has no commands, plain "new" too), and "/start", which Telegram
+     * sends when someone opens a bot, is greeted.
+     */
     private function answeredCommand(ChannelConversation $conversation, ChannelDestination $destination, ChannelMessage $message, string $text): bool
     {
-        if (preg_match('/^\s*[!\/](?<command>stop|help|link)(?:@\w+)?\s*$/i', $text, $match) !== 1) {
+        $startsAfresh = $destination instanceof StartsAfresh;
+
+        if ($startsAfresh && $conversation->account->kind === ChannelKind::WhatsApp && mb_strtolower(trim($text)) === 'new') {
+            $text = '!new';
+        }
+
+        if (preg_match('/^\s*[!\/](?<command>'.($startsAfresh ? 'stop|help|link|new|start' : 'stop|help|link').')(?:@\w+)?\s*$/i', $text, $match) !== 1) {
             return false;
         }
 
         $reply = match (mb_strtolower($match['command'])) {
+            'new' => $startsAfresh && $destination->startAfresh($conversation) ? 'Starting fresh. What would you like to ask?' : 'A person is helping you here, so this conversation stays open.',
+            'start' => 'Hi! What would you like to ask? Send !new at any time to start a fresh conversation.',
             'stop' => $destination instanceof StopsReplies && $destination->stop($conversation) ? 'Stopped.' : 'Nothing is running right now.',
             'link' => $conversation->identity?->user_id !== null ? 'Your account is already linked here.' : 'To link your account: in the app, open Settings → Channels, get a code, and send "link CODE" here.',
-            default => implode("\n", ['Commands:', '!stop: stop the reply being written', '!link: how to link your account', '!help: this list']),
+            default => implode("\n", ['Commands:', ...($startsAfresh ? ['!new: start a fresh conversation'] : []), '!stop: stop the reply being written', '!link: how to link your account', '!help: this list']),
         };
         $this->outbox->send($conversation, new OutgoingMessage($reply), "command:{$message->id}");
 

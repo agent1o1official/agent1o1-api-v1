@@ -27,6 +27,7 @@ use Override;
  * @property ?CarbonImmutable $handed_off_at
  * @property bool $test_mode whether what the agent does here is only simulated, whatever the agent's own setting
  * @property ?CarbonImmutable $archived_at
+ * @property ?CarbonImmutable $ended_at when the customer asked to start afresh; their next message begins a new conversation
  * @property-read Workspace $workspace
  * @property-read Agent $agent
  * @property-read ?AgentVersion $version
@@ -35,7 +36,7 @@ use Override;
  * @property-read ?AgentDeployment $deployment
  * @property-read ?ChannelConversation $channelConversation
  */
-#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id', 'autonomy', 'test_mode', 'archived_at'])]
+#[Fillable(['workspace_id', 'agent_id', 'agent_version_id', 'user_id', 'runtime_session_id', 'deployment_id', 'channel_conversation_id', 'source', 'title', 'last_message_at', 'handed_off_at', 'handoff_task_id', 'autonomy', 'test_mode', 'archived_at', 'ended_at'])]
 #[Table(name: 'agent_threads')]
 class AgentConversation extends Model
 {
@@ -135,6 +136,7 @@ class AgentConversation extends Model
             'handed_off_at' => 'datetime',
             'test_mode' => 'boolean',
             'archived_at' => 'datetime',
+            'ended_at' => 'datetime',
         ];
     }
 }
