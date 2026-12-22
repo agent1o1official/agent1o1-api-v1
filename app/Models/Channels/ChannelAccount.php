@@ -84,6 +84,18 @@ class ChannelAccount extends Model
         return is_string($value) && $value !== '' ? $value : null;
     }
 
+    /** Determine whether it runs on the platform's own app or number rather than the member's. */
+    public function usesPlatformApp(): bool
+    {
+        return in_array($this->kind, [ChannelKind::Teams, ChannelKind::Discord], true) || ($this->settings['platform'] ?? false) === true;
+    }
+
+    /** Determine whether it was connected with keys the member pasted in. */
+    public function hasOwnKeys(): bool
+    {
+        return in_array($this->kind, [ChannelKind::Telegram, ChannelKind::WhatsApp, ChannelKind::Slack, ChannelKind::Sms], true) && ! $this->usesPlatformApp();
+    }
+
     /** Determine whether it takes and sends messages. */
     public function isActive(): bool
     {

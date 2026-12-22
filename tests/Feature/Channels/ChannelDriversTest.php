@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Data\Channels\Button;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
+use App\Enums\Workspaces\Role;
+use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
@@ -140,6 +142,55 @@ it('changes a WhatsApp number\'s reply template without reconnecting, and keeps 
 
     $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => null])->assertOk();
     expect($account->refresh()->credential('template_name'))->toBeNull();
+});
+
+it('shows the webhook details of an account again to those who manage channels, and none where they are not pasted by hand', function (): void {
+    $account = fn (string $kind, array $settings = []): ChannelAccount => ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => $kind, 'name' => $kind, 'external_id' => $kind.count($settings), 'webhook_secret' => str_repeat('a', 64), 'settings' => $settings]);
+    $whatsapp = $account('whatsapp');
+
+    $this->getJson("{$this->base}/accounts/{$whatsapp->id}/setup")->assertOk()
+        ->assertJsonPath('data.setup', ['webhook_url' => route('hooks.channels', ['account' => $whatsapp->id, 'secret' => $whatsapp->webhook_secret]), 'verify_token' => $whatsapp->webhook_secret]);
+    $this->getJson("{$this->base}/accounts/{$account('telegram')->id}/setup")->assertOk()->assertJsonPath('data.setup', null);
+    $this->getJson("{$this->base}/accounts/{$account('slack', ['platform' => true])->id}/setup")->assertOk()->assertJsonPath('data.setup', null);
+
+    $foreign = ChannelAccount::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'kind' => 'whatsapp', 'name' => 'Theirs', 'external_id' => 'theirs', 'webhook_secret' => str_repeat('b', 64)]);
+    $this->getJson("{$this->base}/accounts/{$foreign->id}/setup")->assertNotFound();
+
+    $member = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Member, 'joined_at' => now()]);
+    Passport::actingAs($member);
+    $this->getJson("{$this->base}/accounts/{$whatsapp->id}/setup")->assertForbidden();
+    $this->putJson("{$this->base}/accounts/{$whatsapp->id}/credentials", ['credentials' => ['access_token' => str_repeat('n', 30)]])->assertForbidden();
+});
+
+it('replaces the keys of a connected account once its service accepts them, keeping its conversations', function (): void {
+    Http::fake(['graph.facebook.com/v21.0/1234567?fields=*' => fn (HttpRequest $request): PromiseInterface => $request->hasHeader('Authorization', 'Bearer '.str_repeat('n', 30)) ? Http::response(['verified_name' => 'Acme']) : Http::response(['error' => ['message' => 'Session has expired']], 401)]);
+    $keys = ['phone_number_id' => '1234567', 'access_token' => str_repeat('t', 30), 'app_secret' => str_repeat('s', 32), 'template_name' => 'follow_up'];
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'whatsapp', 'name' => 'Support', 'external_id' => '1234567', 'webhook_secret' => str_repeat('a', 64), 'credentials' => $keys]);
+    ChannelConversation::query()->create(['workspace_id' => $this->workspace->id, 'account_id' => $account->id, 'thread_key' => '15550001']);
+    $url = "{$this->base}/accounts/{$account->id}/credentials";
+
+    $this->putJson($url, ['credentials' => ['access_token' => 'short']])->assertJsonValidationErrors('credentials.access_token');
+    $this->putJson($url, ['credentials' => ['access_token' => str_repeat('x', 30)]])->assertUnprocessable()->assertJsonPath('message', 'Meta refused the phone number id or access token.');
+    $this->putJson($url, ['credentials' => ['phone_number_id' => '7654321', 'access_token' => str_repeat('n', 30)]])->assertUnprocessable();
+    expect($account->refresh()->credentials)->toBe($keys);
+
+    $this->putJson($url, ['credentials' => ['access_token' => str_repeat('n', 30)]])->assertOk()->assertJsonPath('data.account.name', 'Support')->assertJsonMissingPath('data.account.credentials');
+    expect($account->refresh()->credentials)->toBe([...$keys, 'access_token' => str_repeat('n', 30)])
+        ->and($account->conversations()->count())->toBe(1);
+});
+
+it('never points another Telegram bot here when replacing a token, and keeps waiting messages', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => '@helper_bot', 'external_id' => '777', 'webhook_secret' => str_repeat('a', 64), 'credentials' => ['token' => '777:'.str_repeat('A', 35)]]);
+
+    $this->putJson("{$this->base}/accounts/{$account->id}/credentials", ['credentials' => ['token' => '888:'.str_repeat('B', 35)]])->assertUnprocessable()
+        ->assertJsonPath('message', 'Those keys are for another Telegram account. Connect it as a new one instead.');
+    Http::assertNothingSent();
+
+    $this->putJson("{$this->base}/accounts/{$account->id}/credentials", ['credentials' => ['token' => '777:'.str_repeat('B', 35)]])->assertOk();
+    expect($account->refresh()->credential('token'))->toBe('777:'.str_repeat('B', 35));
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/setWebhook') && $request['drop_pending_updates'] === false && $request['secret_token'] === $account->webhook_secret);
 });
 
 it('answers a reply to the bot in a group, and hands over the message someone replied to', function (): void {
