@@ -23,7 +23,8 @@ final readonly class ChannelLinkCodes
 {
     public const int VALID_MINUTES = 30;
 
-    private const string PATTERN = '/^\s*(?:link|\/start)\s+([A-Z0-9]{8})\s*$/i';
+    /** An email starting a thread arrives with its subject on top. */
+    private const string PATTERN = '/^\s*(?:Subject: (?:[^\n]*\n\s*)?)?(?:link|\/start)\s+([A-Z0-9]{8})\s*$/i';
 
     public function __construct(private ChannelOutbox $outbox) {}
 

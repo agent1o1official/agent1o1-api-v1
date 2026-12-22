@@ -7,6 +7,7 @@ use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelIdentity;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\ChannelOutbox;
@@ -107,6 +108,26 @@ it('puts the subject before the body of a mail that starts a thread, but not of 
 
     expect(array_column($this->destination->received, 'text'))->toBe(['Subject: Can you send the Q3 numbers?', 'And Q2?']);
 });
+
+it('links a member whose mail holds a link code, with a subject on top or in the subject itself', function (string $subject, string $body): void {
+    $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
+    $code = $this->postJson("{$this->base}/link-code")->assertOk()->json('data.code');
+
+    $this->postJson(route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token', [
+        'FromFull' => ['Email' => 'sam@example.com'],
+        'ToFull' => [['Email' => 'support@in.example.test']],
+        'Subject' => str_replace('CODE', $code, $subject),
+        'TextBody' => str_replace('CODE', $code, $body),
+        'MessageID' => 'm-1',
+        'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=sam@example.com;']],
+    ])->assertOk();
+
+    expect(ChannelIdentity::query()->sole()->user_id)->toBe($this->workspace->owner_id)
+        ->and($this->destination->received)->toBe([]);
+})->with([
+    'under a subject' => ['Linking my address', 'link CODE'],
+    'in the subject' => ['link CODE', ''],
+]);
 
 it('cuts a very long email body to the most characters one email may bring in', function (): void {
     config()->set('channels.email.max_body_chars', 50);
