@@ -176,6 +176,7 @@ it('still makes a collection after one of its templates is deleted, and drops th
     expect(array_column($result['made'], 'type'))->toBe(['workflow'])->and($result['skipped'])->toBe([]);
 
     TemplateCollectionItem::query()->create(['collection_id' => $collection, 'template_id' => $form, 'position' => 9]);
+    $this->getJson("{$this->api}/template-collections/{$collection}")->assertOk()->assertJsonPath('data.collection.items_count', 1)->assertJsonCount(1, 'data.collection.items');
     $orphaned = $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertCreated()->json('data');
     expect($orphaned['skipped'])->toBe([['template_id' => $form, 'reason' => 'This template has been deleted.']]);
 });

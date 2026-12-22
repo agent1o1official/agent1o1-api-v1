@@ -45,7 +45,7 @@ final class TemplateController extends Controller
         $templates = Template::query()
             ->visibleTo($workspace)
             ->select('templates.*')
-            ->when($recommended !== [], fn (Builder $query): Builder => $query->selectRaw('category in ('.implode(',', array_fill(0, count($recommended), '?')).') as is_recommended', $recommended)->orderByDesc('is_recommended'))
+            ->when($recommended !== [], fn (Builder $query): Builder => $query->selectRaw('coalesce(category in ('.implode(',', array_fill(0, count($recommended), '?')).'), false) as is_recommended', $recommended)->orderByDesc('is_recommended'))
             ->when($request->boolean('mine'), fn (Builder $query): Builder => $query->where('workspace_id', $workspace->id))
             ->when($types !== [], fn (Builder $query): Builder => $query->whereIn('type', $types))
             ->when($request->filled('category'), fn (Builder $query): Builder => $query->where('category', $request->string('category')->toString()))

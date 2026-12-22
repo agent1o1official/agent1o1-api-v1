@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Templates;
 
+use App\Models\Templates\Template;
 use App\Models\Templates\TemplateCollection;
 use App\Models\Templates\TemplateCollectionItem;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Override;
@@ -34,9 +36,23 @@ final class TemplateCollectionResource extends JsonResource
             'icon' => $this->icon,
             'color' => $this->color,
             'is_platform' => $this->workspace_id === null,
-            'items_count' => $this->whenLoaded('items', fn (): int => $this->items->count()),
-            'items' => $this->whenLoaded('items', fn (): array => $this->items->map(fn (TemplateCollectionItem $item): array => ['id' => $item->id, 'position' => $item->position, 'template' => TemplateResource::make($item->template)])->all()),
+            'items_count' => $this->whenLoaded('items', fn (): int => $this->shownItems()->count()),
+            'items' => $this->whenLoaded('items', fn (): array => $this->shownItems()->map(fn (TemplateCollectionItem $item): array => ['id' => $item->id, 'position' => $item->position, 'template' => TemplateResource::make($item->template)])->values()->all()),
             'created_at' => $this->created_at,
         ];
+    }
+
+    /**
+     * Get the items whose template can still be shown: not deleted, and not hidden from everyone.
+     *
+     * @return Collection<int, TemplateCollectionItem>
+     */
+    private function shownItems(): Collection
+    {
+        return $this->items->filter(function (TemplateCollectionItem $item): bool {
+            $template = $item->getRelation('template');
+
+            return $template instanceof Template && ($template->workspace_id !== null || $template->hidden_at === null);
+        });
     }
 }
