@@ -29,7 +29,7 @@ final readonly class RemoveDeletedFileText
         $removed = 0;
 
         foreach (array_chunk(array_keys($groups), 500) as $batch) {
-            $gone = array_values(array_diff($batch, Artifact::query()->whereIn('group_id', $batch)->distinct()->pluck('group_id')->all()));
+            $gone = array_values(array_diff($batch, Cast::strings(Artifact::query()->whereIn('group_id', $batch)->distinct()->pluck('group_id')->all())));
             $removed += Cast::int($indexed()->whereIn('metadata->group_id', $gone)->delete());
         }
 

@@ -23,6 +23,7 @@ use Override;
  * @property PlanGrantSource $source
  * @property PlanGrantStatus $status
  * @property ?PaymentGateway $gateway
+ * @property ?string $checkout_reference
  * @property ?CarbonImmutable $granted_at
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $end_reminded_at

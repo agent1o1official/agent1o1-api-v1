@@ -68,7 +68,11 @@ final class IndexAgentFileJob implements ShouldQueue
         $this->isOutdated($artifact) ? $chunks->whereKey($added)->delete() : $chunks->whereKeyNot($added)->delete();
     }
 
-    /** Determine whether the file was deleted or has a newer version. */
+    /**
+     * Determine whether the file was deleted or has a newer version.
+     *
+     * @phpstan-impure
+     */
     private function isOutdated(Artifact $artifact): bool
     {
         return ! Artifact::query()->whereKey($artifact->id)->exists() || $artifact->versions()->where('version', '>', $artifact->version)->exists();

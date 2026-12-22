@@ -204,7 +204,7 @@ final readonly class KnowledgeBase
             ->orderByRaw('owner_id is not null')
             ->orderBy('owner_id')
             // Agents' files sharing a name are told apart by their group id; the newest work is read.
-            ->orderByRaw("case when collection like ? then external_id end desc", [DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'%'])
+            ->orderByRaw('case when collection like ? then external_id end desc', [DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'%'])
             ->orderBy('external_id')
             ->orderBy('chunk_index')
             ->orderBy('id')
@@ -356,7 +356,7 @@ final readonly class KnowledgeBase
             ->whereNotNull('artifacts.metadata->session_id')
             ->when(! $canManage, fn (Builder $files): Builder => $files->where(fn (Builder $open): Builder => $open
                 ->where('artifacts.metadata->session_id', $reader->sessionId)
-                ->when($user !== null, fn (Builder $either): Builder => $either->orWhere(fn (Builder $mine): Builder => $mine->accessibleBy($user, false)))))
+                ->when($user, fn (Builder $either, User $member): Builder => $either->orWhere(fn (Builder $mine): Builder => $mine->accessibleBy($member, false)))))
             ->distinct()
             ->pluck('group_id')
             ->all();

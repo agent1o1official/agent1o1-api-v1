@@ -87,7 +87,7 @@ final readonly class PruneArtifacts
         $stillNamed = 0;
 
         $orphaned->chunkById(100, function (Collection $files) use ($dryRun, &$deleted, &$stillNamed): void {
-            $ids = array_values(Cast::strings($files->modelKeys()));
+            $ids = Cast::strings($files->modelKeys());
             $named = [];
 
             foreach ($this->holders as $holder) {

@@ -129,7 +129,11 @@ final readonly class LoopModeCompiler
         );
 
         $config = $node['config'];
-        unset($config['_loop'], $config['_options']['continue_on_error']);
+        unset($config['_loop']);
+
+        if (is_array($config['_options'] ?? null)) {
+            unset($config['_options']['continue_on_error']);
+        }
 
         $this->replaceGraph->handle($child, ['nodes' => [['key' => 'item', 'type' => $node['type'], 'config' => $config]], 'edges' => []]);
         $version = resolve(PublishWorkflow::class)->handle($child);

@@ -81,7 +81,7 @@ final readonly class CheckoutLifetimePlan
                 cancelUrl: $back.'cancel',
                 gatewayPriceId: $plan->gatewayPriceId($gateway, BillingInterval::Lifetime),
                 allowPromotionCodes: PricingCoupon::query()->where('is_active', true)->exists(),
-                orderId: $grant->getAttribute('checkout_reference'),
+                orderId: $grant->checkout_reference,
             ));
 
             $grant->update(['checkout_reference' => $session->reference]);
@@ -110,7 +110,7 @@ final readonly class CheckoutLifetimePlan
                 continue;
             }
 
-            $this->payments->driver($grant->gateway)->closeOneTimeCheckout((string) $grant->getAttribute('checkout_reference'));
+            $this->payments->driver($grant->gateway)->closeOneTimeCheckout((string) $grant->checkout_reference);
 
             if ($grant->gateway === PaymentGateway::Stripe) {
                 $grant->update(['checkout_reference' => null]);

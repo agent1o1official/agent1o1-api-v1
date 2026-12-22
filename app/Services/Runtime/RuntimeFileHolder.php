@@ -6,6 +6,7 @@ namespace App\Services\Runtime;
 
 use App\Contracts\Artifacts\HoldsFiles;
 use App\Models\Runtime\Message;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Name the files still attached to messages in runtime conversations. */
@@ -34,6 +35,6 @@ final readonly class RuntimeFileHolder implements HoldsFiles
             ->flatten()
             ->all();
 
-        return array_values(array_intersect($ids, $attached));
+        return array_values(array_intersect($ids, Cast::strings($attached)));
     }
 }

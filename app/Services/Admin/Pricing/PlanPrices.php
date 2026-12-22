@@ -11,6 +11,7 @@ use App\Models\Admin\SuperAdmin;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanPriceHistory;
 use App\Services\Admin\Audit\AdminAudit;
+use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -131,7 +132,7 @@ final readonly class PlanPrices
     public function linkRazorpay(SuperAdmin $actor, Plan $plan, array $ids, string $reason): Plan
     {
         $columns = array_values(array_filter(array_map(fn (BillingInterval $interval): ?string => $interval->gatewayPriceColumn(PaymentGateway::Razorpay), BillingInterval::cases())));
-        $linked = array_filter([...$plan->only($columns), ...$ids]);
+        $linked = array_filter(array_map(Cast::string(...), [...$plan->only($columns), ...$ids]));
 
         if (count($linked) !== count(array_unique($linked))) {
             throw new AdminRefused('Each interval needs its own Razorpay plan.', 422);
