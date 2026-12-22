@@ -22,6 +22,7 @@ final class PutKnowledgeDocumentJob implements ShouldQueue
     public function __construct(
         public string $sourceId,
         public KnowledgeDocument $document,
+        public ?string $configHash = null,
     ) {}
 
     /**
@@ -34,12 +35,12 @@ final class PutKnowledgeDocumentJob implements ShouldQueue
         return [30, 120];
     }
 
-    /** Execute the job; a source removed meanwhile is skipped. */
+    /** Execute the job; a source removed, or set to read something else, meanwhile is skipped. */
     public function handle(KnowledgeSync $sync): void
     {
         $source = KnowledgeSource::query()->find($this->sourceId);
 
-        if ($source !== null) {
+        if ($source !== null && ($this->configHash === null || $this->configHash === $sync->configHash($source))) {
             $sync->put($source, $this->document);
         }
     }

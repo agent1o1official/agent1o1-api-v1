@@ -142,3 +142,9 @@ it('reads one document, never one joined from private and shared copies or email
     $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox&external_id=msg-2")->assertOk()->assertJsonPath('data.text', 'Second email.');
     $this->getJson("{$this->base}/document?source=Quote%3F&collection=inbox")->assertOk()->assertJsonPath('data.text', 'First email.');
 });
+
+it('drops the NUL bytes PostgreSQL refuses to store', function (): void {
+    $this->postJson($this->base, ['text' => "Refunds\0 are paid.", 'source' => 'Policy'])->assertCreated();
+
+    expect(DocumentEmbedding::query()->sole()->chunk_text)->toBe('Refunds are paid.');
+});

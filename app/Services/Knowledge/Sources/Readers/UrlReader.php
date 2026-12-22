@@ -35,11 +35,28 @@ final readonly class UrlReader implements KnowledgeReader
             throw new RuntimeException("The page answered with HTTP {$response->status()}.");
         }
 
-        $body = $response->body();
+        $body = $this->utf8($response->body(), $response->header('Content-Type'));
+
+        if (str_starts_with($body, '%PDF') || str_contains(substr($body, 0, 8000), "\0")) {
+            throw new RuntimeException('That address is a file, not a page of text. Upload it as a text or Markdown file instead.');
+        }
+
         $isHtml = Str::contains($response->header('Content-Type'), 'html') || Str::contains(Str::lower(Str::substr($body, 0, 500)), '<html');
         preg_match('/<title[^>]*>(.*?)<\/title>/is', $body, $title);
 
         return new KnowledgeBatch([new KnowledgeDocument('page', html_entity_decode(trim($title[1] ?? '')) ?: $source->name, $isHtml ? $this->text($body) : $body, $url)], complete: true);
+    }
+
+    /** Convert a page in another character set to UTF-8, by what its header or markup declares. */
+    private function utf8(string $body, string $contentType): string
+    {
+        if (preg_match('/charset\s*=\s*["\']?([A-Za-z0-9_-]+)/i', $contentType.' '.substr($body, 0, 2000), $declared) !== 1 || strcasecmp($declared[1], 'utf-8') === 0) {
+            return $body;
+        }
+
+        $encoding = array_find(mb_list_encodings(), fn (string $known): bool => strcasecmp($known, $declared[1]) === 0);
+
+        return $encoding === null ? $body : (string) mb_convert_encoding($body, 'UTF-8', $encoding);
     }
 
     /** Turn a page's HTML into its readable text, without the head, scripts and navigation. */
