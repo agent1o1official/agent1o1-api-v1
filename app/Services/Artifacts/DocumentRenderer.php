@@ -16,6 +16,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\Shared\Html;
 
 /**
@@ -127,6 +128,9 @@ class DocumentRenderer
 
     public function docx(string $content): string
     {
+        // PhpWord writes text into the XML as it is, so a plain "&" or "<" would otherwise make a file Word can't open.
+        Settings::setOutputEscapingEnabled(true);
+
         $word = new PhpWord;
         Html::addHtml($word->addSection(), $this->withoutCheckboxInputs($this->withoutLinkedImages($this->markdown($content, allowHtml: false))));
 

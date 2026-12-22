@@ -179,6 +179,18 @@ it('leaves linked images out of a Word document instead of fetching them', funct
     expect($bytes)->toStartWith('PK');
 });
 
+it('escapes text so a Word document with an ampersand or a less-than sign still opens', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'docx');
+    file_put_contents($path, resolve(DocumentRenderer::class)->docx('Research & Development: 3 < 5'));
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $xml = (string) $zip->getFromName('word/document.xml');
+    $zip->close();
+    unlink($path);
+
+    expect(simplexml_load_string($xml))->not->toBeFalse()->and($xml)->toContain('&amp;')->toContain('&lt;');
+});
+
 it('removes deleted work for good only after the retention period, and never while it is off', function (): void {
     $store = resolve(StoreArtifact::class);
     $artifact = $store->handle($this->workspace, 'plan.md', 'text/markdown', 'one', ArtifactOrigin::Made);
