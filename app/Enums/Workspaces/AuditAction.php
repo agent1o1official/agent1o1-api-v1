@@ -42,6 +42,7 @@ enum AuditAction: string
     case NotificationChannelCreated = 'notification_channel.created';
     case NotificationChannelUpdated = 'notification_channel.updated';
     case NotificationChannelDeleted = 'notification_channel.deleted';
+    case NotificationChannelSecretRotated = 'notification_channel.secret_rotated';
     case ChannelAccountConnected = 'channel_account.connected';
     case ChannelAccountUpdated = 'channel_account.updated';
     case ChannelAccountDisconnected = 'channel_account.disconnected';

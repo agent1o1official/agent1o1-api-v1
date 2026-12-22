@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Notifications\DeliverToChannel as DeliverToChannelAction;
 use App\Enums\Notifications\DeliveryStatus;
+use App\Enums\Workspaces\AuditAction;
 use App\Models\Auth\User;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
@@ -117,6 +118,18 @@ it('keeps the channel url out of a connection error', function (): void {
         ->and($channel->deliveries()->sole()->error)->not->toContain('tok_abc123');
 });
 
+it('scrubs urls from errors already stored, and can run again', function (): void {
+    [$channel] = webhookChannel($this->workspace);
+    $channel->forceFill(['last_error' => 'Timed out for https://hooks.example.com/services/tok_abc123'])->save();
+    $delivery = $channel->deliveries()->create(['workspace_id' => $this->workspace->id, 'event_key' => 'test', 'status' => DeliveryStatus::Failed, 'payload' => [], 'error' => 'Timed out for https://hooks.example.com/services/tok_abc123']);
+
+    $this->artisan('notifications:scrub-delivery-errors')->expectsOutputToContain('Scrubbed 2 errors')->assertSuccessful();
+    $this->artisan('notifications:scrub-delivery-errors')->expectsOutputToContain('Scrubbed 0 errors')->assertSuccessful();
+
+    expect($channel->fresh()?->last_error)->toBe('Timed out for [redacted]')
+        ->and($delivery->fresh()?->error)->toBe('Timed out for [redacted]');
+});
+
 it('shows only the url host and rotates the secret', function (): void {
     [$channel, $secret] = webhookChannel($this->workspace);
 
@@ -126,7 +139,8 @@ it('shows only the url host and rotates the secret', function (): void {
 
     $rotated = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/rotate-secret")->json('data.signing_secret');
 
-    expect($rotated)->toStartWith('whsec_')->not->toBe($secret);
+    expect($rotated)->toStartWith('whsec_')->not->toBe($secret)
+        ->and($this->workspace->auditLogs()->pluck('action')->all())->toContain(AuditAction::NotificationChannelSecretRotated);
 });
 
 it("keeps another workspace's channels out of reach", function (): void {
