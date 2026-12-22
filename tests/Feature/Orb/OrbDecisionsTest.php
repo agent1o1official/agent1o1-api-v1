@@ -114,6 +114,7 @@ it('follows a member\'s rules that say never or always ask, and their instructio
 });
 
 it('lets a decision nobody answers run out after a day', function (): void {
+    $this->freezeSecond();
     RuntimeAgent::fake([new ToolCall('call_1', 'send_note', ['to' => 'sam@acme.com']), 'Sending it to Sam is waiting for you.']);
 
     $this->postJson("{$this->base}/messages", ['text' => 'Send the note to Sam'])->assertCreated();
