@@ -506,7 +506,7 @@ describe('stripe triggers', function (): void {
         stripeDelivery('whsec_B', 'evt_5')->assertOk();
 
         expect(ProviderEvent::query()->where('provider', 'stripe')->sole())
-            ->event_id->toBe('evt_5')
+            ->event_id->toBe('we_B:evt_5')
             ->routing_key->toBe('we_B')
             ->event_type->toBe('invoice.paid');
     });
