@@ -27,7 +27,7 @@ final readonly class DuplicateWorkflow
     public function handle(Workflow $workflow, User $creator): Workflow
     {
         return DB::transaction(function () use ($workflow, $creator): Workflow {
-            $copy = $this->createWorkflow->handle($workflow->workspace, ['name' => "{$workflow->name} (copy)", 'description' => $workflow->description, 'folder_id' => $workflow->folder_id], $creator);
+            $copy = $this->createWorkflow->handle($workflow->workspace, ['name' => "{$workflow->name} (copy)", 'description' => $workflow->description, 'folder_id' => $workflow->folder_id, ...$workflow->input_schema === null ? [] : ['input_schema' => $workflow->input_schema]], $creator);
 
             $this->replaceGraph->handle($copy, $workflow->editorGraph());
 
