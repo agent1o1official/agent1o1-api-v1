@@ -12,7 +12,9 @@ use App\Http\Resources\Approvals\ApprovalResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
+use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use App\Services\Runs\RunOwners;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +23,8 @@ use Illuminate\Support\Facades\Gate;
 /** List and show a workspace's approvals. */
 final class ApprovalController extends Controller
 {
+    public function __construct(private readonly RunOwners $owners) {}
+
     /** List them, pending by default and oldest first, since the longest-blocked work is the one to unblock. */
     public function index(IndexApprovalsRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
@@ -35,8 +39,10 @@ final class ApprovalController extends Controller
             ->when($request->string('source')->toString(), fn (Builder $query, string $source): Builder => $query->where('source', $source))
             ->when($request->string('run_id')->toString(), fn (Builder $query, string $runId): Builder => $query->where('run_id', $runId))
             ->when($status === ApprovalStatus::Pending, fn (Builder $query): Builder => $query->oldest('requested_at'), fn (Builder $query): Builder => $query->latest('requested_at'))
+            ->with('run')
             ->paginate($request->integer('per_page', 25))
             ->withQueryString();
+        $this->name($approvals->items());
 
         return ApiResponse::paginated(ApprovalResource::collection($approvals));
     }
@@ -47,6 +53,22 @@ final class ApprovalController extends Controller
         Gate::authorize('perform', [$workspace, Permission::RunView]);
         abort_if($approval->workspace_id !== $workspace->id || ! $approval->isVisibleTo($user), 404);
 
+        $this->name([$approval->load('run')]);
+
         return ApiResponse::success(['approval' => ApprovalResource::make($approval)]);
+    }
+
+    /**
+     * Give each approval the name of the workflow that is waiting, for the resource.
+     *
+     * @param  array<int, Approval>  $approvals
+     */
+    private function name(array $approvals): void
+    {
+        $owners = $this->owners->of(array_filter(array_map(fn (Approval $approval): ?Run => $approval->run, $approvals)));
+
+        foreach ($approvals as $approval) {
+            $approval->setAttribute('workflow_name', $owners[$approval->run_id ?? '']['workflow_name'] ?? null);
+        }
     }
 }
