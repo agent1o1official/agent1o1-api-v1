@@ -108,7 +108,7 @@ final readonly class WorkflowRunner
 
         match ($nodeRun->type) {
             GraphAdvancer::JOIN_PATHS => $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config))),
-            'human_approval' => $this->pauseForApproval($run, $nodeRun, $config),
+            'human_approval' => $this->pauseForApproval($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
             'wait' => $this->pauseForWait($nodeRun, $config),
             'subflow' => $this->subWorkflows->start($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
             'loop' => $this->loops->start($run, $nodeRun, $config, $context),

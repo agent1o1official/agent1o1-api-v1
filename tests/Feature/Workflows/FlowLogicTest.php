@@ -15,6 +15,7 @@ use App\Models\Approvals\Approval;
 use App\Models\Billing\Plan;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
+use App\Models\Integrations\Secret;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Triggers\Trigger;
@@ -315,4 +316,15 @@ it('starts a Playbook once for a trigger event, however often recovery picks the
     expect(Run::query()->where('workflow_id', $workflow->id)->where('trigger_type', 'webhook')->count())->toBe(1)
         ->and($event->refresh()->status)->toBe(TriggerEventStatus::Fired)
         ->and($event->run_id)->toBe($started->id);
+});
+
+it('keeps secret values out of an approval', function (): void {
+    Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_123']);
+    $workflow = flow($this->workspace, [
+        ['key' => 'ok', 'type' => 'human_approval', 'config' => ['title' => 'Use {{ secrets.API_TOKEN }}?', 'instructions' => 'Key: {{ secrets.API_TOKEN }}']],
+    ]);
+
+    startFlow($this, $workflow);
+
+    expect(Approval::query()->sole()->only(['title', 'summary']))->toBe(['title' => 'Use [redacted]?', 'summary' => 'Key: [redacted]']);
 });
