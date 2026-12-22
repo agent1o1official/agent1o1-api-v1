@@ -141,4 +141,3 @@ it('refuses moving a folder inside its own sub-folders', function (): void {
 
     $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/folders/{$parent->id}", ['parent_id' => $child->id])->assertJsonValidationErrors('parent_id');
 });
-
