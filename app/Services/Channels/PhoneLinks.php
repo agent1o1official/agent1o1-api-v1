@@ -16,9 +16,11 @@ use App\Models\Channels\ChannelIdentity;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 
 /**
  * Link a member's own mobile number to the workspace's SMS number: they enter it in the app and type back the code texted to it, and their texts are theirs from then on.
@@ -73,7 +75,14 @@ final readonly class PhoneLinks
 
         $code = (string) random_int(100000, 999999);
         $recipient = new ChannelConversation(['account_id' => $account->id, 'thread_key' => $phone, 'context' => ['to' => $phone]])->setRelation('account', $account);
-        $this->channels->for(ChannelKind::Sms)->send($recipient, new OutgoingMessage('Your '.config()->string('app.name')." code is {$code}. It expires in ".self::CODE_MINUTES.' minutes.'));
+
+        try {
+            $this->channels->for(ChannelKind::Sms)->send($recipient, new OutgoingMessage('Your '.config()->string('app.name')." code is {$code}. It expires in ".self::CODE_MINUTES.' minutes.'));
+        } catch (ConnectionException|RuntimeException $exception) {
+            report($exception);
+
+            throw new PhoneLinkRefused("We couldn't text that number. Check it and try again.", previous: $exception);
+        }
 
         Cache::put($this->key($workspace, $user), ['account_id' => $account->id, 'phone' => $phone, 'code' => Hash::make($code)], now()->addMinutes(self::CODE_MINUTES));
         RateLimiter::clear($this->guesses($workspace, $user));

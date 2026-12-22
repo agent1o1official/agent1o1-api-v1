@@ -159,7 +159,7 @@ it('puts a long answer in a canvas, or posts it whole when Slack won\'t', functi
     RuntimeAgent::fake([$answer, $answer]);
 
     slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '1.0', 'text' => '<@UBOT> plan']);
-    expect(slackCalls('chat.postMessage')[0]['text'])->toBe(trim($answer));
+    expect(slackCalls('chat.postMessage')[0]['text'])->toBe("*Plan*\n\n".trim(str_repeat('Do this. ', 40)));
 
     $this->canvases = ['ok' => true, 'canvas_id' => 'F1'];
     slackEvent($this, ['type' => 'app_mention', 'channel' => 'C1', 'ts' => '2.0', 'text' => '<@UBOT> plan']);

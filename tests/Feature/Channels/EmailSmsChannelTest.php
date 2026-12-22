@@ -7,6 +7,7 @@ use App\Data\Channels\OutgoingMessage;
 use App\Enums\Channels\ChannelMessageStatus;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelIdentity;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\ChannelOutbox;
@@ -108,6 +109,26 @@ it('puts the subject before the body of a mail that starts a thread, but not of 
     expect(array_column($this->destination->received, 'text'))->toBe(['Subject: Can you send the Q3 numbers?', 'And Q2?']);
 });
 
+it('links a member whose mail holds a link code, with a subject on top or in the subject itself', function (string $subject, string $body): void {
+    $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
+    $code = $this->postJson("{$this->base}/link-code")->assertOk()->json('data.code');
+
+    $this->postJson(route('hooks.channels.platform', ['kind' => 'email']).'?token=mail-token', [
+        'FromFull' => ['Email' => 'sam@example.com'],
+        'ToFull' => [['Email' => 'support@in.example.test']],
+        'Subject' => str_replace('CODE', $code, $subject),
+        'TextBody' => str_replace('CODE', $code, $body),
+        'MessageID' => 'm-1',
+        'Headers' => [['Name' => 'Received-SPF', 'Value' => 'Pass envelope-from=sam@example.com;']],
+    ])->assertOk();
+
+    expect(ChannelIdentity::query()->sole()->user_id)->toBe($this->workspace->owner_id)
+        ->and($this->destination->received)->toBe([]);
+})->with([
+    'under a subject' => ['Linking my address', 'link CODE'],
+    'in the subject' => ['link CODE', ''],
+]);
+
 it('cuts a very long email body to the most characters one email may bring in', function (): void {
     config()->set('channels.email.max_body_chars', 50);
     $this->postJson("{$this->base}/accounts", ['kind' => 'email', 'destination' => 'fake_destination', 'credentials' => ['local_part' => 'support']])->assertCreated();
@@ -152,6 +173,14 @@ it('connects a Twilio number, reads signed texts, and replies from the same numb
     expect($logged->refresh()->external_message_id)->toBe('SM9');
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), 'Messages.json') && $request['To'] === '+15550123' && $request['From'] === '+15550100' && str_contains($request['Body'], 'Reply: Hours'));
 });
+
+it('says a number could not be texted when Twilio refuses it or can\'t be reached', function (bool $reachable): void {
+    Http::fake(['api.twilio.com/*' => $reachable ? Http::response(['message' => 'Invalid number'], 400) : Http::failedConnection()]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'sms', 'name' => 'Text line', 'credentials' => ['account_sid' => 'AC'.str_repeat('1', 32), 'auth_token' => str_repeat('t', 32), 'phone_number' => '+15005550006'], 'webhook_secret' => 'x']);
+    $account->forceFill(['external_id' => '+15005550006'])->save();
+
+    $this->postJson("{$this->base}/phone-link", ['phone' => '+14155550123'])->assertUnprocessable()->assertJsonPath('message', "We couldn't text that number. Check it and try again.");
+})->with(['refused' => true, 'unreachable' => false]);
 
 it('refuses an account the platform\'s shared address', function (): void {
     config()->set('channels.email', [...config()->array('channels.email'), 'platform_address' => 'orb', 'platform_aliases' => ['hi']]);
