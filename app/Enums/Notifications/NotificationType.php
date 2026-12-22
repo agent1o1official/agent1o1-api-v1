@@ -397,7 +397,7 @@ enum NotificationType: string
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
             self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
             self::AgentReflectionsReady, self::AgentReviewSkipped => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
-            self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/orb",
+            self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/assistant",
         };
     }
 
