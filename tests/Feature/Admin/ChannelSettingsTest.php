@@ -14,6 +14,7 @@ use App\Models\Workspaces\Workspace;
 use App\Notifications\Channels\ChannelOpened;
 use App\Notifications\Channels\ChannelPaused;
 use App\Notifications\Channels\ChannelResumed;
+use App\Services\Channels\ChannelAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -135,4 +136,18 @@ it('limits interest requests and refuses a channel that does not exist', functio
     }
 
     $this->postJson("{$url}/telegram/interest")->assertTooManyRequests();
+});
+
+it('shows a coming channel\'s launch date only when super admins say so', function (): void {
+    $workspace = Workspace::factory()->create();
+    $opensAt = now()->addWeek()->startOfSecond();
+    $launchDate = fn (): ?string => collect(resolve(ChannelAvailability::class)->forWorkspace($workspace))->firstWhere('kind', 'discord')['launches_at'];
+    $plan = fn (array $changes) => $this->patchJson('/api/super-admin/v1/system/channel-settings/discord/plan', $changes, $this->headers)->assertOk();
+
+    $this->patchJson('/api/super-admin/v1/system/channel-settings/discord', ['status' => 'coming_soon', 'reason' => 'Not ready for launch yet'], $this->headers)->assertOk();
+    $plan(['scheduled_status' => 'enabled', 'scheduled_for' => $opensAt->toIso8601String()]);
+    expect($launchDate())->toBeNull();
+
+    $plan(['show_launch_date' => true]);
+    expect($launchDate())->toBe($opensAt->toIso8601String());
 });

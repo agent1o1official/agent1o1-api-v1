@@ -18,9 +18,10 @@ final readonly class AppBulkController
     /** Change them. */
     public function store(ReasonRequest $request): JsonResponse
     {
-        $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid'], 'field' => ['required', 'in:status,vendor,functions'], 'value' => ['present', ...match ($request->string('field')->toString()) {
+        $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid'], 'field' => ['required', 'in:status,vendor,functions,featured,active'], 'value' => ['present', ...match ($request->string('field')->toString()) {
             'status' => ['in:operational,degraded,outage,maintenance'],
             'vendor' => ['nullable', 'string', 'exists:catalog_vendors,slug'],
+            'featured', 'active' => ['boolean:strict'],
             default => ['nullable', 'array'],
         }]]);
 

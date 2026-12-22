@@ -41,7 +41,7 @@ final readonly class ChannelAvailability
     /**
      * List every channel with its status, note and listing, as a workspace sees it, in the order super admins set.
      *
-     * @return list<array{kind: string, label: string, status: string, message: ?string, can_connect: bool, on_plan: bool, tagline: ?string, planned: list<string>, badge: ?string}>
+     * @return list<array{kind: string, label: string, status: string, message: ?string, can_connect: bool, on_plan: bool, tagline: ?string, planned: list<string>, badge: ?string, launches_at: ?string}>
      */
     public function forWorkspace(Workspace $workspace): array
     {
@@ -67,6 +67,7 @@ final readonly class ChannelAvailability
                 'tagline' => $setting?->tagline,
                 'planned' => $setting->planned ?? [],
                 'badge' => $setting?->currentBadge()?->value,
+                'launches_at' => $status === ChannelStatus::ComingSoon && $setting?->show_launch_date === true ? $setting->scheduled_for?->toIso8601String() : null,
             ];
         }, $kinds);
     }
