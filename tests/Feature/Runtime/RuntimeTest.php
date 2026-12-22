@@ -6,6 +6,7 @@ use App\Ai\Agents\Runtime\RuntimeAgent;
 use App\Enums\Runtime\TurnStatus;
 use App\Events\Runtime\TurnActivity;
 use App\Events\Runtime\TurnChanged;
+use App\Events\Runtime\TurnFinished;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
@@ -150,4 +151,14 @@ it('shows how full a chat\'s memory is', function (): void {
         ->and($full['parts']['tools'])->toBeGreaterThan(0)
         ->and($full['used_tokens'])->toBe(array_sum($full['parts']))
         ->and($full['window_tokens'])->toBe(128000);
+});
+
+it('keeps a settled turn settled when something listening for its end fails', function (): void {
+    Event::listen(TurnFinished::class, fn () => throw new RuntimeException('The listener broke.'));
+    RuntimeAgent::fake(['Hi there.']);
+
+    $turn = resolve(TurnLoop::class)->send($this->session, 'hello');
+
+    expect($turn->status)->toBe(TurnStatus::Completed)
+        ->and($turn->replyMessage->content)->toBe('Hi there.');
 });

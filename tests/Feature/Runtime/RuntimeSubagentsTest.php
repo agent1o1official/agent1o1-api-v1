@@ -137,3 +137,16 @@ it('shows the sub-agents a chat has working for it and what each is doing', func
 
     $this->getJson($url)->assertJsonPath('data.tasks.0.current_tool', 'web_search');
 });
+
+it('stops the sub-agents when the person stops the turn that holds the session', function (): void {
+    $turnIn = fn (Session $session, TurnStatus $status) => $session->turns()->create(['user_message_id' => $session->messages()->create(['role' => MessageRole::User, 'content' => 'Go'])->id, 'status' => $status]);
+    $child = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'host' => 'fake_host', 'parent_session_id' => $this->session->id]);
+    $task = SubagentTask::query()->create(['workspace_id' => $this->workspace->id, 'parent_session_id' => $this->session->id, 'session_id' => $child->id, 'target' => 'Researcher', 'task' => 'Go', 'status' => SubagentTaskStatus::Running]);
+    $parentTurn = $turnIn($this->session, TurnStatus::Running);
+    $childTurn = $turnIn($child, TurnStatus::Queued);
+
+    resolve(TurnLoop::class)->cancel($parentTurn);
+
+    expect($childTurn->refresh()->status)->toBe(TurnStatus::Cancelled)
+        ->and($task->refresh()->status)->toBe(SubagentTaskStatus::Failed);
+});

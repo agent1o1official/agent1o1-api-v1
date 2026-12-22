@@ -366,11 +366,21 @@ final readonly class TurnRunner
         }
 
         $turn->forceFill(['status' => $status, 'reply_message_id' => $reply?->id, 'finished_at' => $status === TurnStatus::AwaitingApproval ? null : now()])->save();
-        $turn->session->forceFill(['last_activity_at' => now()])->save();
-        $this->loop->changed($turn);
-        $this->subagents->track($turn);
-        event(new TurnFinished($turn));
-        $this->loop->startNext($turn->session);
+
+        // The outcome is saved, so anything failing from here on is only reported: it must not turn a settled turn into a failed one.
+        rescue(function () use ($turn): void {
+            $turn->session->forceFill(['last_activity_at' => now()])->save();
+            $this->loop->changed($turn);
+        });
+        rescue(function () use ($turn): void {
+            $this->subagents->track($turn);
+        });
+        rescue(function () use ($turn): void {
+            event(new TurnFinished($turn));
+        });
+        rescue(function () use ($turn): void {
+            $this->loop->startNext($turn->session);
+        });
 
         if ($status === TurnStatus::AwaitingApproval && ! $turn->toolCalls()->where('status', ToolCallStatus::AwaitingApproval)->exists()) {
             dispatch(new ResumeTurnJob($turn->id));
