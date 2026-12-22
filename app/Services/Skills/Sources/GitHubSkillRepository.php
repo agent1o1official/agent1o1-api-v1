@@ -10,6 +10,7 @@ use App\Services\Integrations\Credentials\CredentialTokens;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Skills\Packages\SkillPackageWriter;
 use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\File;
@@ -38,6 +39,22 @@ final readonly class GitHubSkillRepository
     public function __construct(
         private CredentialTokens $tokens,
     ) {}
+
+    /** Determine whether anyone can read a repository; null when GitHub can't say right now. */
+    public function isPublic(string $repo): ?bool
+    {
+        try {
+            $response = $this->anonymous()->get(self::BASE_URL."/repos/{$repo}");
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if ($response->status() === 404) {
+            return false;
+        }
+
+        return $response->successful() ? $response->json('private') === false : null;
+    }
 
     /** Get the source's branch, or the repository's default. */
     public function branch(SkillSource $source): string
@@ -344,9 +361,15 @@ final readonly class GitHubSkillRepository
     /** Start a request, with the source's account when it has one. */
     private function request(SkillSource $source): PendingRequest
     {
-        $request = Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'])->connectTimeout(10)->timeout(30);
+        $request = $this->anonymous();
 
         return $source->credential === null ? $request : $request->withToken($this->tokens->accessToken($source->credential));
+    }
+
+    /** Start a request without an account. */
+    private function anonymous(): PendingRequest
+    {
+        return Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'])->connectTimeout(10)->timeout(30);
     }
 
     /** Turn a GitHub error into a message the member can act on. */

@@ -263,3 +263,27 @@ it('keeps a forced sync while the repository is held', function (): void {
     expect($job->uniqueId())->not->toBe(new SyncSkillSourceJob($source->id)->uniqueId());
     $lock->release();
 });
+
+it('detaches accounts only when asked, and only where a source works without one', function (): void {
+    $account = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    $connect = fn (string $repo, bool $twoWay = false): SkillSource => SkillSource::query()->create(['workspace_id' => $this->workspace->id, 'connector_credential_id' => $account->id, 'repo' => $repo, 'two_way' => $twoWay]);
+    $public = $connect('acme/public');
+    $private = $connect('acme/private');
+    $publishing = $connect('acme/publishing', twoWay: true);
+    Http::fake([
+        'api.github.com/repos/acme/public' => Http::response(['private' => false]),
+        'api.github.com/repos/acme/private' => Http::response(['message' => 'Not Found'], 404),
+    ]);
+
+    $this->artisan('skills:detach-source-accounts')->assertSuccessful();
+
+    expect($public->refresh()->connector_credential_id)->toBe($account->id);
+
+    $this->artisan('skills:detach-source-accounts', ['--detach' => true])->assertSuccessful();
+
+    expect($public->refresh()->connector_credential_id)->toBeNull()
+        ->and($private->refresh()->connector_credential_id)->toBe($account->id)
+        ->and($publishing->refresh()->connector_credential_id)->toBe($account->id);
+
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization'));
+});
