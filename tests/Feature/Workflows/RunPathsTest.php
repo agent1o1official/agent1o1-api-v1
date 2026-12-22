@@ -271,7 +271,7 @@ it('moves on runs whose queued work was lost, unless that was long ago', functio
     $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
 
     expect($run->refresh()->status)->toBe($status);
-})->with(['the start', 'a step', 'moving on', 'what came next'])->with([[0, RunStatus::Completed], [30, RunStatus::Running]]);
+})->with(['the start', 'a step', 'moving on', 'what came next'])->with([[0, RunStatus::Completed], [30, RunStatus::Failed]]);
 
 it('picks up a loop and a sub-workflow whose runs finished without telling them', function (string $type): void {
     $child = pathFlow($this, ['hold' => ['wait', []]]);
