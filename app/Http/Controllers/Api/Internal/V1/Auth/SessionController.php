@@ -10,8 +10,10 @@ use App\Http\Resources\Auth\SessionResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Laravel\Passport\Passport;
 
 /** Show and end the signed-in user's sessions. */
 final class SessionController extends Controller
@@ -21,7 +23,10 @@ final class SessionController extends Controller
     {
         $sessions = $user->tokens()
             ->where('revoked', false)
-            ->where('expires_at', '>', now())
+            ->where(fn (Builder $query): Builder => $query
+                ->where('expires_at', '>', now())
+                // An idle session outlives its access token for as long as its refresh token can renew it.
+                ->orWhereIn('id', Passport::refreshToken()->newQuery()->where('revoked', false)->where('expires_at', '>', now())->select('access_token_id')))
             ->with('client')
             ->latest()
             ->get();
