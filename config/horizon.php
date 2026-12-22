@@ -266,7 +266,7 @@ return [
             'maxJobs' => 0,
             'memory' => 256,
             'tries' => 1,
-            'timeout' => 130,
+            'timeout' => 220,
             'nice' => 0,
         ],
         // Each busy area on its own queue (see queue.lanes), so one can't starve the others. Timeouts stay under
