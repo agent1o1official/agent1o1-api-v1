@@ -14,6 +14,7 @@ use App\Events\Approvals\ApprovalResolved;
 use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
 use App\Models\Runs\Run;
+use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Approvals\ApprovalNeeded;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -160,4 +161,17 @@ it('shows an Orb action only to the member it belongs to and the owner', functio
 
     Passport::actingAs($this->workspace->owner);
     $this->getJson("{$url}/{$approval->id}")->assertOk();
+});
+
+it('names the workflow each waiting step belongs to, and nothing for the other kinds', function (): void {
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refunds', 'slug' => 'refunds']);
+    $this->run->update(['workflow_id' => $workflow->id]);
+    $step = askApproval($this->workspace, ['nodeRun' => $this->step]);
+    askApproval($this->workspace, ['source' => ApprovalSource::AgentAction]);
+
+    $this->getJson("{$this->base}/approvals?source=workflow_step")->assertOk()
+        ->assertJsonPath('data.0.workflow_id', $workflow->id)
+        ->assertJsonPath('data.0.workflow_name', 'Refunds');
+    $this->getJson("{$this->base}/approvals/{$step->id}")->assertOk()->assertJsonPath('data.approval.workflow_name', 'Refunds');
+    $this->getJson("{$this->base}/approvals?source=agent_action")->assertOk()->assertJsonPath('data.0.workflow_name', null);
 });

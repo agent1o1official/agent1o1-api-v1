@@ -32,6 +32,8 @@ final class ApprovalResource extends JsonResource
             'subject_id' => $this->subject_id,
             'run_id' => $this->run_id,
             'node_run_id' => $this->node_run_id,
+            'workflow_id' => $this->relationLoaded('run') ? $this->run?->workflow_id : null,
+            'workflow_name' => $this->workflowName(),
             'title' => $this->title,
             'summary' => $this->summary,
             'destination' => $this->destination,
@@ -55,5 +57,13 @@ final class ApprovalResource extends JsonResource
             'edited_arguments' => $this->edited_arguments,
             'decision_channel' => $this->decision_channel,
         ];
+    }
+
+    /** Get the name of the workflow that is waiting, when the controller named it. */
+    private function workflowName(): ?string
+    {
+        $name = $this->resource instanceof Approval ? $this->resource->getAttributes()['workflow_name'] ?? null : null;
+
+        return is_string($name) ? $name : null;
     }
 }
