@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Agents;
 
 use App\Enums\Approvals\ApprovalStatus;
+use App\Enums\Workspaces\Permission;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Approvals\Approval;
+use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
 use App\Services\Agents\AgentHost;
@@ -29,6 +31,13 @@ final readonly class RememberApprovedTool
     public function handle(Approval $approval): bool
     {
         if ($approval->status !== ApprovalStatus::Approved || ! $approval->remember_decision) {
+            return false;
+        }
+
+        $approval->loadMissing(['decidedBy', 'workspace']);
+
+        // Trusting a tool loosens the agent's policy, so being able to decide one call isn't enough.
+        if (! $approval->decidedBy instanceof User || ! $approval->workspace->allows($approval->decidedBy, Permission::AgentPolicyManage)) {
             return false;
         }
 

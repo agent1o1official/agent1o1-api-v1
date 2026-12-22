@@ -295,6 +295,23 @@ it('remembers an approved Playbook, and stops the agent when a rejection asks to
         ->and(FakeActionTool::$ran)->toBe([]);
 });
 
+it('does not let someone who only approves actions trust a tool for good', function (): void {
+    $agent = makeAgent($this);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Refund order', 'slug' => 'refund-'.Str::random(4)]);
+    resolve(ReplaceWorkflowGraph::class)->handle($workflow, ['nodes' => [['key' => 'a', 'type' => 'string', 'config' => ['operation' => 'trim', 'text' => 'x']]], 'edges' => []]);
+    resolve(PublishWorkflow::class)->handle($workflow);
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $workflow->id])->assertCreated();
+    RuntimeAgent::fake([new ToolCall('c1', 'playbook_refund_order', ['input_json' => '{}']), 'Refunded.', 'Done.']);
+    $this->postJson("{$this->base}/{$agent->id}/conversations", ['text' => 'Refund A1', 'draft' => true])->assertCreated();
+
+    $editor = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $editor->id, 'role' => 'editor', 'joined_at' => now()]);
+    Passport::actingAs($editor);
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/approvals/".Approval::query()->sole()->id.'/decision', ['decision' => 'approve', 'remember' => true])->assertOk();
+
+    $this->getJson("{$this->base}/{$agent->id}/trust")->assertOk()->assertJsonPath('data.trusted', []);
+});
+
 it('lists, corrects and forgets what an agent remembers, and only its own memories', function (): void {
     $agent = makeAgent($this);
     $other = makeAgent($this, ['name' => 'Other']);
@@ -302,7 +319,7 @@ it('lists, corrects and forgets what an agent remembers, and only its own memori
     $theirs = Memory::query()->create(['workspace_id' => $this->workspace->id, 'scope' => "agent:{$other->id}", 'key' => 'tone', 'value' => 'formal', 'type' => 'fact']);
 
     $this->getJson("{$this->base}/{$agent->id}/memories?search=refund")->assertOk()->assertJsonCount(1, 'data.memories')->assertJsonPath('data.memories.0.value', '30 days');
-    $this->getJson("{$this->base}/{$agent->id}/memories?search=_")->assertOk()->assertJsonCount(0, 'data.memories');
+    $this->getJson("{$this->base}/{$agent->id}/memories?search=%25")->assertOk()->assertJsonCount(0, 'data.memories');
     $this->patchJson("{$this->base}/{$agent->id}/memories/{$mine->id}", ['value' => '14 days'])->assertOk()->assertJsonPath('data.memory.value', '14 days');
     $this->deleteJson("{$this->base}/{$agent->id}/memories/{$theirs->id}")->assertNotFound();
     $this->deleteJson("{$this->base}/{$agent->id}/memories/{$mine->id}")->assertNoContent();
