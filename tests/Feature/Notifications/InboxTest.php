@@ -122,6 +122,15 @@ it('switches an email off from the one-click unsubscribe link', function (): voi
     $this->assertDatabaseHas('notification_preferences', ['user_id' => $this->admin->id, 'key' => 'workspace.member_invited', 'email' => false]);
 });
 
+it('links to the exact account or review it is about', function (NotificationType $type, array $data, string $path): void {
+    expect($type->actionPath('ws', $data))->toBe("/ws/{$path}");
+})->with([
+    'account to reconnect' => [NotificationType::AccountNeedsReconnect, ['connector_credential_id' => 'c1'], 'apps?account=c1'],
+    'account not known' => [NotificationType::AccountNeedsReconnect, [], 'apps'],
+    'review' => [NotificationType::PublishReviewRequested, ['workflow_id' => 'w1', 'publish_request_id' => 'p1'], 'workflows/w1?publish_request=p1'],
+    'review not known' => [NotificationType::PublishRequestDecided, ['workflow_id' => 'w1'], 'workflows/w1'],
+]);
+
 it('lists the catalogue by category', function (): void {
     Passport::actingAs($this->admin);
 

@@ -384,12 +384,14 @@ enum NotificationType: string
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
             self::ChannelPaused, self::ChannelResumed => "{$workspace}/settings/channels",
-            self::AccountNeedsReconnect => "{$workspace}/apps",
+            self::AccountNeedsReconnect => "{$workspace}/apps".self::query('account', $data['connector_credential_id'] ?? null),
             self::RunFailed => "{$workspace}/runs/".rawurlencode(is_string($data['run_id'] ?? null) ? $data['run_id'] : ''),
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::TriggerDisabled => "{$workspace}/settings/triggers",
-            self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
+            self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null)
+                ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']).self::query('publish_request', $data['publish_request_id'] ?? null)
+                : "{$workspace}/workflows",
             self::AiProviderCredentialInvalid, self::AiProviderAvailabilityChanged => "{$workspace}/settings/ai-providers",
             self::ChannelAvailable => "{$workspace}/settings/channels",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
@@ -462,5 +464,11 @@ enum NotificationType: string
         }
 
         return $catalog;
+    }
+
+    /** Get the query string that opens one thing on the page a path leads to, or nothing without an id. */
+    private static function query(string $name, mixed $id): string
+    {
+        return is_string($id) && $id !== '' ? '?'.http_build_query([$name => $id]) : '';
     }
 }
