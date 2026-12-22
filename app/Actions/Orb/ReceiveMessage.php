@@ -4,21 +4,17 @@ declare(strict_types=1);
 
 namespace App\Actions\Orb;
 
-use App\Ai\Tools\Orb\SaveWorkTool;
-use App\Ai\Tools\Runtime\CreateFileTool;
 use App\Data\Orb\IncomingMessage;
-use App\Enums\Artifacts\ArtifactOrigin;
 use App\Enums\Orb\MessageRole;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Orb\OrbUnavailable;
 use App\Models\Artifacts\Artifact;
-use App\Models\Auth\User;
 use App\Models\Orb\Message;
 use App\Models\Orb\Thread;
 use App\Services\Billing\Credits\CreditGate;
 use App\Services\Orb\Delivery;
-use App\Services\Orb\OrbHost;
+use App\Services\Orb\OrbFileNames;
 use App\Services\Orb\Threads;
 use App\Services\Runtime\Loop\TurnLoop;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +33,7 @@ final readonly class ReceiveMessage
         private Delivery $delivery,
         private Threads $threads,
         private CreditGate $credits,
+        private OrbFileNames $names,
     ) {}
 
     /**
@@ -104,20 +101,7 @@ final readonly class ReceiveMessage
         $canManage = $incoming->workspace->allows($incoming->user, Permission::ArtifactManage);
 
         return Artifact::query()->whereKey($incoming->attachments)->where('workspace_id', $incoming->workspace->id)->accessibleBy($incoming->user, $canManage)->get()
-            ->mapWithKeys(fn (Artifact $file): array => [$file->id => $this->name($file, $incoming->user)])->all();
-    }
-
-    /** Get a file's name as Orb is told of it, with how to save its next version when Orb made it for the member. */
-    private function name(Artifact $file, User $member): string
-    {
-        $tool = match (true) {
-            $file->origin !== ArtifactOrigin::Made || $file->created_by !== $member->id || ($file->metadata['made_by'] ?? null) !== OrbHost::KEY => null,
-            array_key_exists('thread_id', $file->metadata) => SaveWorkTool::NAME,
-            in_array(mb_strtolower(pathinfo($file->filename, PATHINFO_EXTENSION)), CreateFileTool::extensions(), true) => CreateFileTool::NAME,
-            default => null,
-        };
-
-        return $tool === null ? $file->title : "{$file->title} ({$file->filename}, id {$file->id}; to change it, use {$tool} with this id as replaces)";
+            ->mapWithKeys(fn (Artifact $file): array => [$file->id => $this->names->for($file, $incoming->user)])->all();
     }
 
     /**
