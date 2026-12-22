@@ -118,6 +118,17 @@ class Subscription extends Model
     }
 
     /**
+     * Keep only subscriptions that have been paid for or started a trial, and may bill again.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function billable(Builder $query): void
+    {
+        $query->whereIn('status', array_values(array_diff(SubscriptionStatus::liveValues(), [SubscriptionStatus::Incomplete->value])));
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
