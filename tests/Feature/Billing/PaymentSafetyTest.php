@@ -26,7 +26,6 @@ use App\Services\Billing\Payments\Stripe\StripeGateway;
 use App\Services\Billing\Referrals\ReferralCodes;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
