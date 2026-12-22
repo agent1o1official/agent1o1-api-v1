@@ -19,14 +19,15 @@ final class RazorpayClient
      * Send a POST request.
      *
      * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $headers
      *
      * @return array<string, mixed>
      *
      * @throws PaymentGatewayFailed
      */
-    public function post(string $path, array $payload = []): array
+    public function post(string $path, array $payload = [], array $headers = []): array
     {
-        return $this->send(fn (PendingRequest $request): Response => $request->post($path, $payload));
+        return $this->send(fn (PendingRequest $request): Response => $request->withHeaders($headers)->post($path, $payload));
     }
 
     /**

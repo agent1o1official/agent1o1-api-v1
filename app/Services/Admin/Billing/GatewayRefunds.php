@@ -6,9 +6,13 @@ namespace App\Services\Admin\Billing;
 
 use App\Enums\Billing\PaymentGateway;
 use App\Exceptions\Admin\AdminRefused;
+use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Payments\Razorpay\RazorpayClient;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
@@ -94,6 +98,42 @@ final readonly class GatewayRefunds
             throw new AdminRefused('That payment does not belong to this workspace.', 422);
         }
 
-        return Cast::string($this->razorpay->post("payments/{$paymentId}/refund", array_filter(['amount' => $amountCents]))['id'] ?? '');
+        return $this->sendRazorpayRefund($paymentId, $amountCents);
+    }
+
+    /**
+     * Send the refund with Razorpay's idempotency header; one never confirmed blocks further refunds until it is checked or retried with its own key.
+     *
+     * @throws AdminRefused
+     * @throws PaymentGatewayFailed
+     */
+    private function sendRazorpayRefund(string $paymentId, ?int $amountCents): string
+    {
+        $key = request()->headers->get('Idempotency-Key');
+        $key = $key === null || $key === '' ? null : substr(hash('sha256', "{$paymentId}|{$amountCents}|{$key}"), 0, 40);
+        $marker = "billing:refund-unconfirmed:{$paymentId}";
+        $unconfirmed = Cache::get($marker);
+
+        if ($unconfirmed !== null && $unconfirmed !== $key) {
+            throw new AdminRefused('An earlier refund of this payment was never confirmed. Check it in the Razorpay dashboard before refunding again.', 409);
+        }
+
+        try {
+            $refund = $this->razorpay->post("payments/{$paymentId}/refund", array_filter(['amount' => $amountCents]), $key === null ? [] : ['X-Refund-Idempotency' => $key]);
+        } catch (PaymentGatewayFailed $exception) {
+            $previous = $exception->getPrevious();
+
+            if ($previous instanceof ConnectionException || ($previous instanceof RequestException && $previous->response->serverError())) {
+                Cache::put($marker, $key ?? '', now()->addWeek());
+
+                throw new AdminRefused('Razorpay did not confirm the refund. Check it in the Razorpay dashboard before refunding again.', 502);
+            }
+
+            throw $exception;
+        }
+
+        Cache::forget($marker);
+
+        return Cast::string($refund['id'] ?? '');
     }
 }
