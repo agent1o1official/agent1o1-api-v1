@@ -47,6 +47,32 @@ it('spends credits that expire soonest first and keeps top-ups for last', functi
         ->and(resolve(CreditGate::class)->available($workspace))->toBe(470);
 });
 
+it('shows how much of the period\'s credits are used, and what it had to spend', function (): void {
+    $this->travelTo(now()->startOfMonth()->addDays(10));
+    $workspace = Workspace::factory()->create();
+    resolve(CreditWallet::class)->grant($workspace, CreditGrantSource::Topup, 500);
+    charge($workspace, 130);
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")
+        ->assertJsonPath('data.credits.available', 470)
+        ->assertJsonPath('data.credits.total', 600)
+        ->assertJsonPath('data.usage_period.credits_used', 130)
+        ->assertJsonPath('data.usage_period.credits_limit', 100)
+        ->assertJsonPath('data.usage_period.ends_at', now()->startOfMonth()->addMonth()->toJSON());
+});
+
+it('counts no total for a workspace with unlimited credits', function (): void {
+    config()->set('billing.default_plan');
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing")
+        ->assertOk()
+        ->assertJsonPath('data.credits.total', null)
+        ->assertJsonPath('data.usage_period.credits_limit', null);
+});
+
 it('charges each piece of work once', function (): void {
     $workspace = Workspace::factory()->create();
     $run = User::factory()->create();
@@ -169,6 +195,17 @@ it('lists what the credits were spent on', function (): void {
         ->assertOk()
         ->assertJsonPath('data.0.credits', 5)
         ->assertJsonPath('meta.total', 1);
+});
+
+it('says which credits paid for a charge', function (): void {
+    $workspace = Workspace::factory()->create();
+    resolve(CreditWallet::class)->grant($workspace, CreditGrantSource::Topup, 500);
+    charge($workspace, 130);
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing/credits")
+        ->assertJsonPath('data.0.paid_by', [['source' => 'free', 'credits' => 100], ['source' => 'topup', 'credits' => 30]])
+        ->assertJsonPath('data.0.overage_credits', 0);
 });
 
 it('suggests the next plan up when a workspace runs out of credits', function (): void {

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
 
 /**
  * A member's own link code, and the workspace their rewards go to.
@@ -32,6 +33,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ReferralCode extends Model
 {
     use HasUuids;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    #[Override]
+    protected $attributes = ['is_active' => true, 'visits' => 0, 'rule_multiplier' => '1.00'];
 
     /**
      * Get whose it is.
