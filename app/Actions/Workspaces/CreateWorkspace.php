@@ -35,7 +35,8 @@ final readonly class CreateWorkspace
     /** Make a slug from the name that no workspace, even a deleted one, has used. */
     private function uniqueSlug(string $name): string
     {
-        $base = Str::slug($name) ?: 'workspace';
+        // Leave room in the column for the suffix; a slug can be longer than the name it came from.
+        $base = rtrim(substr(Str::slug($name), 0, 200), '-') ?: 'workspace';
         $slug = $base;
 
         for ($suffix = 1; Workspace::withTrashed()->where('slug', $slug)->exists(); $suffix++) {
