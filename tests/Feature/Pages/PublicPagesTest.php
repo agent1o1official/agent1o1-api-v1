@@ -11,10 +11,12 @@ use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\ReferralProgram;
 use App\Models\Pages\PageSubmission;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Referrals\ReferralCodes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
@@ -127,6 +129,18 @@ it('lists and exports only the submissions matching the filters, each with what 
         ->and($export('from='.now()->subDay()->toDateString()))->toContain('Hello Ana')->not->toContain('Hello Bo')
         ->and($export('status=failed'))->not->toContain('Hello');
     $this->getJson("{$this->api}/pages/{$this->page->id}/submissions/export?status=nope")->assertJsonValidationErrors('status');
+});
+
+it('puts the maker\'s referral code in the badge\'s link only while a referral programme runs and the code works', function (): void {
+    $link = fn (): string => $this->getJson($this->public)->assertOk()->json('data.page.branding.url');
+    expect($link())->toContain('utm_content='.$this->page->id)->not->toContain('ref=');
+
+    ReferralProgram::query()->create(['name' => 'Give and get', 'is_active' => true, 'hold_days' => 14]);
+    $code = resolve(ReferralCodes::class)->for($this->workspace->owner);
+    expect($link())->toContain("ref={$code->code}");
+
+    $code->update(['is_active' => false]);
+    expect($link())->not->toContain('ref=');
 });
 
 it('keeps a password page\'s text and images out of its link card', function (): void {
