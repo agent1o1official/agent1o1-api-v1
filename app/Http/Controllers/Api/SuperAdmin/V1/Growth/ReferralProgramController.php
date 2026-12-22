@@ -13,7 +13,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
-use App\Services\Admin\Audit\AdminAudit;
+use App\Services\Admin\Growth\ReferralAdmin;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -21,7 +21,7 @@ use Illuminate\Http\Response;
 /** List referral programmes with how they are doing, show one, and make, change and delete them. */
 final readonly class ReferralProgramController
 {
-    public function __construct(private AdminAudit $audit) {}
+    public function __construct(private ReferralAdmin $admin) {}
 
     /** List them, newest first. */
     public function index(): JsonResponse
@@ -38,18 +38,13 @@ final readonly class ReferralProgramController
     /** Make one. */
     public function store(ReferralProgramRequest $request): JsonResponse
     {
-        $program = ReferralProgram::query()->create($request->fields());
-        $this->audit->record($request->admin(), 'referrals.program.created', $program, null, $program->only(['name', 'is_active', 'hold_days']));
-
-        return ApiResponse::created($this->present($program->refresh()));
+        return ApiResponse::created($this->present($this->admin->createProgram($request->admin(), $request->fields())));
     }
 
     /** Change one. */
     public function update(ReferralProgramRequest $request, ReferralProgram $program): JsonResponse
     {
-        $original = $program->getAttributes();
-        $program->update($request->fields());
-        $this->audit->recordChanges($request->admin(), 'referrals.program.updated', $program, $original);
+        $this->admin->updateProgram($request->admin(), $program, $request->fields());
 
         return ApiResponse::success($this->present($program));
     }
@@ -61,12 +56,7 @@ final readonly class ReferralProgramController
      */
     public function destroy(ReasonRequest $request, ReferralProgram $program): Response
     {
-        if (Referral::query()->where('program_id', $program->id)->exists()) {
-            throw new AdminRefused('People joined through this programme. Switch it off instead.', 409);
-        }
-
-        $this->audit->record($request->admin(), 'referrals.program.deleted', $program, $program->only(['name']), null, $request->reason());
-        $program->delete();
+        $this->admin->deleteProgram($request->admin(), $program, $request->reason());
 
         return ApiResponse::noContent();
     }

@@ -6,7 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\Billing\ReferralRewardType;
 use App\Models\Workspaces\WorkspaceMember;
-use Illuminate\Validation\Rule;
+use App\Services\Admin\Growth\ReferralFields;
 use Illuminate\Validation\Validator;
 use Override;
 
@@ -31,14 +31,7 @@ final class ManualReferralRewardRequest extends StepUpRequest
     {
         return [
             ...parent::rules(),
-            'user_id' => ['required', 'uuid', Rule::exists('users', 'id')],
-            'workspace_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('workspaces', 'id')->whereNull('deleted_at')],
-            'reward_type' => ['required', Rule::enum(ReferralRewardType::class)],
-            'credits' => ['exclude_unless:reward_type,'.ReferralRewardType::Credits->value, 'required', 'integer', 'min:1', 'max:'.config()->integer('super_admin_security.limits.credit_grant_max')],
-            'plan_id' => ['exclude_unless:reward_type,'.ReferralRewardType::PlanTime->value, 'required', 'uuid', Rule::exists('plans', 'id')],
-            'duration_days' => ['exclude_unless:reward_type,'.ReferralRewardType::PlanTime->value, 'required', 'integer', 'min:1', 'max:3650'],
-            'amount_cents' => ['exclude_unless:reward_type,'.ReferralRewardType::InvoiceCredit->value, 'required', 'integer', 'min:1', 'max:100000000'],
-            'trial_days' => ['exclude_unless:reward_type,'.ReferralRewardType::TrialDays->value, 'required', 'integer', 'min:1', 'max:365'],
+            ...ReferralFields::reward(),
         ];
     }
 
