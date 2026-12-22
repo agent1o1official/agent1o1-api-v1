@@ -246,7 +246,7 @@ it('keeps secrets hidden and variables readable', function (): void {
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'REGION', 'value' => 'eu', 'is_secret' => false])
         ->assertJsonPath('data.secret.value', 'eu');
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'STRIPE_KEY', 'value' => 'again'])->assertJsonValidationErrors('key');
-    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'lower_case', 'value' => 'x'])->assertJsonValidationErrors('key');
+    $this->postJson("/api/v1/workspaces/{$this->workspace->id}/secrets", ['key' => 'lower_case', 'value' => 'x'])->assertJsonValidationErrors(['key' => 'uppercase letters, digits and underscores']);
 
     $elsewhere = Secret::query()->create(['workspace_id' => Workspace::factory()->create()->id, 'key' => 'OTHER', 'value' => 'x']);
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/secrets/{$elsewhere->id}")->assertNotFound();

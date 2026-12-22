@@ -37,6 +37,16 @@ final class SaveSecretRequest extends FormRequest
     }
 
     /**
+     * Say what a key may look like, since the default message doesn't.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['key.regex' => 'The key must be uppercase letters, digits and underscores, starting with a letter (for example API_TOKEN).'];
+    }
+
+    /**
      * Refuse turning a secret into a readable variable without a new value, so the stored one is never revealed.
      *
      * @return list<callable(Validator): void>
