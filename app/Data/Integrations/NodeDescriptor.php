@@ -8,6 +8,7 @@ use App\Contracts\Integrations\DeclaresOutputSchema;
 use App\Contracts\Integrations\Node;
 use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Services\Integrations\Nodes\Concerns\UsesConnectedAccount;
+use App\Services\Integrations\Nodes\TriggersEvents\AppTriggerFields;
 use App\Services\Integrations\Nodes\TriggersEvents\TriggerNode;
 use App\Services\Integrations\Registry\AsNode;
 
@@ -42,7 +43,7 @@ final readonly class NodeDescriptor
             category: $attribute->category,
             name: $node->name(),
             description: $node->description(),
-            configSchema: $node->configSchema(),
+            configSchema: $node instanceof SupportsTriggerMode ? AppTriggerFields::addTo($node->configSchema(), $node->triggerPollMinutes()) : $node->configSchema(),
             outputSchema: $node instanceof DeclaresOutputSchema ? $node->outputSchema() : null,
             icon: $attribute->icon,
             requiresConnector: in_array(UsesConnectedAccount::class, class_uses_recursive($node), true),
