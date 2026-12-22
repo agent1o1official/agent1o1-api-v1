@@ -104,3 +104,10 @@ it('dates activation by when the first run finished, not when it was created', f
     expect($horizons['24h']['activated'])->toBe(0)
         ->and($horizons['7d']['activated'])->toBe(1);
 });
+
+it('shows the revenue series by week or month', function (): void {
+    $this->getJson('/api/super-admin/v1/revenue/timeseries?days=28&granularity=week', $this->headers)->assertOk()->assertJsonCount(4, 'data');
+    $this->getJson('/api/super-admin/v1/revenue/timeseries?days=28', $this->headers)->assertOk()->assertJsonCount(28, 'data');
+    $this->getJson('/api/super-admin/v1/revenue/timeseries?days=365&granularity=month', $this->headers)->assertOk()->assertJsonCount(12, 'data');
+    $this->getJson('/api/super-admin/v1/revenue/timeseries?granularity=hour', $this->headers)->assertUnprocessable();
+});

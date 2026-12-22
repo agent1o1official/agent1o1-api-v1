@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Agents;
 
+use App\Actions\Agents\EndCustomerConversations;
 use App\Actions\Agents\ReceiveCustomerMessage;
 use App\Actions\Runtime\StopSessions;
 use App\Contracts\Channels\ChannelDestination;
 use App\Contracts\Channels\DescribesAccount;
+use App\Contracts\Channels\StartsAfresh;
 use App\Contracts\Channels\StopsReplies;
 use App\Contracts\Channels\SuggestsNames;
 use App\Data\Channels\AccountProfile;
@@ -21,11 +23,11 @@ use App\Models\Channels\ChannelMessage;
 use App\Services\Integrations\Nodes\Cast;
 
 /** Deployed agents as where a channel account's messages go: the account names its deployment. */
-final readonly class AgentChannelDestination implements ChannelDestination, DescribesAccount, StopsReplies, SuggestsNames
+final readonly class AgentChannelDestination implements ChannelDestination, DescribesAccount, StartsAfresh, StopsReplies, SuggestsNames
 {
     public const string KEY = 'agent';
 
-    public function __construct(private ReceiveCustomerMessage $receive, private PlaceCommands $commands, private ChatApprovals $approvals, private StopSessions $stopSessions) {}
+    public function __construct(private ReceiveCustomerMessage $receive, private PlaceCommands $commands, private ChatApprovals $approvals, private StopSessions $stopSessions, private EndCustomerConversations $endConversations) {}
 
     /** Get the key accounts name it by. */
     public function key(): string
@@ -47,6 +49,12 @@ final readonly class AgentChannelDestination implements ChannelDestination, Desc
         $sessions = AgentConversation::query()->where('channel_conversation_id', $conversation->id)->whereNotNull('runtime_session_id')->pluck('runtime_session_id')->all();
 
         return $this->stopSessions->handle(Cast::strings($sessions)) > 0;
+    }
+
+    /** End the customer's conversations here, unless a person has one. */
+    public function startAfresh(ChannelConversation $conversation): bool
+    {
+        return $this->endConversations->handle($conversation);
     }
 
     /**

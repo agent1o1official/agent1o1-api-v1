@@ -18,7 +18,7 @@ final class ReferralRewardGranted extends AppNotification
             type: NotificationType::ReferralRewardGranted,
             title: 'You earned a referral reward',
             body: match (true) {
-                $reward->reward === ReferralRewardType::InvoiceCredit => number_format((int) $reward->amount_cents / 100, 2).' '.config()->string('payments.currency').' comes off your next invoice.',
+                $reward->reward === ReferralRewardType::InvoiceCredit || $reward->balance_transaction_id !== null => number_format((int) $reward->amount_cents / 100, 2).' '.config()->string('payments.currency').' comes off your next invoice.',
                 $reward->reward === ReferralRewardType::TrialDays => "Your free trial will be {$reward->days} days longer.",
                 $reward->plan_grant_id !== null => "{$reward->days} days on ".($reward->plan->name ?? 'a paid plan').' were added to your workspace.',
                 default => number_format((int) $reward->credits).' credits were added to your workspace.',

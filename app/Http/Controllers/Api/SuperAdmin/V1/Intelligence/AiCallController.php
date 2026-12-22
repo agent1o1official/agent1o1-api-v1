@@ -7,20 +7,33 @@ namespace App\Http\Controllers\Api\SuperAdmin\V1\Intelligence;
 use App\Http\Requests\Admin\AdminRequest;
 use App\Http\Responses\ApiResponse;
 use App\Models\Ai\AiCallEvent;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /** Show recent AI calls across the platform, and every step of one trace. */
 final readonly class AiCallController
 {
-    /** List the latest, by status, provider, workspace or feature. */
+    /** The columns a list can be narrowed to one value of. */
+    private const array FILTERS = ['status', 'provider', 'model', 'workspace_id', 'run_id', 'trace_id', 'feature', 'price_status'];
+
+    /** List the latest, narrowed by any of the filters, a time span or what they cost at least. */
     public function index(AdminRequest $request): JsonResponse
     {
+        $request->validate([
+            ...array_fill_keys(self::FILTERS, ['sometimes', 'nullable', 'string', 'max:200']),
+            'workspace_id' => ['sometimes', 'nullable', 'uuid'],
+            'run_id' => ['sometimes', 'nullable', 'uuid'],
+            'from' => ['sometimes', 'nullable', 'date'],
+            'to' => ['sometimes', 'nullable', 'date'],
+            'min_cost_usd' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+        ]);
+
         $calls = AiCallEvent::query()
-            ->when($request->filled('status'), fn (Builder $query): Builder => $query->where('status', $request->string('status')->toString()))
-            ->when($request->filled('provider'), fn (Builder $query): Builder => $query->where('provider', $request->string('provider')->toString()))
-            ->when($request->filled('workspace_id'), fn (Builder $query): Builder => $query->where('workspace_id', $request->string('workspace_id')->toString()))
-            ->when($request->filled('feature'), fn (Builder $query): Builder => $query->where('feature', $request->string('feature')->toString()))
+            ->where(array_filter($request->only(self::FILTERS), filled(...)))
+            ->when($request->date('from'), fn (Builder $query, CarbonInterface $from): Builder => $query->where('occurred_at', '>=', $from))
+            ->when($request->date('to'), fn (Builder $query, CarbonInterface $to): Builder => $query->where('occurred_at', '<=', $to))
+            ->when($request->filled('min_cost_usd'), fn (Builder $query): Builder => $query->where('provider_cost_usd', '>=', $request->float('min_cost_usd')))
             ->latest('occurred_at')->limit(max(1, min($request->integer('limit', 100), 500)))->get();
 
         return ApiResponse::success($calls->toArray());

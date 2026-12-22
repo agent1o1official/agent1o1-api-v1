@@ -59,7 +59,7 @@ class ShopifyCreateFulfillmentNode extends AbstractShopifyNode
         $tracking = array_filter(['number' => $config['tracking_number'] ?? null, 'company' => $config['tracking_company'] ?? null, 'url' => $config['tracking_url'] ?? null], filled(...));
         $fulfillment = $this->shopify($context, $config, 'POST', '/fulfillments.json', ['fulfillment' => [
             'line_items_by_fulfillment_order' => $open->map(fn (array $order): array => ['fulfillment_order_id' => $order['id']])->all(),
-            'tracking_info' => $tracking !== [] ? Cast::strings($tracking) : null,
+            'tracking_info' => $tracking !== [] ? array_map(Cast::string(...), $tracking) : null,
             'notify_customer' => filter_var($config['notify_customer'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ]]);
 

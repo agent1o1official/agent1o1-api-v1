@@ -43,6 +43,7 @@ final readonly class ChannelSettings
             'auto_pause' => $settings->get($kind->value)->auto_pause ?? false,
             'scheduled_status' => $settings->get($kind->value)?->scheduled_status,
             'scheduled_for' => $settings->get($kind->value)?->scheduled_for,
+            'show_launch_date' => $settings->get($kind->value)->show_launch_date ?? false,
             'allowed_plan_ids' => $settings->get($kind->value)?->allowed_plan_ids,
             'tagline' => $settings->get($kind->value)?->tagline,
             'planned' => $settings->get($kind->value)->planned ?? [],
@@ -84,7 +85,7 @@ final readonly class ChannelSettings
     /**
      * Set what a channel does by itself: go into maintenance when its messages keep failing, open at a set time, and cap agents' monthly credits by default.
      *
-     * @param  array{auto_pause?: bool, scheduled_status?: ?string, scheduled_for?: ?string, default_monthly_credits?: ?int, launch_changelog_entry_id?: ?string}  $changes
+     * @param  array{auto_pause?: bool, scheduled_status?: ?string, scheduled_for?: ?string, show_launch_date?: bool, default_monthly_credits?: ?int, launch_changelog_entry_id?: ?string}  $changes
      */
     public function plan(SuperAdmin $actor, ChannelKind $kind, array $changes): ChannelSetting
     {

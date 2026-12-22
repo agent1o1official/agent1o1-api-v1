@@ -55,10 +55,10 @@ final readonly class UsagePeriods
             $subscription = $workspace->activeSubscription();
             $now = CarbonImmutable::now();
             [$windowStart, $windowEnd] = $this->window($subscription, $now);
-            $carried = 0;
+            $carried = null;
 
             if ($current instanceof UsagePeriod && $subscription?->current_period_starts_at !== null && $windowStart->gt($current->starts_at)) {
-                $carried = $this->restartedEarly($current, $subscription, $windowStart) ? $this->allowanceUsed($current) : 0;
+                $carried = $this->restartedEarly($current, $subscription, $windowStart) ? $this->allowanceUsed($current) : null;
                 $this->close($current, $windowStart);
                 $current = null;
             }
@@ -94,7 +94,7 @@ final readonly class UsagePeriods
     }
 
     /** Open the period covering now with the workspace locked, so it is never seen without its allowance. */
-    private function open(Workspace $workspace, int $carried = 0): UsagePeriod
+    private function open(Workspace $workspace, ?int $carried = null): UsagePeriod
     {
         return DB::transaction(function () use ($workspace, $carried): UsagePeriod {
             Workspace::query()->whereKey($workspace->id)->lockForUpdate()->value('id');
@@ -103,17 +103,21 @@ final readonly class UsagePeriods
         });
     }
 
-    /** Create the period covering now, with its allowance as a grant that lapses with it. */
-    private function create(Workspace $workspace, int $carried): UsagePeriod
+    /**
+     * Create the period covering now, with its allowance as a grant that lapses with it.
+     *
+     * A cycle restarted early passes what its allowance had used, and rolls nothing over: the new allowance still holds the rest.
+     */
+    private function create(Workspace $workspace, ?int $carried): UsagePeriod
     {
         $subscription = $workspace->activeSubscription();
         [$plan, $source, $credits] = $this->allowance($workspace);
         [$startsAt, $endsAt] = $this->window($subscription, CarbonImmutable::now());
 
-        $previousEnd = UsagePeriod::query()->where('workspace_id', $workspace->id)->max('ends_at');
+        $previous = UsagePeriod::query()->where('workspace_id', $workspace->id)->latest('ends_at')->first();
 
-        if (is_string($previousEnd) && CarbonImmutable::parse($previousEnd)->gt($startsAt)) {
-            $startsAt = CarbonImmutable::parse($previousEnd);
+        if ($previous instanceof UsagePeriod && $previous->ends_at->gt($startsAt)) {
+            $startsAt = $previous->ends_at;
         }
 
         if ($startsAt->gte($endsAt)) {
@@ -122,11 +126,15 @@ final readonly class UsagePeriods
 
         $period = UsagePeriod::query()->firstOrCreate(
             ['workspace_id' => $workspace->id, 'starts_at' => $startsAt],
-            ['ends_at' => $endsAt, 'plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits, 'carried_allowance_used' => $carried],
+            ['ends_at' => $endsAt, 'plan_id' => $plan?->id, 'subscription_id' => $subscription?->id, 'credits_limit' => $credits, 'carried_allowance_used' => $carried ?? 0],
         );
 
         if ($period->wasRecentlyCreated) {
             $this->resizeAllowance($period, $source, $credits);
+
+            if ($carried === null && $previous instanceof UsagePeriod && $plan instanceof Plan && $source === CreditGrantSource::Plan) {
+                $this->rollOver($previous, $period, $plan);
+            }
         }
 
         return $period;
@@ -235,8 +243,7 @@ final readonly class UsagePeriods
     {
         $period->update(['ends_at' => $endsAt]);
 
-        $this->allowanceGrants($period)->whereNull('expired_at')->update(['expires_at' => $endsAt]);
-    }
+        CreditGrant::query()->where('usage_period_id', $period->id)->whereNull('revoked_at')->whereNull('expired_at')->update(['expires_at' => $endsAt]);
     }
 
     /** End a period early, when a new billing cycle starts, and retire what is left of its allowance. */
@@ -244,7 +251,31 @@ final readonly class UsagePeriods
     {
         $period->update(['ends_at' => $endsAt]);
 
-        $this->allowanceGrants($period)->get()->each(fn (CreditGrant $grant): int => $this->wallet->revoke($grant, 'Billing cycle ended'));
+        $this->allowanceGrants($period)->get()->each(fn (CreditGrant $grant): bool => $grant->update(['lapsed' => $this->wallet->revoke($grant, 'Billing cycle ended')]));
+    }
+
+    /** Carry the share the plan allows of what the last period left unused into the new one; it lapses with it, so it never piles up. */
+    private function rollOver(UsagePeriod $previous, UsagePeriod $period, Plan $plan): void
+    {
+        $percent = $plan->creditRolloverPercent();
+        $allowance = $percent === 0 ? null : CreditGrant::query()->where('usage_period_id', $previous->id)->where('source', CreditGrantSource::Plan)->latest()->latest('id')->first();
+
+        if (! $allowance instanceof CreditGrant) {
+            return;
+        }
+
+        $credits = intdiv(($allowance->lapsed ?? $allowance->remaining) * $percent, 100);
+
+        if ($credits === 0) {
+            return;
+        }
+
+        $this->wallet->grant($period->workspace, CreditGrantSource::Rollover, $credits, [
+            'idempotency_key' => "rollover:{$previous->id}",
+            'usage_period_id' => $period->id,
+            'expires_at' => $period->ends_at,
+            'reason' => "{$percent}% of last period's unused credits",
+        ]);
     }
 
     /**

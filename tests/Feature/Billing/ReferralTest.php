@@ -342,6 +342,30 @@ it('follows a rule\'s own dates, hold, plan conditions and share of the plan pri
     expect($reward->amount_cents)->toBe(1000)->and((int) round(now()->diffInDays($reward->grant_after)))->toBe(3);
 });
 
+it('rewards only payments that meet a rule\'s smallest amount, billing interval and place in line', function (): void {
+    rewardRule($this->program, ['name' => 'Yearly', 'conditions' => ['billing_intervals' => ['yearly'], 'min_payment_cents' => 50000]]);
+    rewardRule($this->program, ['name' => 'Second to third', 'trigger' => 'repeat_payment', 'conditions' => ['nth_payment_min' => 2, 'nth_payment_max' => 3]]);
+    $plan = Plan::factory()->create(['price_monthly' => 9900, 'price_yearly' => 99000]);
+    $earned = fn (string $rule): int => ReferralReward::query()->whereIn('rule_id', $this->program->rules()->where('name', $rule)->select('id'))->count();
+
+    $monthly = joinWith($this->code->code);
+    $subscription = payFor($monthly, ['plan_id' => $plan->id, 'interval' => 'monthly', 'current_period_starts_at' => now()]);
+    resolve(Referrals::class)->advanceAll();
+    expect($monthly->refresh()->status)->toBe(ReferralStatus::Converted)->and($earned('Yearly'))->toBe(0);
+
+    payFor(joinWith($this->code->code), ['plan_id' => $plan->id, 'interval' => 'yearly']);
+    resolve(Referrals::class)->advanceAll();
+    expect($earned('Yearly'))->toBe(1);
+
+    foreach (range(1, 3) as $month) {
+        $subscription->update(['current_period_starts_at' => now()->addMonths($month)]);
+        event(new SubscriptionPaidAgain($subscription));
+        event(new SubscriptionPaidAgain($subscription));
+    }
+
+    expect($monthly->refresh()->payment_count)->toBe(4)->and($earned('Second to third'))->toBe(2);
+});
+
 it('gives fallback credits, adds the time anyway, or skips a plan reward for someone already on as good a plan, as the rule says', function (string $onPlan, int $planGrants, int $credits, string $status): void {
     $pro = Plan::factory()->create(['tier' => 3]);
     Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);
@@ -359,6 +383,52 @@ it('gives fallback credits, adds the time anyway, or skips a plan reward for som
     'extend' => ['extend', 1, 0, 'granted'],
     'skip' => ['skip', 0, 0, 'revoked'],
 ]);
+
+it('gives what plan time is worth in credits when no fallback is set, within the month\'s limit', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3, 'credits_monthly' => 600]);
+    Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => $pro->id]);
+    $this->program->update(['hold_days' => 0, 'monthly_credit_cap' => 1000]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30, 'credits' => null]);
+
+    foreach (range(1, 3) as $join) {
+        joinWith($this->code->code);
+        resolve(Referrals::class)->advanceAll();
+    }
+
+    expect(CreditGrant::query()->where('source', CreditGrantSource::Referral)->oldest()->oldest('id')->pluck('amount')->all())->toBe([600, 400])
+        ->and(ReferralReward::query()->where('status', ReferralRewardStatus::Held)->count())->toBe(1);
+
+    $this->travelTo(now()->addMonthNoOverflow()->startOfMonth()->addHour());
+    resolve(Referrals::class)->advanceAll();
+    expect(ReferralReward::query()->where('status', ReferralRewardStatus::Held)->count())->toBe(0)
+        ->and((int) CreditGrant::query()->where('source', CreditGrantSource::Referral)->sum('amount'))->toBe(1600);
+});
+
+it('takes the price of plan time off the next invoice for a payer through Stripe, and gives credits to others', function (): void {
+    fakePayments(['POST /v1/customers/cus_ravi/balance_transactions' => ['id' => 'cbtxn_1', 'object' => 'customer_balance_transaction']]);
+    $pro = Plan::factory()->create(['tier' => 3, 'price_monthly' => 9900, 'credits_monthly' => 600]);
+    $subscription = Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => $pro->id]);
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30, 'credits' => null, 'if_already_on_plan' => 'invoice_credit']);
+
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+    expect(ReferralReward::query()->sole())->balance_transaction_id->toBeNull()->credits->toBe(600);
+
+    BillingCustomer::query()->create(['workspace_id' => $this->home->id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_ravi']);
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+    $reward = ReferralReward::query()->whereNotNull('balance_transaction_id')->sole();
+    expect($reward->status)->toBe(ReferralRewardStatus::Granted)->and($reward->amount_cents)->toBe(9900)->and($reward->credits)->toBeNull()->and($reward->plan_grant_id)->toBeNull();
+    Notification::assertSentTo($this->referrer, ReferralRewardGranted::class, fn (ReferralRewardGranted $sent): bool => str_contains($sent->body ?? '', 'comes off your next invoice'));
+
+    $subscription->update(['gateway' => PaymentGateway::Razorpay]);
+    joinWith($this->code->code);
+    resolve(Referrals::class)->advanceAll();
+    ApiRequestor::setHttpClient(null);
+    expect(ReferralReward::query()->whereNotNull('balance_transaction_id')->count())->toBe(1)
+        ->and(ReferralReward::query()->whereNotNull('credit_grant_id')->count())->toBe(2);
+});
 
 it('lets a member choose free words and only a workspace they own', function (): void {
     $taken = resolve(ReferralCodes::class)->for(User::factory()->create());
@@ -615,7 +685,7 @@ it('keeps the credits given instead of plan time within the monthly cap', functi
     resolve(Referrals::class)->advanceAll();
 
     expect((int) CreditGrant::query()->where('source', CreditGrantSource::Referral)->sum('amount'))->toBe(100)
-        ->and(ReferralReward::query()->where('status', ReferralRewardStatus::Revoked)->count())->toBe(1);
+        ->and(ReferralReward::query()->where('status', ReferralRewardStatus::Held)->count())->toBe(1);
 });
 
 it('gives several due plan rewards in one pass', function (): void {

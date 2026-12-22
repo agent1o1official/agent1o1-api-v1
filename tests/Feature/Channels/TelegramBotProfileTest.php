@@ -51,6 +51,9 @@ it('presents the bot as the agent deployed on it, and as the platform again once
         'Answers questions about orders and returns.',
     ]);
 
+    $commands = Http::recorded(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/setMyCommands'))->map(fn (array $pair): array => array_column($pair[0]['commands'], 'command'));
+    expect($commands->first())->toBe(['help', 'stop', 'link'])->and($commands->last())->toBe(['new', 'help', 'stop', 'link']);
+
     $this->patchJson("{$this->api}/agents/{$agent->id}", ['name' => 'Order Desk'])->assertOk();
     expect(lastBotDescriptions($this->token)[0])->toStartWith('Order Desk: Answers questions about orders and returns.');
 

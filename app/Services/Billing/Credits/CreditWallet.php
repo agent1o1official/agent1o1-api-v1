@@ -152,7 +152,7 @@ final class CreditWallet
             ->eachById(function (CreditGrant $grant) use (&$lapsed): void {
                 $lapsed += $grant->remaining;
 
-                $grant->update(['remaining' => 0, 'expired_at' => now()]);
+                $grant->update(['remaining' => 0, 'expired_at' => now(), 'lapsed' => $grant->remaining]);
             });
 
         return $lapsed;

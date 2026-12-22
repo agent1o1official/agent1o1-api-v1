@@ -74,6 +74,49 @@ it('answers a customer on their channel, keeps their conversation going, and sta
         ->and(AgentConversation::query()->latest('created_at')->latest('id')->first()?->version?->version)->toBe(2);
 });
 
+it('starts a new conversation when the customer asks for one, except while a person has it', function (): void {
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated();
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
+    RuntimeAgent::fake(['We ship in 2 days.', 'Hello again!']);
+
+    ($this->customer)('m0', '/start');
+    ($this->customer)('m1', 'How fast do you ship?');
+    ($this->customer)('m2', '/new');
+    ($this->customer)('m3', 'Hi');
+
+    $conversations = AgentConversation::query()->oldest('created_at')->oldest('id')->get();
+    expect($conversations)->toHaveCount(2)
+        ->and($conversations[0]->ended_at)->not->toBeNull()
+        ->and($conversations[1]->ended_at)->toBeNull()
+        ->and(array_column($this->driver->sent, 'text'))->toBe(['Hi! What would you like to ask? Send !new at any time to start a fresh conversation.', 'We ship in 2 days.', 'Starting fresh. What would you like to ask?', 'Hello again!']);
+
+    $conversations[1]->update(['handed_off_at' => now()]);
+    ($this->customer)('m4', '!new');
+    ($this->customer)('m5', 'Is anyone there?');
+
+    expect(array_last($this->driver->sent)['text'])->toBe('A person is helping you here, so this conversation stays open.')
+        ->and(AgentConversation::query()->count())->toBe(2)
+        ->and($conversations[1]->refresh()->ended_at)->toBeNull();
+});
+
+it('takes a plain "new" as the command on WhatsApp only', function (): void {
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated();
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
+    RuntimeAgent::fake(['Hello.', 'New in stock?']);
+
+    ($this->customer)('m1', 'Hi');
+    ($this->customer)('m2', 'new');
+    expect(AgentConversation::query()->sole()->ended_at)->toBeNull();
+
+    $driver = $this->driver;
+    resolve(ChannelManager::class)->extend('whatsapp', static fn (): FakeChannelDriver => $driver);
+    $this->account->update(['kind' => 'whatsapp']);
+    ($this->customer)('m3', ' New ');
+
+    expect(AgentConversation::query()->sole()->ended_at)->not->toBeNull()
+        ->and(array_last($this->driver->sent)['text'])->toBe('Starting fresh. What would you like to ask?');
+});
+
 it('stays silent while paused, and answers with the fallback message past the monthly limit', function (): void {
     $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated();
     $deployment = $this->postJson("{$this->api}/agents/{$this->agent->id}/deployments", ['channel_account_id' => $this->account->id, 'monthly_credit_limit' => 10, 'fallback_message' => 'We are closed for now.'])->json('data.deployment.id');

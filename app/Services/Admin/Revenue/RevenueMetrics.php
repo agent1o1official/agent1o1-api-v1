@@ -75,11 +75,13 @@ final readonly class RevenueMetrics
     }
 
     /**
-     * Get monthly revenue for each day, from the nightly snapshots where there are some and the ledger otherwise.
+     * Get monthly revenue for each day, or one day a week or month, from the nightly snapshots where there are some and the ledger otherwise.
+     *
+     * @param  'day'|'week'|'month'  $every
      *
      * @return list<array{date: string, mrr: int}>
      */
-    public function series(CarbonInterface $from, CarbonInterface $to): array
+    public function series(CarbonInterface $from, CarbonInterface $to, string $every = 'day'): array
     {
         $snapshots = [];
 
@@ -89,12 +91,24 @@ final readonly class RevenueMetrics
 
         $series = [];
 
-        for ($day = CarbonImmutable::parse($from)->startOfDay(); $day->lte($to); $day = $day->addDay()) {
+        $start = CarbonImmutable::parse($from)->startOfDay();
+
+        for ($step = 0; ($day = $this->stepAfter($start, $step, $every))->lte($to); $step++) {
             $date = $day->toDateString();
             $series[] = ['date' => $date, 'mrr' => array_key_exists($date, $snapshots) ? Cast::int($snapshots[$date]) : $this->ledger->mrrAt($day->endOfDay())];
         }
 
         return $series;
+    }
+
+    /** Get the day a number of days, weeks or months after another; counting from the first keeps month ends in place. */
+    private function stepAfter(CarbonImmutable $start, int $steps, string $every): CarbonImmutable
+    {
+        return match ($every) {
+            'week' => $start->addWeeks($steps),
+            'month' => $start->addMonthsNoOverflow($steps),
+            default => $start->addDays($steps),
+        };
     }
 
     /**

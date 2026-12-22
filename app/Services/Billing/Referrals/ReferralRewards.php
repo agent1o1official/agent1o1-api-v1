@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Billing\Referrals;
 
 use App\Actions\Notifications\SendNotification;
+use App\Data\Billing\ReferralPayment;
 use App\Enums\Billing\CreditGrantSource;
+use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\ReferralOnPlan;
@@ -29,7 +31,6 @@ use App\Notifications\Billing\ReferralRewardGranted;
 use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\Stripe\StripeBalance;
-use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class ReferralRewards
 {
+    private const int DAYS_PER_MONTH = 30;
+
     public function __construct(
         private ReferralCodes $codes,
         private ReferralMilestones $milestones,
@@ -50,31 +53,31 @@ final readonly class ReferralRewards
         private StripeBalance $balance,
     ) {}
 
-    /** Earn what the programme gives for a step; one that can happen again names the occasion. */
-    public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null): void
+    /** Earn what the programme gives for a step; one that can happen again names the occasion and its payment. */
+    public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null, ?ReferralPayment $payment = null): void
     {
-        DB::transaction(function () use ($referral, $trigger, $occasion): void {
+        DB::transaction(function () use ($referral, $trigger, $occasion, $payment): void {
             // Locking the referrer's code makes their rewards be earned one at a time, so caps hold when steps arrive together.
             $code = ReferralCode::query()->where('user_id', $referral->referrer_id)->lockForUpdate()->first();
 
-            $this->earnLocked($referral, $trigger, $occasion, $code?->multiplier() ?? 1.0);
+            $this->earnLocked($referral, $trigger, $occasion, $payment, $code?->multiplier() ?? 1.0);
         });
     }
 
     /** Earn each rule's reward for a step, with the referrer's rewards locked. */
-    private function earnLocked(Referral $referral, ReferralTrigger $trigger, ?string $occasion, float $multiplier): void
+    private function earnLocked(Referral $referral, ReferralTrigger $trigger, ?string $occasion, ?ReferralPayment $payment, float $multiplier): void
     {
         $joinedPlan = $this->codes->rewardWorkspace($referral->referred)?->currentPlan();
-        $paidWith = match ($trigger) {
-            ReferralTrigger::RepeatPayment => ['subscription'],
-            ReferralTrigger::FirstPayment => $this->milestones->paidWith($referral->referred),
+        $payments = match (true) {
+            $payment instanceof ReferralPayment => [$payment],
+            $trigger === ReferralTrigger::FirstPayment => $this->milestones->payments($referral->referred),
             default => null,
         };
 
         foreach ($referral->program->rules()->where('is_active', true)->where('trigger', $trigger)->orderBy('sort_order')->get() as $rule) {
             $recipient = $rule->recipient === ReferralRecipient::Referrer ? $referral->referrer : $referral->referred;
 
-            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug) || ($paidWith !== null && ! $rule->allowsPaymentSource($paidWith))) {
+            if (! $rule->runsAt(now()) || ! $rule->allowsPlan($joinedPlan?->slug) || ($payments !== null && ! array_any($payments, $rule->allowsPayment(...)))) {
                 continue;
             }
 
@@ -127,7 +130,7 @@ final readonly class ReferralRewards
         return $granted;
     }
 
-    /** Give a reward now, into the workspace it names or else the one they get rewards in, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan with no credits to give instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
+    /** Give a reward now, into the workspace it names or else the one they get rewards in, unless its payment was taken back; it waits while they own no workspace, or are on as good a plan and have had their month's credits instead (unless its rule extends the plan anyway or skips it), or have never paid through Stripe when it is money off an invoice. */
     public function grant(ReferralReward $reward): bool
     {
         if ($reward->trigger->dependsOnPayment() && $reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
@@ -187,13 +190,17 @@ final readonly class ReferralRewards
                 return false;
             }
 
+            if ($plan instanceof Plan && ! $needsPlan && $rule instanceof ReferralRule && $onPlan !== ReferralOnPlan::Extend) {
+                $this->swapPlanTime($locked, $workspace, $plan, $onPlan);
+            }
+
             if ($locked->reward === ReferralRewardType::InvoiceCredit) {
                 $locked->balance_transaction_id = $this->balance->add($workspace, (int) $locked->amount_cents, 'Referral reward', "referral-reward:{$locked->id}:give");
 
                 if ($locked->balance_transaction_id === null) {
                     return false;
                 }
-            } elseif ($locked->reward === ReferralRewardType::TrialDays) {
+            } elseif ($locked->reward === ReferralRewardType::TrialDays || $locked->balance_transaction_id !== null) {
                 $locked->workspace_id = $workspace->id;
             } elseif ($plan instanceof Plan && ($needsPlan || $onPlan === ReferralOnPlan::Extend)) {
                 $locked->days = $this->withinStackCap($locked, $workspace, $plan);
@@ -206,14 +213,6 @@ final readonly class ReferralRewards
 
                 $locked->plan_grant_id = $this->givePlanTime($workspace, $plan, $locked->days)->id;
             } elseif (($locked->credits ?? 0) > 0) {
-                $locked->credits = $this->creditsStillAllowed($locked);
-
-                if ($locked->credits === 0) {
-                    $locked->fill(['status' => ReferralRewardStatus::Revoked, 'revoked_at' => now(), 'reason' => 'The monthly credit limit is already reached.'])->save();
-
-                    return false;
-                }
-
                 $locked->credit_grant_id = $this->wallet->grant($workspace, CreditGrantSource::Referral, (int) $locked->credits, ['idempotency_key' => "referral-reward:{$locked->id}", 'reference' => $locked, 'reason' => 'Referral reward'])->id;
             } else {
                 return false;
@@ -223,6 +222,31 @@ final readonly class ReferralRewards
 
             return true;
         });
+    }
+
+    /**
+     * Give what a plan's time is worth to someone already on as good a plan: money off their next invoice when the rule says so and they pay through Stripe, or else credits.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    private function swapPlanTime(ReferralReward $reward, Workspace $workspace, Plan $plan, ReferralOnPlan $onPlan): void
+    {
+        $months = ($reward->days ?? 0) / self::DAYS_PER_MONTH;
+        $cents = (int) round(($plan->price_monthly ?? 0) * $months);
+
+        if ($onPlan === ReferralOnPlan::InvoiceCredit && $cents > 0 && ($workspace->activeSubscription()->gateway ?? PaymentGateway::Stripe) === PaymentGateway::Stripe) {
+            $reward->balance_transaction_id = $this->balance->add($workspace, $cents, 'Referral reward', "referral-reward:{$reward->id}:give");
+
+            if ($reward->balance_transaction_id !== null) {
+                $reward->fill(['amount_cents' => $cents, 'credits' => null]);
+
+                return;
+            }
+        }
+
+        $credits = $reward->credits ?? (int) round(($plan->credits_monthly ?? 0) * $months);
+        $referral = $reward->referral;
+        $reward->credits = $referral instanceof Referral && $reward->user_id === $referral->referrer_id ? $this->withinMonthlyCap($referral, $credits, $reward->user) : $credits;
     }
 
     /** Get the extra trial days a workspace has earned, added to the plan's own when it starts its trial. */
@@ -278,7 +302,7 @@ final readonly class ReferralRewards
         return $value === null ? null : (int) round($value * $scale);
     }
 
-    /** Trim a referrer's credits to what is left of their month. */
+    /** Trim a referrer's credits to what is left of their month, counting those given this month in place of plan time. */
     private function withinMonthlyCap(Referral $referral, ?int $credits, User $recipient): ?int
     {
         $cap = $referral->program->monthly_credit_cap;
@@ -287,35 +311,13 @@ final readonly class ReferralRewards
             return $credits;
         }
 
-        return max(0, min($credits, $cap - (int) $this->creditRewards($recipient->id, now())->sum('credits')));
-    }
-
-    /** Get the credits a reward may still give: plan time that turns into credits counts against the referrer's month too. */
-    private function creditsStillAllowed(ReferralReward $reward): int
-    {
-        $credits = (int) $reward->credits;
-        $referral = $reward->referral;
-        $cap = $reward->reward === ReferralRewardType::PlanTime && $referral instanceof Referral && $reward->user_id === $referral->referrer_id ? $referral->program->monthly_credit_cap : null;
-
-        if ($cap === null) {
-            return $credits;
-        }
-
-        $earned = (int) $this->creditRewards($reward->user_id, $reward->created_at ?? now())->whereKeyNot($reward->id)->sum('credits');
+        $earned = (int) ReferralReward::query()->where('user_id', $recipient->id)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)
+            ->where(fn (Builder $query): Builder => $query
+                ->where(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::Credits)->where('created_at', '>=', now()->startOfMonth()))
+                ->orWhere(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::PlanTime)->whereNotNull('credit_grant_id')->where('granted_at', '>=', now()->startOfMonth())))
+            ->sum('credits');
 
         return max(0, min($credits, $cap - $earned));
-    }
-
-    /**
-     * Query the rewards that count as a person's credits for a month.
-     *
-     * @return Builder<ReferralReward>
-     */
-    private function creditRewards(string $userId, CarbonInterface $month): Builder
-    {
-        return ReferralReward::query()->where('user_id', $userId)->where('trigger', '!=', ReferralTrigger::Manual)->where('status', '!=', ReferralRewardStatus::Revoked)
-            ->where(fn (Builder $query): Builder => $query->where('reward', ReferralRewardType::Credits)->orWhereNotNull('credit_grant_id'))
-            ->whereBetween('created_at', [$month->toImmutable()->startOfMonth(), $month->toImmutable()->endOfMonth()]);
     }
 
     /** Trim a referrer's plan time so the reward time still ahead of them stays within the programme's cap; the person who joined is never capped. */

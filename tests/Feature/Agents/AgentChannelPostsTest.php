@@ -31,7 +31,7 @@ beforeEach(function (): void {
     Http::fake([
         'slack.com/api/auth.test' => Http::response(['ok' => true, 'team_id' => 'T1', 'team' => 'Acme', 'user_id' => 'UBOT']),
         'slack.com/api/chat.postMessage' => Http::response(['ok' => true, 'ts' => '1700.5']),
-        'slack.com/api/conversations.list' => Http::response(['ok' => true, 'channels' => [['id' => 'C1', 'name' => 'ops', 'is_member' => true], ['id' => 'C2', 'name' => 'finance', 'is_private' => true, 'is_member' => false]]]),
+        'slack.com/api/conversations.list*' => Http::response(['ok' => true, 'channels' => [['id' => 'C1', 'name' => 'ops', 'is_member' => true], ['id' => 'C2', 'name' => 'finance', 'is_private' => true, 'is_member' => false]]]),
     ]);
     $this->workspace = Workspace::factory()->create();
     $this->api = "/api/v1/workspaces/{$this->workspace->id}";

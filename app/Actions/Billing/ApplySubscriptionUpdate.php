@@ -154,7 +154,6 @@ final readonly class ApplySubscriptionUpdate
             Log::critical('A workspace has two renewing subscriptions; cancel and refund one by hand', ['workspace_id' => $workspace->id, 'new' => $after->id, 'earlier' => $others->all()]);
         }
     }
-    }
 
     /** Find the workspace from the id our checkout stamped on the subscription, or from its gateway customer. */
     private function findWorkspace(SubscriptionUpdate $update): ?Workspace

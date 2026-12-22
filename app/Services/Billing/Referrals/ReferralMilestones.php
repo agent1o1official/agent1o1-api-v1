@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Referrals;
 
+use App\Data\Billing\ReferralPayment;
+use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\CreditPackStatus;
 use App\Enums\Billing\PlanGrantStatus;
 use App\Enums\Billing\SubscriptionStatus;
@@ -41,21 +43,35 @@ final readonly class ReferralMilestones
     /** Determine whether they are paying or have bought something that wasn't refunded; a trial isn't paying. */
     public function hasPaid(User $user): bool
     {
-        return $this->paidWith($user) !== [];
+        return $this->payments($user) !== [];
     }
 
     /**
-     * Get the ways they pay now: subscription, credit_pack or lifetime, a plan bought outright.
+     * Get what they pay for now: each running paid subscription, credit pack, and plan bought outright.
      *
-     * @return list<string>
+     * @return list<ReferralPayment>
      */
-    public function paidWith(User $user): array
+    public function payments(User $user): array
     {
-        return array_keys(array_filter([
-            'subscription' => Subscription::query()->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->exists(),
-            'credit_pack' => CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->exists(),
-            'lifetime' => PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->exists(),
-        ]));
+        $subscriptions = Subscription::query()->with('plan')->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)
+            ->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))
+            ->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->get();
+        $packs = CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->get();
+        $lifetimes = PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->get();
+
+        return [
+            ...$subscriptions->map(fn (Subscription $subscription): ReferralPayment => $this->subscriptionPayment($subscription, 1))->values()->all(),
+            ...$packs->map(fn (CreditPack $pack): ReferralPayment => new ReferralPayment('credit_pack', (int) $pack->price_cents))->values()->all(),
+            ...$lifetimes->map(fn (PlanGrant $grant): ReferralPayment => new ReferralPayment('lifetime', (int) $grant->price_cents, BillingInterval::Lifetime))->values()->all(),
+        ];
+    }
+
+    /** Describe a subscription's payment, the first or a later one. */
+    public function subscriptionPayment(Subscription $subscription, int $number): ReferralPayment
+    {
+        $interval = $subscription->interval ?? BillingInterval::Monthly;
+
+        return new ReferralPayment('subscription', $subscription->plan?->priceFor($interval) ?? 0, $interval, $number);
     }
 
     /** Determine whether a payment of theirs was refunded, or what they bought was and they pay for nothing else; a subscription that merely ended still counts. */

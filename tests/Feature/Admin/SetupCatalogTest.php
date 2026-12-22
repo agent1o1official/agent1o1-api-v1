@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SetupOwnership;
 use App\Enums\Admin\SuperAdminRole;
+use App\Enums\Billing\ReferralOnPlan;
 use App\Models\Admin\SetupSync;
 use App\Models\Billing\Plan;
 use App\Models\Billing\ReferralBlockedDomain;
@@ -69,6 +70,8 @@ it('makes the referral programme on a fresh install only, and keeps throwaway do
     $program = ReferralProgram::query()->sole();
     expect($program->is_default)->toBeTrue()
         ->and($program->rules()->count())->toBe(7)
+        ->and($program->max_stacked_plan_days)->toBe(365)
+        ->and($program->rules()->where('trigger', 'first_payment')->pluck('if_already_on_plan')->unique()->all())->toBe([ReferralOnPlan::InvoiceCredit])
         ->and(ReferralBlockedDomain::query()->where('domain', 'mailinator.com')->exists())->toBeTrue();
 
     ReferralProgram::query()->delete();

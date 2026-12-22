@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Admin\Setup\Datasets;
 
 use App\Enums\Admin\SetupOwnership;
+use App\Enums\Billing\ReferralOnPlan;
 use App\Enums\Billing\ReferralRecipient;
 use App\Enums\Billing\ReferralRewardType;
 use App\Enums\Billing\ReferralTrigger;
@@ -80,7 +81,7 @@ final class ReferralProgramDataset extends SetupDatasetBase
             return;
         }
 
-        $program = ReferralProgram::query()->create(['name' => 'Default', 'description' => 'Invite friends: they get bonus credits, you get credits and free Pro time.', 'is_active' => true, 'is_default' => true, 'hold_days' => 14, 'monthly_credit_cap' => 10_000]);
+        $program = ReferralProgram::query()->create(['name' => 'Default', 'description' => 'Invite friends: they get bonus credits, you get credits and free Pro time.', 'is_active' => true, 'is_default' => true, 'hold_days' => 14, 'monthly_credit_cap' => 10_000, 'max_stacked_plan_days' => 365]);
         $pro = Plan::query()->where('slug', 'pro')->first();
         $rules = [
             ['name' => 'Welcome credits for the new member', 'trigger' => ReferralTrigger::Verified, 'recipient' => ReferralRecipient::Referred, 'reward' => ReferralRewardType::Credits, 'credits' => 500],
@@ -90,8 +91,8 @@ final class ReferralProgramDataset extends SetupDatasetBase
         if ($pro instanceof Plan) {
             $rules = [
                 ...$rules,
-                ['name' => 'A month of Pro when your friend subscribes', 'trigger' => ReferralTrigger::FirstPayment, 'recipient' => ReferralRecipient::Referrer, 'reward' => ReferralRewardType::PlanTime, 'plan_id' => $pro->id, 'days' => 30],
-                ['name' => 'A free month for the new member on their first payment', 'trigger' => ReferralTrigger::FirstPayment, 'recipient' => ReferralRecipient::Referred, 'reward' => ReferralRewardType::PlanTime, 'plan_id' => $pro->id, 'days' => 30],
+                ['name' => 'A month of Pro when your friend subscribes', 'trigger' => ReferralTrigger::FirstPayment, 'recipient' => ReferralRecipient::Referrer, 'reward' => ReferralRewardType::PlanTime, 'plan_id' => $pro->id, 'days' => 30, 'if_already_on_plan' => ReferralOnPlan::InvoiceCredit],
+                ['name' => 'A free month for the new member on their first payment', 'trigger' => ReferralTrigger::FirstPayment, 'recipient' => ReferralRecipient::Referred, 'reward' => ReferralRewardType::PlanTime, 'plan_id' => $pro->id, 'days' => 30, 'if_already_on_plan' => ReferralOnPlan::InvoiceCredit],
                 ...array_map(fn (int $count, int $days): array => ['name' => "{$count} paying referrals", 'trigger' => ReferralTrigger::Milestone, 'recipient' => ReferralRecipient::Referrer, 'reward' => ReferralRewardType::PlanTime, 'plan_id' => $pro->id, 'days' => $days, 'milestone' => $count], [5, 10, 25], [90, 180, 365]),
             ];
         }

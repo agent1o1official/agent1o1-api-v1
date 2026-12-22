@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Referrals;
 
+use App\Data\Billing\ReferralPayment;
 use App\Enums\Billing\ReferralRecipient;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralRewardType;
@@ -15,18 +16,19 @@ use App\Models\Billing\ReferralRule;
 final readonly class ReferralSimulator
 {
     /**
-     * Go through the rules for the step.
+     * Go through the rules for the step, and for the payment when one is given.
      *
      * @return list<array{rule_id: string, name: string, recipient: string, applies: bool, why_not: ?string, reward: string, credits: ?int, days: ?int, amount_cents: ?int, plan: ?string, status: string, given_after_days: int}>
      */
-    public function simulate(ReferralProgram $program, ReferralTrigger $trigger, int $payingReferrals, int $creditsThisMonth): array
+    public function simulate(ReferralProgram $program, ReferralTrigger $trigger, int $payingReferrals, int $creditsThisMonth, ?ReferralPayment $payment = null): array
     {
-        return array_values($program->rules()->with('plan')->where('trigger', $trigger)->orderBy('sort_order')->get()->map(function (ReferralRule $rule) use ($program, $trigger, $payingReferrals, $creditsThisMonth): array {
+        return array_values($program->rules()->with('plan')->where('trigger', $trigger)->orderBy('sort_order')->get()->map(function (ReferralRule $rule) use ($program, $trigger, $payingReferrals, $creditsThisMonth, $payment): array {
             $cap = $rule->recipient === ReferralRecipient::Referrer && $rule->reward === ReferralRewardType::Credits ? $program->monthly_credit_cap : null;
             $credits = $cap === null || $rule->credits === null ? $rule->credits : max(0, min($rule->credits, $cap - $creditsThisMonth));
             $whyNot = match (true) {
                 ! $rule->getAttribute('is_active') => 'The rule is switched off.',
                 $trigger === ReferralTrigger::Milestone && $payingReferrals < (int) $rule->milestone => "Needs {$rule->milestone} paying people.",
+                $payment instanceof ReferralPayment && $trigger->dependsOnPayment() && $trigger !== ReferralTrigger::Milestone && ! $rule->allowsPayment($payment) => 'The payment does not meet its conditions.',
                 $cap !== null && $credits === 0 => 'The monthly credit limit is already reached.',
                 default => null,
             };

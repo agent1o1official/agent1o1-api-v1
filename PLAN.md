@@ -441,6 +441,6 @@ Each step is one pull request with tests. Code is ported from `agent1o1-api` whe
 - [ ] Orb on WhatsApp and Telegram: one shared Agent1o1 number and bot, each user's own, or both.
 - [ ] Each team member gets their own Orb (as in Duet), or one per workspace.
 - [ ] Which plans get Orb, how often it checks in, and which get model choice.
-- [ ] Data from `agent1o1-api` production: migrate it, or start users fresh.
+- [x] Data from `agent1o1-api` production: not migrated; everyone starts fresh on v1.
 - [x] API URL prefixes: kept from `agent1o1-api`: `/api/v1` (our apps), `/api/public/v1`, `/api/super-admin/v1`, `/api/hooks`.
 - [x] IDs: UUIDv7 (`HasUuids`) on every model.

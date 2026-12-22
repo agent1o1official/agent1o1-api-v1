@@ -25,10 +25,11 @@ use Override;
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $expired_at
  * @property ?CarbonImmutable $revoked_at
+ * @property ?int $lapsed the credits still unspent when it ran out or its period closed
  */
 #[Fillable([
     'workspace_id', 'usage_period_id', 'source', 'amount', 'remaining', 'debt_settled', 'priority', 'starts_at', 'expires_at',
-    'expired_at', 'revoked_at', 'revoke_reason', 'reference_type', 'reference_id', 'payment_reference',
+    'expired_at', 'revoked_at', 'lapsed', 'revoke_reason', 'reference_type', 'reference_id', 'payment_reference',
     'idempotency_key', 'granted_by', 'reason',
 ])]
 class CreditGrant extends Model

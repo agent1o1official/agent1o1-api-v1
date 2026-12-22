@@ -10,6 +10,7 @@ use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Channels\ReadsThreads;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Contracts\Channels\ShowsActivity;
 use App\Contracts\Channels\StreamsMessages;
@@ -20,6 +21,7 @@ use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\LinkPreview;
 use App\Data\Channels\OutgoingMessage;
+use App\Data\Channels\ThreadMessage;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -32,6 +34,7 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Services\Channels\LinkPreviews;
 use App\Services\Integrations\Nodes\Cast;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
@@ -49,11 +52,17 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload, ShowsActivity, StreamsMessages
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, ReadsThreads, RoutesByPayload, ShowsActivity, StreamsMessages
 {
     private const string API = 'https://slack.com/api/';
 
     private const int MAX_AGE_SECONDS = 300;
+
+    private const int THREAD_PAGE_SIZE = 200;
+
+    private const int MAX_THREAD_PAGES = 5;
+
+    private const int MAX_EARLIER_MESSAGES = 20;
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -372,7 +381,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
     public function memberFor(ChannelAccount $account, string $slackUserId): ?User
     {
         try {
-            $email = Cast::string($this->call($account->credential('bot_token') ?? '', 'users.info', ['user' => $slackUserId])->json('user.profile.email'));
+            $email = Cast::string($this->read($account->credential('bot_token') ?? '', 'users.info', ['user' => $slackUserId])->json('user.profile.email'));
         } catch (RuntimeException) {
             return null;
         }
@@ -399,6 +408,39 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
     public function memberOf(ChannelAccount $account, InboundMessage $inbound): ?User
     {
         return $inbound->externalUserId === '' ? null : $this->memberFor($account, $inbound->externalUserId);
+    }
+
+    /**
+     * Get the last messages of a channel's thread before this one, oldest first.
+     *
+     * @return list<ThreadMessage>
+     */
+    public function earlierInThread(ChannelConversation $conversation, InboundMessage $inbound): array
+    {
+        $channel = Cast::string($inbound->context['channel'] ?? null);
+        $thread = Cast::string($inbound->context['thread_ts'] ?? null);
+        $asked = $inbound->externalMessageId ?? '';
+
+        if ($channel === '' || $thread === '' || $asked === '' || $thread === $asked || str_starts_with($channel, 'D')) {
+            return [];
+        }
+
+        $token = $conversation->account->credential('bot_token') ?? '';
+        $messages = [];
+        $cursor = '';
+
+        // Slack gives a thread from its start, so the latest messages are on its last page.
+        for ($page = 0; $page < self::MAX_THREAD_PAGES; $page++) {
+            $response = $this->read($token, 'conversations.replies', ['channel' => $channel, 'ts' => $thread, 'latest' => $asked, 'limit' => self::THREAD_PAGE_SIZE, ...($cursor === '' ? [] : ['cursor' => $cursor])]);
+            $messages = array_slice([...$messages, ...array_filter(Cast::rows($response->json('messages')), fn (array $message): bool => Cast::string($message['ts'] ?? null) !== $asked && trim(Cast::string($message['text'] ?? null)) !== '')], -self::MAX_EARLIER_MESSAGES);
+            $cursor = Cast::string($response->json('response_metadata.next_cursor'));
+
+            if ($cursor === '') {
+                break;
+            }
+        }
+
+        return array_map(fn (array $message): ThreadMessage => new ThreadMessage(isset($message['bot_id']) || ! isset($message['user']) ? 'a bot' : '<@'.Cast::string($message['user']).'>', trim(Cast::string($message['text'] ?? null))), $messages);
     }
 
     /**
@@ -562,7 +604,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
         try {
             $canvas = Cast::string($this->call($token, 'canvases.create', ['title' => $title, 'document_content' => ['type' => 'markdown', 'markdown' => $text]])->json('canvas_id'));
             $this->call($token, 'canvases.access.set', ['canvas_id' => $canvas, 'access_level' => 'read', 'channel_ids' => [$channel]]);
-            $link = Cast::string(Http::withToken($token)->timeout(15)->get(self::API.'files.info', ['file' => $canvas])->json('file.permalink'));
+            $link = Cast::string($this->read($token, 'files.info', ['file' => $canvas])->json('file.permalink'));
         } catch (RuntimeException) {
             return null;
         }
@@ -606,8 +648,28 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
      */
     private function call(string $token, string $method, array $parameters = []): Response
     {
+        return $this->accepted($method, fn (): Response => Http::withToken($token)->timeout(15)->asJson()->post(self::API.$method, $parameters));
+    }
+
+    /**
+     * Call a Web API method that reads, refusing what it didn't accept; Slack ignores a JSON body on these.
+     *
+     * @param  array<string, string|int>  $parameters
+     */
+    private function read(string $token, string $method, array $parameters): Response
+    {
+        return $this->accepted($method, fn (): Response => Http::withToken($token)->timeout(15)->get(self::API.$method, $parameters));
+    }
+
+    /**
+     * Get the answer to a call, refusing one that failed: Slack answers 200 and says so in the body.
+     *
+     * @param  Closure(): Response  $call
+     */
+    private function accepted(string $method, Closure $call): Response
+    {
         try {
-            $response = Http::withToken($token)->timeout(15)->asJson()->post(self::API.$method, $parameters);
+            $response = $call();
         } catch (ConnectionException) {
             throw new RuntimeException("Slack couldn't be reached ({$method}).");
         }
@@ -626,7 +688,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
      */
     public function places(ChannelAccount $account): array
     {
-        $response = $this->call($account->credential('bot_token') ?? '', 'conversations.list', ['types' => 'public_channel,private_channel', 'exclude_archived' => true, 'limit' => 500]);
+        $response = $this->read($account->credential('bot_token') ?? '', 'conversations.list', ['types' => 'public_channel,private_channel', 'exclude_archived' => 'true', 'limit' => 500]);
 
         return array_map(fn (array $channel): array => [
             'id' => Cast::string($channel['id'] ?? null),

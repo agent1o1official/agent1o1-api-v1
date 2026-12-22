@@ -27,7 +27,7 @@ final readonly class AppEditor
     /** The app fields a change may touch. */
     public const array FIELDS = ['name', 'description', 'icon', 'color', 'status', 'status_note', 'sort_order', 'functions', 'vendor'];
 
-    public function __construct(private AdminAudit $audit, private NodeRegistry $registry) {}
+    public function __construct(private AdminAudit $audit, private NodeRegistry $registry, private CatalogAdmin $catalog) {}
 
     /**
      * Show an app with its connector and nodes.
@@ -123,7 +123,7 @@ final readonly class AppEditor
     }
 
     /**
-     * Change many apps at once: their status, or which function or vendor they are filed under.
+     * Change many apps at once: their status, which function or vendor they are filed under, or whether their connector is featured or on; an app without a connector is skipped for those.
      *
      * @param  list<string>  $ids
      */
@@ -132,8 +132,21 @@ final readonly class AppEditor
         $count = 0;
 
         foreach (NodeCategory::query()->whereKey($ids)->get() as $category) {
-            $this->update($actor, $category, [$field => $value], $reason, 'catalog.app.bulk_updated');
-            $count++;
+            $connectorField = ['featured' => 'is_featured', 'active' => 'is_active'][$field] ?? null;
+
+            if ($connectorField === null) {
+                $this->update($actor, $category, [$field => $value], $reason, 'catalog.app.bulk_updated');
+                $count++;
+
+                continue;
+            }
+
+            $connector = Connector::query()->where('key', $category->getAttribute('slug'))->first();
+
+            if ($connector instanceof Connector) {
+                $this->catalog->change($actor, $connector, [$connectorField => $value], 'catalog.connector.updated', $reason);
+                $count++;
+            }
         }
 
         return $count;

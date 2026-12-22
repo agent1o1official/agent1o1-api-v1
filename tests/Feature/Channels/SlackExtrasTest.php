@@ -42,7 +42,7 @@ beforeEach(function (): void {
     Http::fake([
         'slack.com/api/auth.test' => Http::response(['ok' => true, 'team_id' => 'T1', 'team' => 'Acme', 'user_id' => 'UBOT']),
         'slack.com/api/chat.postMessage' => Http::response(['ok' => true, 'ts' => '1700.1']),
-        'slack.com/api/users.info' => fn () => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->email]]]),
+        'slack.com/api/users.info*' => fn () => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->email]]]),
         'slack.com/api/canvases.create' => fn () => Http::response($this->canvases ?? ['ok' => false, 'error' => 'team_tier_cannot_create_channel_canvases']),
         'slack.com/api/chat.startStream' => fn () => Http::response($this->stream ?? ['ok' => true]),
         'slack.com/api/files.info*' => Http::response(['ok' => true, 'file' => ['permalink' => 'https://acme.slack.com/docs/F1']]),

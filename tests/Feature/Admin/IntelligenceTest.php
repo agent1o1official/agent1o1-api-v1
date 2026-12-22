@@ -258,3 +258,12 @@ it('limits a money-losing model to the cheapest plan it pays on, and pauses a fr
     $this->postJson("/api/super-admin/v1/intelligence/recommendations/{$margin->id}/apply", stepUp($owner), $headers)->assertOk();
     expect(CarbonImmutable::parse(Cache::get("spend-controls:throttle:{$this->free->id}"))->isAfter(now()->addDays(2)))->toBeTrue();
 });
+
+it('narrows ai calls by model, time and cost', function (): void {
+    foreach ([['big', 2.5, 1], ['big', 0.01, 1], ['big', 3, 72], ['small', 4, 1]] as [$model, $cost, $hoursAgo]) {
+        AiCallEvent::query()->create(['feature' => 'drafting', 'kind' => 'text', 'provider' => 'anthropic', 'status' => 'ok', 'price_status' => 'verified', 'model' => $model, 'provider_cost_usd' => $cost, 'occurred_at' => now()->subHours($hoursAgo)]);
+    }
+
+    $this->getJson('/api/super-admin/v1/intelligence/calls?'.http_build_query(['model' => 'big', 'min_cost_usd' => 1, 'from' => now()->subDay()->toIso8601String()]), $this->headers)
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.model', 'big');
+});

@@ -114,3 +114,14 @@ it('lists workspaces\' custom nodes by state and switches one off for its worksp
     Passport::actingAs($workspace->owner);
     $this->getJson("/api/v1/workspaces/{$workspace->id}/nodes/custom")->assertOk()->assertJsonCount(0, 'data.nodes');
 });
+
+it('features or switches off many apps at once through their connectors', function (): void {
+    syncSetup('connectors', 'node-categories');
+    $ids = NodeCategory::query()->whereIn('slug', ['gmail', 'notion'])->pluck('id')->all();
+    $states = fn (string $column): array => Connector::query()->whereIn('key', ['gmail', 'notion'])->pluck($column)->unique()->all();
+
+    $this->postJson(CATALOG_API.'/app-categories/bulk', ['ids' => $ids, 'field' => 'featured', 'value' => true, 'reason' => 'Most used apps'], $this->headers)->assertOk()->assertJsonPath('data.updated', 2);
+    $this->postJson(CATALOG_API.'/app-categories/bulk', ['ids' => $ids, 'field' => 'active', 'value' => false, 'reason' => 'Both are down'], $this->headers)->assertOk();
+
+    expect($states('is_featured'))->toBe([true])->and($states('is_active'))->toBe([false]);
+});

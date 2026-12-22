@@ -51,7 +51,7 @@ function runStep(object $test, array $inputs, string $executionId = 'Fx1', strin
 
 it('runs a workflow for the member in "Asked by" and hands Slack its output', function (): void {
     Http::fake([
-        'slack.com/api/users.info' => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]]),
+        'slack.com/api/users.info*' => Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]]),
         'slack.com/api/functions.completeSuccess' => Http::response(['ok' => true]),
     ]);
 
@@ -68,7 +68,7 @@ it('runs a workflow for the member in "Asked by" and hands Slack its output', fu
 
 it('fails the step in Slack for a stranger, a workflow not allowed from Slack, or input that is not an object', function (): void {
     Http::fake([
-        'slack.com/api/users.info' => Http::sequence()
+        'slack.com/api/users.info*' => Http::sequence()
             ->push(['ok' => true, 'user' => ['profile' => ['email' => 'nobody@example.com']]])
             ->push(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]])
             ->push(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]]),
@@ -100,7 +100,7 @@ it('asks the agent on the app for the member in "Asked by" and hands Slack its a
     $this->postJson("{$api}/agents/{$agent}/versions")->assertCreated();
     $this->postJson("{$api}/agents/{$agent}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
     Http::fake([
-        'slack.com/api/users.info' => Http::sequence()
+        'slack.com/api/users.info*' => Http::sequence()
             ->push(['ok' => true, 'user' => ['profile' => ['email' => 'nobody@example.com']]])
             ->whenEmpty(Http::response(['ok' => true, 'user' => ['profile' => ['email' => $this->workspace->owner->email]]])),
         'slack.com/api/functions.*' => Http::response(['ok' => true]),
