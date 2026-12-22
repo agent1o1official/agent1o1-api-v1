@@ -8,9 +8,11 @@ use App\Enums\Agents\DeploymentStatus;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelSetting;
+use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,7 +50,10 @@ class AgentDeployment extends Model
     public function creditsThisMonth(): int
     {
         return (int) Turn::query()
-            ->whereIn('session_id', $this->conversations()->select('runtime_session_id'))
+            // Tasks its conversations handed to sub-agents are spent on its behalf too.
+            ->where(fn (Builder $turns): Builder => $turns
+                ->whereIn('session_id', $this->conversations()->select('runtime_session_id'))
+                ->orWhereIn('session_id', Session::query()->whereIn('parent_session_id', $this->conversations()->select('runtime_session_id'))->select('id')))
             ->where('created_at', '>=', now()->startOfMonth())
             ->sum('credits');
     }
