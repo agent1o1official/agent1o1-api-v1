@@ -8,8 +8,10 @@ use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Enums\Workspaces\Role;
 use App\Exceptions\Pages\PageChangeRefused;
 use App\Models\Auth\User;
+use App\Models\Billing\Plan;
 use App\Models\Pages\Page;
 use App\Models\Pages\PageEvent;
+use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Pages\PageSchema;
@@ -187,4 +189,40 @@ it('refuses a save made from a copy of the page loaded before another save lande
     expect(fn () => $update->handle($stale, ['content' => ['blocks' => [['id' => 'h1', 'type' => 'heading', 'props' => ['text' => 'Mine', 'level' => 2]]]], 'base_revision' => 0]))->toThrow(PageChangeRefused::class);
     expect(Page::query()->findOrFail($page->id)->draft_revision)->toBe(1)
         ->and(Page::query()->findOrFail($page->id)->content['blocks'])->toBe([]);
+});
+
+it('lists pages with the Playbook each runs, what stops it publishing and how often it was used, not counting tests', function (): void {
+    $page = makePage($this);
+    $this->postJson("{$this->api}/pages/{$page->id}/variant")->assertOk();
+    $this->patchJson("{$this->api}/pages/{$page->id}", ['variant_content' => ['blocks' => []]])->assertOk();
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $used = PageSubmission::query()->forceCreate(['workspace_id' => $this->workspace->id, 'page_id' => $page->id, 'secret_hash' => 'a', 'created_at' => '2026-01-05 10:00:00']);
+    PageSubmission::query()->forceCreate(['workspace_id' => $this->workspace->id, 'page_id' => $page->id, 'secret_hash' => 'b', 'is_test' => true, 'created_at' => '2026-01-06 10:00:00']);
+
+    $this->getJson("{$this->api}/pages")->assertOk()
+        ->assertJsonPath('data.0.workflow', ['id' => $this->workflow->id, 'name' => 'Greeter', 'is_published' => true, 'is_trashed' => false])
+        ->assertJsonPath('data.0.issues', [])
+        ->assertJsonPath('data.0.variant_issues.0.code', 'missing_required_field')
+        ->assertJsonPath('data.0.runs_count', 1)
+        ->assertJsonPath('data.0.last_run_at', $used->created_at?->toJSON());
+
+    $this->workflow->delete();
+    $this->getJson("{$this->api}/pages")->assertOk()->assertJsonPath('data.0.workflow.is_trashed', true)->assertJsonPath('data.0.issues.0.code', 'workflow_missing');
+});
+
+it('shows one page with its link card, who published it, and whether the plan lets it hide the badge', function (): void {
+    resolve(PublishWorkflow::class)->handle($this->workflow);
+    $id = $this->postJson("{$this->api}/pages", ['workflow_id' => $this->workflow->id])->assertCreated()->assertJsonPath('data.page.issues', [])->json('data.page.id');
+    $this->getJson("{$this->api}/pages/{$id}")->assertOk()
+        ->assertJsonPath('data.page.publisher', null)
+        ->assertJsonPath('data.page.can_remove_branding', false)
+        ->assertJsonPath('data.page.share_preview.title', 'Greeter')
+        ->assertJsonPath('data.page.share_preview.site_name', $this->workspace->name);
+
+    Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'features' => ['remove_branding' => true]]);
+    $owner = $this->workspace->owner;
+
+    $this->postJson("{$this->api}/pages/{$id}/publication")->assertOk()
+        ->assertJsonPath('data.page.publisher', ['id' => $owner->id, 'name' => $owner->name])
+        ->assertJsonPath('data.page.can_remove_branding', true);
 });
