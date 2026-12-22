@@ -7,6 +7,7 @@ namespace App\Ai\Tools\Runtime;
 use App\Actions\Billing\DeductCredits;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Contracts\Runtime\ActsWithEffect;
 use App\Data\Integrations\NodeContext;
 use App\Data\Runtime\ActionPreview;
@@ -23,6 +24,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -31,11 +33,17 @@ use Throwable;
  * Fixed settings may reference stored secrets, which are resolved and then
  * scrubbed from the output; what the model sets is never templated. The output
  * is marked untrusted. The step's own cost is charged on the tool call.
+ *
+ * When a fixed setting uses a secret, the model may set only content fields,
+ * so it can't choose where the secret goes.
  */
 final readonly class NodeTool implements ActsWithEffect, Tool
 {
     /** How the result of a step that failed starts. */
     public const string FAILED = 'The step failed:';
+
+    /** The only fields the model may set beside a secret: an allow-list, so a destination field nobody thought of stays closed. */
+    private const array CONTENT_FIELDS = ['body', 'body_html', 'html', 'text', 'message', 'content', 'subject', 'title', 'description', 'summary', 'caption', 'comment', 'note', 'notes'];
 
     public function __construct(
         private Node $node,
@@ -65,6 +73,11 @@ final readonly class NodeTool implements ActsWithEffect, Tool
 
         try {
             $secrets->assertComplete();
+
+            if ($this->node instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new RuntimeException(SendsToModel::REFUSAL);
+            }
+
             $fixed = Cast::array(resolve(TemplateResolver::class)->resolve($this->binding->config, $secrets->context()));
             $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), [...$config, ...$fixed]);
         } catch (Throwable $exception) {
@@ -132,7 +145,7 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     }
 
     /**
-     * Get the fields the model may set: exposed, and not fixed.
+     * Get the fields the model may set: exposed, not fixed, and only content beside a secret.
      *
      * @return list<string>
      */
@@ -141,7 +154,11 @@ final readonly class NodeTool implements ActsWithEffect, Tool
         $properties = array_keys(Cast::array($this->node->configSchema()['properties'] ?? []));
         $exposed = $this->binding->exposedFields ?? $properties;
 
-        return array_values(array_diff(array_intersect($properties, $exposed), array_keys($this->binding->config)));
+        $settable = array_values(array_diff(array_intersect($properties, $exposed), array_keys($this->binding->config)));
+
+        return resolve(SecretResolver::class)->usesSecret($this->turn->session->workspace_id, $this->binding->config)
+            ? array_values(array_intersect($settable, self::CONTENT_FIELDS))
+            : $settable;
     }
 
     /**

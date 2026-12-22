@@ -85,6 +85,18 @@ final readonly class SecretResolver
     }
 
     /**
+     * Determine whether the settings reference a value stored as secret, without marking it used.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public function usesSecret(string $workspaceId, array $config): bool
+    {
+        $keys = $this->referencedKeys($config);
+
+        return $keys !== [] && Secret::query()->where('workspace_id', $workspaceId)->whereIn('key', $keys)->where('is_secret', true)->exists();
+    }
+
+    /**
      * Get the secret keys a settings tree references; a deeper path still names its first key.
      *
      * @param  array<string, mixed>  $config

