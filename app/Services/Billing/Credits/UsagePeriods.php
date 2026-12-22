@@ -88,10 +88,10 @@ final readonly class UsagePeriods
         [$plan, $source, $credits] = $this->allowance($workspace);
         [$startsAt, $endsAt] = $this->window($subscription, CarbonImmutable::now());
 
-        $previousEnd = UsagePeriod::query()->where('workspace_id', $workspace->id)->max('ends_at');
+        $previous = UsagePeriod::query()->where('workspace_id', $workspace->id)->latest('ends_at')->first();
 
-        if (is_string($previousEnd) && CarbonImmutable::parse($previousEnd)->gt($startsAt)) {
-            $startsAt = CarbonImmutable::parse($previousEnd);
+        if ($previous instanceof UsagePeriod && $previous->ends_at->gt($startsAt)) {
+            $startsAt = $previous->ends_at;
         }
 
         if ($startsAt->gte($endsAt)) {
@@ -105,6 +105,10 @@ final readonly class UsagePeriods
 
         if ($period->wasRecentlyCreated) {
             $this->resizeAllowance($period, $source, $credits);
+
+            if ($previous instanceof UsagePeriod && $plan instanceof Plan && $source === CreditGrantSource::Plan) {
+                $this->rollOver($previous, $period, $plan);
+            }
         }
 
         return $period;
@@ -178,7 +182,30 @@ final readonly class UsagePeriods
     {
         $period->update(['ends_at' => $endsAt]);
 
-        $this->allowanceGrants($period)->get()->each(fn (CreditGrant $grant): int => $this->wallet->revoke($grant, 'Billing cycle ended'));
+        $this->allowanceGrants($period)->get()->each(fn (CreditGrant $grant): bool => $grant->update(['lapsed' => $this->wallet->revoke($grant, 'Billing cycle ended')]));
+    }
+
+    /** Carry the share the plan allows of what the last period left unused into the new one; it lapses with it, so it never piles up. */
+    private function rollOver(UsagePeriod $previous, UsagePeriod $period, Plan $plan): void
+    {
+        $percent = $plan->creditRolloverPercent();
+        $allowance = $percent === 0 ? null : CreditGrant::query()->where('usage_period_id', $previous->id)->where('source', CreditGrantSource::Plan)->latest()->latest('id')->first();
+
+        if (! $allowance instanceof CreditGrant) {
+            return;
+        }
+
+        $credits = intdiv(($allowance->lapsed ?? $allowance->remaining) * $percent, 100);
+
+        if ($credits === 0) {
+            return;
+        }
+
+        $this->wallet->grant($period->workspace, CreditGrantSource::Rollover, $credits, [
+            'idempotency_key' => "rollover:{$previous->id}",
+            'expires_at' => $period->ends_at,
+            'reason' => "{$percent}% of last period's unused credits",
+        ]);
     }
 
     /**

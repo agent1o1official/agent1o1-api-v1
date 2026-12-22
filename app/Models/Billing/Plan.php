@@ -121,6 +121,12 @@ class Plan extends Model
         return $value === null ? null : (int) $value;
     }
 
+    /** Get the share of a period's unused plan credits that carries into the next one, as a percentage. */
+    public function creditRolloverPercent(): int
+    {
+        return min(100, max(0, (int) ($this->limits['credit_rollover_percent'] ?? 0)));
+    }
+
     /** Determine whether the plan is at least as high as another, by tier. */
     public function reaches(self $minimum): bool
     {
