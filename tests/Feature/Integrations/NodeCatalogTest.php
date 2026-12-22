@@ -64,6 +64,17 @@ it('keeps the app readers listed under their own app too', function (): void {
         ->and($reader)->not->toHaveKey('trigger_mode');
 });
 
+it('offers the trigger settings on app readers only', function (): void {
+    $gmail = NodeCategory::query()->where('slug', 'gmail')->sole();
+    $nodes = collect($this->getJson("/api/v1/node-categories/{$gmail->id}")->assertOk()->json('data.nodes'));
+    $reader = $nodes->firstWhere('type', 'gmail_list_messages')['config_schema'];
+
+    expect($reader['properties']['activate'])->toMatchArray(['type' => 'boolean', 'x-hidden' => true])
+        ->and($reader['properties']['poll_interval_minutes'])->toMatchArray(['type' => 'integer', 'minimum' => 1, 'maximum' => 1440, 'x-advanced' => true])
+        ->and($reader['properties'])->toHaveKeys(['credential_id', 'start_from', 'if_already_running', 'max_failures', 'max_runs_per_minute', 'batch_seconds', 'debounce_seconds', 'storm_limit', 'max_concurrent_runs'])
+        ->and($nodes->firstWhere('type', 'gmail_send_email')['config_schema']['properties'])->not->toHaveKeys(['activate', 'poll_interval_minutes']);
+});
+
 it('leaves a hidden reader out of Triggers & Events', function (): void {
     CatalogNodeOverride::query()->create(['node_type' => 'gmail_list_messages', 'status' => 'hidden']);
     CatalogNodeOverride::query()->create(['node_type' => 'slack_get_channel_history', 'status' => 'beta', 'note' => 'New']);
