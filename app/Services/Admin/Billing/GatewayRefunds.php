@@ -48,6 +48,13 @@ final readonly class GatewayRefunds
 
         try {
             $intent = $this->stripe->paymentIntents->retrieve($paymentIntentId);
+        } catch (InvalidRequestException) {
+            throw new AdminRefused('Stripe has no such payment.', 404);
+        } catch (ApiErrorException $e) {
+            throw new AdminRefused('Stripe could not be reached: '.$e->getMessage(), 502);
+        }
+
+        try {
             $owner = is_string($intent->customer) ? $intent->customer : $intent->customer?->id;
 
             if ($owner !== $customerId) {
@@ -55,8 +62,8 @@ final readonly class GatewayRefunds
             }
 
             return $this->stripe->refunds->create(array_filter(['payment_intent' => $paymentIntentId, 'amount' => $amountCents]))->id;
-        } catch (InvalidRequestException) {
-            throw new AdminRefused('Stripe has no such payment.', 404);
+        } catch (InvalidRequestException $e) {
+            throw new AdminRefused('Stripe refused the refund: '.$e->getMessage(), 422);
         } catch (ApiErrorException $e) {
             throw new AdminRefused('Stripe refused the refund: '.$e->getMessage(), 502);
         }

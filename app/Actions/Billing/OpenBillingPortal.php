@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Workspaces\Workspace;
@@ -25,7 +26,10 @@ final readonly class OpenBillingPortal
      */
     public function handle(Workspace $workspace): string
     {
-        $gateway = $workspace->liveSubscription()->gateway ?? PaymentGateway::Stripe;
+        $subscription = $workspace->liveSubscription();
+
+        // An abandoned checkout is not billing the workspace yet.
+        $gateway = $subscription === null || $subscription->status === SubscriptionStatus::Incomplete ? PaymentGateway::Stripe : $subscription->gateway;
 
         return $this->payments->driver($gateway)->billingPortalUrl(
             $workspace,

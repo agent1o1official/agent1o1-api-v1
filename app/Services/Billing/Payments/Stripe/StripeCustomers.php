@@ -20,6 +20,12 @@ final readonly class StripeCustomers
         private StripeClient $stripe,
     ) {}
 
+    /** Get the cache key noting the deleted customer a workspace's next one replaces. */
+    public static function replacedCustomerKey(string $workspaceId): string
+    {
+        return "billing:stripe-customer-replaced:{$workspaceId}";
+    }
+
     /**
      * Get the workspace's Stripe customer, creating it the first time.
      *
@@ -42,12 +48,15 @@ final readonly class StripeCustomers
                 return $existing;
             }
 
+            // Stripe replays an idempotency key for a day, which would hand back a customer deleted since.
+            $replaced = Cache::get(self::replacedCustomerKey($workspace->id));
+
             try {
                 $customer = $this->stripe->customers->create(array_filter([
                     'name' => $workspace->name,
                     'email' => $workspace->owner?->email,
                     'metadata' => ['workspace_id' => $workspace->id],
-                ]), ['idempotency_key' => "workspace-customer:{$workspace->id}"]);
+                ]), ['idempotency_key' => "workspace-customer:{$workspace->id}".(is_string($replaced) ? ":after:{$replaced}" : '')]);
             } catch (ApiErrorException $exception) {
                 throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
             }
