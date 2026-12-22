@@ -145,3 +145,19 @@ it('withdraws the approvals of a cancelled run', function (): void {
         ->and($approval->decision_note)->toBe('The run was cancelled.')
         ->and($other->refresh()->status)->toBe(ApprovalStatus::Pending);
 });
+
+it('shows an Orb action only to the member it belongs to and the owner', function (): void {
+    $member = memberWith($this->workspace, Role::Member);
+    $approval = askApproval($this->workspace, ['source' => ApprovalSource::OrbAction, 'approverIds' => [$member->id]]);
+    $url = "{$this->base}/approvals";
+
+    Passport::actingAs(memberWith($this->workspace, Role::Admin));
+    $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("{$url}/{$approval->id}")->assertNotFound();
+
+    Passport::actingAs($member);
+    $this->getJson($url)->assertOk()->assertJsonPath('data.0.id', $approval->id);
+
+    Passport::actingAs($this->workspace->owner);
+    $this->getJson("{$url}/{$approval->id}")->assertOk();
+});
