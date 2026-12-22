@@ -7,9 +7,11 @@ namespace App\Console\Commands\Skills;
 use App\Enums\Skills\SkillSourceStatus;
 use App\Jobs\Skills\SyncSkillSourceJob;
 use App\Models\Skills\SkillSource;
+use App\Services\Skills\Sources\SkillSync;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Queue a check of every skill repository; only the ones whose branch moved are imported again. */
 #[Signature('skills:sync-sources')]
@@ -21,7 +23,8 @@ final class SyncSkillSourcesCommand extends Command
     {
         $count = 0;
 
-        SkillSource::query()->whereNot('status', SkillSourceStatus::Syncing)->each(function (SkillSource $source) use (&$count): void {
+        // A sync whose worker was killed stays "syncing"; once its lock has run out it is picked up again.
+        SkillSource::query()->where(fn (Builder $query): Builder => $query->whereNot('status', SkillSourceStatus::Syncing)->orWhere('updated_at', '<=', now()->subSeconds(SkillSync::LOCK_SECONDS)))->each(function (SkillSource $source) use (&$count): void {
             dispatch(new SyncSkillSourceJob($source->id));
             $count++;
         });

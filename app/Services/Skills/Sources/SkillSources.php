@@ -260,7 +260,7 @@ final readonly class SkillSources
         ], [
             'repo' => ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/', 'not_regex:/(^|\/)\.{1,2}(\/|$)/'],
             'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/', 'not_regex:/\.\./'],
-            'path' => ['nullable', 'string', 'max:500', 'not_regex:/(^|\/)\.\.(\/|$)/'],
+            'path' => ['nullable', 'string', 'max:255', 'not_regex:/(^|\/)\.\.(\/|$)/'],
             'credential_id' => ['nullable', 'string'],
         ], ['repo.regex' => 'Enter a GitHub repository as owner/name, or paste its link.', 'repo.not_regex' => 'Enter a GitHub repository as owner/name, or paste its link.'])->validate();
 
