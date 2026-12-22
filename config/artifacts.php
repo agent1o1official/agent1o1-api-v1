@@ -44,9 +44,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | How many days deleted work, and the files of deleted workspaces and
-    | disconnected chat pages, are kept before `artifacts:prune` removes them
-    | for good. Off at 0. Only turn it on where the disk's `artifacts/` folder
-    | belongs to this database alone: files of unknown workspaces are removed.
+    | disconnected channels, are kept before `artifacts:prune` removes them
+    | for good. Off at 0. Only turn it on where the disk's `artifacts/` and
+    | `channel-inbox/` folders belong to this database alone, as files it
+    | knows nothing of are removed. Preview with `artifacts:prune --dry-run`.
     |
     */
 

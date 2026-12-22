@@ -3,27 +3,34 @@
 declare(strict_types=1);
 
 use App\Actions\Artifacts\DeleteArtifact;
-use App\Data\Knowledge\FileReader;
-use App\Services\Artifacts\CsvGuard;
-use App\Services\Knowledge\KnowledgeBase;
-use Laravel\Ai\Embeddings;
 use App\Actions\Artifacts\StoreArtifact;
+use App\Data\Knowledge\FileReader;
 use App\Enums\Artifacts\ArtifactKind;
 use App\Enums\Artifacts\ArtifactOrigin;
+use App\Enums\Channels\ChannelKind;
+use App\Enums\Channels\ChannelMessageStatus;
+use App\Enums\Channels\MessageDirection;
 use App\Enums\Runtime\TurnStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Artifacts\Artifact;
 use App\Models\Artifacts\ArtifactShare;
 use App\Models\Auth\User;
+use App\Models\Channels\ChannelAccount;
+use App\Models\Channels\ChannelConversation;
+use App\Models\Channels\ChannelMessage;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Services\Artifacts\CsvGuard;
 use App\Services\Artifacts\DocumentRenderer;
+use App\Services\Knowledge\KnowledgeBase;
 use App\Services\Runtime\TurnFiles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Laravel\Ai\Embeddings;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
 use Laravel\Passport\Passport;
@@ -229,4 +236,52 @@ it('shortens names too long to store, and keeps model-made cells from running as
         ->and(mb_strlen($artifact->title))->toBe(255)
         ->and(Storage::disk($artifact->disk)->get($artifact->path))->toBe("name,total\n'=cmd(),-5\n\"'@x, y\",+1\n")
         ->and(CsvGuard::protect("a\t=1", "\t"))->toBe("a\t'=1");
+});
+
+it('prunes only the customer files of a disconnected channel that nothing keeps, and changes nothing on a dry run', function (): void {
+    config()->set('artifacts.retention_days', 30);
+    $store = resolve(StoreArtifact::class);
+    $gone = (string) Str::uuid7();
+    $file = fn (string $name, ?User $sender = null): Artifact => tap(
+        $store->handle($this->workspace, $name, 'text/plain', $name, ArtifactOrigin::Uploaded, $sender, metadata: ['channel' => 'whatsapp']),
+        fn (Artifact $artifact) => $artifact->forceFill(['subject_type' => new ChannelConversation()->getMorphClass(), 'subject_id' => $gone])->save(),
+    );
+    $orphan = $file('orphan.txt');
+    $named = $file('named.txt');
+    $shared = $file('shared.txt');
+    $opened = $file('opened.txt');
+    $members = $file('mine.txt', $this->member);
+    ArtifactShare::query()->create(['group_id' => $shared->group_id, 'user_id' => $this->viewer->id]);
+    $opened->update(['access' => 'workspace']);
+    $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'host' => 'fake_host']);
+    $session->messages()->create(['role' => 'user', 'content' => 'x', 'attachments' => [$named->id]]);
+    $this->travel(2)->days();
+
+    $this->artisan('artifacts:prune', ['--dry-run' => true])->assertSuccessful();
+    expect(Artifact::query()->count())->toBe(5);
+
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    expect(Artifact::query()->pluck('id')->sort()->values()->all())->toBe(collect([$named->id, $shared->id, $opened->id, $members->id])->sort()->values()->all());
+    Storage::disk($orphan->disk)->assertExists($orphan->path);
+
+    $this->travel(31)->days();
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    Storage::disk($orphan->disk)->assertMissing($orphan->path);
+});
+
+it('keeps a channel inbox file while its message still waits to be read', function (): void {
+    config()->set('artifacts.retention_days', 30);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => ChannelKind::Telegram, 'name' => 'Bot', 'webhook_secret' => 'secret']);
+    Storage::disk('local')->put('channel-inbox/waiting', 'bytes');
+    $message = ChannelMessage::query()->create(['account_id' => $account->id, 'direction' => MessageDirection::Inbound, 'idempotency_key' => 'in:1', 'status' => ChannelMessageStatus::Received]);
+    $this->travel(31)->days();
+
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    Storage::disk('local')->assertExists('channel-inbox/waiting');
+
+    $message->forceFill(['status' => ChannelMessageStatus::Ignored])->save();
+    $this->artisan('artifacts:prune', ['--dry-run' => true])->assertSuccessful();
+    Storage::disk('local')->assertExists('channel-inbox/waiting');
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    Storage::disk('local')->assertMissing('channel-inbox/waiting');
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Contracts\Artifacts\HoldsFiles;
 use App\Enums\Billing\PlanLimit;
 use App\Listeners\Ai\ConsumeFallbackAllowance;
 use App\Models\Admin\AdminRecommendation;
@@ -201,7 +202,10 @@ use App\Services\Billing\PlanLimits;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Knowledge\KnowledgePersonalData;
 use App\Services\Notifications\NotificationPersonalData;
+use App\Services\Orb\OrbFileHolder;
 use App\Services\Realtime\ResilientBroadcastManager;
+use App\Services\Runtime\RuntimeFileHolder;
+use App\Services\Workflows\BuilderFileHolder;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
@@ -235,6 +239,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->tag([RuntimeFileHolder::class, OrbFileHolder::class, BuilderFileHolder::class], HoldsFiles::class);
+
         $this->app->afterResolving(PersonalData::class, function (PersonalData $data): void {
             $data->register($this->app->make(AccountPersonalData::class));
             $data->register($this->app->make(NotificationPersonalData::class));
