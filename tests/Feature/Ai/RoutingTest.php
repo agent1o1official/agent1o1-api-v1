@@ -14,6 +14,7 @@ use App\Models\Ai\WorkspaceAiKeyPolicy;
 use App\Models\Billing\Plan;
 use App\Models\Workspaces\Workspace;
 use App\Services\Ai\Routing\AiRouter;
+use App\Services\Ai\Routing\SeatContextRepository;
 use App\Services\Ai\Routing\SourceId;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Contracts\Agent;
@@ -165,4 +166,14 @@ it('charges a backup endpoint only when a failed call moves on to it', function 
     event(new AgentFailedOver('invocation-1', Mockery::mock(Agent::class), Mockery::mock(Provider::class, fn ($provider) => $provider->shouldReceive('name')->andReturn('primary-llm')), 'a', ProviderOverloadedException::forProvider('primary-llm')));
 
     expect($router->route($chain, $this->workspace->id, null))->toBe(['primary-llm' => 'a']);
+});
+
+it('applies a key policy change at once on the database cache store', function (): void {
+    config()->set('cache.default', 'database');
+    $seats = resolve(SeatContextRepository::class);
+    expect($seats->for($this->workspace->id, null)->platformUsage)->not->toBe(PlatformKeyUsage::Never);
+
+    WorkspaceAiKeyPolicy::query()->create(['workspace_id' => $this->workspace->id, 'platform_usage' => PlatformKeyUsage::Never]);
+
+    expect($seats->for($this->workspace->id, null)->platformUsage)->toBe(PlatformKeyUsage::Never);
 });

@@ -27,6 +27,8 @@ final class SeatContextRepository
     /** Forget a workspace's cached contexts. */
     public static function bump(string $workspaceId): void
     {
+        // The database cache store won't increment a key that doesn't exist yet.
+        Cache::add(self::versionKey($workspaceId), 0);
         Cache::increment(self::versionKey($workspaceId));
     }
 

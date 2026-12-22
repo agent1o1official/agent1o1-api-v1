@@ -71,6 +71,8 @@ final class ModelCatalogResolver
     /** Forget every cached chain, after the catalogue or its routes change. */
     public static function forgetAll(): void
     {
+        // The database cache store won't increment a key that doesn't exist yet.
+        Cache::add(self::VERSION_KEY, 0);
         Cache::increment(self::VERSION_KEY);
     }
 
