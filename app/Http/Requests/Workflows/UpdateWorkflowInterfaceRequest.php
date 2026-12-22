@@ -7,6 +7,7 @@ namespace App\Http\Requests\Workflows;
 use App\Enums\Integrations\InterfaceFieldType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Override;
 
 /** Validate a declared run form; keys become top-level input entries, so they carry no dots. */
 final class UpdateWorkflowInterfaceRequest extends FormRequest
@@ -29,6 +30,19 @@ final class UpdateWorkflowInterfaceRequest extends FormRequest
             'fields.*.options' => ['nullable', 'array'],
             'fields.*.options.*.value' => ['required', 'string', 'max:255'],
             'fields.*.options.*.label' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * Get the messages for rules that need plainer words.
+     *
+     * @return array<string, string>
+     */
+    #[Override]
+    public function messages(): array
+    {
+        return [
+            'fields.*.key.regex' => 'An interface field key must start with a letter or underscore and contain only letters, numbers, underscores or hyphens.',
         ];
     }
 }

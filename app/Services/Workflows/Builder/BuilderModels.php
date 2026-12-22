@@ -81,7 +81,7 @@ final readonly class BuilderModels
         $assistant = $this->assistantSlug();
 
         return ModelCatalog::query()
-            ->with(['routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)])
+            ->with(['minPlan', 'routes' => fn (HasMany $query): HasMany => $query->where('is_enabled', true)])
             ->where('is_active', true)
             ->where(fn (Builder $query): Builder => $query->where('is_internal', false)->orWhere('slug', $assistant))
             ->get()
