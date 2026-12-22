@@ -93,15 +93,15 @@ Route::prefix('auth')->as('auth.')->middleware('throttle:auth')->group(function 
 
 Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): void {
     Route::get('/', [ProfileController::class, 'show'])->name('show');
-    Route::patch('/', [ProfileController::class, 'update'])->name('update');
-    Route::delete('/', [ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('destroy');
-    Route::post('confirmation-code', [ConfirmationCodeController::class, 'store'])->middleware('throttle:3,10')->name('confirmation-code');
+    Route::patch('/', [ProfileController::class, 'update'])->middleware('throttle:10,1,profile')->name('update');
+    Route::delete('/', [ProfileController::class, 'destroy'])->middleware('throttle:5,1,account-delete')->name('destroy');
+    Route::post('confirmation-code', [ConfirmationCodeController::class, 'store'])->middleware('throttle:3,10,confirmation-code')->name('confirmation-code');
     Route::delete('pending-email', [PendingEmailController::class, 'destroy'])->name('pending-email.destroy');
-    Route::post('avatar', [AvatarController::class, 'store'])->middleware('throttle:10,1')->name('avatar.store');
+    Route::post('avatar', [AvatarController::class, 'store'])->middleware('throttle:10,1,avatar')->name('avatar.store');
     Route::delete('avatar', [AvatarController::class, 'destroy'])->name('avatar.destroy');
     Route::get('data-exports', [DataExportController::class, 'index'])->name('data-exports.index');
-    Route::post('data-exports', [DataExportController::class, 'store'])->middleware('throttle:5,60')->name('data-exports.store');
-    Route::get('data-exports/{export}/download', [DataExportController::class, 'show'])->whereUuid('export')->middleware('throttle:20,1')->name('data-exports.download');
+    Route::post('data-exports', [DataExportController::class, 'store'])->middleware('throttle:5,60,data-export')->name('data-exports.store');
+    Route::get('data-exports/{export}/download', [DataExportController::class, 'show'])->whereUuid('export')->middleware('throttle:20,1,data-export-download')->name('data-exports.download');
     Route::get('deletion-blockers', [DeletionBlockerController::class, 'index'])->name('deletion-blockers');
     Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
     Route::post('dismiss-onboarding', [OnboardingController::class, 'destroy'])->name('onboarding.dismiss');
@@ -122,7 +122,7 @@ Route::prefix('onboarding')->as('onboarding.')->middleware('auth:api')->group(fu
     Route::post('skip', [OnboardingStepController::class, 'destroy'])->name('skip');
     Route::post('role', [OnboardingRoleController::class, 'store'])->name('role');
     Route::post('plan', [OnboardingPlanController::class, 'store'])->name('plan');
-    Route::post('invite-team', [OnboardingInviteController::class, 'store'])->middleware('throttle:10,1')->name('invite-team');
+    Route::post('invite-team', [OnboardingInviteController::class, 'store'])->middleware('throttle:10,1,invitations')->name('invite-team');
     Route::post('discovery', [OnboardingDiscoveryController::class, 'store'])->name('discovery');
     Route::post('complete', [OnboardingCompletionController::class, 'store'])->name('complete');
 });

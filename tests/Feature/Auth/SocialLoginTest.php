@@ -101,3 +101,15 @@ it('lets a social-only account delete itself with an emailed code', function ():
 
     expect(User::query()->find($user->id))->toBeNull();
 });
+
+it('does not link a google address google has not verified', function (): void {
+    $user = User::factory()->create(['email' => 'ada@example.com']);
+    $socialUser = (new SocialiteUser)->setRaw(['email_verified' => false])->map(['id' => 'google-9', 'email' => 'ada@example.com', 'name' => 'Ada', 'avatar' => null]);
+    $provider = Mockery::mock(AbstractProvider::class);
+    $provider->shouldReceive('stateless')->andReturnSelf();
+    $provider->shouldReceive('user')->andReturn($socialUser);
+    Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+    expect(codeFromCallback())->toBe('')
+        ->and($user->socialAccounts()->count())->toBe(0);
+});
