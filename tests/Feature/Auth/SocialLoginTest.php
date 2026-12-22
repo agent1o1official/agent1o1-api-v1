@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Auth\AuthEvent;
 use App\Models\Auth\User;
+use App\Notifications\Auth\ConfirmationCode;
 use App\Notifications\Auth\SecurityAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -35,7 +36,9 @@ function googleReturns(string $id, string $email, string $name = 'Ada Lovelace')
 /** Run the callback and get the one-time code it hands the frontend. */
 function codeFromCallback(): string
 {
-    $location = (string) test()->get('/api/v1/auth/social/google/callback?code=provider-code')->headers->get('Location');
+    test()->withCredentials()->withUnencryptedCookie('oauth_state', 'browser-state');
+
+    $location = (string) test()->get('/api/v1/auth/social/google/callback?code=provider-code&state=browser-state')->headers->get('Location');
 
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
 
@@ -84,12 +87,16 @@ it('sends a suspended account back to the frontend with an error', function (): 
         ->assertRedirect('https://beta.example.test/oauth/callback?error=Sign-in+failed.+Please+try+again.');
 });
 
-it('lets a social-only account delete itself without a password', function (): void {
+it('lets a social-only account delete itself with an emailed code', function (): void {
     googleReturns('google-1', 'ada@example.com');
     $this->postJson('/api/v1/auth/social/exchange', ['code' => codeFromCallback()]);
     Passport::actingAs($user = User::query()->sole());
 
-    $this->deleteJson('/api/v1/user', ['confirm_email' => 'ada@example.com'])->assertNoContent();
+    $this->deleteJson('/api/v1/user', ['confirm_email' => 'ada@example.com'])->assertUnprocessable()->assertJsonValidationErrors('confirmation_code');
+    $this->postJson('/api/v1/user/confirmation-code')->assertOk();
+    $code = Notification::sent($user, ConfirmationCode::class)->sole()->code;
+
+    $this->deleteJson('/api/v1/user', ['confirm_email' => 'ada@example.com', 'confirmation_code' => $code])->assertNoContent();
 
     expect(User::query()->find($user->id))->toBeNull();
 });

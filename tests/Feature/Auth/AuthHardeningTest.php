@@ -3,20 +3,35 @@
 declare(strict_types=1);
 
 use App\Actions\Auth\CompleteTwoFactorChallenge;
+use App\Actions\Auth\CreateApiKey;
+use App\Actions\Auth\DeleteAccount;
+use App\Actions\Auth\RegisterUser;
 use App\Actions\Auth\SignInWithProvider;
 use App\Data\Auth\ProviderUser;
+use App\Data\Auth\Registration;
+use App\Enums\Auth\ApiKeyAbility;
+use App\Enums\Auth\AuthEvent;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\ApiKey;
+use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\DataExport;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
+use App\Notifications\Auth\ConfirmationCode;
+use App\Services\Auth\ConfirmationCodes;
 use App\Services\Auth\DataExports;
+use App\Services\Auth\LoginThrottle;
+use App\Services\Auth\SocialSignInState;
+use App\Services\Auth\Tokens\OneTimeCodeGrant;
+use App\Services\Auth\Tokens\TokenIssuer;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passport\Passport;
 use PragmaRX\Google2FA\Google2FA;
@@ -170,4 +185,117 @@ it('leaves no export file behind for an account deleted while it was being made'
     resolve(DataExports::class)->build($export);
 
     Storage::assertMissing("data-exports/{$user->id}/{$export->id}.zip");
+});
+
+/** Swap a social sign-in code from a browser holding the given state. */
+function exchangeFor(User $user, ?string $browserState): TestResponse
+{
+    $code = resolve(TokenIssuer::class)->mintCode($user);
+    resolve(SocialSignInState::class)->bind($code, 'state-of-the-starter');
+
+    if ($browserState !== null) {
+        test()->withCredentials()->withUnencryptedCookie(SocialSignInState::COOKIE, $browserState);
+    }
+
+    return test()->postJson('/api/v1/auth/social/exchange', ['code' => $code]);
+}
+
+it('asks a social sign-in for the second factor', function (): void {
+    [$user] = userWithTwoFactor();
+
+    exchangeFor($user, 'state-of-the-starter')
+        ->assertOk()
+        ->assertJsonMissingPath('data.tokens')
+        ->assertJsonStructure(['data' => ['two_factor_challenge']]);
+});
+
+it('only swaps a social sign-in code in the browser that started it', function (?string $browserState): void {
+    exchangeFor(User::factory()->create(), $browserState)->assertUnprocessable()->assertJsonValidationErrors('code');
+})->with([null, 'someone-elses-state']);
+
+it('asks for the password to change the email', function (): void {
+    Passport::actingAs($user = User::factory()->create(['password' => 'Str0ng-pass!']));
+
+    $this->patchJson('/api/v1/user', ['email' => 'new@example.com'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
+
+    expect($user->fresh()?->pending_email)->toBeNull();
+});
+
+it('lets a social-only account turn two-factor on with an emailed code, used once', function (): void {
+    $user = User::factory()->create();
+    $user->forceFill(['has_password' => false])->save();
+    Passport::actingAs($user);
+
+    $this->postJson('/api/v1/user/confirmation-code')->assertOk();
+    $code = Notification::sent($user, ConfirmationCode::class)->sole()->code;
+
+    $this->postJson('/api/v1/auth/2fa/enable', ['confirmation_code' => $code])->assertOk();
+    $this->postJson('/api/v1/auth/2fa/enable', ['confirmation_code' => $code])->assertUnprocessable()->assertJsonValidationErrors('confirmation_code');
+});
+
+it('burns a confirmation code after five wrong tries', function (): void {
+    $user = User::factory()->create();
+    resolve(ConfirmationCodes::class)->send($user);
+    $code = Notification::sent($user, ConfirmationCode::class)->sole()->code;
+
+    foreach (range(1, 5) as $attempt) {
+        expect(resolve(ConfirmationCodes::class)->consume($user, 'wrong'))->toBeFalse();
+    }
+
+    expect(resolve(ConfirmationCodes::class)->consume($user, $code))->toBeFalse();
+});
+
+it('marks a password as chosen once one is set', function (): void {
+    $user = User::factory()->create();
+    $user->forceFill(['has_password' => false])->save();
+
+    $user->forceFill(['password' => 'N3w-pass-word!'])->save();
+
+    expect($user->fresh()?->has_password)->toBeTrue();
+});
+
+it('strips what identifies a person from the records a deleted account leaves', function (): void {
+    $user = User::factory()->create(['email' => 'ada@example.com']);
+    AuthEventLog::query()->create(['email' => 'ada@example.com', 'event' => AuthEvent::LoginFailed, 'ip_address' => '203.0.113.7']);
+    AuthEventLog::query()->create(['user_id' => $user->id, 'email' => 'ada@example.com', 'event' => AuthEvent::LoggedIn, 'user_agent' => 'Laptop', 'context' => ['new_device' => true]]);
+
+    resolve(DeleteAccount::class)->handle($user);
+
+    expect(AuthEventLog::query()->where(fn ($query) => $query->whereNotNull('email')->orWhereNotNull('ip_address')->orWhereNotNull('user_agent')->orWhereNotNull('context'))->count())->toBe(0);
+});
+
+it("stops a reclaimed account's API keys and invitations without deleting anything", function (): void {
+    $squatted = User::factory()->unverified()->create(['email' => 'ada@example.com']);
+    $workspace = Workspace::factory()->create(['owner_id' => $squatted->id]);
+    $key = resolve(CreateApiKey::class)->handle($workspace, 'Back door', [ApiKeyAbility::All])->apiKey;
+    $workspace->invitations()->create(['email' => 'mallory@example.com', 'role' => Role::Admin, 'token_hash' => 'token-hash', 'invited_by' => $squatted->id, 'expires_at' => now()->addDay()]);
+
+    resolve(SignInWithProvider::class)->handle(new ProviderUser(provider: 'google', id: 'google-1', email: 'ada@example.com', name: 'Ada', avatar: null));
+    $this->travel(1)->second();
+
+    expect($key->fresh()?->isExpired())->toBeTrue()
+        ->and(WorkspaceInvitation::query()->sole()->isExpired())->toBeTrue()
+        ->and(Workspace::query()->whereKey($workspace->id)->exists())->toBeTrue()
+        ->and($squatted->fresh()?->has_password)->toBeFalse();
+});
+
+it('counts failed sign-ins one at a time', function (): void {
+    $throttle = resolve(LoginThrottle::class);
+    Cache::lock($throttle->lockKey('ada@example.com'), 30)->get();
+
+    expect(fn (): ?int => $throttle->recordFailure('ada@example.com'))->toThrow(LockTimeoutException::class);
+});
+
+it('never issues tokens twice for one code', function (): void {
+    $code = resolve(TokenIssuer::class)->mintCode(User::factory()->create());
+    Cache::put(OneTimeCodeGrant::cacheKey($code).':used', true, 60);
+
+    expect(fn () => resolve(TokenIssuer::class)->forCode($code))->toThrow(ValidationException::class);
+});
+
+it('answers a sign-up that lost the race for an email with a validation error', function (): void {
+    User::factory()->create(['email' => 'ada@example.com']);
+
+    expect(fn () => resolve(RegisterUser::class)->handle(new Registration(name: 'Ada', email: 'ada@example.com', password: 'Str0ng-pass!', referralCode: null, referralVisitorId: null)))
+        ->toThrow(ValidationException::class);
 });
