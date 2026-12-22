@@ -44,20 +44,23 @@ final readonly class CreditGate
 
         $available = $this->available($workspace);
 
-        if ($available !== null && $countHolds) {
-            $available -= $this->holds->heldByOthers($workspace);
+        if ($available === null) {
+            return;
         }
 
-        if ($available === null || $available >= $credits) {
+        $held = $countHolds ? $this->holds->heldByOthers($workspace) : 0;
+
+        if ($available - $held >= $credits) {
             return;
         }
 
         $overageLeft = $this->overage->remainingFor($workspace, $this->usagePeriods->current($workspace));
 
-        if ($overageLeft === null || $overageLeft >= $credits - max(0, $available)) {
+        // Holds the credits can't cover will run into overage too, so they use up its room.
+        if ($overageLeft === null || $overageLeft >= $credits - (max(0, $available) - $held)) {
             return;
         }
 
-        throw new InsufficientCredits($credits, max(0, $available), $this->upgrades->for($workspace));
+        throw new InsufficientCredits($credits, max(0, $available - $held), $this->upgrades->for($workspace));
     }
 }

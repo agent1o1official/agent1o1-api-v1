@@ -7,6 +7,7 @@ namespace App\Services\Billing\Credits;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditGrantAllocation;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\UsagePeriod;
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class UsagePeriods
 {
+    /** How far clamping to shorter months can move a monthly boundary from the cycle's own end. */
+    private const int MONTH_END_DRIFT_DAYS = 3;
+
     public function __construct(
         private CreditWallet $wallet,
         private FreeCreditPolicy $freeCredits,
@@ -49,7 +53,7 @@ final readonly class UsagePeriods
 
             $current = $this->covering($workspace, lock: true);
             $subscription = $workspace->activeSubscription();
-            [$windowStart] = $this->window($subscription, CarbonImmutable::now());
+            [$windowStart, $windowEnd] = $this->window($subscription, CarbonImmutable::now());
 
             if ($current instanceof UsagePeriod && $subscription?->current_period_starts_at !== null && $windowStart->gt($current->starts_at)) {
                 $this->close($current, $windowStart);
@@ -58,6 +62,10 @@ final readonly class UsagePeriods
 
             if (! $current instanceof UsagePeriod) {
                 return $this->open($workspace);
+            }
+
+            if ($this->isInCycle($subscription, CarbonImmutable::now()) && ! $current->ends_at->equalTo($windowEnd)) {
+                $this->stretch($current, $windowEnd);
             }
 
             [$plan, $source, $credits] = $this->allowance($workspace);
@@ -81,8 +89,20 @@ final readonly class UsagePeriods
             ->first();
     }
 
-    /** Open the period covering now, with its allowance as a grant that lapses with it. */
+    /**
+     * Open the period covering now with the workspace locked, so it is never seen without its allowance.
+     */
     private function open(Workspace $workspace): UsagePeriod
+    {
+        return DB::transaction(function () use ($workspace): UsagePeriod {
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->value('id');
+
+            return $this->covering($workspace, lock: true) ?? $this->create($workspace);
+        });
+    }
+
+    /** Create the period covering now, with its allowance as a grant that lapses with it. */
+    private function create(Workspace $workspace): UsagePeriod
     {
         $subscription = $workspace->activeSubscription();
         [$plan, $source, $credits] = $this->allowance($workspace);
@@ -151,7 +171,7 @@ final readonly class UsagePeriods
             return;
         }
 
-        $spent = $current === null ? 0 : $current->amount - $current->remaining;
+        $spent = max($current === null ? 0 : $current->amount - $current->remaining, $this->allowanceSpent($period));
         $version = $this->allowanceHistory($period)->count() + 1;
 
         if ($current !== null) {
@@ -171,6 +191,23 @@ final readonly class UsagePeriods
             'settle_debt' => $current === null,
             'reason' => $current === null ? 'Allowance for the period' : 'Allowance changed with the plan',
         ]);
+    }
+
+    /** Get what the period has spent from its allowances, replaced ones included, debt they paid off counted. */
+    private function allowanceSpent(UsagePeriod $period): int
+    {
+        $grantIds = $this->allowanceHistory($period)->select('id');
+
+        return (int) CreditGrantAllocation::query()->whereIn('credit_grant_id', $grantIds)->sum('credits')
+            + (int) $this->allowanceHistory($period)->sum('debt_settled');
+    }
+
+    /** Move a period's end, and its allowance's expiry, to where the billing cycle says it ends. */
+    private function stretch(UsagePeriod $period, CarbonImmutable $endsAt): void
+    {
+        $period->update(['ends_at' => $endsAt]);
+
+        $this->allowanceGrants($period)->update(['expires_at' => $endsAt]);
     }
 
     /** End a period early, when a new billing cycle starts, and retire what is left of its allowance. */
@@ -206,6 +243,9 @@ final readonly class UsagePeriods
     /**
      * Get the month-long window a period opened now covers.
      *
+     * Months are counted from the cycle's start, and the last one runs to the cycle's end, so a cycle
+     * anchored late in a month never splits off a few days with an allowance of their own.
+     *
      * @return array{CarbonImmutable, CarbonImmutable}
      */
     private function window(?Subscription $subscription, CarbonImmutable $now): array
@@ -213,20 +253,32 @@ final readonly class UsagePeriods
         $cycleStart = $subscription?->current_period_starts_at;
         $cycleEnd = $subscription?->current_period_ends_at;
 
-        if ($cycleStart === null || $cycleEnd === null || $now->lt($cycleStart) || $now->gte($cycleEnd)) {
+        if ($cycleStart === null || $cycleEnd === null || ! $this->isInCycle($subscription, $now)) {
             $start = $now->startOfMonth();
 
             return [$start, $start->addMonthNoOverflow()];
         }
 
-        $start = $cycleStart->addMonthsNoOverflow((int) $cycleStart->diffInMonths($now));
+        $months = 0;
+        $next = $cycleStart->addMonthNoOverflow();
 
-        if ($start->gt($now)) {
-            $start = $start->subMonthNoOverflow();
+        while ($next->lte($now) && $next->addDays(self::MONTH_END_DRIFT_DAYS)->lt($cycleEnd)) {
+            $months++;
+            $next = $cycleStart->addMonthsNoOverflow($months + 1);
         }
 
-        $end = $start->addMonthNoOverflow();
+        return [
+            $cycleStart->addMonthsNoOverflow($months),
+            $next->addDays(self::MONTH_END_DRIFT_DAYS)->lt($cycleEnd) ? $next : $cycleEnd,
+        ];
+    }
 
-        return [$start, $end->gt($cycleEnd) ? $cycleEnd : $end];
+    /** Determine whether now falls within the subscription's reported billing cycle. */
+    private function isInCycle(?Subscription $subscription, CarbonImmutable $now): bool
+    {
+        $cycleStart = $subscription?->current_period_starts_at;
+        $cycleEnd = $subscription?->current_period_ends_at;
+
+        return $cycleStart !== null && $cycleEnd !== null && $now->gte($cycleStart) && $now->lt($cycleEnd);
     }
 }

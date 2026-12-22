@@ -23,22 +23,30 @@ final readonly class ActivateCreditPack
     /** Add the credits as a top-up that never expires; doing it twice adds them once. */
     public function handle(CreditPack $pack): void
     {
-        if ($pack->status === CreditPackStatus::Active) {
-            return;
-        }
+        $activated = DB::transaction(function () use ($pack): bool {
+            // The row decides, so a second confirmation or a refund that got there first is seen.
+            $locked = CreditPack::query()->whereKey($pack->id)->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($pack): void {
-            $this->wallet->grant($pack->workspace, CreditGrantSource::Topup, $pack->credits_amount, [
-                'idempotency_key' => "pack:{$pack->id}",
-                'reference' => $pack,
-                'payment_reference' => $pack->payment_reference,
-                'granted_by' => $pack->purchased_by,
-                'reason' => "Credit pack: {$pack->pack_key}",
+            if ($locked->status !== CreditPackStatus::Pending) {
+                return false;
+            }
+
+            $this->wallet->grant($locked->workspace, CreditGrantSource::Topup, $locked->credits_amount, [
+                'idempotency_key' => "pack:{$locked->id}",
+                'reference' => $locked,
+                'payment_reference' => $locked->payment_reference,
+                'granted_by' => $locked->purchased_by,
+                'reason' => "Credit pack: {$locked->pack_key}",
             ]);
 
-            $pack->update(['status' => CreditPackStatus::Active, 'purchased_at' => now()]);
+            $locked->update(['status' => CreditPackStatus::Active, 'purchased_at' => now()]);
+            $pack->setRawAttributes($locked->getAttributes(), true);
+
+            return true;
         });
 
-        $this->sendNotification->handle($pack->workspace->ownersAndAdmins(), new CreditPackPurchased($pack->workspace, $pack->credits_amount));
+        if ($activated) {
+            $this->sendNotification->handle($pack->workspace->ownersAndAdmins(), new CreditPackPurchased($pack->workspace, $pack->credits_amount));
+        }
     }
 }

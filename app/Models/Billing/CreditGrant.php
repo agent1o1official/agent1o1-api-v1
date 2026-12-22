@@ -26,7 +26,7 @@ use Override;
  * @property ?CarbonImmutable $revoked_at
  */
 #[Fillable([
-    'workspace_id', 'usage_period_id', 'source', 'amount', 'remaining', 'priority', 'starts_at', 'expires_at',
+    'workspace_id', 'usage_period_id', 'source', 'amount', 'remaining', 'debt_settled', 'priority', 'starts_at', 'expires_at',
     'expired_at', 'revoked_at', 'revoke_reason', 'reference_type', 'reference_id', 'payment_reference',
     'idempotency_key', 'granted_by', 'reason',
 ])]
@@ -41,6 +41,7 @@ class CreditGrant extends Model
      */
     #[Override]
     protected $attributes = [
+        'debt_settled' => 0,
         'expires_at' => null,
         'expired_at' => null,
         'revoked_at' => null,
@@ -106,6 +107,7 @@ class CreditGrant extends Model
             'source' => CreditGrantSource::class,
             'amount' => 'integer',
             'remaining' => 'integer',
+            'debt_settled' => 'integer',
             'priority' => 'integer',
             'starts_at' => 'datetime',
             'expires_at' => 'datetime',
