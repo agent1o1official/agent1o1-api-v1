@@ -312,3 +312,23 @@ it('points readers at the newest major release and publishes the changelog as RS
 
     $this->get('/api/v1/changelog/feed.json')->assertOk()->assertJsonPath('version', 'https://jsonfeed.org/version/1.1')->assertJsonCount(2, 'items')->assertJsonPath('items.1.id', $major->id);
 });
+
+it('leaves a live changelog entry as it is when it is published again', function (): void {
+    $this->freezeSecond();
+    $entry = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Live', 'summary' => 'S', 'body' => 'B', 'status' => 'published', 'published_at' => now()->subMonth()]);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", [], $this->headers)->assertOk()->assertJsonPath('data.status', 'published');
+
+    expect($entry->refresh()->published_at?->equalTo(now()->subMonth()))->toBeTrue()
+        ->and(SuperAdminAuditLog::query()->where('action', 'changelog.published')->exists())->toBeFalse();
+});
+
+it('returns 409 when a live changelog entry is scheduled, so readers keep seeing it', function (): void {
+    $entry = ChangelogEntry::query()->create(['slug' => 'live', 'title' => 'Live', 'summary' => 'S', 'body' => 'B', 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->addWeek()->toIso8601String()], $this->headers)
+        ->assertConflict()->assertJsonPath('message', 'This entry is already published. Unpublish it before scheduling it.');
+
+    $this->getJson('/api/v1/changelog/live')->assertOk();
+    expect($entry->refresh()->scheduled_for)->toBeNull();
+});
