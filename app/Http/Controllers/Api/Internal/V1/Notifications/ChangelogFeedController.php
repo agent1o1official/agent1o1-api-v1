@@ -32,7 +32,7 @@ final readonly class ChangelogFeedController
                 'items' => $entries->map(fn (ChangelogEntry $entry): array => array_filter([
                     'id' => $entry->id,
                     'url' => "{$site}/changelog/{$entry->slug}",
-                    'title' => $entry->title,
+                    'title' => $this->title($entry),
                     'summary' => $entry->summary,
                     'content_html' => $entry->bodyHtml(),
                     'image' => $entry->cover_image_url,
@@ -43,16 +43,31 @@ final readonly class ChangelogFeedController
         }
 
         $items = $entries->map(fn (ChangelogEntry $entry): string => '<item>'
-            .'<title>'.e($entry->title).'</title>'
+            .'<title>'.e($this->title($entry)).'</title>'
             .'<link>'.e("{$site}/changelog/{$entry->slug}").'</link>'
             .'<guid isPermaLink="false">'.e($entry->id).'</guid>'
             .'<description>'.e($entry->summary).'</description>'
+            .'<content:encoded>'.$this->cdata($entry->bodyHtml()).'</content:encoded>'
             .'<category>'.e($entry->category).'</category>'
             .($entry->published_at === null ? '' : '<pubDate>'.$entry->published_at->toRssString().'</pubDate>')
             .'</item>')->implode('');
 
-        return response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+        return response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
             .'<title>'.e($title).'</title><link>'.e("{$site}/changelog").'</link><description>'.e("What's new in ".config()->string('app.name')).'</description>'
             .$items.'</channel></rss>', 200, ['Content-Type' => 'application/rss+xml; charset=utf-8']);
+    }
+
+    /** Get the entry's title, after its version when it has one. */
+    private function title(ChangelogEntry $entry): string
+    {
+        $version = $entry->getAttribute('version');
+
+        return is_string($version) && $version !== '' ? "{$version}: {$entry->title}" : $entry->title;
+    }
+
+    /** Wrap HTML for an XML feed, splitting any marker in it that would end the section early. */
+    private function cdata(string $html): string
+    {
+        return '<![CDATA['.str_replace(']]>', ']]]]><![CDATA[>', $html).']]>';
     }
 }

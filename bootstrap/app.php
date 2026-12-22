@@ -7,6 +7,7 @@ use App\Http\Middleware\AuthenticateApiKey;
 use App\Http\Middleware\BlockWritesDuringMaintenance;
 use App\Http\Middleware\EnsurePublicApiEnabled;
 use App\Http\Middleware\EnsureWorkspaceMember;
+use App\Http\Middleware\RejectInvalidToken;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ShareRequestContext;
 use App\Http\Middleware\SuperAdmin\AuditSuperAdminRequest;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'workspace.member' => EnsureWorkspaceMember::class,
             'public-api.enabled' => EnsurePublicApiEnabled::class,
             'api-key' => AuthenticateApiKey::class,
+            'auth.optional' => RejectInvalidToken::class,
             'super-admin.ip' => EnsureSuperAdminIpAllowed::class,
             'super-admin.active' => EnsureSuperAdminIsActive::class,
             'super-admin.two-factor' => EnsureSuperAdminTwoFactor::class,
