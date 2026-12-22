@@ -98,6 +98,13 @@ it('writes Playbook and agent templates from scratch without private settings, a
     $this->postJson("{$this->api}/templates", ['type' => 'page', 'name' => 'Page', 'content' => []])->assertJsonValidationErrors('type');
 });
 
+it('lists templates with their content only when asked', function (): void {
+    Template::query()->create(['type' => 'page', 'name' => 'Signup form', 'slug' => 'signup-form', 'content' => ['blocks' => [['type' => 'heading']]]]);
+
+    $this->getJson("{$this->api}/templates")->assertOk()->assertJsonMissingPath('data.0.content');
+    $this->getJson("{$this->api}/templates?type=page&with_content=1")->assertOk()->assertJsonPath('data.0.content.blocks.0.type', 'heading');
+});
+
 it('makes a page from a template wired to the Playbook it runs', function (): void {
     $page = Page::query()->findOrFail($this->postJson("{$this->api}/pages", ['workflow_id' => $this->workflow->id])->json('data.page.id'));
     $id = $this->postJson("{$this->api}/pages/{$page->id}/template", ['name' => 'Lead form'])->assertCreated()->assertJsonPath('data.template.name', 'Lead form')->json('data.template.id');
