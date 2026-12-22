@@ -122,7 +122,10 @@ final readonly class SuperAdminTokens
             throw $this->invalid();
         }
 
-        $token->forceFill(['revoked_at' => now()])->save();
+        // Only the request that revokes the token gets a new pair, so two at once can't fork the session.
+        if (SuperAdminToken::query()->whereKey($token->id)->whereNull('revoked_at')->update(['revoked_at' => now()]) === 0) {
+            throw $this->invalid();
+        }
 
         return ['admin' => $admin, 'tokens' => $this->issue($admin, SuperAdminToken::SCOPE_FULL, $token->family_id, $token->absolute_expires_at)];
     }

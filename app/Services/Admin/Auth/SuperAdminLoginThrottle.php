@@ -7,6 +7,7 @@ namespace App\Services\Admin\Auth;
 use App\Exceptions\Admin\AdminRefused;
 use App\Models\Admin\SuperAdmin;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Lock one account after repeated failed sign-ins, from however many addresses.
@@ -35,15 +36,31 @@ final readonly class SuperAdminLoginThrottle
             return null;
         }
 
-        $maxAttempts = max(1, config()->integer('super_admin_auth.lockout.max_attempts'));
-        $admin->increment('failed_login_count');
+        // The row is locked so parallel failures count in turn and none steps over the lockout.
+        $lockedFor = DB::transaction(function () use ($admin): ?int {
+            $current = SuperAdmin::query()->whereKey($admin->id)->lockForUpdate()->firstOrFail();
 
-        if ($admin->failed_login_count % $maxAttempts !== 0) {
+            return $this->count($current);
+        });
+
+        $admin->refresh();
+
+        return $lockedFor;
+    }
+
+    /** Add a failure to the count, and lock the account every time it reaches the limit again. */
+    private function count(SuperAdmin $admin): ?int
+    {
+        $maxAttempts = max(1, config()->integer('super_admin_auth.lockout.max_attempts'));
+        $failures = $admin->failed_login_count + 1;
+        $admin->forceFill(['failed_login_count' => $failures])->save();
+
+        if ($failures % $maxAttempts !== 0) {
             return null;
         }
 
         $backoff = array_values(array_map(Cast::int(...), config()->array('super_admin_auth.lockout.backoff')));
-        $tier = intdiv($admin->failed_login_count, $maxAttempts) - 1;
+        $tier = intdiv($failures, $maxAttempts) - 1;
         $minutes = $backoff[min($tier, count($backoff) - 1)] ?? 15;
         $admin->forceFill(['locked_until' => now()->addMinutes($minutes)])->save();
 

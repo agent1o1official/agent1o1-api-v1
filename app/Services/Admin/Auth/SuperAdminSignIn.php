@@ -67,25 +67,50 @@ final readonly class SuperAdminSignIn
             throw new AdminRefused('This account cannot sign in from this location.');
         }
 
-        $this->throttle->clear($admin);
-
+        // With two-factor on, only a right code clears the count, or signing in again would start a fresh set of guesses.
         if ($admin->hasTwoFactorEnabled()) {
             return ['stage' => 'two_factor_challenge', 'challenge_token' => $this->challenge($admin)];
         }
 
+        $this->throttle->clear($admin);
         $this->events->record(SuperAdminAuthEvent::LoginSucceeded, $admin, context: ['stage' => 'setup']);
 
         return ['stage' => 'setup_required', 'admin' => $admin, 'tokens' => $this->tokens->issue($admin, SuperAdminToken::SCOPE_SETUP)];
     }
 
     /**
-     * Trade the challenge and a code for the real tokens.
+     * Trade the challenge and a code for the real tokens, one code at a time for each account.
      *
      * @return array{admin: SuperAdmin, tokens: Issued}
      *
+     * @throws AdminRefused
      * @throws ValidationException
      */
     public function completeChallenge(string $challengeToken, string $code, ?string $ip): array
+    {
+        $adminId = Cast::string(Cast::array(Cache::get($this->challengeKey($challengeToken)))['admin_id'] ?? '');
+        $lock = Cache::lock('super-admin-2fa-verify:'.$adminId, 30);
+
+        if ($lock->get() === false) {
+            throw new AdminRefused('Another code is being checked. Try again in a moment.', 429, ['retry_after' => 1]);
+        }
+
+        try {
+            return $this->verifyChallenge($challengeToken, $code, $ip);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Check the code while the account's lock is held.
+     *
+     * @return array{admin: SuperAdmin, tokens: Issued}
+     *
+     * @throws AdminRefused
+     * @throws ValidationException
+     */
+    private function verifyChallenge(string $challengeToken, string $code, ?string $ip): array
     {
         $challenge = Cast::array(Cache::get($this->challengeKey($challengeToken)));
         $admin = $challenge === [] ? null : SuperAdmin::query()->find(Cast::string($challenge['admin_id'] ?? ''));
@@ -96,13 +121,16 @@ final readonly class SuperAdminSignIn
             throw ValidationException::withMessages(['challenge_token' => 'This two-factor challenge has expired.']);
         }
 
+        $this->throttle->assertNotLocked($admin);
+
         if (! $this->twoFactor->verifyCode($admin, $code)) {
-            $this->failChallenge($challengeToken, $challenge, $admin);
+            $this->failChallenge($challengeToken, $challenge, $admin, $ip);
 
             throw ValidationException::withMessages(['code' => 'The provided two-factor code is invalid.']);
         }
 
         Cache::forget($this->challengeKey($challengeToken));
+        $this->throttle->clear($admin);
         $previousIp = $admin->last_login_ip;
         $admin->forceFill(['last_login_at' => now(), 'last_login_ip' => $ip])->save();
         $this->events->record(SuperAdminAuthEvent::LoginSucceeded, $admin, context: ['stage' => 'full']);
@@ -226,26 +254,34 @@ final readonly class SuperAdminSignIn
     {
         $lockedFor = $this->throttle->recordFailure($admin);
         $this->events->record(SuperAdminAuthEvent::LoginFailed, $admin, $email);
-
-        if ($lockedFor !== null) {
-            $this->events->record(SuperAdminAuthEvent::LockedOut, $admin, context: ['locked_for_seconds' => $lockedFor]);
-            $this->alerter->raise('locked_out', 'A super admin account was locked after repeated failed sign-ins.', ['super_admin_id' => $admin?->id, 'locked_for_seconds' => $lockedFor, 'ip' => $ip]);
-        }
+        $this->reportLockout($admin, $lockedFor, $ip);
 
         throw ValidationException::withMessages(['email' => 'These credentials do not match our records.']);
     }
 
+    /** Record and alert the lock a failure caused, if it did. */
+    private function reportLockout(?SuperAdmin $admin, ?int $lockedFor, ?string $ip): void
+    {
+        if ($lockedFor === null) {
+            return;
+        }
+
+        $this->events->record(SuperAdminAuthEvent::LockedOut, $admin, context: ['locked_for_seconds' => $lockedFor]);
+        $this->alerter->raise('locked_out', 'A super admin account was locked after repeated failed sign-ins.', ['super_admin_id' => $admin?->id, 'locked_for_seconds' => $lockedFor, 'ip' => $ip]);
+    }
+
     /**
-     * Count a wrong code, ending the challenge after too many.
+     * Count a wrong code against the challenge and the account, ending the challenge after too many.
      *
      * @param  array<string, mixed>  $challenge
      *
      * @throws ValidationException
      */
-    private function failChallenge(string $challengeToken, array $challenge, SuperAdmin $admin): void
+    private function failChallenge(string $challengeToken, array $challenge, SuperAdmin $admin, ?string $ip): void
     {
         $attempts = Cast::int($challenge['attempts'] ?? 0) + 1;
         $this->events->record(SuperAdminAuthEvent::TwoFactorFailed, $admin, context: ['attempts' => $attempts]);
+        $this->reportLockout($admin, $this->throttle->recordFailure($admin), $ip);
 
         if ($attempts >= config()->integer('super_admin_auth.max_two_factor_attempts')) {
             Cache::forget($this->challengeKey($challengeToken));

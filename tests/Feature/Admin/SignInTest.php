@@ -127,3 +127,16 @@ it('rejects the user api token and anything while the panel is off', function ()
 
     $this->getJson(ADMIN_API.'/auth/me', $headers)->assertUnauthorized();
 });
+
+it('locks the account after wrong codes spread over several challenges', function (): void {
+    config(['super_admin_security.rate_limits.auth' => 100]);
+    $admin = superAdmin();
+    $login = ['email' => $admin->email, 'password' => SuperAdminFactory::PASSWORD];
+
+    foreach (range(1, config()->integer('super_admin_auth.lockout.max_attempts')) as $ignored) {
+        $challenge = $this->postJson(ADMIN_API.'/auth/login', $login)->assertOk()->json('data.two_factor_challenge');
+        $this->postJson(ADMIN_API.'/auth/2fa/verify', ['challenge_token' => $challenge, 'code' => '000000'])->assertUnprocessable();
+    }
+
+    $this->postJson(ADMIN_API.'/auth/login', $login)->assertTooManyRequests();
+});
