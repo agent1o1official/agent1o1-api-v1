@@ -16,6 +16,9 @@ final class DailySummary extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /** Its items are gone once queued, so the queue tries it more than once. */
+    public int $tries = 3;
+
     /**
      * @param  list<array{title: string, body: ?string, action_url: ?string}>  $items
      */
@@ -23,7 +26,18 @@ final class DailySummary extends Notification implements ShouldQueue
         public readonly array $items,
         public readonly int $omitted = 0,
     ) {
-        $this->afterCommit();
+        // Queued inside the transaction that deletes its items, so a failed push keeps them.
+        $this->beforeCommit();
+    }
+
+    /**
+     * Get the seconds to wait between attempts.
+     *
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [60, 300];
     }
 
     /**
