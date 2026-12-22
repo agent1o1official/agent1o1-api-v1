@@ -6,6 +6,7 @@ use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
+use App\Models\Agents\Agent;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
@@ -99,4 +100,25 @@ it('refuses a child run and viewers changing the link', function (): void {
 
     $this->getJson($this->url)->assertOk()->assertJsonPath('data.share', null)->assertJsonPath('data.can_share', true);
     $this->putJson($this->url)->assertForbidden();
+});
+
+it('shares an agent reply under the agent\'s name', function (): void {
+    $agent = Agent::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Researcher', 'slug' => 'researcher']);
+    $run = Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => 'agent_conversation', 'runnable_id' => (string) Str::uuid(), 'status' => RunStatus::Completed, 'input' => ['question' => 'What is new?'], 'output' => ['reply' => 'Nothing yet.'], 'agent_context' => ['agent_id' => $agent->id]]);
+
+    $this->putJson("/api/v1/workspaces/{$this->workspace->id}/runs/{$run->id}/share", ['show_input' => true])->assertOk();
+
+    $this->getJson('/api/v1/s/'.shareToken($run))
+        ->assertOk()
+        ->assertJsonPath('data.run.kind', 'agent')
+        ->assertJsonPath('data.run.title', 'Researcher')
+        ->assertJsonPath('data.run.input', 'What is new?')
+        ->assertJsonPath('data.run.output', 'Nothing yet.');
+});
+
+it('takes a link down while its workspace is suspended', function (): void {
+    $this->putJson($this->url)->assertOk();
+    $this->workspace->forceFill(['suspended_at' => now()])->save();
+
+    $this->getJson('/api/v1/s/'.shareToken($this->run))->assertNotFound();
 });

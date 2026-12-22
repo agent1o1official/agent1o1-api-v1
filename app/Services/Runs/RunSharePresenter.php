@@ -36,7 +36,7 @@ final readonly class RunSharePresenter
 
     public const string SIGNUP_PATH = '/signup';
 
-    public function __construct(private NodeRegistry $nodes, private RunShares $shares) {}
+    public function __construct(private NodeRegistry $nodes, private RunShares $shares, private RunOwners $owners) {}
 
     /**
      * Present the run as the link shows it.
@@ -49,11 +49,11 @@ final readonly class RunSharePresenter
         $isAgent = $run->runnable_type === Run::AGENT_RUNNABLE;
 
         [$output, $outputTruncated] = $share->show_output && $run->status === RunStatus::Completed
-            ? $this->bounded($isAgent ? ($run->output['text'] ?? null) : $run->output)
+            ? $this->bounded($isAgent ? ($run->output['reply'] ?? null) : $run->output)
             : [null, false];
 
         [$input] = $share->show_input
-            ? $this->bounded($isAgent ? ($run->input['message'] ?? null) : $run->input)
+            ? $this->bounded($isAgent ? ($run->input['question'] ?? null) : $run->input)
             : [null];
 
         return [
@@ -98,14 +98,14 @@ final readonly class RunSharePresenter
     /** Get the name of what ran, once its model is known. */
     private function title(Run $run): string
     {
+        if ($run->runnable_type === Run::AGENT_RUNNABLE) {
+            return $this->owners->of([$run])[$run->id]['agent']['name'] ?? 'Agent reply';
+        }
+
         $runnable = Relation::getMorphedModel($run->runnable_type) !== null ? $run->runnable : null;
         $name = $runnable?->getAttribute('name');
 
-        if (is_string($name) && $name !== '') {
-            return $name;
-        }
-
-        return $run->runnable_type === Run::AGENT_RUNNABLE ? 'Agent reply' : 'Workflow run';
+        return is_string($name) && $name !== '' ? $name : 'Workflow run';
     }
 
     /** Get the status a visitor sees; waiting on an approval or callback reads as running. */
