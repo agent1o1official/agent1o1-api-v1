@@ -23,8 +23,8 @@ it('syncs every dataset once, then changes nothing until the code does', functio
     expect(resolve(SetupDataCheck::class)->run()['status'])->toBe('down');
 
     $this->artisan('setup:catalog:sync')->expectsOutputToContain('applied')->assertSuccessful();
-    expect(SetupSync::query()->count())->toBe(10)
-        ->and(SetupSync::query()->where('status', 'applied')->count())->toBe(10)
+    expect(SetupSync::query()->count())->toBe(11)
+        ->and(SetupSync::query()->where('status', 'applied')->count())->toBe(11)
         ->and(Plan::query()->count())->toBeGreaterThan(0);
 
     $this->artisan('setup:catalog:sync')->doesntExpectOutputToContain('applied')->assertSuccessful();
@@ -41,7 +41,7 @@ it('syncs only the datasets named and what they need, and a dry run writes nothi
     expect(Connector::query()->count())->toBe(0)->and(SetupSync::query()->count())->toBe(0);
 
     $this->artisan('setup:catalog:sync', ['--only' => ['connectors']])->assertSuccessful();
-    expect(SetupSync::query()->orderBy('dataset')->pluck('dataset')->all())->toBe(['app-node-categories', 'connectors', 'node-categories'])
+    expect(SetupSync::query()->orderBy('dataset')->pluck('dataset')->all())->toBe(['app-node-categories', 'app-taxonomy', 'connectors', 'node-categories'])
         ->and(Plan::query()->count())->toBe(0);
 
     $this->artisan('setup:catalog:sync', ['--only' => ['nothing-like-this']])->expectsOutputToContain('There is no setup dataset called [nothing-like-this]')->assertFailed();
