@@ -39,6 +39,19 @@ it('lists only the workspaces the user belongs to', function (): void {
         ->assertJsonPath('data.workspaces.1.role', 'viewer');
 });
 
+it('stores a timezone a browser reports by its old name under its current one', function (): void {
+    Passport::actingAs(User::factory()->create());
+
+    $id = $this->postJson('/api/v1/workspaces', ['name' => 'Acme', 'timezone' => 'Asia/Calcutta'])
+        ->assertCreated()
+        ->assertJsonPath('data.workspace.timezone', 'Asia/Kolkata')
+        ->json('data.workspace.id');
+
+    $this->patchJson("/api/v1/workspaces/{$id}", ['timezone' => 'Europe/Kiev'])
+        ->assertOk()
+        ->assertJsonPath('data.workspace.timezone', 'Europe/Kyiv');
+});
+
 it('keeps non-members out of a workspace', function (): void {
     Passport::actingAs(User::factory()->create());
 
