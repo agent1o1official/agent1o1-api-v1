@@ -53,6 +53,9 @@ final readonly class FulfilOneTimePayment
         }
 
         Cache::lock("payment-reference:{$payment->gateway->value}:{$reference}", 10)->block(5, function () use ($purchase, $payment, $reference): void {
+            // The browser's confirmation and the webhook arrive together; read what the other one already did.
+            $purchase->refresh();
+
             $reversed = PaymentReversal::query()->where('gateway', $payment->gateway)->where('payment_reference', $reference)->exists();
 
             $this->settle($purchase, $payment, $reversed);
