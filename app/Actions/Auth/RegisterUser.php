@@ -14,8 +14,10 @@ use App\Services\Auth\Tokens\TokenIssuer;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** Create an account, sign it in, and join it to the referral link it came from. */
 final readonly class RegisterUser
@@ -30,18 +32,25 @@ final readonly class RegisterUser
      * Create the account and its first tokens together.
      *
      * If the tokens can't be issued, no account is left behind to block a retry.
+     *
+     * @throws ValidationException
      */
     public function handle(Registration $registration): SignedIn
     {
-        $signedIn = DB::transaction(function () use ($registration): SignedIn {
-            $user = User::query()->create([
-                'name' => $registration->name,
-                'email' => User::normalizeEmail($registration->email),
-                'password' => $registration->password,
-            ]);
+        try {
+            $signedIn = DB::transaction(function () use ($registration): SignedIn {
+                $user = User::query()->create([
+                    'name' => $registration->name,
+                    'email' => User::normalizeEmail($registration->email),
+                    'password' => $registration->password,
+                ]);
 
-            return new SignedIn($user, $this->tokens->forPassword($user->email, $registration->password));
-        });
+                return new SignedIn($user, $this->tokens->forPassword($user->email, $registration->password));
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another sign-up took the address after validation passed.
+            throw ValidationException::withMessages(['email' => 'The email has already been taken.']);
+        }
 
         $this->recordAuthEvent->handle(AuthEvent::Registered, $signedIn->user);
 

@@ -20,6 +20,7 @@ use Override;
  * A batch of credits a workspace received, and how many are left.
  *
  * @property CreditGrantSource $source
+ * @property int $debt_settled credits of the workspace's debt this grant paid off when it was given
  * @property CarbonImmutable $starts_at
  * @property ?CarbonImmutable $expires_at
  * @property ?CarbonImmutable $expired_at
@@ -41,11 +42,11 @@ class CreditGrant extends Model
      */
     #[Override]
     protected $attributes = [
-        'debt_settled' => 0,
         'expires_at' => null,
         'expired_at' => null,
         'revoked_at' => null,
         'reason' => null,
+        'debt_settled' => 0,
     ];
 
     /**

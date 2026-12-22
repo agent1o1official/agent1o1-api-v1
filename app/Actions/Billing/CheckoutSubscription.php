@@ -19,6 +19,8 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Payments\PaymentManager;
 use App\Services\Billing\Referrals\ReferralRewards;
+use Illuminate\Support\Facades\Cache;
+use LogicException;
 
 /**
  * Start paying for a plan.
@@ -58,16 +60,36 @@ final readonly class CheckoutSubscription
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$gateway->label()}.");
         }
 
+        if (! $plan->is_public) {
+            throw new BillingRequestRejected("Plan [{$plan->slug}] is not on sale.");
+        }
+
         $back = $returnToOnboarding ? config()->string('app.frontend_url').'/onboarding?step=choose_plan&checkout=' : config()->string('app.frontend_url')."/workspaces/{$workspace->slug}/billing?checkout=";
 
-        return $this->payments->driver($gateway)->checkoutSubscription(new SubscriptionCheckout(
-            workspace: $workspace,
-            plan: $plan,
-            interval: $interval,
-            buyer: $buyer,
-            trialDays: $this->trials->trialDeniedReason($workspace, $buyer) === null && $plan->trial_days > 0 ? $plan->trial_days + $this->rewards->trialDays($workspace) : 0,
-            successUrl: $back.'success',
-            cancelUrl: $back.'cancel',
-        ));
+        $session = Cache::lock("billing:checkout:{$workspace->id}", 60)->block(10, function () use ($workspace, $plan, $interval, $buyer, $gateway, $back): CheckoutSession {
+            $this->abandonOtherGateways($workspace, $gateway);
+
+            return $this->payments->driver($gateway)->checkoutSubscription(new SubscriptionCheckout(
+                workspace: $workspace,
+                plan: $plan,
+                interval: $interval,
+                buyer: $buyer,
+                trialDays: $this->trials->trialDeniedReason($workspace, $buyer) === null && $plan->trial_days > 0 ? $plan->trial_days + $this->rewards->trialDays($workspace) : 0,
+                successUrl: $back.'success',
+                cancelUrl: $back.'cancel',
+            ));
+        });
+
+        return $session instanceof CheckoutSession ? $session : throw new LogicException('The checkout lock returned no session.');
+    }
+
+    /** Close a checkout left open on another gateway, so only one of them can be paid. */
+    private function abandonOtherGateways(Workspace $workspace, PaymentGateway $chosen): void
+    {
+        foreach (PaymentGateway::cases() as $gateway) {
+            if ($gateway !== $chosen && $this->payments->driver($gateway)->isConfigured()) {
+                $this->payments->driver($gateway)->abandonCheckout($workspace);
+            }
+        }
     }
 }

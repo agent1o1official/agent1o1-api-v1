@@ -6,6 +6,8 @@ use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -87,4 +89,37 @@ it('switches only into workspaces the user belongs to', function (): void {
         ->assertJsonPath('data.user.current_workspace_id', $shared->id);
 
     $this->postJson('/api/v1/user/switch-workspace', ['workspace_id' => $other->id])->assertForbidden();
+});
+
+it('revokes the API keys of a deleted workspace', function (): void {
+    $workspace = Workspace::factory()->create();
+    $workspace->apiKeys()->create(['name' => 'CI', 'hashed_key' => hash('sha256', 'key'), 'abilities' => []]);
+    Passport::actingAs($workspace->owner);
+
+    $this->deleteJson('/api/v1/workspaces/'.$workspace->id)->assertNoContent();
+
+    expect($workspace->apiKeys()->count())->toBe(0);
+});
+
+it('keeps the slug of a long name short enough to store with a suffix', function (): void {
+    Passport::actingAs(User::factory()->create());
+    $name = str_repeat('a', 255);
+
+    $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200));
+    $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200).'-1');
+});
+
+it('chooses a slug again when another workspace takes it first', function (): void {
+    $taken = false;
+
+    Workspace::creating(function (Workspace $workspace) use (&$taken): void {
+        if (! $taken) {
+            $taken = true;
+            DB::table('workspaces')->insert(['id' => (string) Str::uuid7(), 'name' => 'Rival', 'slug' => $workspace->slug, 'owner_id' => $workspace->owner_id]);
+        }
+    });
+
+    Passport::actingAs(User::factory()->create());
+
+    $this->postJson('/api/v1/workspaces', ['name' => 'Acme'])->assertCreated();
 });

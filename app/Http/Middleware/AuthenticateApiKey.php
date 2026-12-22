@@ -47,6 +47,7 @@ final class AuthenticateApiKey
         $apiKey = ApiKey::query()->with('workspace')->where('hashed_key', ApiKey::hash($plainTextKey))->first();
 
         abort_if($apiKey === null, 401, 'Invalid API key.');
+        abort_if($apiKey->getRelationValue('workspace') === null, 401, 'Invalid API key.');
         abort_if($apiKey->isExpired(), 401, 'This API key has expired.');
         abort_if($apiKey->workspace->isSuspended(), 403, 'This workspace has been suspended.');
 

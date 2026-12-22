@@ -53,6 +53,20 @@ final readonly class Audiences
     }
 
     /**
+     * Determine whether an audience limits nobody, so people who aren't signed in are in it too.
+     *
+     * @param  ?array<string, mixed>  $audience
+     */
+    public function isEveryone(?array $audience): bool
+    {
+        $audience ??= [];
+
+        return $this->strings($audience['user_ids'] ?? []) === [] && $this->inactiveDays($audience) === null
+            && $this->strings($audience['plans'] ?? []) === [] && $this->strings($audience['workspace_ids'] ?? []) === []
+            && ($audience['roles'] ?? 'all') !== 'owners';
+    }
+
+    /**
      * Get everyone in an audience who isn't suspended.
      *
      * @param  ?array<string, mixed>  $audience

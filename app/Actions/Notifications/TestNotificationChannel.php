@@ -28,7 +28,7 @@ final readonly class TestNotificationChannel
             'payload' => $this->payloads->build($channel->type, 'test', 'test', 'info', $channel->workspace_id, 'Test notification', 'This is a test notification from your workspace.', null, []),
         ]);
 
-        $this->deliverToChannel->handle($delivery);
+        $this->deliverToChannel->handle($delivery, isTest: true);
 
         return $delivery->refresh();
     }

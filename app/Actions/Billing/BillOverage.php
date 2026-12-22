@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Enums\Billing\PaymentGateway;
+use App\Exceptions\Billing\ChargeUnconfirmed;
 use App\Models\Billing\OverageInvoice;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
@@ -17,7 +18,8 @@ use Throwable;
  * Bill the overage credits of a workspace's ended periods.
  *
  * The credits are marked billed before the gateway is asked, so two runs
- * can't bill them twice; a failed charge puts them back for the next run.
+ * can't bill them twice; a failed charge puts them back for the next run, and
+ * one the gateway never confirmed stays billed for someone to check.
  */
 final readonly class BillOverage
 {
@@ -29,7 +31,7 @@ final readonly class BillOverage
     /** Charge for the unbilled overage, or do nothing when it is under the minimum invoice. */
     public function handle(Workspace $workspace): ?OverageInvoice
     {
-        $gateway = $workspace->liveSubscription()->gateway ?? ($workspace->billingCustomerId(PaymentGateway::Stripe) === null ? null : PaymentGateway::Stripe);
+        $gateway = $workspace->subscriptions()->billable()->latest()->first()->gateway ?? ($workspace->billingCustomerId(PaymentGateway::Stripe) === null ? null : PaymentGateway::Stripe);
 
         if ($gateway === null) {
             return null;
@@ -77,6 +79,11 @@ final readonly class BillOverage
                 $invoice->amount_cents,
                 $invoice->id,
             );
+        } catch (ChargeUnconfirmed $exception) {
+            // The credits stay billed until someone checks the gateway: billing twice is worse than billing late.
+            $invoice->update(['status' => 'unconfirmed', 'failure' => $exception->getMessage()]);
+
+            throw $exception;
         } catch (Throwable $exception) {
             $this->release($invoice, $exception->getMessage());
 

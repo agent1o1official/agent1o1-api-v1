@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One attempt to bill a workspace's overage credits, with how many each period contributed.
  *
- * status is pending while the gateway is asked, then paid or failed.
+ * status is pending while the gateway is asked, then paid, failed, or unconfirmed when the gateway's answer was lost.
  *
  * @property ?PaymentGateway $gateway
  * @property array<string, int> $periods

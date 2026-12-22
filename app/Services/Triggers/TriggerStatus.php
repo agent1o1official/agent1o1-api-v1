@@ -63,6 +63,7 @@ final readonly class TriggerStatus
                 TriggerDisabledReason::Failures => ['off_failures', 'Off after failures', 'It failed too many times in a row. Fix the cause, then switch it back on.', 'resume'],
                 TriggerDisabledReason::Skips => ['off_skips', 'Off: runs were dropped', 'Too many events were dropped (no credits, or the last run was still going). Switch it back on when ready.', 'resume'],
                 TriggerDisabledReason::Trashed => ['off_trashed', 'Off: in the trash', 'Its Playbook is in the trash. Restore the Playbook to switch it back on.', null],
+                TriggerDisabledReason::AccountReclaimed => ['off_reclaimed', 'Off: account review', 'The account that owns this workspace was claimed by its email owner. Check what this trigger does, then switch it back on.', 'resume'],
                 null => ['paused', 'Paused', null, 'resume'],
             };
         }

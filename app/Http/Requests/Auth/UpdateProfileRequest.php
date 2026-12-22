@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Requests\Auth\Concerns\ConfirmsIdentity;
 use App\Models\Auth\User;
 use App\Services\Auth\Timezones;
 use Closure;
@@ -15,6 +16,8 @@ use Illuminate\Validation\Rules\Unique;
 /** Validate a profile change. */
 final class UpdateProfileRequest extends FormRequest
 {
+    use ConfirmsIdentity;
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -27,6 +30,7 @@ final class UpdateProfileRequest extends FormRequest
         $userId = $this->user()?->getKey();
 
         return [
+            ...$this->identityRules(),
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => [
                 'sometimes', 'required', 'string', 'email', 'max:255',
@@ -39,6 +43,14 @@ final class UpdateProfileRequest extends FormRequest
                 }
             }],
         ];
+    }
+
+    /** Determine whether the request moves the account to another email. */
+    protected function needsIdentity(): bool
+    {
+        $user = $this->user();
+
+        return $user instanceof User && is_string($this->input('email')) && $this->input('email') !== $user->email;
     }
 
     /** Match the email the way it is stored. */

@@ -18,7 +18,7 @@ use Illuminate\Http\JsonResponse;
 /** Show and change where the signed-in user gets notifications: account-wide, or in a workspace. */
 final class NotificationPreferenceController extends Controller
 {
-    /** List the user's saved settings; anything not listed uses the catalogue's defaults. */
+    /** List the user's saved settings; anything not listed, and any null field, uses the category's setting or the catalogue's default. */
     public function show(#[CurrentUser] User $user, ?Workspace $workspace = null): JsonResponse
     {
         return ApiResponse::success(['preferences' => $this->saved($user, $workspace)]);
@@ -35,7 +35,7 @@ final class NotificationPreferenceController extends Controller
     /**
      * Get the saved settings.
      *
-     * @return list<array{key: string, in_app: bool, email: bool, email_digest: bool}>
+     * @return list<array{key: string, in_app: ?bool, email: ?bool, email_digest: ?bool}>
      */
     private function saved(User $user, ?Workspace $workspace): array
     {

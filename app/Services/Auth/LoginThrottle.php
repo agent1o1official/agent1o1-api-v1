@@ -36,6 +36,26 @@ final class LoginThrottle
     /** Count a failed sign-in, and get the seconds the account is now locked for, if it was. */
     public function recordFailure(string $email): ?int
     {
+        // Counting reads then writes, so parallel failures take turns or some would be lost.
+        $lock = Cache::lock($this->lockKey($email), 10);
+        $lock->block(5);
+
+        try {
+            return $this->count($email);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** Get the key of the lock that failures for an email are counted under. */
+    public function lockKey(string $email): string
+    {
+        return $this->key('counting', $email);
+    }
+
+    /** Add a failure to the count, and lock the account once there are too many. */
+    private function count(string $email): ?int
+    {
         $attempts = Cache::integer($this->key('attempts', $email), 0) + 1;
 
         Cache::put($this->key('attempts', $email), $attempts, now()->addMinutes(config()->integer('auth.lockout.attempt_window_minutes')));

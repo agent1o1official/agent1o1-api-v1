@@ -34,6 +34,10 @@ final readonly class PreviewPlanChange
             return null;
         }
 
+        if ($plan->id !== $subscription->plan_id && ! $plan->is_public) {
+            throw new BillingRequestRejected("Plan [{$plan->slug}] is not on sale.");
+        }
+
         if (! $interval->isRecurring() || ! $plan->isSoldOn($interval, $subscription->gateway)) {
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$subscription->gateway->label()}.");
         }

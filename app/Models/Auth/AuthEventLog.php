@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Auth;
 
 use App\Enums\Auth\AuthEvent;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property AuthEvent $event
  * @property ?array<string, mixed> $context
+ * @property ?string $email
+ * @property ?CarbonImmutable $created_at
  */
 #[Fillable(['user_id', 'email', 'event', 'ip_address', 'user_agent', 'context'])]
 #[Table(name: 'auth_events')]

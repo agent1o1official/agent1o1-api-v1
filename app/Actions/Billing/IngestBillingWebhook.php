@@ -14,19 +14,23 @@ use App\Exceptions\Billing\BillingRequestRejected;
 use App\Models\Billing\ProcessedWebhookEvent;
 use App\Models\Billing\WebhookFailure;
 use App\Services\Billing\Payments\PaymentManager;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
  * Handle one gateway webhook exactly once.
  *
- * A lock holds off a redelivery running at the same time, and the event is only
- * remembered once it was handled, so one cut short by a crash or a timeout is
- * handled again when the gateway retries it.
+ * The event is claimed before it is handled, so a redelivery running at the
+ * same time is turned away; a failure releases the claim so the gateway's
+ * retry can still succeed, and a claim whose worker died is taken over.
  */
 final readonly class IngestBillingWebhook
 {
+    /** How long a claim holds before a redelivery may take it over. */
+    private const int CLAIM_MINUTES = 10;
+
     public function __construct(
         private PaymentManager $payments,
         private ApplySubscriptionUpdate $applySubscriptionUpdate,
@@ -39,32 +43,14 @@ final readonly class IngestBillingWebhook
     /**
      * Apply what the delivery reports, and get false when it was already handled.
      *
-     * @throws BillingRequestRejected when another request is still handling it, so the gateway sends it again.
+     * @throws BillingRequestRejected while another delivery of the event is still being handled, so the gateway sends it again
      * @throws Throwable
      */
     public function handle(WebhookDelivery $delivery): bool
     {
-        $lock = Cache::lock("billing-webhook:{$delivery->gateway->value}:{$delivery->eventId}", 300);
+        $claim = $this->claim($delivery);
 
-        if (! $lock->get()) {
-            throw new BillingRequestRejected('This webhook is still being handled; send it again.', 409);
-        }
-
-        try {
-            return $this->handleOnce($delivery);
-        } finally {
-            $lock->release();
-        }
-    }
-
-    /**
-     * Handle the delivery unless it was handled before, and remember it once it was.
-     *
-     * @throws Throwable
-     */
-    private function handleOnce(WebhookDelivery $delivery): bool
-    {
-        if (ProcessedWebhookEvent::query()->where('gateway', $delivery->gateway)->where('event_id', $delivery->eventId)->exists()) {
+        if ($claim === null) {
             return false;
         }
 
@@ -79,19 +65,48 @@ final readonly class IngestBillingWebhook
                 };
             }
         } catch (Throwable $exception) {
+            $claim->delete();
             $this->recordFailure($delivery, $exception);
 
             throw $exception;
         }
 
-        ProcessedWebhookEvent::query()->createOrFirst(
-            ['gateway' => $delivery->gateway, 'event_id' => $delivery->eventId],
-            ['type' => $delivery->type, 'processed_at' => now()],
-        );
+        $claim->update(['completed_at' => now()]);
 
         WebhookFailure::query()->where('gateway', $delivery->gateway)->where('event_id', $delivery->eventId)->whereNull('resolved_at')->update(['resolved_at' => now()]);
 
         return true;
+    }
+
+    /**
+     * Claim the event, or get null when it was already handled.
+     *
+     * @throws BillingRequestRejected
+     */
+    private function claim(WebhookDelivery $delivery): ?ProcessedWebhookEvent
+    {
+        try {
+            return DB::transaction(fn (): ProcessedWebhookEvent => ProcessedWebhookEvent::query()->create([
+                'gateway' => $delivery->gateway,
+                'event_id' => $delivery->eventId,
+                'type' => $delivery->type,
+                'processed_at' => now(),
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            $event = ProcessedWebhookEvent::query()->where('gateway', $delivery->gateway)->where('event_id', $delivery->eventId)->first();
+        }
+
+        if ($event !== null && $event->completed_at !== null) {
+            return null;
+        }
+
+        $takenOver = $event !== null && ProcessedWebhookEvent::query()
+            ->whereKey($event->id)
+            ->whereNull('completed_at')
+            ->where('processed_at', '<=', now()->subMinutes(self::CLAIM_MINUTES))
+            ->update(['processed_at' => now()]) === 1;
+
+        return $takenOver ? $event : throw new BillingRequestRejected('This event is still being handled; send it again shortly.', 409);
     }
 
     /** Keep a failed event with its payload, so super admins see it and can replay it. */

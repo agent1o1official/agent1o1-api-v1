@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\Internal\V1\Auth\AuthEventController;
 use App\Http\Controllers\Api\Internal\V1\Auth\AvatarController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ChangePasswordController;
+use App\Http\Controllers\Api\Internal\V1\Auth\ConfirmationCodeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\ConfirmEmailChangeController;
 use App\Http\Controllers\Api\Internal\V1\Auth\DataExportController;
 use App\Http\Controllers\Api\Internal\V1\Auth\DeletionBlockerController;
@@ -94,6 +95,7 @@ Route::prefix('user')->as('user.')->middleware('auth:api')->group(function (): v
     Route::get('/', [ProfileController::class, 'show'])->name('show');
     Route::patch('/', [ProfileController::class, 'update'])->name('update');
     Route::delete('/', [ProfileController::class, 'destroy'])->middleware('throttle:5,1')->name('destroy');
+    Route::post('confirmation-code', [ConfirmationCodeController::class, 'store'])->middleware('throttle:3,10')->name('confirmation-code');
     Route::delete('pending-email', [PendingEmailController::class, 'destroy'])->name('pending-email.destroy');
     Route::post('avatar', [AvatarController::class, 'store'])->middleware('throttle:10,1')->name('avatar.store');
     Route::delete('avatar', [AvatarController::class, 'destroy'])->name('avatar.destroy');

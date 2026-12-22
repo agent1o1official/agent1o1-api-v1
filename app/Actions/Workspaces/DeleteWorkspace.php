@@ -18,13 +18,16 @@ final readonly class DeleteWorkspace
     ) {}
 
     /**
-     * Remove its members and pending invitations, and move anyone working in it out of it.
+     * Remove its members, invitations and API keys, and move anyone working in it out of it.
      *
      * @throws WorkspaceHasRenewingSubscription
      */
     public function handle(Workspace $workspace): void
     {
         DB::transaction(function () use ($workspace): void {
+            // Invitations are accepted under the same lock, so nobody can join while the workspace goes.
+            Workspace::query()->whereKey($workspace->id)->lockForUpdate()->first();
+
             if ($workspace->hasRenewingSubscription()) {
                 throw new WorkspaceHasRenewingSubscription;
             }
@@ -34,6 +37,7 @@ final readonly class DeleteWorkspace
             $this->recordAuditEvent->handle($workspace, AuditAction::WorkspaceDeleted, $workspace, ['name' => $workspace->name]);
 
             $workspace->invitations()->delete();
+            $workspace->apiKeys()->delete();
 
             foreach ($workspace->members()->get() as $member) {
                 $member->delete();

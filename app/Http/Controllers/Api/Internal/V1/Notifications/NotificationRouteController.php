@@ -42,7 +42,16 @@ final class NotificationRouteController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $notificationRoute->update($request->validated());
+        $changes = $request->validated();
+
+        // A rule names an event or a category, and the event wins, so choosing one clears the other.
+        if (isset($changes['event_key'])) {
+            $changes['category'] = null;
+        } elseif (isset($changes['category'])) {
+            $changes['event_key'] = null;
+        }
+
+        $notificationRoute->update($changes);
 
         return ApiResponse::success(['route' => NotificationRouteResource::make($notificationRoute)], 'Notification route updated.');
     }

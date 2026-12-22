@@ -12,6 +12,7 @@ use App\Models\Auth\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /** List and delete the signed-in user's notifications. */
 final class NotificationController extends Controller
@@ -22,7 +23,7 @@ final class NotificationController extends Controller
         $request->validate([
             'status' => ['sometimes', 'in:inbox,unread,archived,all'],
             'category' => ['sometimes', 'string'],
-            'workspace_id' => ['sometimes', 'string'],
+            'workspace_id' => ['sometimes', 'string', Rule::when($request->input('workspace_id') !== 'none', ['uuid'])],
             'needs_action' => ['sometimes', 'boolean'],
         ]);
 

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Models\Workspaces;
 
+use App\Actions\Workspaces\RevokeInvitationsSentBy;
+use App\Enums\Workspaces\Permission;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Override;
 
 /**
@@ -23,12 +26,20 @@ class WorkspaceMember extends Model
 {
     use HasUuids;
 
-    /** Forget the member's cached role whenever it changes. */
+    /** Forget the member's cached role whenever it changes, and withdraw their invitations once they may not invite. */
     #[Override]
     protected static function booted(): void
     {
         static::saved(self::forgetCachedRole(...));
         static::deleted(self::forgetCachedRole(...));
+
+        // Hooked here so that removing, leaving, demoting and super admin removal are all covered.
+        static::deleted(self::revokeSentInvitations(...));
+        static::updated(function (self $member): void {
+            if ($member->wasChanged('role') && ! $member->role->has(Permission::MemberInvite)) {
+                self::revokeSentInvitations($member);
+            }
+        });
     }
 
     /**
@@ -54,7 +65,19 @@ class WorkspaceMember extends Model
     /** Forget the member's cached role, so their next request reads it again. */
     private static function forgetCachedRole(self $member): void
     {
-        Workspace::forgetRoleOf($member->workspace_id, $member->user_id);
+        $workspaceId = $member->workspace_id;
+        $userId = $member->user_id;
+
+        Workspace::forgetRoleOf($workspaceId, $userId);
+
+        // Another request can cache the old role again before an open transaction commits.
+        DB::afterCommit(fn () => Workspace::forgetRoleOf($workspaceId, $userId));
+    }
+
+    /** Withdraw the invitations the member sent that nobody has accepted. */
+    private static function revokeSentInvitations(self $member): void
+    {
+        resolve(RevokeInvitationsSentBy::class)->handle($member->workspace_id, $member->user_id);
     }
 
     /**

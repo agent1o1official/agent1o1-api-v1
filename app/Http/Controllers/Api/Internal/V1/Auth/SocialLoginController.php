@@ -8,9 +8,11 @@ use App\Actions\Auth\SignInWithProvider;
 use App\Data\Auth\ProviderUser;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
+use App\Services\Auth\SocialSignInState;
 use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 use Throwable;
@@ -22,14 +24,19 @@ use Throwable;
  */
 final class SocialLoginController extends Controller
 {
-    /** Get the provider's sign-in page address. */
-    public function create(string $provider): JsonResponse
+    /** Get the provider's sign-in page address, for a sign-in that only the holder of the challenge's verifier can finish. */
+    public function create(Request $request, string $provider): JsonResponse
     {
-        return ApiResponse::success(['url' => $this->driver($provider)->redirect()->getTargetUrl()]);
+        $request->validate(['code_challenge' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/']]);
+
+        // The provider hands the state back to the callback, which is how the challenge reaches it without a cookie.
+        $url = $this->driver($provider)->with(['state' => $request->string('code_challenge')->toString()])->redirect()->getTargetUrl();
+
+        return ApiResponse::success(['url' => $url]);
     }
 
     /** Finish the provider's sign-in and send the frontend a one-time code. */
-    public function store(string $provider, SignInWithProvider $signInWithProvider, TokenIssuer $tokens): RedirectResponse
+    public function store(Request $request, string $provider, SignInWithProvider $signInWithProvider, TokenIssuer $tokens, SocialSignInState $signInState): RedirectResponse
     {
         try {
             $socialUser = $this->driver($provider)->user();
@@ -47,7 +54,10 @@ final class SocialLoginController extends Controller
             return $this->toFrontend(['error' => 'Sign-in failed. Please try again.']);
         }
 
-        return $this->toFrontend(['code' => $tokens->mintCode($user)]);
+        $code = $tokens->mintCode($user);
+        $signInState->bind($code, $request->string('state')->toString());
+
+        return $this->toFrontend(['code' => $code]);
     }
 
     /** Get the provider's driver, without a session. */

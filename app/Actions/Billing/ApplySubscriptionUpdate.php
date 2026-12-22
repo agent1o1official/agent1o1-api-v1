@@ -64,8 +64,8 @@ final readonly class ApplySubscriptionUpdate
             $subscription = Subscription::query()->where('gateway', $update->gateway)->where('gateway_id', $gatewayId)->lockForUpdate()->first()
                 ?? new Subscription(['workspace_id' => $workspace->id, 'gateway' => $update->gateway]);
 
-            // An ended subscription stays ended, and none goes back to incomplete: gateways deliver events out of order, and a delayed snapshot must not undo a newer one.
-            if ($subscription->exists && $this->isOutdated($subscription->status, $update->attributes['status'])) {
+            // Gateways deliver events out of order, and a delayed snapshot must not undo a newer one.
+            if ($subscription->exists && $this->isOutdated($subscription, $update->attributes['status'])) {
                 $stale = true;
 
                 return $subscription;
@@ -76,6 +76,13 @@ final readonly class ApplySubscriptionUpdate
             // Razorpay never reports a cancellation scheduled for the cycle end, which we recorded when it was asked for.
             if ($attributes['ends_at'] === null && $update->gateway === PaymentGateway::Razorpay && $subscription->onGracePeriod()) {
                 $attributes['ends_at'] = $subscription->ends_at;
+            }
+
+            // A new paid cycle has charged for any upgrade, so its credits are no longer held back.
+            $periodStart = $attributes['current_period_starts_at'] ?? null;
+
+            if ($subscription->exists && $attributes['status'] === SubscriptionStatus::Active && $periodStart !== null && $subscription->current_period_starts_at?->lt($periodStart) === true) {
+                $subscription->forceFill(['credits_plan_id' => null]);
             }
 
             $subscription->forceFill($attributes)->save();
@@ -91,6 +98,8 @@ final readonly class ApplySubscriptionUpdate
             $this->checkTrialCard($workspace, $subscription, $update->card ?? new PaymentCard(null, null));
         }
 
+        $this->warnOfSecondSubscription($workspace, $existing, $subscription);
+
         $workspace = Workspace::query()->findOrFail($workspace->id);
 
         $this->usagePeriods->sync($workspace);
@@ -100,12 +109,18 @@ final readonly class ApplySubscriptionUpdate
     }
 
     /** Determine whether an update is older news than what is already saved. */
-    private function isOutdated(SubscriptionStatus $saved, SubscriptionStatus $reported): bool
+    private function isOutdated(Subscription $saved, SubscriptionStatus $reported): bool
     {
         $ended = [SubscriptionStatus::Canceled, SubscriptionStatus::IncompleteExpired];
 
-        return (in_array($saved, $ended, true) && ! in_array($reported, $ended, true))
-            || ($saved !== SubscriptionStatus::Incomplete && $reported === SubscriptionStatus::Incomplete);
+        // An ended subscription stays ended.
+        if (in_array($saved->status, $ended, true)) {
+            return ! in_array($reported, $ended, true);
+        }
+
+        // A subscription never goes back to awaiting its first payment, unless its trial has run out.
+        return $reported === SubscriptionStatus::Incomplete && $saved->status !== SubscriptionStatus::Incomplete
+            && $saved->isLive() && ($saved->status !== SubscriptionStatus::Trialing || $saved->onTrial());
     }
 
     /**
@@ -122,6 +137,23 @@ final readonly class ApplySubscriptionUpdate
         }
 
         return ! $claims->exists();
+    }
+
+    /** Flag a workspace now paying twice; nothing is cancelled or refunded without a person deciding. */
+    private function warnOfSecondSubscription(Workspace $workspace, ?Subscription $before, Subscription $after): void
+    {
+        $justStarted = ! $before instanceof Subscription || ! $before->isLive() || $before->status === SubscriptionStatus::Incomplete;
+
+        if (! $justStarted || ! $after->isLive() || $after->status === SubscriptionStatus::Incomplete) {
+            return;
+        }
+
+        $others = $workspace->subscriptions()->billable()->whereKeyNot($after->id)->whereNull('ends_at')->pluck('id');
+
+        if ($others->isNotEmpty()) {
+            Log::critical('A workspace has two renewing subscriptions; cancel and refund one by hand', ['workspace_id' => $workspace->id, 'new' => $after->id, 'earlier' => $others->all()]);
+        }
+    }
     }
 
     /** Find the workspace from the id our checkout stamped on the subscription, or from its gateway customer. */

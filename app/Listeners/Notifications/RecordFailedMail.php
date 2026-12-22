@@ -9,6 +9,7 @@ use App\Enums\Notifications\DeliveryStatus;
 use App\Models\Auth\User;
 use App\Notifications\AppNotification;
 use App\Services\Notifications\DeliveryGate;
+use App\Services\Notifications\DigestChannel;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Throwable;
 
@@ -23,7 +24,7 @@ final readonly class RecordFailedMail
     {
         $notifiable = $event->notifiable;
 
-        if ($event->channel !== 'mail' || ! is_object($notifiable)) {
+        if (! in_array($event->channel, ['mail', DigestChannel::class], true) || ! is_object($notifiable)) {
             return;
         }
 
@@ -31,6 +32,11 @@ final readonly class RecordFailedMail
 
         if ($event->notification instanceof AppNotification) {
             $this->gate->release($event->notification, 'mail:'.($notifiable instanceof User ? $notifiable->id : 'anonymous'));
+        }
+
+        // An email held for the daily summary has not been sent, so only its claim is given back.
+        if ($event->channel !== 'mail') {
+            return;
         }
 
         try {

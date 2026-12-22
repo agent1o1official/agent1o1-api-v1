@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Workspaces\RecordAuditEvent;
+use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\AuditLog;
@@ -58,3 +60,15 @@ it('records changes to notification channels and AI settings', function (): void
     expect(AuditLog::query()->where('workspace_id', $workspace->id)->oldest('id')->pluck('action')->map->value->all())
         ->toBe(['notification_channel.created', 'notification_channel.updated', 'notification_channel.deleted', 'ai_key_policy.updated', 'model_settings.updated']);
 });
+
+it('includes the whole end day and reads offsets in the date filters', function (string $query): void {
+    $workspace = Workspace::factory()->create();
+    $this->travelTo('2026-03-10 08:00:00');
+    resolve(RecordAuditEvent::class)->handle($workspace, AuditAction::WorkspaceUpdated);
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/audit-logs?{$query}")->assertOk()->assertJsonPath('meta.total', 1);
+})->with([
+    'same day' => 'from=2026-03-10&to=2026-03-10',
+    'offset' => 'from=2026-03-10T12:00:00%2B05:30&to=2026-03-10T14:00:00%2B05:30',
+]);

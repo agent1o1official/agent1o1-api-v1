@@ -47,6 +47,10 @@ final readonly class ChangePlan
             throw new BillingRequestRejected("This subscription is cancelled and {$subscription->gateway->label()} can't undo that. Subscribe again once it has ended.", 409);
         }
 
+        if ($plan->id !== $subscription->plan_id && ! $plan->is_public) {
+            throw new BillingRequestRejected("Plan [{$plan->slug}] is not on sale.");
+        }
+
         if (! $interval->isRecurring() || ! $plan->isSoldOn($interval, $subscription->gateway)) {
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$subscription->gateway->label()}.");
         }

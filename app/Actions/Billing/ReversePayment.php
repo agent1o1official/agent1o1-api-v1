@@ -39,27 +39,38 @@ final readonly class ReversePayment
         Cache::lock("payment-reference:{$reversal->gateway->value}:{$reversal->paymentReference}", 10)->block(5, fn () => $this->reverse($reversal));
     }
 
-    /** Take back what the payment bought, and remember the reversal for a purchase confirmed after it. */
+    /** Take back what a full refund paid for, and remember it for a purchase confirmed later; a partial refund leaves the purchase with its buyer. */
     private function reverse(PaymentReversed $reversal): void
     {
-        $planGrants = PlanGrant::query()->where('payment_reference', $reversal->paymentReference)->get()
+        $boughtOnce = PlanGrant::query()->where('payment_reference', $reversal->paymentReference)->exists()
+            || CreditPack::query()->where('payment_reference', $reversal->paymentReference)->exists();
+
+        if (! $reversal->partial) {
+            $this->takeBack($reversal);
+        }
+
+        if (! $reversal->partial && ! $boughtOnce) {
+            PaymentReversal::query()->firstOrCreate(
+                ['gateway' => $reversal->gateway, 'payment_reference' => $reversal->paymentReference],
+                ['customer_id' => $reversal->customerId, 'reason' => $reversal->reason, 'partial' => false],
+            );
+        }
+
+        if (! $boughtOnce && $reversal->customerId !== null && ! $this->hasUnconfirmedPurchase($reversal->gateway, $reversal->customerId)) {
+            $this->markReferralRefunded($reversal->gateway, $reversal->customerId, $reversal->partial);
+        }
+    }
+
+    /** Revoke the plan grants, credit grants and packs the payment paid for. */
+    private function takeBack(PaymentReversed $reversal): void
+    {
+        PlanGrant::query()->where('payment_reference', $reversal->paymentReference)->get()
             ->each(fn (PlanGrant $grant) => $this->revokePlanGrant->handle($grant));
 
         CreditGrant::query()->where('payment_reference', $reversal->paymentReference)->whereNull('revoked_at')->get()
             ->each(fn (CreditGrant $grant): int => $this->wallet->revoke($grant, $reversal->reason, spentBecomesDebt: true));
 
-        $packs = CreditPack::query()->where('payment_reference', $reversal->paymentReference)->update(['status' => CreditPackStatus::Refunded]);
-
-        if ($planGrants->isEmpty() && $packs === 0) {
-            PaymentReversal::query()->firstOrCreate(
-                ['gateway' => $reversal->gateway, 'payment_reference' => $reversal->paymentReference],
-                ['customer_id' => $reversal->customerId, 'reason' => $reversal->reason, 'partial' => $reversal->partial],
-            );
-        }
-
-        if ($planGrants->isEmpty() && $packs === 0 && $reversal->customerId !== null && ! $this->hasUnconfirmedPurchase($reversal->gateway, $reversal->customerId)) {
-            $this->markReferralRefunded($reversal->gateway, $reversal->customerId, $reversal->partial);
-        }
+        CreditPack::query()->where('payment_reference', $reversal->paymentReference)->update(['status' => CreditPackStatus::Refunded]);
     }
 
     /** Determine if the customer has a purchase still waiting for its payment confirmation, which the refund may belong to. */

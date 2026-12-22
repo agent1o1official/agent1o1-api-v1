@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Billing;
 
 use App\Enums\Billing\Feature;
+use App\Exceptions\Billing\BillingRequestRejected;
 use App\Exceptions\Billing\FeatureNotAvailable;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\CreditOverage;
@@ -20,11 +21,16 @@ final readonly class UpdateCreditOverage
      * Save the settings; overage can only be turned on where the plan offers it.
      *
      * @throws FeatureNotAvailable
+     * @throws BillingRequestRejected
      */
     public function handle(Workspace $workspace, bool $enabled, ?int $limit, bool $changeLimit): void
     {
-        if ($enabled && ! $this->overage->isAvailableTo($workspace)) {
+        if ($enabled && ! $this->overage->isOfferedTo($workspace)) {
             throw new FeatureNotAvailable(Feature::CreditOverage);
+        }
+
+        if ($enabled && ! $this->overage->isAvailableTo($workspace)) {
+            throw new BillingRequestRejected('Overage needs a paid, active subscription to be billed to.', 409);
         }
 
         $workspace->forceFill(array_filter(

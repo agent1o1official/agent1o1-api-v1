@@ -7,10 +7,13 @@ namespace App\Actions\Auth;
 use App\Actions\Workspaces\DeleteWorkspace;
 use App\Enums\Auth\AuthEvent;
 use App\Exceptions\Auth\AccountDeletionBlocked;
+use App\Models\Auth\AuthEventLog;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use App\Services\Auth\AccountDeletion;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 
 /** Delete a user's account, unless it owns workspaces that others use or that will be charged again. */
@@ -48,6 +51,7 @@ final readonly class DeleteAccount
                 $this->deleteWorkspace->handle($workspace);
             }
 
+            $this->forgetPersonalData($user);
             $user->delete();
         });
 
@@ -56,5 +60,19 @@ final readonly class DeleteAccount
         if (is_string($avatar)) {
             Storage::delete($avatar);
         }
+    }
+
+    /** Strip what identifies the person from the records that outlive the account. */
+    private function forgetPersonalData(User $user): void
+    {
+        // Failed sign-ins before the account existed carry the email but no account.
+        AuthEventLog::query()
+            ->where('user_id', $user->id)
+            ->orWhere(fn (Builder $query): Builder => $query->whereNull('user_id')->where('email', $user->email))
+            ->update(['email' => null, 'ip_address' => null, 'user_agent' => null, 'context' => null]);
+
+        $user->tokens()->update(['ip_address' => null, 'user_agent' => null]);
+
+        Password::deleteToken($user);
     }
 }

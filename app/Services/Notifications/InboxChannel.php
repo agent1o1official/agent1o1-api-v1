@@ -24,6 +24,11 @@ final class InboxChannel
             return;
         }
 
+        // A retry of a send that already stored its row must not fail on the same id.
+        if ($notification->id !== null && InboxNotification::query()->whereKey($notification->id)->exists()) {
+            return;
+        }
+
         $groupKey = $notification->groupKey();
         $grouping = $notification->type->definition()->grouping;
 

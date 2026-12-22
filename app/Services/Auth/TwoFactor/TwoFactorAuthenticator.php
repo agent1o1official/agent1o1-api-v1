@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Auth\TwoFactor;
 
 use App\Models\Auth\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
@@ -42,7 +43,8 @@ final readonly class TwoFactorAuthenticator
         }
 
         if ($this->verifyAppCode($user->two_factor_secret, $code)) {
-            return true;
+            // An app code stays valid for about 90 seconds, so remember it to refuse a replay.
+            return Cache::add('two-factor-used:'.hash('sha256', $user->id.'|'.$code), true, now()->addMinutes(2));
         }
 
         return $this->useRecoveryCode($user, $code);

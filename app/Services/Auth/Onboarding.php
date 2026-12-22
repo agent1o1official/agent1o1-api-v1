@@ -8,6 +8,7 @@ use App\Actions\Workspaces\InviteMember;
 use App\Enums\Auth\DiscoverySource;
 use App\Enums\Auth\JobRole;
 use App\Enums\Auth\OnboardingStep;
+use App\Enums\Workspaces\Permission;
 use App\Enums\Workspaces\Role;
 use App\Events\Auth\OnboardingMoved;
 use App\Exceptions\Auth\OnboardingRefused;
@@ -16,6 +17,7 @@ use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
+use Illuminate\Auth\Access\AuthorizationException;
 
 /**
  * A new member's way from signing up to a working account: a workspace and a plan first, then the steps that help but can be put off.
@@ -98,10 +100,15 @@ final readonly class Onboarding
      * @return array<string, mixed>
      *
      * @throws OnboardingRefused
+     * @throws AuthorizationException when the member may not invite people to the workspace
      */
     public function inviteTeam(User $user, array $emails, Role $role): array
     {
         $workspace = $this->workspace($user) ?? throw new OnboardingRefused('Create a workspace before inviting your team.');
+
+        if ($workspace->isSuspended() || ! $workspace->allows($user, Permission::MemberInvite)) {
+            throw new AuthorizationException('You are not allowed to invite people to this workspace.');
+        }
 
         foreach ($emails as $email) {
             $this->invite->handle($workspace, $email, $role, $user);

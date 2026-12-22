@@ -38,13 +38,19 @@ final readonly class CancelSubscription
     {
         // Held so a double submit can't cancel twice and record the reason twice.
         $canceled = Cache::lock("billing:cancel-subscription:{$workspace->id}", 30)->block(10, function () use ($workspace, $user, $reason, $comment): Subscription {
-            $subscription = $workspace->liveSubscription() ?? throw new BillingRequestRejected('This workspace has no subscription to cancel.', 404);
+            // Should two ever be renewing, someone asking to cancel means to stop paying altogether.
+            $renewing = $workspace->subscriptions()->billable()->whereNull('ends_at')->latest()->get();
+            $subscription = $renewing->first() ?? $workspace->liveSubscription() ?? throw new BillingRequestRejected('This workspace has no subscription to cancel.', 404);
 
             if ($subscription->onGracePeriod()) {
                 throw new BillingRequestRejected('This subscription is already cancelled.', 409);
             }
 
             $offerShown = $this->offers->offerFor($workspace, $reason);
+
+            foreach ($renewing->slice(1) as $other) {
+                $this->payments->driver($other->gateway)->cancel($other);
+            }
 
             $subscription = $this->payments->driver($subscription->gateway)->cancel($subscription);
 

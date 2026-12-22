@@ -30,6 +30,9 @@ abstract class AppNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /** Tried more than once, so a send whose worker died or whose provider was briefly down is not lost. */
+    public int $tries = 3;
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -41,6 +44,16 @@ abstract class AppNotification extends Notification implements ShouldQueue
         public readonly ?string $workspaceId = null,
     ) {
         $this->afterCommit();
+    }
+
+    /**
+     * Get the seconds to wait between attempts.
+     *
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [60, 300];
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Notifications\Notifications\ChannelDisabled;
 use App\Services\Http\SafeHttp;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
@@ -27,12 +28,20 @@ final readonly class DeliverToChannel
         private SendNotification $sendNotification,
     ) {}
 
-    /** Post the delivery and record the outcome; get whether a later retry could succeed. A failure that will be retried doesn't count toward switching the channel off. */
-    public function handle(NotificationDelivery $delivery, bool $lastAttempt = true): bool
+    /** Post the delivery and record the outcome; get whether a later retry could succeed. A failure that will be retried doesn't count toward switching the channel off. A test is posted even to a channel that is switched off. */
+    public function handle(NotificationDelivery $delivery, bool $lastAttempt = true, bool $isTest = false): bool
     {
         $channel = $delivery->channel;
 
-        if (! $channel->is_active || $delivery->status === DeliveryStatus::Delivered) {
+        if ($delivery->status === DeliveryStatus::Delivered) {
+            return false;
+        }
+
+        if (! $channel->is_active && ! $isTest) {
+            if ($delivery->status === DeliveryStatus::Pending) {
+                $delivery->update(['status' => DeliveryStatus::Failed, 'error' => 'The channel was switched off before this could be sent.']);
+            }
+
             return false;
         }
 
@@ -51,7 +60,8 @@ final readonly class DeliverToChannel
         }
 
         $delivery->update(['status' => DeliveryStatus::Delivered, 'delivered_at' => now(), 'error' => null]);
-        $channel->forceFill(['consecutive_failures' => 0, 'last_delivered_at' => now()])->save();
+        // A query, since another worker may have counted a failure after this channel was loaded.
+        NotificationChannel::query()->whereKey($channel->id)->update(['consecutive_failures' => 0, 'last_delivered_at' => now()]);
 
         return false;
     }
@@ -83,24 +93,40 @@ final readonly class DeliverToChannel
     {
         $delivery->update(['status' => DeliveryStatus::Failed, 'error' => Str::limit($error, 480)]);
 
-        $channel = $delivery->channel;
-        $channel->forceFill([
-            'consecutive_failures' => $channel->consecutive_failures + ($retryable && ! $lastAttempt ? 0 : 1),
-            'last_failed_at' => now(),
-            'last_error' => Str::limit($error, 480),
-        ]);
-
+        $counted = $retryable && ! $lastAttempt ? 0 : 1;
         $threshold = config()->integer('notifications.channels.disable_after_failures');
 
-        if ($channel->is_active && $threshold > 0 && $channel->consecutive_failures >= $threshold) {
-            $channel->forceFill(['is_active' => false, 'disabled_at' => now()])->save();
+        // The row is locked so workers failing at once each count, and only one switches the channel off.
+        $switchedOff = DB::transaction(function () use ($delivery, $error, $counted, $threshold): ?NotificationChannel {
+            $channel = NotificationChannel::query()->whereKey($delivery->notification_channel_id)->lockForUpdate()->first();
 
-            $this->sendNotification->handle($channel->workspace->ownersAndAdmins(), new ChannelDisabled($channel));
+            if ($channel === null) {
+                return null;
+            }
+
+            $channel->forceFill([
+                'consecutive_failures' => $channel->consecutive_failures + $counted,
+                'last_failed_at' => now(),
+                'last_error' => Str::limit($error, 480),
+            ]);
+
+            $switchingOff = $channel->is_active && $threshold > 0 && $channel->consecutive_failures >= $threshold;
+
+            if ($switchingOff) {
+                $channel->forceFill(['is_active' => false, 'disabled_at' => now()]);
+            }
+
+            $channel->save();
+            $delivery->setRelation('channel', $channel);
+
+            return $switchingOff ? $channel : null;
+        });
+
+        if ($switchedOff instanceof NotificationChannel) {
+            $this->sendNotification->handle($switchedOff->workspace->ownersAndAdmins(), new ChannelDisabled($switchedOff));
 
             return false;
         }
-
-        $channel->save();
 
         return $retryable;
     }

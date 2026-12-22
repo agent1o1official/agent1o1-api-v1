@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Billing\Credits;
 
 use App\Enums\Billing\Feature;
+use App\Enums\Billing\PaymentGateway;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\UsagePeriod;
 use App\Models\Workspaces\Workspace;
 
@@ -17,9 +19,23 @@ use App\Models\Workspaces\Workspace;
 final readonly class CreditOverage
 {
     /** Determine whether the workspace's plan offers overage. */
-    public function isAvailableTo(Workspace $workspace): bool
+    public function isOfferedTo(Workspace $workspace): bool
     {
         return $workspace->currentPlan()?->hasFeature(Feature::CreditOverage) ?? false;
+    }
+
+    /** Determine whether the workspace can use overage: its plan offers it, and a paid subscription can be charged for it later. */
+    public function isAvailableTo(Workspace $workspace): bool
+    {
+        if (! $this->isOfferedTo($workspace)) {
+            return false;
+        }
+
+        $subscription = $workspace->activeSubscription();
+
+        // Razorpay can only add to a later cycle, which a cancelled subscription does not have.
+        return $subscription?->status === SubscriptionStatus::Active
+            && ($subscription->gateway !== PaymentGateway::Razorpay || ! $subscription->onGracePeriod());
     }
 
     /** Determine whether the workspace has overage on, and its plan still offers it. */
@@ -64,7 +80,7 @@ final readonly class CreditOverage
     /** Get the price of overage credits, in cents, rounded up. */
     public function priceInCents(int $credits): int
     {
-        // Rounding first keeps float noise, such as 7.000000000000001, from adding a cent.
-        return (int) ceil(round($credits * config()->float('billing.overage.credit_value_usd') * 100, 9));
+        // Rounding first stops float noise, such as 7.000000000000001, from adding a cent.
+        return (int) ceil(round($credits * config()->float('billing.overage.credit_value_usd') * 100, 6));
     }
 }

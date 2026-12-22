@@ -78,7 +78,8 @@ final class OneTimeCodeGrant extends AbstractGrant
 
         $userId = Cache::pull(self::cacheKey($code));
 
-        if (! is_string($userId) || $userId === '') {
+        // Pulling reads then deletes, so the atomic add is what stops two requests both using the code.
+        if (! is_string($userId) || $userId === '' || ! Cache::add(self::cacheKey($code).':used', true, now()->addMinutes(2))) {
             throw OAuthServerException::invalidGrant('This sign-in code has expired.');
         }
 

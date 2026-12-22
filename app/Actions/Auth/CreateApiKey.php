@@ -33,7 +33,8 @@ final readonly class CreateApiKey
             'name' => $name,
             'hashed_key' => ApiKey::hash($plainTextKey),
             'abilities' => array_map(fn (ApiKeyAbility $ability): string => $ability->value, $abilities),
-            'expires_at' => $expiresAt,
+            // The column holds no offset, so a time given with one is moved to the app's timezone first.
+            'expires_at' => $expiresAt?->setTimezone(config()->string('app.timezone')),
         ]);
 
         $this->recordAuditEvent->handle($workspace, AuditAction::ApiKeyCreated, $apiKey, ['name' => $name]);

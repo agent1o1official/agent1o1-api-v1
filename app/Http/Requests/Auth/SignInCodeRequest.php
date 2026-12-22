@@ -7,7 +7,7 @@ namespace App\Http\Requests\Auth;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Validate a one-time sign-in code. */
+/** Validate a one-time sign-in code and the verifier of the sign-in it came from. */
 final class SignInCodeRequest extends FormRequest
 {
     /**
@@ -19,6 +19,7 @@ final class SignInCodeRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string'],
+            'code_verifier' => ['required', 'string', 'min:43', 'max:128'],
         ];
     }
 }

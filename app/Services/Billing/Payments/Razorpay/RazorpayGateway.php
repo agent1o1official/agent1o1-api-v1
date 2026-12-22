@@ -15,11 +15,14 @@ use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Exceptions\Billing\BillingRequestRejected;
+use App\Exceptions\Billing\ChargeUnconfirmed;
 use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Str;
 
 /**
@@ -106,6 +109,75 @@ final readonly class RazorpayGateway implements PaymentDriver
     }
 
     /**
+     * Cancel an unpaid subscription left by an earlier checkout; one the customer already authorised blocks another.
+     *
+     * @throws BillingRequestRejected
+     */
+    public function abandonCheckout(Workspace $workspace): void
+    {
+        $pending = $workspace->subscriptions()
+            ->where('gateway', PaymentGateway::Razorpay)
+            ->where('status', SubscriptionStatus::Incomplete)
+            ->get();
+
+        foreach ($pending as $subscription) {
+            try {
+                $this->client->post("subscriptions/{$subscription->gateway_id}/cancel", ['cancel_at_cycle_end' => 0]);
+            } catch (PaymentGatewayFailed $exception) {
+                report($exception);
+
+                if ($this->remoteStatus($subscription->gateway_id) === 'open') {
+                    continue;
+                }
+            }
+
+            $subscription->forceFill(['status' => SubscriptionStatus::IncompleteExpired, 'ends_at' => now()])->save();
+        }
+    }
+
+    /**
+     * Refuse when an earlier order is paid; Razorpay has no way to close an unpaid one.
+     *
+     * @throws BillingRequestRejected
+     */
+    public function closeOneTimeCheckout(string $reference): void
+    {
+        try {
+            $status = $this->client->get("orders/{$reference}")['status'] ?? null;
+        } catch (PaymentGatewayFailed $exception) {
+            report($exception);
+
+            return;
+        }
+
+        if ($status === 'paid') {
+            throw new BillingRequestRejected('Your last checkout is paid and still being confirmed. Try again in a moment.', 409);
+        }
+    }
+
+    /**
+     * Ask where a subscription Razorpay would not cancel stands: over, or still open to payment.
+     *
+     * @throws BillingRequestRejected
+     */
+    private function remoteStatus(string $subscriptionId): string
+    {
+        try {
+            $status = $this->client->get("subscriptions/{$subscriptionId}")['status'] ?? null;
+        } catch (PaymentGatewayFailed $exception) {
+            report($exception);
+
+            return 'open';
+        }
+
+        if (in_array($status, ['authenticated', 'active', 'pending'], true)) {
+            throw new BillingRequestRejected('Your last checkout is still being confirmed. Try again in a moment.', 409);
+        }
+
+        return in_array($status, ['cancelled', 'completed', 'expired'], true) ? 'over' : 'open';
+    }
+
+    /**
      * Create a Razorpay order for one payment, and give the modal its options.
      *
      * @throws PaymentGatewayFailed
@@ -113,13 +185,8 @@ final readonly class RazorpayGateway implements PaymentDriver
     public function checkoutOneTime(OneTimeCheckout $checkout): CheckoutSession
     {
         $currency = strtoupper(config()->string('payments.currency'));
-        $order = $this->client->post('orders', [
-            'amount' => $checkout->amountCents,
-            'currency' => $currency,
-            'receipt' => Str::limit("{$checkout->purchase->value}:{$checkout->purchaseId}", 40, ''),
-            'notes' => $checkout->metadata(),
-        ]);
-        $orderId = is_string($order['id'] ?? null) ? $order['id'] : '';
+        // An order takes one successful payment, so reopening an earlier one can't charge twice.
+        $orderId = $checkout->orderId ?? $this->createOrder($checkout, $currency);
 
         return CheckoutSession::modal(PaymentGateway::Razorpay, $orderId, [
             ...$this->baseOptions($checkout->buyer?->name, $checkout->buyer->email ?? $checkout->workspace->owner?->email, $checkout->description),
@@ -128,6 +195,23 @@ final readonly class RazorpayGateway implements PaymentDriver
             'currency' => $currency,
             'notes' => $checkout->metadata(),
         ]);
+    }
+
+    /**
+     * Create the order a one-time checkout pays.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    private function createOrder(OneTimeCheckout $checkout, string $currency): string
+    {
+        $order = $this->client->post('orders', [
+            'amount' => $checkout->amountCents,
+            'currency' => $currency,
+            'receipt' => Str::limit("{$checkout->purchase->value}:{$checkout->purchaseId}", 40, ''),
+            'notes' => $checkout->metadata(),
+        ]);
+
+        return is_string($order['id'] ?? null) ? $order['id'] : '';
     }
 
     /**
@@ -186,6 +270,8 @@ final readonly class RazorpayGateway implements PaymentDriver
     /**
      * Apply the new plan now; Razorpay bills the difference on the next charge, and only for card mandates.
      *
+     * An upgrade's extra credits wait for that charge.
+     *
      * @throws PaymentGatewayFailed
      * @throws BillingRequestRejected
      */
@@ -194,14 +280,18 @@ final readonly class RazorpayGateway implements PaymentDriver
         $razorpayPlanId = $plan->gatewayPriceId(PaymentGateway::Razorpay, $interval)
             ?? throw new BillingRequestRejected("Plan [{$plan->slug}] has no Razorpay plan for [{$interval->value}].");
 
+        $from = $subscription->plan;
+        $held = $subscription->credits_plan_id
+            ?? ($subscription->status !== SubscriptionStatus::Trialing && $from !== null && $plan->credits_monthly > $from->credits_monthly ? $from->id : null);
+
         $entity = $this->client->patch("subscriptions/{$subscription->gateway_id}", [
             'plan_id' => $razorpayPlanId,
             'quantity' => 1,
-            'schedule_change_to' => 'now',
+            'schedule_change_at' => 'now',
         ]);
 
         $this->mirror($subscription, $entity, false);
-        $subscription->forceFill(['plan_id' => $plan->id, 'interval' => $interval])->save();
+        $subscription->forceFill(['plan_id' => $plan->id, 'interval' => $interval, 'credits_plan_id' => $held])->save();
 
         return $subscription;
     }
@@ -292,24 +382,36 @@ final readonly class RazorpayGateway implements PaymentDriver
      *
      * @throws PaymentGatewayFailed
      * @throws BillingRequestRejected
+     * @throws ChargeUnconfirmed
      */
     public function chargeOverage(Workspace $workspace, string $description, int $amountCents, string $reference): string
     {
-        $subscription = $workspace->liveSubscription();
+        $subscription = $workspace->subscriptions()->billable()->latest()->first();
 
         if ($subscription?->gateway !== PaymentGateway::Razorpay) {
             throw new BillingRequestRejected('This workspace has no Razorpay subscription to add overage to.');
         }
 
-        $addOn = $this->client->post("subscriptions/{$subscription->gateway_id}/addons", [
-            'item' => [
-                'name' => 'Overage credits',
-                'amount' => $amountCents,
-                'currency' => strtoupper(config()->string('payments.currency')),
-                'description' => Str::limit($description, 200, ''),
-            ],
-            'quantity' => 1,
-        ]);
+        try {
+            $addOn = $this->client->post("subscriptions/{$subscription->gateway_id}/addons", [
+                'item' => [
+                    'name' => 'Overage credits',
+                    'amount' => $amountCents,
+                    'currency' => strtoupper(config()->string('payments.currency')),
+                    'description' => Str::limit($description, 200, ''),
+                ],
+                'quantity' => 1,
+            ]);
+        } catch (PaymentGatewayFailed $exception) {
+            $previous = $exception->getPrevious();
+
+            // No answer, or a server error, can follow an add-on that was created.
+            if ($previous instanceof ConnectionException || ($previous instanceof RequestException && $previous->response->serverError())) {
+                throw new ChargeUnconfirmed(PaymentGateway::Razorpay, $exception->getMessage(), $exception);
+            }
+
+            throw $exception;
+        }
 
         return is_string($addOn['id'] ?? null) ? $addOn['id'] : $reference;
     }

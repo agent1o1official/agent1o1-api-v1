@@ -89,7 +89,7 @@ it('keeps a timezone of the user\'s own, falling back to the workspace\'s', func
 it('keeps a new email pending until the new mailbox confirms it', function (): void {
     Passport::actingAs($user = User::factory()->create(['email' => 'ada@example.com']));
 
-    $this->patchJson('/api/v1/user', ['email' => 'Ada@New.example'])
+    $this->patchJson('/api/v1/user', ['email' => 'Ada@New.example', 'current_password' => 'password'])
         ->assertOk()
         ->assertJsonPath('data.user.email', 'ada@example.com')
         ->assertJsonPath('data.user.pending_email', 'ada@new.example');
