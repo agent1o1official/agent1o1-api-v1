@@ -17,6 +17,7 @@ use App\Notifications\Admin\BroadcastMessage;
 use App\Services\Notifications\InboxChannel;
 use Database\Seeders\ChangelogEntrySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -331,4 +332,20 @@ it('returns 409 when a live changelog entry is scheduled, so readers keep seeing
 
     $this->getJson('/api/v1/changelog/live')->assertOk();
     expect($entry->refresh()->scheduled_for)->toBeNull();
+});
+
+it('returns 401 on the changelog for a sign-in that no longer works', function (string $path): void {
+    ChangelogEntry::query()->create(['slug' => 'orb-2', 'title' => 'Orb 2', 'summary' => 'S', 'body' => 'B', 'is_major' => true, 'status' => 'published', 'published_at' => now()->subDay()]);
+
+    $this->withToken('no-longer-valid')->getJson($path)->assertUnauthorized();
+})->with(['list' => '/api/v1/changelog', 'entry' => '/api/v1/changelog/orb-2', 'newest major release' => '/api/v1/changelog/latest-major']);
+
+it('shows a member with a working sign-in the changelog entries meant for members', function (): void {
+    createPasswordClient();
+    $member = User::factory()->create(['password' => 'Str0ng-Passw0rd!']);
+    ChangelogEntry::query()->create(['slug' => 'members-only', 'title' => 'Members', 'summary' => 'S', 'body' => 'B', 'visibility' => 'authenticated', 'status' => 'published', 'published_at' => now()->subDay()]);
+    $token = (string) $this->postJson('/api/v1/auth/login', ['email' => $member->email, 'password' => 'Str0ng-Passw0rd!'])->json('data.tokens.access_token');
+    Auth::forgetGuards();
+
+    $this->withToken($token)->getJson('/api/v1/changelog')->assertOk()->assertJsonPath('data.data.0.slug', 'members-only')->assertJsonPath('data.data.0.is_read', false);
 });
