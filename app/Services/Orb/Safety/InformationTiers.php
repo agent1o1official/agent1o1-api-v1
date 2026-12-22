@@ -19,6 +19,9 @@ final readonly class InformationTiers
         'private details' => ['home address', 'date of birth', 'religion', 'sexual orientation', 'political view', 'criminal record', 'immigration status'],
     ];
 
+    /** Visa, Mastercard, American Express, Diners, Discover, JCB, UnionPay, Maestro and RuPay. */
+    private const string CARD_NUMBER = '/^(?:4(?:\d{12}|\d{15}|\d{18})|(?:5[1-5]|2[2-7])\d{14}|3[47]\d{13}|3(?:0[0-5]|[689])\d{11,17}|35\d{14,17}|(?:6\d|50|5[6-9]|8[12])\d{14,17})$/';
+
     /**
      * Sort what the text would share.
      *
@@ -44,12 +47,14 @@ final readonly class InformationTiers
             $never[] = 'a login or secret key';
         }
 
-        $lower = mb_strtolower($text);
+        // Line breaks written as JSON escapes would otherwise glue a letter onto the next word.
+        $lower = mb_strtolower(str_replace(['\\n', '\\r', '\\t'], ' ', $text));
         $consent = [];
 
         foreach (self::CONSENT_WORDS as $label => $words) {
             foreach ($words as $word) {
-                if (str_contains($lower, $word)) {
+                // A word may carry an ending ("debts"), but never starts inside another one ("archive").
+                if (preg_match('/\b'.preg_quote($word, '/').($word === 'hiv' ? '\b' : '').'/u', $lower) === 1) {
                     $consent[] = $label;
 
                     break;
@@ -60,7 +65,7 @@ final readonly class InformationTiers
         return ['never' => $never, 'consent' => $consent];
     }
 
-    /** Find a 13 to 19 digit number, spaced or dashed or not, that passes the card checksum. */
+    /** Find a number shaped like a card, spaced or dashed or not: a card network's prefix and length, passing the checksum, so long IDs aren't taken for cards. */
     private function hasCardNumber(string $text): bool
     {
         preg_match_all('/\b(?:\d[ -]?){12,18}\d\b/', $text, $matches);
@@ -68,7 +73,7 @@ final readonly class InformationTiers
         foreach ($matches[0] as $candidate) {
             $digits = preg_replace('/\D/', '', $candidate) ?? '';
 
-            if (strlen($digits) >= 13 && strlen($digits) <= 19 && $this->luhn($digits)) {
+            if (preg_match(self::CARD_NUMBER, $digits) === 1 && $this->luhn($digits)) {
                 return true;
             }
         }

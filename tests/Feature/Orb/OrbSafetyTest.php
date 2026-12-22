@@ -97,3 +97,12 @@ it('never sends logins, card, bank or ID numbers, and always asks before sharing
         ->and($tiers->classify('Order 1234 5678 9012 3456 shipped')['never'])->toBe([])
         ->and($tiers->classify('My salary went up')['consent'])->toBe(['financial details']);
 });
+
+it('tells cards and health words apart from long IDs and words that only contain them', function (): void {
+    $tiers = new InformationTiers;
+
+    expect($tiers->classify('channel 1234567890123456782, sent at 1734860000000')['never'])->toBe([])
+        ->and($tiers->classify('card 4242 4242 4242 4242')['never'])->toBe(['a full card number'])
+        ->and($tiers->classify('please archive this')['consent'])->toBe([])
+        ->and($tiers->classify('{"body":"notes\nsalary details"}')['consent'])->toBe(['financial details']);
+});
