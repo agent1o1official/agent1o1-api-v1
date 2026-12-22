@@ -49,6 +49,11 @@ final readonly class PlanCatalog
     public function update(SuperAdmin $actor, Plan $plan, array $data, ?string $reason = null): Plan
     {
         $changes = array_intersect_key($data, array_flip(self::FIELDS));
+
+        if (array_key_exists('slug', $changes) && $changes['slug'] !== $plan->slug) {
+            $this->guardDefault($plan, 'renamed');
+        }
+
         $this->marginFloor->guardPlan($plan, $changes);
         $original = $plan->getAttributes();
         $plan->update($changes);
@@ -86,9 +91,17 @@ final readonly class PlanCatalog
         return $copy;
     }
 
-    /** Turn a plan on or off for new buyers; people already on it keep it. */
+    /**
+     * Turn a plan on or off for new buyers; people already on it keep it.
+     *
+     * @throws AdminRefused
+     */
     public function setActive(SuperAdmin $actor, Plan $plan, bool $active, string $reason): Plan
     {
+        if (! $active) {
+            $this->guardDefault($plan, 'taken off sale');
+        }
+
         if ((bool) $plan->getAttribute('is_active') !== $active) {
             $plan->update(['is_active' => $active]);
             $this->audit->record($actor, $active ? 'pricing.plan.activated' : 'pricing.plan.deactivated', $plan, ['is_active' => ! $active], ['is_active' => $active], $reason);
@@ -97,9 +110,17 @@ final readonly class PlanCatalog
         return $plan;
     }
 
-    /** Archive a plan, which also takes it off sale, or bring it back, still off sale. */
+    /**
+     * Archive a plan, which also takes it off sale, or bring it back, still off sale.
+     *
+     * @throws AdminRefused
+     */
     public function setArchived(SuperAdmin $actor, Plan $plan, bool $archived, string $reason): Plan
     {
+        if ($archived) {
+            $this->guardDefault($plan, 'archived');
+        }
+
         if (($plan->archived_at !== null) !== $archived) {
             $plan->update($archived ? ['archived_at' => now(), 'is_active' => false] : ['archived_at' => null]);
             $this->audit->record($actor, $archived ? 'pricing.plan.archived' : 'pricing.plan.restored', $plan, null, null, $reason);
@@ -115,12 +136,26 @@ final readonly class PlanCatalog
      */
     public function delete(SuperAdmin $actor, Plan $plan, string $reason): void
     {
+        $this->guardDefault($plan, 'deleted');
+
         if (Subscription::query()->where('plan_id', $plan->id)->exists() || PlanGrant::query()->where('plan_id', $plan->id)->exists()) {
             throw new AdminRefused('This plan has subscribers or grants, so archive it instead.', 409);
         }
 
         $this->audit->record($actor, 'pricing.plan.deleted', $plan, $plan->only(['name', 'slug']), null, $reason);
         $plan->delete();
+    }
+
+    /**
+     * Refuse to lose the default plan: without it, workspaces that don't pay would have no limits at all.
+     *
+     * @throws AdminRefused
+     */
+    private function guardDefault(Plan $plan, string $change): void
+    {
+        if ($plan->slug === config('billing.default_plan')) {
+            throw new AdminRefused("This is the default plan, which workspaces that don't pay fall back to, so it can't be {$change}.", 409);
+        }
     }
 
     /**

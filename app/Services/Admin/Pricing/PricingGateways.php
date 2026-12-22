@@ -30,9 +30,12 @@ final readonly class PricingGateways
     /**
      * Make a Stripe price: recurring for an interval, one-time for lifetime.
      *
+     * The price it replaces is part of the idempotency key, so going back to an
+     * earlier amount within a day doesn't return the price retired back then.
+     *
      * @throws AdminRefused
      */
-    public function stripePrice(string $productId, BillingInterval $interval, int $amountCents): string
+    public function stripePrice(string $productId, BillingInterval $interval, int $amountCents, ?string $replaces = null): string
     {
         $params = ['product' => $productId, 'currency' => config()->string('payments.currency'), 'unit_amount' => $amountCents];
         $recurring = match ($interval) {
@@ -46,7 +49,7 @@ final readonly class PricingGateways
             $params['recurring'] = $recurring;
         }
 
-        return $this->stripeCall(fn (): string => $this->stripe->prices->create($params, ['idempotency_key' => "plan-price-{$productId}-{$interval->value}-{$amountCents}"])->id);
+        return $this->stripeCall(fn (): string => $this->stripe->prices->create($params, ['idempotency_key' => "plan-price-{$productId}-{$interval->value}-{$amountCents}".($replaces === null ? '' : "-{$replaces}")])->id);
     }
 
     /** Stop a Stripe price selling to new buyers; subscriptions on it carry on, which is the grandfathering. */

@@ -6,6 +6,7 @@ namespace App\Services\Admin\Revenue;
 
 use App\Enums\Billing\CreditPackStatus;
 use App\Enums\Billing\PlanGrantSource;
+use App\Enums\Billing\PlanGrantStatus;
 use App\Models\Admin\RevenueDailySnapshot;
 use App\Models\Billing\CreditPack;
 use App\Models\Billing\PlanGrant;
@@ -125,7 +126,8 @@ final readonly class RevenueMetrics
     {
         $now = CarbonImmutable::now();
         $since = $now->subDays($days);
-        $startCount = count($this->ledger->payingAt($since));
+        $atStart = array_flip(array_column($this->ledger->payingAt($since), 'id'));
+        $startCount = count($atStart);
         $ended = array_filter($this->ledger->rows(), fn (array $row): bool => $row['mrr'] > 0 && $row['ended_at'] !== null && $row['ended_at']->gt($since) && $row['ended_at']->lte($now) && $row['billable_from']->lt($row['ended_at']));
         $reasons = [];
 
@@ -137,7 +139,7 @@ final readonly class RevenueMetrics
             'window_days' => $days,
             'churned_subscriptions' => count($ended),
             'churned_mrr' => array_sum(array_column($ended, 'mrr')),
-            'rate' => $startCount === 0 ? null : round(count($ended) / $startCount, 4),
+            'rate' => $startCount === 0 ? null : round(count(array_filter($ended, fn (array $row): bool => isset($atStart[$row['id']]))) / $startCount, 4),
             'reasons' => $reasons,
         ];
     }
@@ -174,7 +176,7 @@ final readonly class RevenueMetrics
     public function oneTime(CarbonInterface $from, CarbonInterface $to): array
     {
         $packs = Cast::int(CreditPack::query()->where('status', CreditPackStatus::Active)->whereBetween('purchased_at', [$from, $to])->sum('price_cents'));
-        $lifetime = Cast::int(PlanGrant::query()->where('source', PlanGrantSource::LifetimePurchase)->whereBetween('granted_at', [$from, $to])->sum('price_cents'));
+        $lifetime = Cast::int(PlanGrant::query()->where('source', PlanGrantSource::LifetimePurchase)->where('status', '!=', PlanGrantStatus::Revoked)->whereBetween('granted_at', [$from, $to])->sum('price_cents'));
 
         return ['credit_packs' => $packs, 'lifetime_plans' => $lifetime, 'total' => $packs + $lifetime];
     }
@@ -209,10 +211,16 @@ final readonly class RevenueMetrics
         $lines = [['subscription_id', 'workspace_id', 'workspace', 'plan', 'interval', 'status', 'mrr_cents', 'created_at', 'billable_from', 'ended_at']];
 
         foreach ($this->ledger->rows() as $row) {
-            $lines[] = [$row['id'], $row['workspace_id'], (string) $row['workspace'], $row['plan'], (string) $row['interval'], $row['status'], (string) $row['mrr'], $row['created_at']->toIso8601String(), $row['billable_from']->toIso8601String(), $row['ended_at']?->toIso8601String() ?? ''];
+            $lines[] = [$row['id'], $row['workspace_id'], $this->spreadsheetSafe((string) $row['workspace']), $row['plan'], (string) $row['interval'], $row['status'], (string) $row['mrr'], $row['created_at']->toIso8601String(), $row['billable_from']->toIso8601String(), $row['ended_at']?->toIso8601String() ?? ''];
         }
 
         return $lines;
+    }
+
+    /** Quote a customer's text that a spreadsheet would otherwise run as a formula. */
+    private function spreadsheetSafe(string $value): string
+    {
+        return preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'{$value}" : $value;
     }
 
     /** Record today's figures, replacing any made earlier today. */

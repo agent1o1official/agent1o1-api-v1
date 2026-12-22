@@ -16,6 +16,7 @@ use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,7 +37,10 @@ final readonly class RevenueInsights
     public function failedPayments(): array
     {
         $mrr = array_column($this->ledger->rows(), 'mrr', 'id');
-        $subscriptions = array_values(Subscription::query()->with(['workspace', 'plan'])->where('status', SubscriptionStatus::PastDue)->oldest('updated_at')->get()
+        $failing = Subscription::query()->with(['plan', 'workspace' => function (BelongsTo $workspace): void {
+            $workspace->withTrashed();
+        }])->where('status', SubscriptionStatus::PastDue)->orderByRaw('coalesce(dunning_started_at, updated_at)')->get();
+        $subscriptions = array_values($failing
             ->map(fn (Subscription $subscription): array => [
                 'subscription_id' => $subscription->id,
                 'workspace_id' => $subscription->workspace_id,
@@ -45,8 +49,8 @@ final readonly class RevenueInsights
                 'interval' => $subscription->interval?->value,
                 'gateway' => $subscription->gateway,
                 'mrr_at_risk' => $mrr[$subscription->id] ?? 0,
-                'failing_since' => $subscription->updated_at?->toIso8601String(),
-                'days_overdue' => (int) ($subscription->updated_at?->diffInDays(now(), true) ?? 0),
+                'failing_since' => ($since = $subscription->dunning_started_at ?? $subscription->updated_at)?->toIso8601String(),
+                'days_overdue' => (int) ($since?->diffInDays(now(), true) ?? 0),
             ])->all());
 
         return ['total_at_risk' => array_sum(array_column($subscriptions, 'mrr_at_risk')), 'subscriptions' => $subscriptions];

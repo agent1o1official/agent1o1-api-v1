@@ -6,17 +6,21 @@ namespace App\Services\Admin\Revenue;
 
 use App\Enums\Billing\BillingInterval;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Models\Billing\PlanPriceHistory;
 use App\Models\Billing\Subscription;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Every subscription as one flat row with its monthly recurring revenue, which all revenue numbers are built from.
  *
- * Money is in cents of the one currency the app sells in. A plan is valued at
- * today's price, so the nightly snapshot is what keeps true history. A
- * subscription pays from the end of its trial until it ends; statuses that
- * never collected money are left out.
+ * Money is in cents of the one currency the app sells in. A subscriber still on
+ * a price the plan has since changed is valued at that old price, anyone else
+ * at today's. A subscription pays from the end of its trial until it ends;
+ * statuses that never collected money are left out. Deleted workspaces stay,
+ * since what they paid is still history.
  *
  * @phpstan-type Row array{id: string, workspace_id: string, workspace: ?string, plan_id: ?string, plan: string, interval: ?string, mrr: int, status: string, created_at: CarbonImmutable, billable_from: CarbonImmutable, ended_at: ?CarbonImmutable, trial_ends_at: ?CarbonImmutable}
  */
@@ -34,11 +38,26 @@ final class SubscriptionLedger
      */
     public function rows(): array
     {
-        return $this->rows ??= array_values(Subscription::query()->with(['plan', 'workspace'])->whereIn('status', self::COUNTED)->get()->map(function (Subscription $subscription): array {
+        return $this->rows ??= $this->build();
+    }
+
+    /**
+     * Read every counted subscription.
+     *
+     * @return list<Row>
+     */
+    private function build(): array
+    {
+        $retired = PlanPriceHistory::query()->get()->keyBy(fn (PlanPriceHistory $price): string => "{$price->gateway->value}:{$price->price_id}");
+        $subscriptions = Subscription::query()->with(['plan', 'workspace' => function (BelongsTo $workspace): void {
+            $workspace->withTrashed();
+        }])->whereIn('status', self::COUNTED)->get();
+
+        return array_values($subscriptions->map(function (Subscription $subscription) use ($retired): array {
             $interval = $subscription->interval;
             $created = $subscription->created_at?->toImmutable() ?? CarbonImmutable::now();
             $trialEnds = $subscription->trial_ends_at?->toImmutable();
-            $price = $subscription->plan !== null && $interval !== null ? $subscription->plan->priceFor($interval) : 0;
+            $price = $this->priceOf($subscription, $retired);
 
             return [
                 'id' => $subscription->id,
@@ -55,6 +74,33 @@ final class SubscriptionLedger
                 'trial_ends_at' => $trialEnds,
             ];
         })->all());
+    }
+
+    /**
+     * Get what one cycle of a subscription costs: the retired price it is still on, or the plan's price today.
+     *
+     * @param  Collection<string, PlanPriceHistory>  $retired  Keyed by "gateway:price_id".
+     */
+    private function priceOf(Subscription $subscription, Collection $retired): int
+    {
+        $plan = $subscription->plan;
+        $interval = $subscription->interval;
+
+        if ($plan === null || $interval === null) {
+            return 0;
+        }
+
+        $priceId = $subscription->getAttribute('gateway_price');
+
+        if (is_string($priceId) && $priceId !== $plan->gatewayPriceId($subscription->gateway, $interval)) {
+            $old = $retired->get("{$subscription->gateway->value}:{$priceId}");
+
+            if ($old !== null && $old->plan_id === $plan->id && $old->interval === $interval) {
+                return (int) $old->amount_cents;
+            }
+        }
+
+        return $plan->priceFor($interval);
     }
 
     /**

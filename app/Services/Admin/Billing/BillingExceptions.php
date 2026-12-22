@@ -20,6 +20,7 @@ use App\Services\Billing\Credits\CreditWallet;
 use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * The billing exceptions a super admin can make for a workspace: give or take back credits, comp plan time, and refund a payment.
@@ -44,7 +45,7 @@ final readonly class BillingExceptions
     public function grantCredits(SuperAdmin $actor, Workspace $workspace, int $credits, string $reason, ?CarbonInterface $expiresAt = null): CreditGrant
     {
         $before = $this->wallet->balance($workspace);
-        $grant = $this->wallet->grant($workspace, CreditGrantSource::Admin, $credits, ['expires_at' => $expiresAt, 'reason' => 'Super admin '.$actor->email.': '.$reason]);
+        $grant = $this->wallet->grant($workspace, CreditGrantSource::Admin, $credits, ['expires_at' => $expiresAt, 'reason' => Str::limit('Super admin '.$actor->email.': '.$reason, 200)]);
         $this->audit->record($actor, 'billing.credits.granted', $workspace, ['balance' => $before], ['balance' => $this->wallet->balance($workspace->refresh()), 'credit_grant_id' => $grant->id, 'expires_at' => $expiresAt?->toIso8601String()], $reason);
 
         return $grant;
