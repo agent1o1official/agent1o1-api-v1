@@ -148,6 +148,28 @@ it('answers a reply to the bot in a group, and hands over the message someone re
     expect(array_column($this->destination->received, 'text'))->toBe(['and tomorrow?', "(Replying to Alex: \"Revenue is up 4%.\")\n\nis this right?"]);
 });
 
+it('offers the groups and channels a Telegram bot is added to for posting, until it is taken out', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $account = ChannelAccount::query()->create(['workspace_id' => $this->workspace->id, 'kind' => 'telegram', 'name' => '@helper_bot', 'external_id' => '777', 'webhook_secret' => str_repeat('a', 64), 'credentials' => ['token' => 'bot-token'], 'settings' => ['username' => 'helper_bot'], 'destination' => 'fake_destination']);
+    $url = route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    $headers = ['X-Telegram-Bot-Api-Secret-Token' => $account->webhook_secret];
+    $change = fn (int $id, int $chat, string $type, string $title, string $status) => $this->postJson($url, ['update_id' => $id, 'my_chat_member' => ['chat' => ['id' => $chat, 'type' => $type, 'title' => $title], 'from' => ['id' => 9], 'new_chat_member' => ['status' => $status]]], $headers)->assertOk();
+    $names = fn (): array => array_column($this->getJson("{$this->base}/accounts/{$account->id}/places")->assertOk()->json('data.places'), 'type', 'name');
+
+    expect($names())->toBe([]);
+    $change(1, -100, 'supergroup', 'Ops', 'member');
+    $change(2, -200, 'channel', 'News', 'administrator');
+    $change(3, 9, 'private', 'Sam', 'member');
+    expect($names())->toBe(['Ops' => 'group', 'News' => 'channel']);
+
+    $this->postJson($url, ['update_id' => 4, 'message' => ['message_id' => 4, 'from' => ['id' => 9, 'first_name' => 'Sam'], 'chat' => ['id' => -100, 'type' => 'supergroup', 'title' => 'Ops'], 'text' => '@helper_bot hi']], $headers)->assertOk();
+    $change(5, -100, 'supergroup', 'Ops', 'kicked');
+
+    expect($names())->toBe(['News' => 'channel'])
+        ->and(array_column($this->destination->received, 'text'))->toBe(['hi'])
+        ->and($account->refresh()->settings['username'])->toBe('helper_bot');
+});
+
 it('points every Telegram bot at the current address without dropping waiting messages, and lists accounts to paste again', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     $workspace = Workspace::factory()->create();
@@ -159,7 +181,7 @@ it('points every Telegram bot at the current address without dropping waiting me
         ->expectsOutputToContain('whatsapp · Shop line: '.route('hooks.channels', ['account' => $number->id, 'secret' => $number->webhook_secret]))
         ->assertSuccessful();
 
-    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setWebhook') && $request['url'] === route('hooks.channels', ['account' => $bot->id, 'secret' => $bot->webhook_secret]) && $request['drop_pending_updates'] === false);
+    Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setWebhook') && $request['url'] === route('hooks.channels', ['account' => $bot->id, 'secret' => $bot->webhook_secret]) && $request['drop_pending_updates'] === false && in_array('my_chat_member', $request['allowed_updates'], true));
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyCommands') && in_array('stop', array_column($request['commands'], 'command'), true));
     Http::assertSent(fn (HttpRequest $request): bool => str_ends_with($request->url(), '/botbot-token/setMyDescription'));
 });

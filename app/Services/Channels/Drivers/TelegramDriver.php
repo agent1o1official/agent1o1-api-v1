@@ -12,6 +12,7 @@ use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\PresentsProfile;
 use App\Contracts\Channels\SendsFiles;
 use App\Contracts\Channels\ShowsActivity;
+use App\Contracts\Channels\StartsAfresh;
 use App\Data\Channels\AccountProfile;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -31,6 +32,8 @@ use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -42,13 +45,16 @@ use Throwable;
  *
  * In a group the bot answers only a command or a message that names it, and
  * the group is one conversation (a forum topic its own); with answers_groups
- * off in the account's settings it stays quiet in groups altogether.
+ * off in the account's settings it stays quiet in groups altogether. The
+ * groups and channels it is added to are kept, so an agent can post there.
  */
 final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, PresentsProfile, SendsFiles, ShowsActivity
 {
     private const string API = 'https://api.telegram.org/bot';
 
     private const int MAX_TEXT = 4096;
+
+    private const array UPDATES = ['message', 'callback_query', 'my_chat_member'];
 
     /** The Bot API takes uploads up to 50 MB, and photos up to 10 MB. */
     private const int MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -78,7 +84,7 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
 
         try {
             $bot = $this->call($token, 'getMe');
-            $this->call($token, 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => true]);
+            $this->call($token, 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => self::UPDATES, 'drop_pending_updates' => true]);
         } catch (Throwable) {
             throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
         }
@@ -92,7 +98,7 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     /** Point the bot's webhook at the address given, keeping the updates waiting for it, as after the app moved to a new domain, and refresh its menu. */
     public function repoint(ChannelAccount $account, string $webhookUrl): void
     {
-        $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => ['message', 'callback_query'], 'drop_pending_updates' => false]);
+        $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => self::UPDATES, 'drop_pending_updates' => false]);
         $this->present($account);
     }
 
@@ -105,6 +111,7 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
 
         try {
             $this->call($token, 'setMyCommands', ['commands' => [
+                ...($destination instanceof StartsAfresh ? [['command' => 'new', 'description' => 'Start a fresh conversation']] : []),
                 ['command' => 'help', 'description' => 'What you can send'],
                 ['command' => 'stop', 'description' => 'Stop the reply being written'],
                 ['command' => 'link', 'description' => 'Link your account'],
@@ -168,6 +175,12 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
 
         if (is_array($update['callback_query'] ?? null)) {
             return $this->buttonPress($account, $updateId, $update['callback_query']);
+        }
+
+        if (is_array($update['my_chat_member'] ?? null)) {
+            $this->rememberMembership($account, $update['my_chat_member']);
+
+            return [];
         }
 
         $message = is_array($update['message'] ?? null) ? $update['message'] : null;
@@ -406,16 +419,53 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     }
 
     /**
-     * List the groups and channels the bot has heard from; Telegram can't list the chats a bot is in.
+     * Keep the groups and channels the bot is in up to date when it is added to one or taken out.
+     *
+     * @param  array<mixed>  $change
+     */
+    private function rememberMembership(ChannelAccount $account, array $change): void
+    {
+        $chat = Cast::array($change['chat'] ?? []);
+        $id = Cast::string($chat['id'] ?? null);
+        $type = Cast::string($chat['type'] ?? null);
+
+        if ($id === '' || ! in_array($type, ['group', 'supergroup', 'channel'], true)) {
+            return;
+        }
+
+        $member = Cast::array($change['new_chat_member'] ?? []);
+        $isMember = match (Cast::string($member['status'] ?? null)) {
+            'member', 'administrator', 'creator' => true,
+            'restricted' => ($member['is_member'] ?? false) === true,
+            default => false,
+        };
+
+        DB::transaction(function () use ($account, $chat, $id, $type, $isMember): void {
+            $locked = ChannelAccount::query()->lockForUpdate()->findOrFail($account->id);
+            $locked->update(['settings' => [...$locked->settings ?? [], 'chats' => [...Cast::array($locked->settings['chats'] ?? []), "chat:{$id}" => [
+                'id' => $id,
+                'name' => Cast::string($chat['title'] ?? $chat['username'] ?? $id),
+                'type' => $type === 'channel' ? 'channel' : 'group',
+                'is_member' => $isMember,
+            ]]]]);
+        });
+        Cache::forget("channel-places:{$account->id}");
+    }
+
+    /**
+     * List the groups and channels the bot was added to or has heard from, without those it was taken out of; Telegram can't list the chats a bot is in.
      *
      * @return list<array{id: string, name: string, type: string, is_member: bool}>
      */
     public function places(ChannelAccount $account): array
     {
-        return array_values(ChannelConversation::query()->where('account_id', $account->id)->get(['thread_key', 'context'])
+        $known = array_map(fn (array $chat): array => ['id' => Cast::string($chat['id'] ?? null), 'name' => Cast::string($chat['name'] ?? null), 'type' => Cast::string($chat['type'] ?? null), 'is_member' => ($chat['is_member'] ?? false) === true], Cast::rows($account->settings['chats'] ?? []));
+        $heardFrom = array_values(ChannelConversation::query()->where('account_id', $account->id)->get(['thread_key', 'context'])
             ->filter(fn (ChannelConversation $conversation): bool => ($conversation->context['private'] ?? true) === false && ! isset($conversation->context['topic_id']))
             ->map(fn (ChannelConversation $conversation): array => ['id' => Cast::string($conversation->context['chat_id'] ?? $conversation->thread_key), 'name' => Cast::string($conversation->context['title'] ?? $conversation->context['chat_id'] ?? $conversation->thread_key), 'type' => 'group', 'is_member' => true])
-            ->unique('id')->values()->all());
+            ->all());
+
+        return array_values(collect([...$known, ...$heardFrom])->unique('id')->filter(fn (array $place): bool => $place['is_member'])->all());
     }
 
     /**

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
-/** List where a channel account can post on its own: Slack and Discord channels, and the Telegram groups its bot has heard from. */
+/** List where a channel account can post on its own: Slack and Discord channels, and the Telegram groups its bot was added to or has heard from. */
 final class ChannelPlaceController extends Controller
 {
     private const int CACHE_SECONDS = 60;
