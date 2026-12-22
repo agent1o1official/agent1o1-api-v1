@@ -27,6 +27,7 @@ final class DocumentEmbeddingResource extends JsonResource
             'collection' => $this->collection,
             'private' => $this->owner_id !== null,
             'knowledge_source_id' => $this->knowledge_source_id,
+            'external_id' => $this->external_id,
             'source' => $this->source,
             'chunk_text' => $this->chunk_text,
             'dimensions' => count($this->embedding),
