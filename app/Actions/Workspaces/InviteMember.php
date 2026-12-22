@@ -39,14 +39,15 @@ final readonly class InviteMember
     {
         $email = User::normalizeEmail($email);
 
-        if ($workspace->users()->where('email', $email)->exists()) {
-            throw ValidationException::withMessages(['email' => 'This person is already a member of the workspace.']);
-        }
-
         $token = Str::random(64);
 
         $invitation = DB::transaction(function () use ($workspace, $email, $role, $inviter, $token): WorkspaceInvitation {
             Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+
+            // Checked under the lock, so an invitation being accepted right now cannot slip past.
+            if ($workspace->users()->where('email', $email)->exists()) {
+                throw ValidationException::withMessages(['email' => 'This person is already a member of the workspace.']);
+            }
 
             $existing = $workspace->invitations()->pending()->where('email', $email)->latest()->first();
 
