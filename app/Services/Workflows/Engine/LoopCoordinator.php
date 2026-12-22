@@ -18,6 +18,7 @@ use App\Services\Runs\RunCanceller;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Run a child workflow once per item for a Loop step, a few at a time, and settle the step when every item has.
@@ -50,9 +51,12 @@ final readonly class LoopCoordinator
 
         $child = Workflow::query()->where('workspace_id', $run->workspace_id)->find(Cast::string($config['workflow_id'] ?? ''));
         $items = $this->items($config['items_path'] ?? null, $context);
+        $versionId = Cast::string($config['workflow_version_id'] ?? '');
         $limit = config()->integer('workflows.max_loop_items');
         $problem = match (true) {
             ! $child instanceof Workflow || ! $child->isPublished() => 'The referenced sub-workflow does not exist or is not published.',
+            // The setting is free text, so another workflow's or workspace's version must never be run.
+            $versionId !== '' && (! Str::isUuid($versionId) || ! $child->versions()->whereKey($versionId)->exists()) => 'The referenced sub-workflow version does not exist.',
             $items === null => 'There is no list to loop over'.(is_string($config['items_path'] ?? null) && $config['items_path'] !== '' ? " at \"{$config['items_path']}\"" : '').'. Check the path, such as nodes.fetch.rows.',
             count($items) > $limit => 'This list has '.count($items)." items, and a loop can take up to {$limit}. Split it into smaller lists.",
             default => $this->nesting->problem($run, $child),
@@ -75,7 +79,7 @@ final readonly class LoopCoordinator
         $started = $nodeRun->transitionFrom([NodeRunStatus::Running], ['state' => [
             'items' => $items,
             'workflow_id' => $child->id,
-            'workflow_version_id' => is_string($config['workflow_version_id'] ?? null) ? $config['workflow_version_id'] : null,
+            'workflow_version_id' => $versionId === '' ? null : $versionId,
             'max_concurrent' => max(1, Cast::int($config['max_concurrent'] ?? 1)),
             'on_item_error' => Cast::string($config['on_item_error'] ?? 'fail_fast') ?: 'fail_fast',
             'queue' => array_keys($items),
@@ -205,7 +209,16 @@ final readonly class LoopCoordinator
     private function releaseNext(NodeRun $nodeRun): void
     {
         while (($claim = $this->claimNext($nodeRun)) !== null) {
-            $workflow = Workflow::query()->findOrFail($claim['workflow_id']);
+            $workflow = Workflow::query()->find($claim['workflow_id']);
+
+            // It can be trashed while the loop runs; throwing here would leave the loop running for ever.
+            if (! $workflow instanceof Workflow || ! $workflow->isPublished()) {
+                $this->failures->fail($nodeRun->run, $nodeRun, RunGraph::of($nodeRun->run), 'The referenced sub-workflow does not exist or is not published.', mayRetry: false);
+                $this->canceller->cancelChildRunsOf($nodeRun);
+
+                return;
+            }
+
             $this->start->handle($workflow, ['item' => $claim['item'], 'index' => $claim['index']], triggerType: 'loop', parentNode: $nodeRun, loopIndex: $claim['index'], versionId: $claim['version_id']);
 
             if (! NodeRun::query()->whereKey($nodeRun->id)->where('status', NodeRunStatus::Running)->exists()) {

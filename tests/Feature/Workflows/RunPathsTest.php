@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Actions\Approvals\ResolveApproval;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
+use App\Actions\Workflows\StartWorkflowRun;
+use App\Actions\Workflows\TrashWorkflow;
 use App\Enums\Runs\NodeRunStatus;
 use App\Enums\Runs\RunStatus;
 use App\Exceptions\Workflows\WorkflowInvalid;
@@ -16,6 +18,7 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Workflows\Diagnostics\NodeTester;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -406,4 +409,49 @@ it('joins only the branches that actually reached it', function (): void {
         ->and($run->output['merge']['count'])->toBe(1)
         ->and(array_keys($run->output['merge']['results']))->toBe(['ok'])
         ->and($run->output['merge']['skipped'])->toBe(['gate']);
+});
+
+it('runs a sub-workflow for the same person and without pinned data when the run is live', function (): void {
+    $child = pathDraft($this, ['x' => pathText('live')]);
+    $child->nodes()->sole()->forceFill(['pinned_data' => ['result' => 'pinned']])->save();
+    resolve(PublishWorkflow::class)->handle($child);
+    $parent = pathFlow($this, ['sub' => ['subflow', ['workflow_id' => $child->id]]]);
+
+    $run = resolve(StartWorkflowRun::class)->handle($parent, [], $this->workspace->owner, 'webhook');
+    $childRun = Run::query()->where('parent_run_id', $run->id)->sole();
+
+    expect($run->refresh()->output['sub']['x']['result'])->toBe('live')
+        ->and($childRun->trigger_type)->toBe('webhook')
+        ->and($childRun->triggered_by)->toBe($this->workspace->owner_id);
+});
+
+it('never runs a version that is not the looped workflow\'s own', function (): void {
+    $child = pathFlow($this, ['x' => pathText()]);
+    $other = pathFlow($this, ['y' => pathText()]);
+    $run = pathRun($this, pathFlow($this, ['each' => ['loop', ['items_path' => 'input.list', 'workflow_id' => $child->id, 'workflow_version_id' => $other->current_version_id]]]), ['list' => [1]]);
+
+    expect($run->status)->toBe(RunStatus::Failed)
+        ->and($run->error)->toBe('The referenced sub-workflow version does not exist.')
+        ->and(Run::query()->where('parent_run_id', $run->id)->exists())->toBeFalse();
+});
+
+it('fails a loop whose workflow is trashed while it runs, rather than leaving it running', function (): void {
+    $child = pathFlow($this, ['hold' => ['wait', []]]);
+    $run = pathRun($this, pathFlow($this, ['each' => ['loop', ['items_path' => 'input.list', 'workflow_id' => $child->id]]]), ['list' => [1, 2]]);
+    $held = NodeRun::query()->where('status', NodeRunStatus::AwaitingCallback)->sole();
+    resolve(TrashWorkflow::class)->handle($child);
+
+    $this->postJson("/api/hooks/wait/{$held->callback_token}")->assertOk();
+
+    expect($run->refresh()->status)->toBe(RunStatus::Failed)
+        ->and($run->error)->toBe('The referenced sub-workflow does not exist or is not published.');
+});
+
+it('fails a step test whose request never finished, so it stops holding a run slot', function (): void {
+    $run = Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'trigger_type' => NodeTester::TRIGGER_TYPE])->markRunning();
+
+    $this->travel(20)->minutes();
+    $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
+
+    expect($run->refresh()->status)->toBe(RunStatus::Failed);
 });

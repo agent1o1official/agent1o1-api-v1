@@ -8,6 +8,7 @@ use App\Events\Workflows\WorkflowPublished;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
+use App\Models\Workflows\Folder;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -133,3 +134,11 @@ it('saves the draft by step key, refuses a stale copy, and publishes only a vali
     $this->putJson("{$url}/graph", ['nodes' => [['key' => 'read', 'type' => 'csv_parse', 'config' => []]], 'edges' => []])->assertOk();
     expect($workflow->nodes()->sole()->pinned_data)->toBeNull();
 });
+
+it('refuses moving a folder inside its own sub-folders', function (): void {
+    $parent = Folder::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Parent']);
+    $child = Folder::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Child', 'parent_id' => $parent->id]);
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/folders/{$parent->id}", ['parent_id' => $child->id])->assertJsonValidationErrors('parent_id');
+});
+

@@ -11,6 +11,7 @@ use App\Jobs\Workflows\ExecuteNodeJob;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Workflows\Diagnostics\NodeTester;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Throwable;
@@ -29,7 +30,7 @@ final readonly class StalledRuns
     /** Move them on, and count the nudges. */
     public function recover(): int
     {
-        return $this->interruptedSteps() + $this->unstartedSteps() + $this->unfollowedSteps() + $this->idleRuns();
+        return $this->interruptedSteps() + $this->unstartedSteps() + $this->unfollowedSteps() + $this->idleRuns() + $this->unfinishedStepTests();
     }
 
     /** Settle steps left running whose worker is gone; Loop and Sub-workflow steps only once nothing they started is going on. */
@@ -113,6 +114,23 @@ final readonly class StalledRuns
         }
 
         return $nudged;
+    }
+
+    /** Fail step tests whose request died before they finished, so they don't hold a run slot for ever. */
+    private function unfinishedStepTests(): int
+    {
+        $runs = Run::query()->where('status', RunStatus::Running)->where('trigger_type', NodeTester::TRIGGER_TYPE)->where('started_at', '<', $this->cutoff());
+        $failed = 0;
+
+        foreach ($runs->lazyById(100) as $run) {
+            $failed += $this->attempt(function () use ($run): bool {
+                $this->abandon($run);
+
+                return true;
+            }) ? 1 : 0;
+        }
+
+        return $failed;
     }
 
     /** Fail a run over the failed step that should have, or else go over what every settled step leads to. */
