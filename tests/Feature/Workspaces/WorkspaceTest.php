@@ -6,6 +6,8 @@ use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
 uses(RefreshDatabase::class);
@@ -105,4 +107,19 @@ it('keeps the slug of a long name short enough to store with a suffix', function
 
     $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200));
     $this->postJson('/api/v1/workspaces', ['name' => $name])->assertCreated()->assertJsonPath('data.workspace.slug', str_repeat('a', 200).'-1');
+});
+
+it('chooses a slug again when another workspace takes it first', function (): void {
+    $taken = false;
+
+    Workspace::creating(function (Workspace $workspace) use (&$taken): void {
+        if (! $taken) {
+            $taken = true;
+            DB::table('workspaces')->insert(['id' => (string) Str::uuid7(), 'name' => 'Rival', 'slug' => $workspace->slug, 'owner_id' => $workspace->owner_id]);
+        }
+    });
+
+    Passport::actingAs(User::factory()->create());
+
+    $this->postJson('/api/v1/workspaces', ['name' => 'Acme'])->assertCreated();
 });

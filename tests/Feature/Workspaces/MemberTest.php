@@ -245,3 +245,73 @@ it('forgets a role cached again before the removal committed', function (): void
 
     expect($workspace->fresh()?->roleOf($user))->toBeNull();
 });
+
+it('does not let anyone join a suspended workspace', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    $workspace->forceFill(['suspended_at' => now()])->save();
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertForbidden();
+
+    expect($workspace->members()->where('user_id', $ada->id)->exists())->toBeFalse();
+});
+
+/** Have an admin invite someone, and get the workspace and admin. */
+function invitationFromAdmin(): array
+{
+    $admin = User::factory()->create();
+    $workspace = Workspace::factory()->withMember($admin, Role::Admin)->create();
+    resolve(InviteMember::class)->handle($workspace, 'ada@example.com', Role::Admin, $admin);
+
+    return [$workspace, $admin];
+}
+
+it('revokes the invitations of an admin who is removed, leaves or is demoted', function (string $method, string $path, array $data, bool $asAdmin): void {
+    [$workspace, $admin] = invitationFromAdmin();
+    Passport::actingAs($asAdmin ? $admin : $workspace->owner);
+
+    $this->json($method, "/api/v1/workspaces/{$workspace->id}/".str_replace('{admin}', $admin->id, $path), $data)->assertNoContent();
+
+    expect(WorkspaceInvitation::query()->count())->toBe(0)
+        ->and($workspace->auditLogs()->where('action', 'invitation.revoked')->count())->toBe(1);
+})->with([
+    'removed' => ['DELETE', 'members/{admin}', [], false],
+    'left' => ['POST', 'leave', [], true],
+    'demoted' => ['PATCH', 'members/{admin}', ['role' => 'editor'], false],
+]);
+
+it('keeps the invitations of a member who may still invite', function (): void {
+    [$workspace, $admin] = invitationFromAdmin();
+
+    $workspace->members()->where('user_id', $admin->id)->sole()->update(['role' => Role::Admin, 'joined_at' => now()->subDay()]);
+
+    expect(WorkspaceInvitation::query()->count())->toBe(1);
+});
+
+it('refuses an invitation whose sender may no longer invite', function (): void {
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+    WorkspaceInvitation::query()->update(['invited_by' => User::factory()->create()->id]);
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertJsonPath('errors.token.0', 'This invitation is not valid.');
+
+    expect($workspace->members()->where('user_id', $ada->id)->exists())->toBeFalse();
+});
+
+it('gives a free seat to the next person after a downgrade, however many invitations are pending', function (): void {
+    syncSetup('plans');
+    $workspace = Workspace::factory()->create();
+    $token = inviteAndGetToken($workspace, 'ada@example.com');
+
+    foreach (['bo@example.com', 'cy@example.com'] as $email) {
+        WorkspaceInvitation::query()->create(['workspace_id' => $workspace->id, 'email' => $email, 'role' => Role::Member, 'token_hash' => hash('sha256', $email), 'invited_by' => $workspace->owner_id, 'expires_at' => now()->addDay()]);
+    }
+
+    Passport::actingAs($ada = User::factory()->create(['email' => 'ada@example.com']));
+
+    $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertSuccessful();
+
+    expect($workspace->roleOf($ada))->toBe(Role::Editor);
+});
