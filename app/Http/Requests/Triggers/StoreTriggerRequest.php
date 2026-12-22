@@ -9,6 +9,7 @@ use App\Data\Triggers\TriggerPreset;
 use App\Enums\Triggers\TriggerType;
 use App\Models\Workspaces\Workspace;
 use App\Rules\Triggers\TriggerConfigRules;
+use App\Rules\Triggers\TriggerReader;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,6 +32,7 @@ final class StoreTriggerRequest extends FormRequest
             'type' => ['required', Rule::enum(TriggerType::class)],
             'preset' => ['nullable', 'string', Rule::in(array_map(fn (TriggerPreset $preset): string => $preset->key, TriggerPreset::all()))],
             ...TriggerConfigRules::rules($this->workspace()?->id, Cast::string($this->user()?->getAuthIdentifier()) ?: null, $this->string('target_type')->toString()),
+            'config.node_type' => ['nullable', 'string', 'max:128', new TriggerReader],
         ];
     }
 
