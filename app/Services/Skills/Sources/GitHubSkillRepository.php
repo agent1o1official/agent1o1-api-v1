@@ -9,6 +9,8 @@ use App\Models\Skills\SkillSource;
 use App\Services\Integrations\Credentials\CredentialTokens;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Skills\Packages\SkillPackageWriter;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\File;
@@ -32,9 +34,27 @@ final readonly class GitHubSkillRepository
 
     public const int MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 
+    public const int MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
+
     public function __construct(
         private CredentialTokens $tokens,
     ) {}
+
+    /** Determine whether anyone can read a repository; null when GitHub can't say right now. */
+    public function isPublic(string $repo): ?bool
+    {
+        try {
+            $response = $this->anonymous()->get(self::BASE_URL."/repos/{$repo}");
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if ($response->status() === 404) {
+            return false;
+        }
+
+        return $response->successful() ? $response->json('private') === false : null;
+    }
 
     /** Get the source's branch, or the repository's default. */
     public function branch(SkillSource $source): string
@@ -58,28 +78,15 @@ final readonly class GitHubSkillRepository
     public function files(SkillSource $source, string $sha): array
     {
         $archive = sys_get_temp_dir().'/skills-'.Str::random(32).'.tar.gz';
+        $tar = Str::beforeLast($archive, '.gz');
 
         try {
-            $body = $this->request($source)->timeout(120)->get(self::BASE_URL."/repos/{$source->repo}/tarball/{$sha}")
-                ->throw(fn (Response $response): never => throw $this->failure($source, $response))
-                ->body();
+            $this->download($source, $sha, $archive);
+            $this->unpack($archive, $tar);
 
-            if (strlen($body) > self::MAX_ARCHIVE_BYTES) {
-                throw new RuntimeException('The repository is larger than '.(self::MAX_ARCHIVE_BYTES / 1024 / 1024).' MB. Keep skills in a smaller repository.');
-            }
-
-            file_put_contents($archive, $body);
-            unset($body);
-
-            return $this->read($archive, $source->two_way);
+            return $this->read($tar, $source->two_way);
         } finally {
-            if (is_file($archive)) {
-                File::delete($archive);
-            }
-
-            if (is_file(Str::beforeLast($archive, '.gz'))) {
-                File::delete(Str::beforeLast($archive, '.gz'));
-            }
+            File::delete(array_filter([$archive, $tar], is_file(...)));
         }
     }
 
@@ -218,6 +225,69 @@ final readonly class GitHubSkillRepository
         return $sha;
     }
 
+    /** Stream the archive at a commit to disk, stopping once it is too large. */
+    private function download(SkillSource $source, string $sha, string $archive): void
+    {
+        $body = $this->request($source)->timeout(120)->withOptions(['stream' => true])->get(self::BASE_URL."/repos/{$source->repo}/tarball/{$sha}")
+            ->throw(fn (Response $response): never => throw $this->failure($source, $response))
+            ->toPsrResponse()
+            ->getBody();
+
+        $this->writeWithin($archive, self::MAX_ARCHIVE_BYTES, 'The repository', fn (): ?string => $body->eof() ? null : $body->read(65536));
+    }
+
+    /** Decompress the archive to disk, so a highly compressible one is refused before it is read. */
+    private function unpack(string $archive, string $tar): void
+    {
+        $compressed = gzopen($archive, 'rb');
+
+        if ($compressed === false) {
+            throw new RuntimeException('GitHub returned an archive that could not be read.');
+        }
+
+        try {
+            $this->writeWithin($tar, self::MAX_UNPACKED_BYTES, 'The unpacked repository', function () use ($compressed): ?string {
+                if (gzeof($compressed)) {
+                    return null;
+                }
+
+                $chunk = gzread($compressed, 65536);
+
+                return $chunk === false ? throw new RuntimeException('GitHub returned an archive that could not be read.') : $chunk;
+            });
+        } finally {
+            gzclose($compressed);
+        }
+    }
+
+    /**
+     * Write chunks to a file until there are no more, refusing to go past the limit.
+     *
+     * @param  Closure(): ?string  $next
+     */
+    private function writeWithin(string $path, int $limit, string $subject, Closure $next): void
+    {
+        $file = fopen($path, 'wb');
+
+        if ($file === false) {
+            throw new RuntimeException('The repository could not be saved for reading. Try again.');
+        }
+
+        try {
+            for ($size = 0; ($chunk = $next()) !== null;) {
+                $size += strlen($chunk);
+
+                if ($size > $limit) {
+                    throw new RuntimeException($subject.' is larger than '.intdiv($limit, 1024 * 1024).' MB. Keep skills in a smaller repository.');
+                }
+
+                fwrite($file, $chunk);
+            }
+        } finally {
+            fclose($file);
+        }
+    }
+
     /**
      * Read a downloaded archive's files.
      *
@@ -291,9 +361,15 @@ final readonly class GitHubSkillRepository
     /** Start a request, with the source's account when it has one. */
     private function request(SkillSource $source): PendingRequest
     {
-        $request = Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'])->connectTimeout(10)->timeout(30);
+        $request = $this->anonymous();
 
         return $source->credential === null ? $request : $request->withToken($this->tokens->accessToken($source->credential));
+    }
+
+    /** Start a request without an account. */
+    private function anonymous(): PendingRequest
+    {
+        return Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'])->connectTimeout(10)->timeout(30);
     }
 
     /** Turn a GitHub error into a message the member can act on. */

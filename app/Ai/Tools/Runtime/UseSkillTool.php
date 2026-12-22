@@ -41,7 +41,7 @@ final readonly class UseSkillTool implements Tool
     {
         $skill = self::visible($this->session, $this->skillIds)->where('slug', $request->string('slug')->toString())->first();
 
-        return $skill instanceof Skill ? "Skill \"{$skill->name}\":\n{$skill->instructions}" : 'No such skill.';
+        return $skill instanceof Skill ? $skill->toPrompt() : 'No such skill.';
     }
 
     /**
@@ -56,7 +56,7 @@ final readonly class UseSkillTool implements Tool
         return Skill::query()
             ->where('workspace_id', $session->workspace_id)
             ->when($skillIds !== null, fn (Builder $query): Builder => $query->whereKey($skillIds ?? []))
-            ->when($skillIds === null, fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->where('is_shared', true)->orWhere('created_by', $session->user_id)));
+            ->when($skillIds === null, fn (Builder $query): Builder => $query->visibleTo($session->user, $session->workspace));
     }
 
     /**

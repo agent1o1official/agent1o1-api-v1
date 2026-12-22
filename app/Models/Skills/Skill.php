@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Models\Skills;
 
+use App\Enums\Workspaces\Permission;
 use App\Exceptions\Skills\SkillIsSynced;
+use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 use Override;
 
 /**
@@ -22,7 +27,7 @@ use Override;
  *
  * @property ?list<string> $tags
  */
-#[Fillable(['workspace_id', 'skill_source_id', 'source_path', 'created_by', 'name', 'slug', 'description', 'category', 'icon', 'color', 'tags', 'instructions', 'is_shared', 'version', 'origin_url'])]
+#[Fillable(['workspace_id', 'skill_source_id', 'source_path', 'created_by', 'name', 'slug', 'description', 'category', 'icon', 'color', 'tags', 'instructions', 'is_shared', 'version', 'origin_url', 'source_name'])]
 class Skill extends Model
 {
     use HasUuids;
@@ -47,6 +52,7 @@ class Skill extends Model
     protected $attributes = [
         'skill_source_id' => null,
         'source_path' => null,
+        'source_name' => null,
         'description' => null,
         'category' => null,
         'icon' => null,
@@ -74,7 +80,7 @@ class Skill extends Model
      */
     public function references(): HasMany
     {
-        return $this->hasMany(SkillReference::class)->orderBy('sort_order');
+        return $this->hasMany(SkillReference::class)->orderBy('sort_order')->orderBy('id');
     }
 
     /**
@@ -95,6 +101,61 @@ class Skill extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(SkillSource::class, 'skill_source_id');
+    }
+
+    /**
+     * Get a name no other skill of the workspace has in any case, numbering the one given when it is taken.
+     */
+    public static function uniqueName(string $workspaceId, string $name, ?string $ignoreId = null): string
+    {
+        $taken = self::query()
+            ->where('workspace_id', $workspaceId)
+            ->when($ignoreId !== null, fn (Builder $query): Builder => $query->whereKeyNot($ignoreId))
+            ->pluck('name')
+            ->map(fn (mixed $other): string => Str::lower(is_string($other) ? $other : ''))
+            ->all();
+        $candidate = $name;
+
+        for ($number = 2; in_array(Str::lower($candidate), $taken, true); $number++) {
+            $candidate = Str::limit($name, 245, '')." ({$number})";
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Determine whether a member of its workspace may see and change it.
+     *
+     * A private skill is only its creator's; once that account is gone, it passes to those who manage skills.
+     */
+    public function isVisibleTo(User $user, Workspace $workspace): bool
+    {
+        return $this->is_shared
+            || $this->created_by === $user->id
+            || ($this->created_by === null && $workspace->allows($user, Permission::AgentSkillManage));
+    }
+
+    /**
+     * Keep the skills isVisibleTo() allows; without a member, only the shared ones.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, ?User $user, Workspace $workspace): void
+    {
+        $query->where(function (Builder $query) use ($user, $workspace): void {
+            $query->where('is_shared', true);
+
+            if ($user === null) {
+                return;
+            }
+
+            $query->orWhere('created_by', $user->id);
+
+            if ($workspace->allows($user, Permission::AgentSkillManage)) {
+                $query->orWhereNull('created_by');
+            }
+        });
     }
 
     /** Determine whether it is synced from a repository. */

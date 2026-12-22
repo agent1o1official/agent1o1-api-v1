@@ -49,14 +49,28 @@ final class IndexAgentFileJob implements ShouldQueue
         $session = is_string($sessionId) ? Session::query()->find($sessionId) : null;
         $agentId = $session?->host === AgentHost::KEY ? AgentConversation::query()->whereKey($session->host_id)->value('agent_id') : null;
 
-        if ($artifact === null || ! is_string($agentId)) {
+        // A retry can run after a newer version was made, and must not put the old text back.
+        if ($artifact === null || ! is_string($agentId) || $this->isOutdated($artifact)) {
             return;
         }
 
         $text = (string) Storage::disk($artifact->disk)->get($artifact->path);
 
-        if (trim($text) !== '') {
-            $knowledgeBase->ingest($artifact->workspace, $text, $artifact->filename, DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.$agentId, ['artifact_id' => $artifact->id, 'group_id' => $artifact->group_id], replaceSource: true);
+        if (trim($text) === '') {
+            return;
         }
+
+        $collection = DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.$agentId;
+        $added = $knowledgeBase->ingest($artifact->workspace, $text, $artifact->filename, $collection, ['artifact_id' => $artifact->id, 'group_id' => $artifact->group_id], externalId: $artifact->group_id)->pluck('id')->all();
+
+        // Embedding takes a while: the work may have been deleted or remade meanwhile. Other work with the same filename is left alone.
+        $chunks = DocumentEmbedding::query()->where('workspace_id', $artifact->workspace_id)->where('collection', $collection)->where('metadata->group_id', $artifact->group_id);
+        $this->isOutdated($artifact) ? $chunks->whereKey($added)->delete() : $chunks->whereKeyNot($added)->delete();
+    }
+
+    /** Determine whether the file was deleted or has a newer version. */
+    private function isOutdated(Artifact $artifact): bool
+    {
+        return ! Artifact::query()->whereKey($artifact->id)->exists() || $artifact->versions()->where('version', '>', $artifact->version)->exists();
     }
 }

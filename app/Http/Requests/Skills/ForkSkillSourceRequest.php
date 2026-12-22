@@ -19,7 +19,7 @@ final class ForkSkillSourceRequest extends FormRequest
     {
         return [
             'credential_id' => ['required', 'string'],
-            'fork_repo' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
+            'fork_repo' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/', 'not_regex:/(^|\/)\.{1,2}(\/|$)/'],
         ];
     }
 }

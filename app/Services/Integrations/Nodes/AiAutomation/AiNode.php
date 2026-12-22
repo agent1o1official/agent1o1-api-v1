@@ -7,6 +7,7 @@ namespace App\Services\Integrations\Nodes\AiAutomation;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\DeclaresOutputSchema;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Ai\AiCallOutcome;
 use App\Data\Ai\AiCallRequest;
 use App\Data\Ai\SourcePreference;
@@ -32,7 +33,7 @@ use RuntimeException;
  * The step's model is its own choice, else the workspace's default. The call
  * is logged but not charged here: the run bills each step by its usage.
  */
-abstract class AiNode implements DeclaresEffect, DeclaresOutputSchema, Node
+abstract class AiNode implements DeclaresEffect, DeclaresOutputSchema, Node, SendsToModel
 {
     /** The longest text a step sends, so one runaway value can't become an enormous provider bill. */
     protected const int MAX_TEXT_CHARACTERS = 100000;

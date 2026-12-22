@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools\Runtime;
 
+use App\Data\Knowledge\FileReader;
 use App\Models\Auth\User;
 use App\Models\Runtime\Session;
 use App\Services\Ai\UntrustedContent;
@@ -23,11 +24,13 @@ final readonly class SearchKnowledgeTool implements Tool
     /**
      * @param  ?list<string>  $collections  null for every collection the member can see
      * @param  bool  $cites  whether replies name their sources
+     * @param  bool  $sharedChat  whether others read the replies, so only files made here may be used
      */
     public function __construct(
         private Session $session,
         private ?array $collections = null,
         private bool $cites = false,
+        private bool $sharedChat = false,
     ) {}
 
     /** Get the tool's name. */
@@ -46,8 +49,9 @@ final readonly class SearchKnowledgeTool implements Tool
     public function handle(Request $request): string
     {
         $session = $this->session->loadMissing(['workspace', 'user']);
+        $reader = new FileReader($session->id, $this->sharedChat ? null : $session->user);
         $viewer = $this->collections === null && $session->user instanceof User ? $session->user : null;
-        $hits = resolve(KnowledgeBase::class)->search($session->workspace, $request->string('query')->toString(), $this->collections, self::RESULTS, $viewer);
+        $hits = resolve(KnowledgeBase::class)->search($session->workspace, $request->string('query')->toString(), $this->collections, self::RESULTS, $viewer, reader: $reader);
 
         if ($hits->isEmpty()) {
             return 'Nothing in the knowledge base matches. Try other words, or say it isn\'t covered: don\'t guess.';

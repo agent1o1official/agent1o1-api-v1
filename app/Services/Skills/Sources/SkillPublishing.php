@@ -28,8 +28,8 @@ final readonly class SkillPublishing
     public function copy(Skill $original, User $user): Skill
     {
         return DB::transaction(function () use ($original, $user): Skill {
-            $copy = $original->replicate(['skill_source_id', 'source_path', 'version']);
-            $copy->fill(['name' => Str::limit($original->name, 248, '').' (copy)', 'slug' => Str::slug($original->name).'-'.Str::lower(Str::random(6)), 'created_by' => $user->id]);
+            $copy = $original->replicate(['skill_source_id', 'source_path', 'source_name', 'version']);
+            $copy->fill(['name' => Skill::uniqueName($original->workspace_id, Str::limit($original->name, 248, '').' (copy)'), 'slug' => Str::limit(Str::slug($original->name), 248, '').'-'.Str::lower(Str::random(6)), 'created_by' => $user->id]);
             $copy->forceFill(['origin_url' => $original->origin_url ?? $original->source?->url($original->source_path), 'version' => 1])->save();
 
             foreach ($original->references as $reference) {
@@ -89,10 +89,19 @@ final readonly class SkillPublishing
             throw ValidationException::withMessages(['repo' => 'This workspace has reached its repository limit.']);
         }
 
-        foreach ($this->sources->ofWorkspace($workspace)->where('branch', $candidate->branch)->get() as $existing) {
+        $defaultBranch = null;
+
+        foreach ($this->sources->ofWorkspace($workspace)->get() as $existing) {
             $existingPath = Cast::string($existing->path);
 
-            if (strcasecmp($existing->repo, $candidate->repo) === 0 && ($existingPath === '' || $existingPath === $path || str_starts_with($path.'/', $existingPath.'/') || str_starts_with($existingPath.'/', $path.'/'))) {
+            if (strcasecmp($existing->repo, $candidate->repo) !== 0 || ! ($existingPath === '' || $existingPath === $path || str_starts_with($path.'/', $existingPath.'/') || str_starts_with($existingPath.'/', $path.'/'))) {
+                continue;
+            }
+
+            // A source without a branch follows the repository's default one.
+            $existingBranch = $existing->branch ?? ($defaultBranch ??= $this->repository->branch((clone $candidate)->forceFill(['branch' => null])));
+
+            if ($existingBranch === $candidate->branch) {
                 throw ValidationException::withMessages(['path' => 'This folder overlaps a connected repository source. Choose a different folder or branch.']);
             }
         }

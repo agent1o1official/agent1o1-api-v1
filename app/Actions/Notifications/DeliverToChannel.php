@@ -10,6 +10,7 @@ use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationDelivery;
 use App\Notifications\Notifications\ChannelDisabled;
 use App\Services\Http\SafeHttp;
+use App\Services\Notifications\DeliveryErrors;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -52,7 +53,8 @@ final readonly class DeliverToChannel
         } catch (InvalidArgumentException $exception) {
             return $this->fail($delivery, $exception->getMessage(), retryable: false, lastAttempt: $lastAttempt);
         } catch (Throwable $exception) {
-            return $this->fail($delivery, 'Could not reach the channel: '.$exception->getMessage(), retryable: true, lastAttempt: $lastAttempt);
+            // The HTTP client names the full URL, and viewers can read this error.
+            return $this->fail($delivery, 'Could not reach the channel: '.DeliveryErrors::scrub($exception->getMessage()), retryable: true, lastAttempt: $lastAttempt);
         }
 
         if (! $response->successful()) {

@@ -37,9 +37,8 @@ final class OrbitController extends Controller
         $work = Artifact::query()
             ->latestVersions()
             ->where('artifacts.workspace_id', $workspace->id)
-            ->where('artifacts.created_by', $user->id)
-            ->where('artifacts.origin', ArtifactOrigin::Made)
-            ->where('artifacts.metadata->made_by', 'orb')
+            // A version the member uploads on top of Orb's work keeps the piece in their Orbit.
+            ->whereIn('artifacts.group_id', Artifact::query()->select('group_id')->where('created_by', $user->id)->where('origin', ArtifactOrigin::Made)->where('metadata->made_by', 'orb'))
             ->when($request->filled('kind'), fn (Builder $query): Builder => $query->where('artifacts.kind', $request->string('kind')->toString()))
             ->when($request->filled('task_id'), fn (Builder $query): Builder => $query->where('artifacts.subject_type', TaskSchedules::TARGET)->where('artifacts.subject_id', $request->string('task_id')->toString()))
             ->when($search !== '', fn (Builder $query): Builder => $query->whereLike('artifacts.title', '%'.addcslashes($search, '\\%_').'%'))

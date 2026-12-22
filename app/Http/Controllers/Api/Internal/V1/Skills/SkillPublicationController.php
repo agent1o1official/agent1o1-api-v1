@@ -27,7 +27,7 @@ final class SkillPublicationController extends Controller
     public function store(PublishSkillRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillPublishing $publishing, SkillSources $sources): JsonResponse
     {
         $this->authorizeSource($workspace);
-        abort_if($skill->workspace_id !== $workspace->id, 404);
+        abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
         return $this->onGitHub(function () use ($publishing, $sources, $workspace, $user, $skill, $request): JsonResponse {
             $source = $publishing->publish($workspace, $user, $skill, $request->destination());

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Workflows\Diagnostics;
 
 use App\Contracts\Integrations\HandledByEngine;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Integrations\NodeContext;
 use App\Data\Workflows\ValidationIssue;
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Billing\InsufficientCredits;
+use App\Exceptions\Workflows\InvalidNodeInput;
 use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Auth\User;
 use App\Models\Runs\NodeRun;
@@ -20,6 +22,7 @@ use App\Services\Billing\Credits\CreditGate;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\PlatformSecrets;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -49,6 +52,7 @@ final readonly class NodeTester
         private SecretRedactor $redactor,
         private PlatformSecrets $platformSecrets,
         private CreditGate $creditGate,
+        private SecretDestinations $destinations,
     ) {}
 
     /**
@@ -94,6 +98,17 @@ final readonly class NodeTester
 
         try {
             $secrets->assertComplete();
+
+            if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
+            $exposed = $this->destinations->exposed($contract, $config, $secrets);
+
+            if ($exposed !== []) {
+                throw new InvalidNodeInput([SecretDestinations::refusal($exposed)]);
+            }
+
             $resolved = $this->templates->resolve($config, [...$context, ...$secrets->context()]);
             $output = $contract->execute(new NodeContext($workflow->workspace_id, $user?->id, $run->id, $context), $this->caster->cast($contract->configSchema(), $config, Cast::array($resolved)));
             $output = $this->redactor->redact($output, $secrets->sensitiveValues());

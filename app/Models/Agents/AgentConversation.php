@@ -6,10 +6,12 @@ namespace App\Models\Agents;
 
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\ConversationSource;
+use App\Enums\Channels\ChannelKind;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Runtime\Session;
 use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Nodes\Cast;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -44,6 +46,19 @@ class AgentConversation extends Model
     /** @var array<string, mixed> */
     #[Override]
     protected $attributes = ['test_mode' => false, 'archived_at' => null];
+
+    /** Determine whether people besides one member read it on a channel: a group, a shared channel or a public page. */
+    public function isReadByOthers(): bool
+    {
+        $channel = $this->loadMissing('channelConversation.account')->channelConversation;
+
+        return $channel !== null && ! match ($channel->account->kind) {
+            ChannelKind::WhatsApp, ChannelKind::Sms, ChannelKind::Email => true,
+            ChannelKind::Telegram => ($channel->context['private'] ?? false) === true,
+            ChannelKind::Slack => str_starts_with(Cast::string($channel->context['channel'] ?? ''), 'D'),
+            default => false,
+        };
+    }
 
     /** Determine whether a person has taken it over from the agent. */
     public function isHandedOff(): bool

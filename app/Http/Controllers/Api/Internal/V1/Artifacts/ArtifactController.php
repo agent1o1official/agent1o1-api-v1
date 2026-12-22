@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Artifacts;
 
+use App\Actions\Artifacts\DeleteArtifact;
 use App\Actions\Artifacts\StoreArtifact;
 use App\Enums\Artifacts\ArtifactKind;
 use App\Enums\Artifacts\ArtifactOrigin;
@@ -32,7 +33,7 @@ final class ArtifactController extends Controller
     public function index(Request $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::ArtifactView]);
-        $request->validate(['kind' => ['nullable', Rule::enum(ArtifactKind::class)], 'origin' => ['nullable', Rule::enum(ArtifactOrigin::class)], 'subject_type' => ['nullable', 'string'], 'subject_id' => ['nullable', 'string'], 'search' => ['nullable', 'string', 'max:255']]);
+        $request->validate(['kind' => ['nullable', Rule::enum(ArtifactKind::class)], 'origin' => ['nullable', Rule::enum(ArtifactOrigin::class)], 'subject_type' => ['nullable', 'string'], 'subject_id' => ['nullable', 'required_with:subject_type', 'uuid'], 'search' => ['nullable', 'string', 'max:255']]);
 
         $artifacts = Artifact::query()
             ->latestVersions()
@@ -98,11 +99,11 @@ final class ArtifactController extends Controller
     }
 
     /** Delete the work, every version, for its creator or a manager. */
-    public function destroy(Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user, DeleteArtifact $delete): Response
     {
         $this->authorizeChange($workspace, $artifact, $user);
 
-        Artifact::query()->where('group_id', $artifact->group_id)->delete();
+        $delete->handle($artifact);
 
         return ApiResponse::noContent();
     }

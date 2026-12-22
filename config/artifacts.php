@@ -38,4 +38,19 @@ return [
 
     'preview_minutes' => 10,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Retention
+    |--------------------------------------------------------------------------
+    |
+    | How many days deleted work, and the files of deleted workspaces and
+    | disconnected channels, are kept before `artifacts:prune` removes them
+    | for good. Off at 0. Only turn it on where the disk's `artifacts/` and
+    | `channel-inbox/` folders belong to this database alone, as files it
+    | knows nothing of are removed. Preview with `artifacts:prune --dry-run`.
+    |
+    */
+
+    'retention_days' => (int) env('ARTIFACTS_RETENTION_DAYS', 0),
+
 ];

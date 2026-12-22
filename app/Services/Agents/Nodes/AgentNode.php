@@ -9,6 +9,7 @@ use App\Actions\Agents\StartAgentConversation;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\DeclaresOutputSchema;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Integrations\NodeContext;
 use App\Enums\Agents\ConversationSource;
 use App\Enums\Integrations\ActionEffect;
@@ -33,7 +34,7 @@ use RuntimeException;
  * on to keep its context.
  */
 #[AsNode(type: 'agent', category: 'ai-automation', icon: 'robot-01')]
-final readonly class AgentNode implements DeclaresEffect, DeclaresOutputSchema, Node
+final readonly class AgentNode implements DeclaresEffect, DeclaresOutputSchema, Node, SendsToModel
 {
     /** How long the step waits for the agent before it fails. */
     public const int TIMEOUT_SECONDS = 1800;

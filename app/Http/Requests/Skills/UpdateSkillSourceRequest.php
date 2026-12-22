@@ -19,7 +19,7 @@ final class UpdateSkillSourceRequest extends FormRequest
     {
         return [
             'two_way' => ['required', 'boolean'],
-            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/'],
+            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/', 'not_regex:/\.\./'],
             'credential_id' => ['nullable', 'string'],
         ];
     }

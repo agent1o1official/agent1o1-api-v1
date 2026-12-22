@@ -20,7 +20,7 @@ final class SkillPackageWriter
     {
         return new SkillPackage(
             (string) $skill->source_path,
-            $skill->name,
+            $skill->source_name ?? $skill->name,
             $skill->description,
             $skill->instructions,
             array_values($skill->references->map(fn (SkillReference $reference): array => ['title' => $reference->title, 'content' => $reference->content])->all()),

@@ -104,6 +104,12 @@ final readonly class SkillSources
     public function configure(SkillSource $source, User $user, array $data): void
     {
         $credentialId = $data['credential_id'] ?? null;
+
+        // Turning publishing on writes with the account, so the member must be able to use it themselves.
+        if (blank($credentialId) && $data['two_way'] && ! $source->two_way) {
+            $credentialId = $source->connector_credential_id;
+        }
+
         $credential = filled($credentialId) ? $this->accounts->pick($source->workspace, $user, 'github', $credentialId) : $source->credential;
 
         if ($data['two_way'] && $credential === null) {
@@ -167,7 +173,7 @@ final readonly class SkillSources
             throw ValidationException::withMessages(['skill_id' => 'This source already has 100 skills.']);
         }
 
-        $skill->forceFill(['skill_source_id' => $source->id, 'source_path' => $path]);
+        $skill->forceFill(['skill_source_id' => $source->id, 'source_path' => $path, 'source_name' => null]);
 
         try {
             $this->writer->files($this->writer->fromSkill($skill));
@@ -225,7 +231,7 @@ final readonly class SkillSources
         DB::transaction(function () use ($source, $keepSkills): void {
             if ($keepSkills) {
                 foreach ($source->skills()->withTrashed()->get() as $skill) {
-                    $skill->forceFill(['origin_url' => $skill->origin_url ?? $source->url($skill->source_path), 'skill_source_id' => null, 'source_path' => null])->save();
+                    $skill->forceFill(['origin_url' => $skill->origin_url ?? $source->url($skill->source_path), 'skill_source_id' => null, 'source_path' => null, 'source_name' => null])->save();
                 }
             } else {
                 $source->skills()->delete();
@@ -252,14 +258,14 @@ final readonly class SkillSources
             'branch' => filled($data['branch'] ?? null) ? $data['branch'] : $location['branch'],
             'path' => filled($data['path'] ?? null) ? $data['path'] : $location['path'],
         ], [
-            'repo' => ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
-            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/'],
+            'repo' => ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/', 'not_regex:/(^|\/)\.{1,2}(\/|$)/'],
+            'branch' => ['nullable', 'string', 'max:255', 'regex:/^[^\s~^:?*\[\\\\]+$/', 'not_regex:/\.\./'],
             'path' => ['nullable', 'string', 'max:500', 'not_regex:/(^|\/)\.\.(\/|$)/'],
             'credential_id' => ['nullable', 'string'],
-        ], ['repo.regex' => 'Enter a GitHub repository as owner/name, or paste its link.'])->validate();
+        ], ['repo.regex' => 'Enter a GitHub repository as owner/name, or paste its link.', 'repo.not_regex' => 'Enter a GitHub repository as owner/name, or paste its link.'])->validate();
 
         $credentialId = Cast::string($validated['credential_id'] ?? null);
-        $credential = $credentialId !== '' ? $this->accounts->pick($workspace, $user, 'github', $credentialId) : $this->accounts->usable($workspace, $user, 'github')->first();
+        $credential = $credentialId !== '' ? $this->accounts->pick($workspace, $user, 'github', $credentialId) : null;
         $branch = trim(Cast::string($validated['branch'] ?? null));
         $path = trim(Cast::string($validated['path'] ?? null), " /\t");
 

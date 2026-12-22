@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Workflows\Engine;
 
 use App\Actions\Approvals\RequestApproval;
+use App\Contracts\Integrations\SendsToModel;
 use App\Contracts\Integrations\SupportsTriggerMode;
 use App\Data\Approvals\NewApproval;
 use App\Data\Integrations\NodeContext;
@@ -12,6 +13,7 @@ use App\Enums\Approvals\ApprovalSource;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runs\NodeRunStatus;
 use App\Exceptions\Integrations\StepAwaitsCallback;
+use App\Exceptions\Workflows\InvalidNodeInput;
 use App\Exceptions\Workflows\RunNotContinuable;
 use App\Jobs\Workflows\DispatchNextNodesJob;
 use App\Models\Approvals\Approval;
@@ -22,6 +24,7 @@ use App\Services\Approvals\ApprovalForm;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Integrations\Registry\NodeRegistry;
 use App\Services\Integrations\Secrets\ResolvedSecrets;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -57,6 +60,7 @@ final readonly class WorkflowRunner
         private ResolvedConfigCaster $caster,
         private SecretResolver $secrets,
         private SecretRedactor $redactor,
+        private SecretDestinations $destinations,
         private RunBudget $budget,
         private Breakpoints $breakpoints,
         private JoinResults $joins,
@@ -109,10 +113,11 @@ final readonly class WorkflowRunner
 
         match ($nodeRun->type) {
             GraphAdvancer::JOIN_PATHS => $this->settle($run, $nodeRun, $this->joins->combine($run, $nodeRun->key, $graph, JoinResults::mode($config))),
-            'human_approval' => $this->pauseForApproval($run, $nodeRun, $graph, $config),
+            'human_approval' => $this->pauseForApproval($run, $nodeRun, $graph, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
             'wait' => $this->pauseForWait($nodeRun, $config),
             'subflow' => $this->subWorkflows->start($run, $nodeRun, Cast::array($this->redactor->redact($config, $secrets->sensitiveValues()))),
-            'loop' => $this->loops->start($run, $nodeRun, $config, $context),
+            // The items path is quoted in the loop's error when it leads nowhere.
+            'loop' => $this->loops->start($run, $nodeRun, [...$config, 'items_path' => $this->redactor->redact($config['items_path'] ?? null, $secrets->sensitiveValues())], $context),
             default => $this->executeNode($run, $nodeRun, $node, $config, $graph, $context, $secrets),
         };
     }
@@ -249,6 +254,17 @@ final readonly class WorkflowRunner
             $this->budget->assertWithin($run);
 
             $contract = $this->nodes->resolve($nodeRun->type);
+
+            if ($contract instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new InvalidNodeInput([SendsToModel::REFUSAL]);
+            }
+
+            $exposed = $this->destinations->exposed($contract, EditorMetadata::strip($node['config']), $secrets);
+
+            if ($exposed !== []) {
+                throw new InvalidNodeInput([SecretDestinations::refusal($exposed)]);
+            }
+
             $typed = $this->caster->cast($contract->configSchema(), EditorMetadata::strip($node['config']), $config);
 
             $output = $contract instanceof SupportsTriggerMode && $run->entry_node_key === $nodeRun->key

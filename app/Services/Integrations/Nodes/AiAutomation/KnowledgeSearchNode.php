@@ -7,6 +7,7 @@ namespace App\Services\Integrations\Nodes\AiAutomation;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\DeclaresOutputSchema;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Integrations\NodeContext;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Workspaces\Workspace;
@@ -24,7 +25,7 @@ use InvalidArgumentException;
  * run is not that member.
  */
 #[AsNode(type: 'knowledge_search', category: 'ai-automation', icon: 'book-open-01')]
-final readonly class KnowledgeSearchNode implements DeclaresEffect, DeclaresOutputSchema, Node
+final readonly class KnowledgeSearchNode implements DeclaresEffect, DeclaresOutputSchema, Node, SendsToModel
 {
     public function __construct(private KnowledgeBase $knowledgeBase) {}
 

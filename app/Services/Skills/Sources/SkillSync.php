@@ -14,6 +14,7 @@ use App\Services\Skills\Packages\SkillPackageParser;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
@@ -39,13 +40,15 @@ final readonly class SkillSync
         return 'skill-source:'.$sourceId;
     }
 
-    /** Sync the source, unless a sync of it is already running. */
-    public function sync(SkillSource $source, bool $force = false): void
+    /** Sync the source; false when a sync or an edit holds it already. */
+    public function sync(SkillSource $source, bool $force = false): bool
     {
-        Cache::lock(self::lockName($source->id), self::LOCK_SECONDS)->get(function () use ($source, $force): void {
+        return Cache::lock(self::lockName($source->id), self::LOCK_SECONDS)->get(function () use ($source, $force): bool {
             $source->refresh();
             $this->run($source, $force);
-        });
+
+            return true;
+        }) === true;
     }
 
     /** Write one skill package as a workspace skill, restoring it when it was removed. */
@@ -53,8 +56,10 @@ final readonly class SkillSync
     {
         $skill = Skill::withTrashed()->where('skill_source_id', $source->id)->where('source_path', $package->path)->first();
 
+        $restoring = $skill?->trashed() === true;
+
         if ($skill === null) {
-            $skill = new Skill(['workspace_id' => $source->workspace_id, 'created_by' => $source->created_by, 'slug' => Str::slug($package->name).'-'.Str::lower(Str::random(6)), 'is_shared' => $source->is_shared, 'skill_source_id' => $source->id, 'source_path' => $package->path]);
+            $skill = new Skill(['workspace_id' => $source->workspace_id, 'created_by' => $source->created_by, 'slug' => Str::limit(Str::slug($package->name), 248, '').'-'.Str::lower(Str::random(6)), 'is_shared' => $source->is_shared, 'skill_source_id' => $source->id, 'source_path' => $package->path]);
         } elseif ($skill->trashed()) {
             $skill->restore();
         }
@@ -63,7 +68,13 @@ final readonly class SkillSync
             $skill->version++;
         }
 
-        $skill->fill(['name' => $package->name, 'description' => $package->description, 'instructions' => $package->instructions])->save();
+        // A name already taken here is numbered; the repository keeps its own, remembered in source_name.
+        if (! $skill->exists || $restoring || ($skill->source_name ?? $skill->name) !== $package->name) {
+            $name = Skill::uniqueName($source->workspace_id, $package->name, $skill->id);
+            $skill->fill(['name' => $name, 'source_name' => $name === $package->name ? null : $package->name]);
+        }
+
+        $skill->fill(['description' => $package->description, 'instructions' => $package->instructions])->save();
 
         $skill->references()->whereNotIn('title', array_column($package->references, 'title'))->delete();
         $skill->scripts()->whereNotIn('name', array_column($package->scripts, 'name'))->delete();
@@ -151,6 +162,7 @@ final readonly class SkillSync
     /** Get a failure message fit to show the member. */
     public static function failure(Throwable $e): string
     {
-        return $e instanceof ApiException || $e instanceof RuntimeException ? $e->getMessage() : 'Something went wrong syncing this repository. Try syncing it again.';
+        // A database error is a RuntimeException too, but its message holds SQL and values.
+        return ($e instanceof ApiException || $e instanceof RuntimeException) && ! $e instanceof PDOException ? $e->getMessage() : 'Something went wrong syncing this repository. Try syncing it again.';
     }
 }

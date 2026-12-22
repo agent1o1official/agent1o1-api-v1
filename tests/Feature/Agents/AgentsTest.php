@@ -124,6 +124,8 @@ it('only adds tools that exist in the workspace, and app steps only on the team\
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'no_such_step'])->assertUnprocessable();
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'playbook', 'ref' => $elsewhere->id])->assertUnprocessable();
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'subagent', 'ref' => $agent->id])->assertUnprocessable();
+    $private = Skill::query()->create(['workspace_id' => $this->workspace->id, 'created_by' => $teammate->id, 'name' => 'Private', 'slug' => 'private', 'instructions' => 'Mine.', 'is_shared' => false]);
+    $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'skill', 'ref' => $private->id])->assertUnprocessable();
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email', 'config' => ['credential_id' => $theirs->id]])->assertUnprocessable()->assertJsonValidationErrors('config.credential_id');
     $tool = $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email', 'config' => ['credential_id' => $team->id], 'exposed_fields' => ['to', 'subject', 'body']])->assertCreated()->json('data.tool.id');
     $this->postJson("{$this->base}/{$agent->id}/tools", ['kind' => 'node', 'ref' => 'gmail_send_email'])->assertUnprocessable();

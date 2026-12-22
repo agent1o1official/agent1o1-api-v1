@@ -16,6 +16,8 @@ use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use App\Services\Integrations\Credentials\CredentialResolver;
 use App\Services\Integrations\Credentials\CredentialTokens;
+use App\Services\Integrations\Secrets\SecretRedactor;
+use App\Services\Integrations\Secrets\SecretResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -263,4 +265,21 @@ it('refuses to reveal a secret by turning it into a variable without a new value
     $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/secrets/{$secret->id}", ['is_secret' => false, 'value' => 'eu-west'])
         ->assertOk()
         ->assertJsonPath('data.secret.value', 'eu-west');
+});
+
+it('scrubs a secret that comes back JSON-escaped', function (): void {
+    $value = "line one\n\"two\"/three";
+
+    expect(resolve(SecretRedactor::class)->redactString((string) json_encode(['echo' => $value]), [$value]))->toBe('{"echo":"[redacted]"}');
+});
+
+it('marks a secret used without making it look changed', function (): void {
+    $secret = Secret::query()->create(['workspace_id' => $this->workspace->id, 'key' => 'API_TOKEN', 'value' => 'tok_live_1']);
+    $changedAt = $secret->updated_at;
+    $this->travel(1)->hours();
+
+    resolve(SecretResolver::class)->forConfig($this->workspace->id, ['text' => '{{ secrets.API_TOKEN }}']);
+
+    expect($secret->fresh()?->last_used_at)->not->toBeNull()
+        ->and($secret->fresh()?->updated_at?->equalTo($changedAt))->toBeTrue();
 });

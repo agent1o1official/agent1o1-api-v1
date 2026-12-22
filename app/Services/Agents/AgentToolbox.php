@@ -26,6 +26,7 @@ use App\Data\Agents\AgentDefinition;
 use App\Enums\Agents\AgentAutonomy;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Agents\ConversationSource;
+use App\Enums\Workspaces\Permission;
 use App\Models\Agents\AgentConversation;
 use App\Models\Auth\User;
 use App\Models\Knowledge\DocumentEmbedding;
@@ -47,7 +48,7 @@ final readonly class AgentToolbox
         $conversation = AgentConversation::query()->with(['agent.workspace', 'workspace', 'user', 'runtimeSession'])->find($turn->session->host_id);
 
         return [
-            ...$this->named($turn, $agent),
+            ...$this->named($turn, $agent, $conversation?->isReadByOthers() ?? false),
             ...($conversation instanceof AgentConversation ? $this->forConversation($conversation, $mode) : []),
             ...($conversation instanceof AgentConversation && $conversation->source !== ConversationSource::Eval ? $this->bySettings($turn, $conversation, $agent) : []),
         ];
@@ -58,7 +59,7 @@ final readonly class AgentToolbox
      *
      * @return list<Tool>
      */
-    private function named(Turn $turn, AgentDefinition $agent): array
+    private function named(Turn $turn, AgentDefinition $agent, bool $sharedChat): array
     {
         $session = $turn->session;
         $collections = $agent->refsOf(AgentToolKind::Knowledge);
@@ -70,7 +71,7 @@ final readonly class AgentToolbox
 
         $skills = $agent->refsOf(AgentToolKind::Skill);
         $tools = [
-            ...($collections === [] ? [] : [new SearchKnowledgeTool($session, $collections, cites: true), new ReadKnowledgeTool($session, $collections, cites: true)]),
+            ...($collections === [] ? [] : [new SearchKnowledgeTool($session, $collections, cites: true, sharedChat: $sharedChat), new ReadKnowledgeTool($session, $collections, cites: true, sharedChat: $sharedChat)]),
             ...($skills === [] ? [] : [new UseSkillTool($session, $skills)]),
         ];
 
@@ -99,13 +100,14 @@ final readonly class AgentToolbox
         $withMember = $conversation->source === ConversationSource::Test && $conversation->user instanceof User;
         $session = $conversation->runtimeSession;
         $skills = $agent->refsOf(AgentToolKind::Skill);
+        $editsSkills = $settings->editSkills && $withMember && $conversation->workspace->allows($conversation->user, Permission::AgentSkillManage);
 
         return array_values(array_filter([
             $settings->createFiles && $session instanceof Session ? new CreateFileTool($session, $turn) : null,
             ...($settings->followUps && $withMember ? [new ScheduleFollowUpTool($conversation), new ListFollowUpsTool($conversation), new CancelFollowUpTool($conversation)] : []),
             ...($settings->pastChats && $withMember && SearchPastChatsTool::earlier($conversation)->exists() ? [new SearchPastChatsTool($conversation), new ReadPastChatTool($conversation)] : []),
             $settings->editInstructions && $withMember ? new UpdateInstructionsTool($conversation->agent) : null,
-            ...($settings->editSkills && $withMember ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
+            ...($editsSkills ? [new CreateSkillTool($conversation->agent, $conversation->user), new ImportSkillsTool($conversation->workspace, $conversation->user), $skills === [] ? null : new UpdateSkillTool($conversation->agent, $skills)] : []),
         ]));
     }
 

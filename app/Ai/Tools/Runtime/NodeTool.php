@@ -7,6 +7,7 @@ namespace App\Ai\Tools\Runtime;
 use App\Actions\Billing\DeductCredits;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Contracts\Runtime\ActsWithEffect;
 use App\Data\Integrations\NodeContext;
 use App\Data\Runtime\ActionPreview;
@@ -16,6 +17,7 @@ use App\Models\Runtime\Turn;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Ai\Usage\CreditMeter;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
 use App\Services\Integrations\Templates\TemplateResolver;
@@ -23,14 +25,18 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
+use RuntimeException;
 use Throwable;
 
 /**
  * An integration step as a tool: the model sets only the fields the host exposed, and the member's fixed settings always win and are never shown to it.
  *
  * Fixed settings may reference stored secrets, which are resolved and then
- * scrubbed from the output. The output is marked untrusted. The step's own
- * cost is charged on the tool call.
+ * scrubbed from the output; what the model sets is never templated. The output
+ * is marked untrusted. The step's own cost is charged on the tool call.
+ *
+ * When a fixed setting uses a secret, the model may set only content fields,
+ * so it can't choose where the secret goes.
  */
 final readonly class NodeTool implements ActsWithEffect, Tool
 {
@@ -66,12 +72,18 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     {
         $session = $this->turn->session;
         $config = $this->effective($request->all());
-        $secrets = resolve(SecretResolver::class)->forConfig($session->workspace_id, $config);
+        // Only the fixed settings are templated, or the model could name any secret and send it wherever it likes.
+        $secrets = resolve(SecretResolver::class)->forConfig($session->workspace_id, $this->binding->config);
 
         try {
             $secrets->assertComplete();
-            $resolved = resolve(TemplateResolver::class)->resolve($config, $secrets->context());
-            $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), Cast::array($resolved));
+
+            if ($this->node instanceof SendsToModel && $secrets->sensitiveKeys !== []) {
+                throw new RuntimeException(SendsToModel::REFUSAL);
+            }
+
+            $fixed = Cast::array(resolve(TemplateResolver::class)->resolve($this->binding->config, $secrets->context()));
+            $output = $this->node->execute(new NodeContext($session->workspace_id, $session->user_id), [...$config, ...$fixed]);
         } catch (Throwable $exception) {
             return self::FAILED.' '.resolve(SecretRedactor::class)->redactString($exception->getMessage(), $secrets->sensitiveValues());
         }
@@ -170,7 +182,7 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     }
 
     /**
-     * Get the fields the model may set: exposed, and not fixed.
+     * Get the fields the model may set: exposed, not fixed, and only content beside a secret.
      *
      * @return list<string>
      */
@@ -179,7 +191,11 @@ final readonly class NodeTool implements ActsWithEffect, Tool
         $properties = array_keys(Cast::array($this->node->configSchema()['properties'] ?? []));
         $exposed = $this->binding->exposedFields ?? $properties;
 
-        return array_values(array_diff(array_intersect($properties, $exposed), array_keys($this->binding->config)));
+        $settable = array_values(array_diff(array_intersect($properties, $exposed), array_keys($this->binding->config)));
+
+        return resolve(SecretResolver::class)->usesSecret($this->turn->session->workspace_id, $this->binding->config)
+            ? array_values(array_intersect($settable, SecretDestinations::CONTENT_FIELDS))
+            : $settable;
     }
 
     /**

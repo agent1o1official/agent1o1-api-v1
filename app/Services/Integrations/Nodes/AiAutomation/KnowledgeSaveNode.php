@@ -7,6 +7,7 @@ namespace App\Services\Integrations\Nodes\AiAutomation;
 use App\Contracts\Integrations\DeclaresEffect;
 use App\Contracts\Integrations\DeclaresOutputSchema;
 use App\Contracts\Integrations\Node;
+use App\Contracts\Integrations\SendsToModel;
 use App\Data\Integrations\NodeContext;
 use App\Enums\Integrations\ActionEffect;
 use App\Models\Workspaces\Workspace;
@@ -23,7 +24,7 @@ use InvalidArgumentException;
  * copies.
  */
 #[AsNode(type: 'knowledge_save', category: 'ai-automation', icon: 'bookmark-add-01')]
-final readonly class KnowledgeSaveNode implements DeclaresEffect, DeclaresOutputSchema, Node
+final readonly class KnowledgeSaveNode implements DeclaresEffect, DeclaresOutputSchema, Node, SendsToModel
 {
     public function __construct(private KnowledgeBase $knowledgeBase) {}
 

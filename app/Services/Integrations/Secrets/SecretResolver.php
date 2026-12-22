@@ -19,11 +19,11 @@ final readonly class SecretResolver
     private const array PREFIXES = ['secrets', 'vars'];
 
     /**
-     * Resolve the secrets the settings reference, marking them used.
+     * Resolve the secrets the settings reference, marking them used unless they are only being checked.
      *
      * @param  array<string, mixed>  $config
      */
-    public function forConfig(string $workspaceId, array $config): ResolvedSecrets
+    public function forConfig(string $workspaceId, array $config, bool $markUsed = true): ResolvedSecrets
     {
         $keys = $this->referencedKeys($config);
 
@@ -38,7 +38,10 @@ final readonly class SecretResolver
             return new ResolvedSecrets(missing: $missing);
         }
 
-        Secret::query()->whereKey($secrets->modelKeys())->update(['last_used_at' => now()]);
+        if ($markUsed) {
+            // The base query leaves updated_at alone, so it keeps saying when a member last changed the secret.
+            Secret::query()->whereKey($secrets->modelKeys())->toBase()->update(['last_used_at' => now()]);
+        }
 
         $values = [];
         $sensitive = [];
@@ -81,6 +84,18 @@ final readonly class SecretResolver
         $existing = Cast::strings($existing);
 
         return array_filter(array_map(fn (array $keys): array => array_values(array_diff($keys, $existing)), $byField));
+    }
+
+    /**
+     * Determine whether the settings reference a value stored as secret, without marking it used.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public function usesSecret(string $workspaceId, array $config): bool
+    {
+        $keys = $this->referencedKeys($config);
+
+        return $keys !== [] && Secret::query()->where('workspace_id', $workspaceId)->whereIn('key', $keys)->where('is_secret', true)->exists();
     }
 
     /**

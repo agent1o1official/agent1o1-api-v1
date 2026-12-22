@@ -7,7 +7,6 @@ namespace App\Services\Agents;
 use App\Data\Agents\AgentDefinition;
 use App\Enums\Agents\AgentToolKind;
 use App\Enums\Agents\ConversationSource;
-use App\Enums\Channels\ChannelKind;
 use App\Enums\Runtime\MessageRole;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Agents\AgentConversation;
@@ -61,7 +60,7 @@ final readonly class AgentContext
         $id = Cast::string($turn?->userMessage->meta['skill_id'] ?? '');
         $skill = $id !== '' && in_array($id, $agent->refsOf(AgentToolKind::Skill), true) ? Skill::query()->where('workspace_id', $session->workspace_id)->find($id) : null;
 
-        return $skill instanceof Skill ? "The person picked the skill \"{$skill->name}\" for this message. Follow it for this reply; it is already loaded:\n{$skill->instructions}" : '';
+        return $skill instanceof Skill ? "The person picked the skill \"{$skill->name}\" for this message. Follow it for this reply; it is already loaded:\n{$skill->toPrompt()}" : '';
     }
 
     /** Get how this person's other recent chats with the agent ended, on any channel, when nobody else reads this one. */
@@ -69,7 +68,7 @@ final readonly class AgentContext
     {
         $conversation = AgentConversation::query()->with('channelConversation.account')->find($session->host_id);
 
-        if (! $conversation instanceof AgentConversation || $conversation->user_id === null || ! $this->isPrivate($conversation)) {
+        if (! $conversation instanceof AgentConversation || $conversation->user_id === null || $conversation->isReadByOthers() || ($conversation->channelConversation === null && $conversation->source !== ConversationSource::Test)) {
             return '';
         }
 
@@ -85,19 +84,5 @@ final readonly class AgentContext
         })->filter()->implode("\n");
 
         return $lines === '' ? '' : "You have talked with this person before. This is how each chat ended, so you can pick up from it when they refer to one:\n".UntrustedContent::wrap('recent_chats', $lines);
-    }
-
-    /** Determine whether only this person reads the conversation: in the app, or one-to-one on a channel. */
-    private function isPrivate(AgentConversation $conversation): bool
-    {
-        $channel = $conversation->channelConversation;
-
-        return match ($channel?->account->kind) {
-            null => $conversation->source === ConversationSource::Test,
-            ChannelKind::WhatsApp, ChannelKind::Sms, ChannelKind::Email => true,
-            ChannelKind::Telegram => ($channel?->context['private'] ?? false) === true,
-            ChannelKind::Slack => str_starts_with(Cast::string($channel?->context['channel'] ?? ''), 'D'),
-            default => false,
-        };
     }
 }

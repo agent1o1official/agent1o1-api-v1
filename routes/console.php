@@ -121,6 +121,17 @@ Schedule::command('horizon:snapshot')->everyFiveMinutes()->onOneServer()->withou
 
 /*
 |--------------------------------------------------------------------------
+| Artifacts
+|--------------------------------------------------------------------------
+|
+| Removes deleted work for good, while a retention period is set.
+|
+*/
+
+Schedule::command('artifacts:prune')->dailyAt('04:10')->onOneServer()->withoutOverlapping()->when(fn (): bool => config()->integer('artifacts.retention_days') > 0);
+
+/*
+|--------------------------------------------------------------------------
 | Approvals
 |--------------------------------------------------------------------------
 |

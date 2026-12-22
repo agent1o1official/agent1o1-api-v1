@@ -47,6 +47,8 @@ class Artifact extends Model
     use HasUuids;
     use SoftDeletes;
 
+    public const int MAX_NAME_LENGTH = 255;
+
     public const array IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
     public const array TEXT_MIME_TYPES = ['text/plain', 'text/markdown', 'text/csv', 'text/html', 'text/xml', 'application/json', 'application/xml', 'text/yaml', 'application/yaml'];
@@ -56,6 +58,19 @@ class Artifact extends Model
     /** @var array<string, mixed> */
     #[Override]
     protected $attributes = ['access' => 'restricted', 'version' => 1];
+
+    /** Shorten a filename to what the database holds, keeping its extension. */
+    public static function fitFilename(string $filename): string
+    {
+        if (mb_strlen($filename) <= self::MAX_NAME_LENGTH) {
+            return $filename;
+        }
+
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+        $suffix = $extension === '' || mb_strlen($extension) > 20 ? '' : ".{$extension}";
+
+        return mb_substr($filename, 0, self::MAX_NAME_LENGTH - mb_strlen($suffix)).$suffix;
+    }
 
     /**
      * Get the workspace.
@@ -107,12 +122,13 @@ class Artifact extends Model
         return $this->hasMany(ArtifactShare::class, 'group_id', 'group_id');
     }
 
-    /** Determine whether a member may open it: its creator, a manager, anyone when the workspace can, or someone it is shared with. */
+    /** Determine whether a member may open it: whoever made any of its versions, a manager, anyone when the workspace can, or someone it is shared with. */
     public function isAccessibleBy(User $user, bool $canManage): bool
     {
         return $canManage
             || $this->created_by === $user->id
             || $this->access === ArtifactAccess::Workspace
+            || $this->versions()->where('created_by', $user->id)->exists()
             || $this->shares()->where('user_id', $user->id)->exists();
     }
 
@@ -166,6 +182,7 @@ class Artifact extends Model
         $query->where(fn (Builder $access): Builder => $access
             ->where('artifacts.access', ArtifactAccess::Workspace)
             ->orWhere('artifacts.created_by', $user->id)
+            ->orWhereIn('artifacts.group_id', self::query()->select('group_id')->where('created_by', $user->id))
             ->orWhereIn('artifacts.group_id', ArtifactShare::query()->select('group_id')->where('user_id', $user->id)));
     }
 
