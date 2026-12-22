@@ -8,6 +8,7 @@ use App\Data\Approvals\NewApproval;
 use App\Events\Approvals\ApprovalRequested;
 use App\Models\Approvals\Approval;
 use App\Services\Approvals\ApprovalForm;
+use Illuminate\Support\Facades\DB;
 
 /** Ask for a decision before work goes on. */
 final readonly class RequestApproval
@@ -47,7 +48,8 @@ final readonly class RequestApproval
             'expires_at' => $request->expiresAt,
         ]);
 
-        event(new ApprovalRequested($approval));
+        // Nobody is told of an approval that might still be rolled back.
+        DB::afterCommit(fn () => event(new ApprovalRequested($approval)));
 
         return $approval;
     }
