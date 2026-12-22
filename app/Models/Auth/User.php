@@ -62,13 +62,22 @@ class User extends Authenticatable implements MustVerifyEmail, OAuthenticatable
         'has_password' => true,
     ];
 
-    /** Note that a password someone set is one they can be asked for. */
+    /** Note that a password someone set is one they can be asked for, and drop an email change asked for under the old one. */
     #[Override]
     protected static function booted(): void
     {
         self::updating(function (User $user): void {
-            if ($user->isDirty('password') && ! $user->isDirty('has_password')) {
+            if (! $user->isDirty('password')) {
+                return;
+            }
+
+            if (! $user->isDirty('has_password')) {
                 $user->has_password = true;
+            }
+
+            if (! $user->isDirty('pending_email')) {
+                $user->pending_email = null;
+                $user->pending_email_requested_at = null;
             }
         });
     }
