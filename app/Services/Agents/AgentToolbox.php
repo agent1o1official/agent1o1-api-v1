@@ -48,7 +48,7 @@ final readonly class AgentToolbox
         $conversation = AgentConversation::query()->with(['agent.workspace', 'workspace', 'user', 'runtimeSession'])->find($turn->session->host_id);
 
         return [
-            ...$this->named($turn, $agent),
+            ...$this->named($turn, $agent, $conversation?->isReadByOthers() ?? false),
             ...($conversation instanceof AgentConversation ? $this->forConversation($conversation, $mode) : []),
             ...($conversation instanceof AgentConversation && $conversation->source !== ConversationSource::Eval ? $this->bySettings($turn, $conversation, $agent) : []),
         ];
@@ -59,7 +59,7 @@ final readonly class AgentToolbox
      *
      * @return list<Tool>
      */
-    private function named(Turn $turn, AgentDefinition $agent): array
+    private function named(Turn $turn, AgentDefinition $agent, bool $sharedChat): array
     {
         $session = $turn->session;
         $collections = $agent->refsOf(AgentToolKind::Knowledge);
@@ -71,7 +71,7 @@ final readonly class AgentToolbox
 
         $skills = $agent->refsOf(AgentToolKind::Skill);
         $tools = [
-            ...($collections === [] ? [] : [new SearchKnowledgeTool($session, $collections, cites: true), new ReadKnowledgeTool($session, $collections, cites: true)]),
+            ...($collections === [] ? [] : [new SearchKnowledgeTool($session, $collections, cites: true, sharedChat: $sharedChat), new ReadKnowledgeTool($session, $collections, cites: true, sharedChat: $sharedChat)]),
             ...($skills === [] ? [] : [new UseSkillTool($session, $skills)]),
         ];
 

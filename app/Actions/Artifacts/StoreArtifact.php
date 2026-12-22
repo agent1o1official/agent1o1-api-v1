@@ -9,6 +9,7 @@ use App\Enums\Artifacts\ArtifactOrigin;
 use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
+use App\Services\Artifacts\CsvGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,15 @@ final readonly class StoreArtifact
         array $sources = [],
         array $metadata = [],
     ): Artifact {
+        $filename = Artifact::fitFilename($filename);
+        $title = $title === null ? null : mb_substr($title, 0, Artifact::MAX_NAME_LENGTH);
+        $extension = mb_strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+        // What a model writes may echo a web page or an email, so a spreadsheet must not run it as a formula.
+        if ($origin === ArtifactOrigin::Made && is_string($contents) && ($mimeType === 'text/csv' || in_array($extension, ['csv', 'tsv'], true))) {
+            $contents = CsvGuard::protect($contents, $extension === 'tsv' ? "\t" : ',');
+        }
+
         $disk = config()->string('artifacts.disk');
         $staging = "artifacts/{$workspace->id}/.incoming/".Str::uuid7();
         if ($contents instanceof SplFileInfo) {
@@ -132,7 +142,7 @@ final readonly class StoreArtifact
                     'workspace_id' => $workspace->id,
                     'group_id' => $group,
                     'version' => $version,
-                    'title' => $title ?? $previous->title ?? pathinfo($filename, PATHINFO_FILENAME),
+                    'title' => $title ?? $previous->title ?? mb_substr(pathinfo($filename, PATHINFO_FILENAME), 0, Artifact::MAX_NAME_LENGTH),
                     'filename' => $filename,
                     'mime_type' => $mimeType,
                     'size' => $contents instanceof SplFileInfo ? (int) $contents->getSize() : strlen($contents),

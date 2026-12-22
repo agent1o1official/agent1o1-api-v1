@@ -47,6 +47,8 @@ class Artifact extends Model
     use HasUuids;
     use SoftDeletes;
 
+    public const int MAX_NAME_LENGTH = 255;
+
     public const array IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
     public const array TEXT_MIME_TYPES = ['text/plain', 'text/markdown', 'text/csv', 'text/html', 'text/xml', 'application/json', 'application/xml', 'text/yaml', 'application/yaml'];
@@ -56,6 +58,19 @@ class Artifact extends Model
     /** @var array<string, mixed> */
     #[Override]
     protected $attributes = ['access' => 'restricted', 'version' => 1];
+
+    /** Shorten a filename to what the database holds, keeping its extension. */
+    public static function fitFilename(string $filename): string
+    {
+        if (mb_strlen($filename) <= self::MAX_NAME_LENGTH) {
+            return $filename;
+        }
+
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+        $suffix = $extension === '' || mb_strlen($extension) > 20 ? '' : ".{$extension}";
+
+        return mb_substr($filename, 0, self::MAX_NAME_LENGTH - mb_strlen($suffix)).$suffix;
+    }
 
     /**
      * Get the workspace.

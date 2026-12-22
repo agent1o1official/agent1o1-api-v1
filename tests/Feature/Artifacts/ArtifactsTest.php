@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\Artifacts\DeleteArtifact;
+use App\Data\Knowledge\FileReader;
+use App\Services\Artifacts\CsvGuard;
+use App\Services\Knowledge\KnowledgeBase;
+use Laravel\Ai\Embeddings;
 use App\Actions\Artifacts\StoreArtifact;
 use App\Enums\Artifacts\ArtifactKind;
 use App\Enums\Artifacts\ArtifactOrigin;
@@ -165,4 +170,63 @@ it('leaves linked images out of a Word document instead of fetching them', funct
     $bytes = resolve(DocumentRenderer::class)->docx('Before ![a chart](http://127.0.0.1:1/internal.png) after');
 
     expect($bytes)->toStartWith('PK');
+});
+
+it('removes deleted work for good only after the retention period, and never while it is off', function (): void {
+    $store = resolve(StoreArtifact::class);
+    $artifact = $store->handle($this->workspace, 'plan.md', 'text/markdown', 'one', ArtifactOrigin::Made);
+    resolve(DeleteArtifact::class)->handle($artifact);
+    $this->travel(40)->days();
+
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    expect(Artifact::withTrashed()->count())->toBe(1);
+
+    config()->set('artifacts.retention_days', 60);
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    expect(Artifact::withTrashed()->count())->toBe(1);
+
+    config()->set('artifacts.retention_days', 30);
+    $this->artisan('artifacts:prune')->assertSuccessful();
+    expect(Artifact::withTrashed()->count())->toBe(0);
+    Storage::disk($artifact->disk)->assertMissing($artifact->path);
+});
+
+it('clears the indexed text of deleted work once, keeping live work', function (): void {
+    $store = resolve(StoreArtifact::class);
+    $chunk = fn (Artifact $file): DocumentEmbedding => DocumentEmbedding::query()->create(['workspace_id' => $this->workspace->id, 'collection' => DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'agent', 'source' => $file->filename, 'chunk_text' => 'x', 'embedding' => [0.1], 'metadata' => ['group_id' => $file->group_id]]);
+    $gone = $store->handle($this->workspace, 'a.md', 'text/markdown', 'a', ArtifactOrigin::Made);
+    $live = $store->handle($this->workspace, 'b.md', 'text/markdown', 'b', ArtifactOrigin::Made);
+    $chunk($gone);
+    $chunk($live);
+    $gone->delete();
+
+    $this->artisan('artifacts:clean-index')->assertSuccessful();
+    $this->artisan('artifacts:clean-index')->assertSuccessful();
+
+    expect(DocumentEmbedding::query()->pluck('source')->all())->toBe(['b.md']);
+});
+
+it('searches agent files only for someone who can open them', function (): void {
+    config()->set('ai.providers.openai.key', 'platform-key');
+    Embeddings::fake();
+    $artifact = resolve(StoreArtifact::class)->handle($this->workspace, 'plan.md', 'text/markdown', 'launch', ArtifactOrigin::Made, $this->member, metadata: ['session_id' => 'mine']);
+    $collection = DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'agent';
+    resolve(KnowledgeBase::class)->ingest($this->workspace, 'launch', 'plan.md', $collection, ['group_id' => $artifact->group_id]);
+    $search = fn (?FileReader $reader): int => resolve(KnowledgeBase::class)->search($this->workspace, 'launch', [$collection], reader: $reader)->count();
+
+    expect($search(null))->toBe(0)
+        ->and($search(new FileReader('other', $this->viewer)))->toBe(0)
+        ->and($search(new FileReader('other')))->toBe(0)
+        ->and($search(new FileReader('mine')))->toBe(1)
+        ->and($search(new FileReader('other', $this->member)))->toBe(1);
+});
+
+it('shortens names too long to store, and keeps model-made cells from running as formulas', function (): void {
+    $artifact = resolve(StoreArtifact::class)->handle($this->workspace, str_repeat('a', 300).'.csv', 'text/csv', "name,total\n=cmd(),-5\n\"@x, y\",+1\n", ArtifactOrigin::Made, title: str_repeat('t', 300));
+
+    expect(mb_strlen($artifact->filename))->toBe(255)
+        ->and($artifact->filename)->toEndWith('.csv')
+        ->and(mb_strlen($artifact->title))->toBe(255)
+        ->and(Storage::disk($artifact->disk)->get($artifact->path))->toBe("name,total\n'=cmd(),-5\n\"'@x, y\",+1\n")
+        ->and(CsvGuard::protect("a\t=1", "\t"))->toBe("a\t'=1");
 });

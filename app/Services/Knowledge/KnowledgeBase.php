@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Knowledge;
 
 use App\Data\Ai\AiCallRequest;
+use App\Data\Knowledge\FileReader;
+use App\Enums\Workspaces\Permission;
+use App\Models\Artifacts\Artifact;
 use App\Models\Auth\User;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Workspaces\Workspace;
@@ -120,13 +123,14 @@ final readonly class KnowledgeBase
      * Find the chunks that best answer a query, by meaning and by its words.
      *
      * Without a viewer only shared chunks are searched; with one, their own
-     * too, or only theirs when includeShared is off.
+     * too, or only theirs when includeShared is off. The text of agents' files is
+     * left out unless a reader says who is asking.
      *
      * @param  string|list<string>|null  $collection
      *
      * @return Collection<int, array{id: string, collection: string, source: ?string, url: mixed, private: bool, text: string, score: float}>
      */
-    public function search(Workspace $workspace, string $query, string|array|null $collection = null, int $topN = self::DEFAULT_TOP_N, ?User $viewer = null, bool $includeShared = true, bool $excludeArtifactCollections = false): Collection
+    public function search(Workspace $workspace, string $query, string|array|null $collection = null, int $topN = self::DEFAULT_TOP_N, ?User $viewer = null, bool $includeShared = true, bool $excludeArtifactCollections = false, ?FileReader $reader = null): Collection
     {
         $queryVector = $this->embed($workspace, $viewer?->id, [$query], charge: false)[0] ?? [];
         $terms = $this->terms($query);
@@ -135,8 +139,7 @@ final readonly class KnowledgeBase
         $best = [];
         $mismatched = 0;
 
-        $chunks = $this->visible($this->scopedTo($workspace, $collection), $viewer, $includeShared)
-            ->when($excludeArtifactCollections, fn (Builder $builder): Builder => $builder->excludingArtifactCollections())
+        $chunks = $this->keepOpenFiles($this->visible($this->scopedTo($workspace, $collection), $viewer, $includeShared), $workspace, $excludeArtifactCollections ? null : $reader)
             ->select(['id', 'owner_id', 'collection', 'source', 'chunk_text', 'embedding', 'metadata'])
             ->lazyById(500);
 
@@ -185,7 +188,7 @@ final readonly class KnowledgeBase
      *
      * @param  string|list<string>|null  $collection
      */
-    public function readDocument(Workspace $workspace, string $source, string|array|null $collection = null, ?User $viewer = null, bool $excludeArtifactCollections = false, ?bool $private = null, ?string $externalId = null): ?string
+    public function readDocument(Workspace $workspace, string $source, string|array|null $collection = null, ?User $viewer = null, bool $excludeArtifactCollections = false, ?bool $private = null, ?string $externalId = null, ?FileReader $reader = null): ?string
     {
         $rows = match (true) {
             $private === true && $viewer instanceof User => $this->visible($this->scopedTo($workspace, $collection), $viewer, includeShared: false),
@@ -194,13 +197,14 @@ final readonly class KnowledgeBase
             default => $this->visible($this->scopedTo($workspace, $collection), $viewer),
         };
 
-        $rows = $rows
-            ->when($excludeArtifactCollections, fn (Builder $builder): Builder => $builder->excludingArtifactCollections())
+        $rows = $this->keepOpenFiles($rows, $workspace, $excludeArtifactCollections ? null : $reader)
             ->when($externalId !== null, fn (Builder $builder): Builder => $builder->where('external_id', $externalId))
             ->where('source', $source)
             ->orderBy('collection')
             ->orderByRaw('owner_id is not null')
             ->orderBy('owner_id')
+            // Agents' files sharing a name are told apart by their group id; the newest work is read.
+            ->orderByRaw("case when collection like ? then external_id end desc", [DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'%'])
             ->orderBy('external_id')
             ->orderBy('chunk_index')
             ->orderBy('id')
@@ -332,6 +336,37 @@ final readonly class KnowledgeBase
     }
 
     /**
+     * Keep the chunks of agents' files only when the reader may have them; without a reader, none.
+     *
+     * @param  Builder<DocumentEmbedding>  $query
+     *
+     * @return Builder<DocumentEmbedding>
+     */
+    private function keepOpenFiles(Builder $query, Workspace $workspace, ?FileReader $reader): Builder
+    {
+        if (! $reader instanceof FileReader) {
+            return $query->excludingArtifactCollections();
+        }
+
+        $user = $reader->user !== null && $workspace->allows($reader->user, Permission::ArtifactView) ? $reader->user : null;
+        $canManage = $user !== null && $workspace->allows($user, Permission::ArtifactManage);
+
+        $groups = Artifact::query()
+            ->where('artifacts.workspace_id', $workspace->id)
+            ->whereNotNull('artifacts.metadata->session_id')
+            ->when(! $canManage, fn (Builder $files): Builder => $files->where(fn (Builder $open): Builder => $open
+                ->where('artifacts.metadata->session_id', $reader->sessionId)
+                ->when($user !== null, fn (Builder $either): Builder => $either->orWhere(fn (Builder $mine): Builder => $mine->accessibleBy($user, false)))))
+            ->distinct()
+            ->pluck('group_id')
+            ->all();
+
+        return $query->where(fn (Builder $chunks): Builder => $chunks
+            ->where('collection', 'not like', DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'%')
+            ->orWhereIn('metadata->group_id', $groups));
+    }
+
+    /**
      * Get whole documents of some collections, oldest first, as many as fit; one that doesn't is left out rather than cut.
      *
      * @param  list<string>  $collections
@@ -341,7 +376,7 @@ final readonly class KnowledgeBase
     public function wholeDocuments(Workspace $workspace, array $collections, int $maxCharacters): array
     {
         $documents = [];
-        $sources = $this->visible($this->scopedTo($workspace, $collections), null)->whereNotNull('source')
+        $sources = $this->keepOpenFiles($this->visible($this->scopedTo($workspace, $collections), null), $workspace, null)->whereNotNull('source')
             ->selectRaw('collection, source, min(created_at) as first_at, sum(length(chunk_text)) as characters')
             ->groupBy('collection', 'source')->oldest('first_at')->orderBy('source')->toBase()->get();
 
