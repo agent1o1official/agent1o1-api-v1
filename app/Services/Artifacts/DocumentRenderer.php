@@ -128,9 +128,24 @@ class DocumentRenderer
     public function docx(string $content): string
     {
         $word = new PhpWord;
-        Html::addHtml($word->addSection(), $this->withoutCheckboxInputs($this->markdown($content, allowHtml: false)));
+        Html::addHtml($word->addSection(), $this->withoutCheckboxInputs($this->withoutLinkedImages($this->markdown($content, allowHtml: false))));
 
         return $this->capture(fn (string $path) => WordIOFactory::createWriter($word, 'Word2007')->save($path));
+    }
+
+    /**
+     * PhpWord fetches an image's address or reads it from disk, so only inline
+     * `data:` images stay; any other becomes its description.
+     */
+    private function withoutLinkedImages(string $html): string
+    {
+        return Cast::string(preg_replace_callback(
+            '/<img\b[^>]*>/i',
+            fn (array $match): string => preg_match('/\ssrc="data:image\//i', $match[0]) === 1
+                ? $match[0]
+                : (preg_match('/\salt="([^"]*)"/i', $match[0], $alt) === 1 ? $alt[1] : ''),
+            $html,
+        ));
     }
 
     /**

@@ -107,12 +107,13 @@ class Artifact extends Model
         return $this->hasMany(ArtifactShare::class, 'group_id', 'group_id');
     }
 
-    /** Determine whether a member may open it: its creator, a manager, anyone when the workspace can, or someone it is shared with. */
+    /** Determine whether a member may open it: whoever made any of its versions, a manager, anyone when the workspace can, or someone it is shared with. */
     public function isAccessibleBy(User $user, bool $canManage): bool
     {
         return $canManage
             || $this->created_by === $user->id
             || $this->access === ArtifactAccess::Workspace
+            || $this->versions()->where('created_by', $user->id)->exists()
             || $this->shares()->where('user_id', $user->id)->exists();
     }
 
@@ -166,6 +167,7 @@ class Artifact extends Model
         $query->where(fn (Builder $access): Builder => $access
             ->where('artifacts.access', ArtifactAccess::Workspace)
             ->orWhere('artifacts.created_by', $user->id)
+            ->orWhereIn('artifacts.group_id', self::query()->select('group_id')->where('created_by', $user->id))
             ->orWhereIn('artifacts.group_id', ArtifactShare::query()->select('group_id')->where('user_id', $user->id)));
     }
 

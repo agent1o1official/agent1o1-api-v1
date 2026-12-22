@@ -8,10 +8,13 @@ use App\Enums\Artifacts\ArtifactOrigin;
 use App\Enums\Runtime\TurnStatus;
 use App\Enums\Workspaces\Role;
 use App\Models\Artifacts\Artifact;
+use App\Models\Artifacts\ArtifactShare;
 use App\Models\Auth\User;
+use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
+use App\Services\Artifacts\DocumentRenderer;
 use App\Services\Runtime\TurnFiles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -130,4 +133,36 @@ it('hands a file only to the turn that made it, even when a later turn was alrea
 
     expect($files->of($first))->toHaveCount(1)
         ->and($files->of($queued))->toBe([]);
+});
+
+it('ends sharing and removes the text from agent search when work is deleted', function (): void {
+    $artifact = resolve(StoreArtifact::class)->handle($this->workspace, 'plan.md', 'text/markdown', 'secret plan', ArtifactOrigin::Made, $this->member);
+    $this->patchJson("{$this->base}/{$artifact->id}", ['access' => 'workspace'])->assertOk();
+    $this->postJson("{$this->base}/{$artifact->id}/shares", ['user_id' => $this->viewer->id])->assertOk();
+    DocumentEmbedding::query()->create(['workspace_id' => $this->workspace->id, 'collection' => DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.'agent', 'source' => 'plan.md', 'chunk_index' => 0, 'chunk_text' => 'secret plan', 'embedding' => [0.1], 'metadata' => ['group_id' => $artifact->group_id]]);
+
+    $this->deleteJson("{$this->base}/{$artifact->id}")->assertNoContent();
+
+    expect(ArtifactShare::query()->count())->toBe(0)
+        ->and(DocumentEmbedding::query()->count())->toBe(0)
+        ->and(Artifact::withTrashed()->findOrFail($artifact->id)->access->value)->toBe('restricted');
+});
+
+it('keeps work open to whoever made it after a manager uploads the next version', function (): void {
+    $first = resolve(StoreArtifact::class)->handle($this->workspace, 'plan.md', 'text/markdown', 'one', ArtifactOrigin::Made, $this->viewer);
+    $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('plan.md', 'two'), 'group_id' => $first->group_id])->assertCreated();
+
+    Passport::actingAs($this->viewer);
+    $this->getJson($this->base)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.version', 2);
+});
+
+it('refuses to filter by what work belongs to without a valid id', function (): void {
+    $this->getJson("{$this->base}?subject_type=workspace")->assertUnprocessable();
+    $this->getJson("{$this->base}?subject_type=workspace&subject_id=nope")->assertUnprocessable();
+});
+
+it('leaves linked images out of a Word document instead of fetching them', function (): void {
+    $bytes = resolve(DocumentRenderer::class)->docx('Before ![a chart](http://127.0.0.1:1/internal.png) after');
+
+    expect($bytes)->toStartWith('PK');
 });

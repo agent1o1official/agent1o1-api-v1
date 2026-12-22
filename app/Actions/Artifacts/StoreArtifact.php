@@ -59,7 +59,11 @@ final readonly class StoreArtifact
             }
 
             Storage::disk($disk)->put($staging, $stream);
-            fclose($stream);
+
+            // Some storage adapters close the stream themselves once it is uploaded.
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
         } else {
             Storage::disk($disk)->put($staging, $contents);
         }
