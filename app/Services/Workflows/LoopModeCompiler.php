@@ -7,6 +7,7 @@ namespace App\Services\Workflows;
 use App\Actions\Workflows\PublishWorkflow;
 use App\Actions\Workflows\ReplaceWorkflowGraph;
 use App\Contracts\Integrations\HandledByEngine;
+use App\Data\Workflows\StepOptions;
 use App\Data\Workflows\ValidationIssue;
 use App\Exceptions\Workflows\WorkflowInvalid;
 use App\Models\Workflows\Workflow;
@@ -62,7 +63,11 @@ final readonly class LoopModeCompiler
 
             [$child, $version] = $this->syncChild($workflow, $node);
 
+            // Carrying on belongs to the loop: left on the child, a failed item would count as a success.
+            $carriesOn = StepOptions::fromNodeConfig($node['config'])->continueOnError;
+
             $compiled[] = ['key' => $node['key'], 'type' => 'loop', 'config' => [
+                ...$carriesOn ? ['_options' => ['continue_on_error' => true]] : [],
                 'items_path' => Cast::string($loop['items_path'] ?? ''),
                 'workflow_id' => $child->id,
                 'workflow_version_id' => $version->id,
@@ -124,7 +129,7 @@ final readonly class LoopModeCompiler
         );
 
         $config = $node['config'];
-        unset($config['_loop']);
+        unset($config['_loop'], $config['_options']['continue_on_error']);
 
         $this->replaceGraph->handle($child, ['nodes' => [['key' => 'item', 'type' => $node['type'], 'config' => $config]], 'edges' => []]);
         $version = resolve(PublishWorkflow::class)->handle($child);
