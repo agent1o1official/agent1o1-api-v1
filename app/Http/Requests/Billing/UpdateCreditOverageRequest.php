@@ -19,7 +19,7 @@ final class UpdateCreditOverageRequest extends FormRequest
     {
         return [
             'enabled' => ['required', 'boolean'],
-            'limit' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'limit' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:2147483647'],
         ];
     }
 }

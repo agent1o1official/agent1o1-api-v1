@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\CreditGrantSource;
+use App\Enums\Billing\CreditPackStatus;
 use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\ReferralActivation;
 use App\Enums\Billing\ReferralRewardStatus;
@@ -15,7 +16,9 @@ use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditPack;
 use App\Models\Billing\CreditTransaction;
+use App\Models\Billing\FreeCreditClaim;
 use App\Models\Billing\Plan;
 use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
@@ -29,7 +32,9 @@ use App\Notifications\Billing\PlanEnding;
 use App\Notifications\Billing\ReferralJoined;
 use App\Notifications\Billing\ReferralMilestoneReached;
 use App\Notifications\Billing\ReferralRewardGranted;
+use App\Services\Billing\Abuse\IdentitySignals;
 use App\Services\Billing\Referrals\ReferralCodes;
+use App\Services\Billing\Referrals\ReferralPersonalData;
 use App\Services\Billing\Referrals\ReferralRewards;
 use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Auth\Events\Verified;
@@ -549,4 +554,83 @@ it('rewards a first payment only when it was made in a way the rule names', func
     resolve(Referrals::class)->advanceAll();
 
     expect(ReferralReward::query()->sole()->credits)->toBe(300);
+});
+
+it('rejects two accounts that refer each other', function (): void {
+    $referral = joinWith($this->code->code);
+    $back = resolve(ReferralCodes::class)->for($referral->referred);
+
+    $mutual = resolve(Referrals::class)->claim($this->referrer, $back->code);
+
+    expect($mutual->status)->toBe(ReferralStatus::Rejected)
+        ->and($mutual->rejection_reason)->toBe('Two accounts can\'t refer each other.');
+});
+
+it('does not count an inbox that already had free credits under a deleted account', function (): void {
+    $old = User::factory()->create(['email' => 'asha@patel-studio.test']);
+    FreeCreditClaim::query()->create(['user_id' => $old->id, 'workspace_id' => Workspace::factory()->create(['owner_id' => $old->id])->id, 'email_hash' => resolve(IdentitySignals::class)->emailHash($old), 'decision' => 'granted']);
+    $old->delete();
+
+    expect(joinWith($this->code->code, ['email' => 'asha@patel-studio.test'])->status)->toBe(ReferralStatus::Rejected);
+});
+
+it('leaves refunded people out of a milestone', function (): void {
+    rewardRule($this->program, ['trigger' => 'milestone', 'milestone' => 2]);
+    $first = joinWith($this->code->code);
+    payFor($first);
+    resolve(Referrals::class)->advanceAll();
+    $first->forceFill(['refunded_at' => now()])->save();
+
+    payFor(joinWith($this->code->code));
+    resolve(Referrals::class)->advanceAll();
+
+    expect(ReferralReward::query()->exists())->toBeFalse();
+});
+
+it('takes back the reward for a refunded pack even when a trial was left unpaid', function (): void {
+    rewardRule($this->program, []);
+    $referral = joinWith($this->code->code);
+    $subscription = payFor($referral, ['status' => SubscriptionStatus::Canceled, 'current_period_starts_at' => now(), 'trial_ends_at' => now()->addWeek()]);
+    $pack = CreditPack::query()->create(['workspace_id' => $subscription->workspace_id, 'pack_key' => 'small', 'credits_amount' => 1000, 'price_cents' => 900, 'currency' => 'usd', 'status' => CreditPackStatus::Active]);
+    resolve(Referrals::class)->advanceAll();
+
+    $pack->update(['status' => CreditPackStatus::Refunded]);
+    $this->travel(15)->days();
+    resolve(Referrals::class)->advanceAll();
+
+    expect(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Revoked)
+        ->and(CreditGrant::query()->where('source', CreditGrantSource::Referral)->exists())->toBeFalse();
+});
+
+it('keeps the credits given instead of plan time within the monthly cap', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);
+    $this->program->update(['hold_days' => 0, 'monthly_credit_cap' => 100]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30, 'credits' => null, 'fallback_credits' => 90]);
+
+    foreach (range(1, 3) as $ignored) {
+        joinWith($this->code->code);
+    }
+
+    resolve(Referrals::class)->advanceAll();
+
+    expect((int) CreditGrant::query()->where('source', CreditGrantSource::Referral)->sum('amount'))->toBe(100)
+        ->and(ReferralReward::query()->where('status', ReferralRewardStatus::Revoked)->count())->toBe(1);
+});
+
+it('gives several due plan rewards in one pass', function (): void {
+    $pro = Plan::factory()->create(['tier' => 3]);
+    $this->program->update(['hold_days' => 1]);
+    rewardRule($this->program, ['trigger' => 'verified', 'reward' => 'plan_time', 'plan_id' => $pro->id, 'days' => 30]);
+    joinWith($this->code->code);
+    joinWith($this->code->code);
+    $this->travel(2)->days();
+
+    expect(resolve(Referrals::class)->advanceAll())->toBe(2);
+});
+
+it('exports the link a person joined through', function (): void {
+    $referral = joinWith($this->code->code);
+
+    expect(resolve(ReferralPersonalData::class)->personalData($referral->referred)['referrals']['joined_through_a_link'])->toHaveCount(1);
 });

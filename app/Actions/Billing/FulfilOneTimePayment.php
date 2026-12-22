@@ -37,7 +37,8 @@ final readonly class FulfilOneTimePayment
             return;
         }
 
-        if ($payment->customerId !== null) {
+        // One gateway customer can pay for several workspaces, but is only ever on file for one.
+        if ($payment->customerId !== null && BillingCustomer::query()->where('gateway', $payment->gateway)->where('gateway_customer_id', $payment->customerId)->doesntExist()) {
             BillingCustomer::query()->firstOrCreate(
                 ['workspace_id' => $purchase->workspace_id, 'gateway' => $payment->gateway],
                 ['gateway_customer_id' => $payment->customerId],
@@ -53,6 +54,9 @@ final readonly class FulfilOneTimePayment
         }
 
         Cache::lock("payment-reference:{$payment->gateway->value}:{$reference}", 10)->block(5, function () use ($purchase, $payment, $reference): void {
+            // A refund or another confirmation may have changed the purchase while this one waited for the lock.
+            $purchase->refresh();
+
             $reversed = PaymentReversal::query()->where('gateway', $payment->gateway)->where('payment_reference', $reference)->exists();
 
             $this->settle($purchase, $payment, $reversed);

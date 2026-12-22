@@ -41,7 +41,8 @@ final readonly class CheckoutLifetimePlan
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold for life through {$gateway->label()}.");
         }
 
-        if ($workspace->planGrants()->active()->where('plan_id', $plan->id)->exists()) {
+        // Comped time on the same plan runs out, so only a grant with no end stands in the way of buying it.
+        if ($workspace->planGrants()->active()->whereNull('expires_at')->where('plan_id', $plan->id)->exists()) {
             throw new BillingRequestRejected("This workspace already holds plan [{$plan->slug}] for life.");
         }
 

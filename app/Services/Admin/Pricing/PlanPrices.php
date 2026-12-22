@@ -64,7 +64,7 @@ final readonly class PlanPrices
                     continue;
                 }
 
-                $updates[$column] = $change['amount'] > 0 ? $this->newPrice($plan, $gateway, $interval, $change['amount']) : null;
+                $updates[$column] = $change['amount'] > 0 ? $this->newPrice($plan, $gateway, $interval, $change['amount'], $old) : null;
                 $history[] = ['plan_id' => $plan->id, 'gateway' => $gateway, 'interval' => $interval, 'price_id' => $old, 'amount_cents' => $plan->priceFor($interval), 'retired_at' => now()];
 
                 if ($gateway === PaymentGateway::Stripe) {
@@ -122,11 +122,57 @@ final readonly class PlanPrices
     }
 
     /**
+     * Point a plan at Razorpay plans made in their dashboard, keeping the ids it sold at before so their subscribers still map to it.
+     *
+     * @param  array<string, ?string>  $ids  Keyed by plan column.
+     *
+     * @throws AdminRefused
+     */
+    public function linkRazorpay(SuperAdmin $actor, Plan $plan, array $ids, string $reason): Plan
+    {
+        $columns = array_values(array_filter(array_map(fn (BillingInterval $interval): ?string => $interval->gatewayPriceColumn(PaymentGateway::Razorpay), BillingInterval::cases())));
+        $linked = array_filter([...$plan->only($columns), ...$ids]);
+
+        if (count($linked) !== count(array_unique($linked))) {
+            throw new AdminRefused('Each interval needs its own Razorpay plan.', 422);
+        }
+
+        foreach (array_filter($ids) as $id) {
+            if (Plan::query()->whereKeyNot($plan->id)->whereAny($columns, $id)->exists()) {
+                throw new AdminRefused("Razorpay plan [{$id}] is already linked to another plan.", 422);
+            }
+        }
+
+        $before = $plan->only(array_keys($ids));
+
+        DB::transaction(function () use ($actor, $plan, $ids, $before, $reason): void {
+            foreach (BillingInterval::cases() as $interval) {
+                $column = $interval->gatewayPriceColumn(PaymentGateway::Razorpay);
+                $old = $plan->gatewayPriceId(PaymentGateway::Razorpay, $interval);
+
+                if ($column === null || $old === null || ! array_key_exists($column, $ids) || $ids[$column] === $old) {
+                    continue;
+                }
+
+                PlanPriceHistory::query()->firstOrCreate(
+                    ['gateway' => PaymentGateway::Razorpay, 'price_id' => $old],
+                    ['plan_id' => $plan->id, 'interval' => $interval, 'amount_cents' => $plan->priceFor($interval), 'retired_at' => now()],
+                );
+            }
+
+            $plan->update($ids);
+            $this->audit->record($actor, 'pricing.plan.razorpay_linked', $plan, $before, $ids, $reason);
+        });
+
+        return $plan;
+    }
+
+    /**
      * Make one new gateway price.
      *
      * @throws AdminRefused
      */
-    private function newPrice(Plan $plan, PaymentGateway $gateway, BillingInterval $interval, int $amount): string
+    private function newPrice(Plan $plan, PaymentGateway $gateway, BillingInterval $interval, int $amount, ?string $replaces = null): string
     {
         if ($gateway === PaymentGateway::Razorpay) {
             return $this->gateways->razorpayPlan($plan, $interval, $amount);
@@ -139,6 +185,6 @@ final readonly class PlanPrices
             $plan->update(['stripe_product_id' => $product]);
         }
 
-        return $this->gateways->stripePrice($product, $interval, $amount);
+        return $this->gateways->stripePrice($product, $interval, $amount, $replaces);
     }
 }

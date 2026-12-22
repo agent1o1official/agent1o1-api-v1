@@ -33,11 +33,10 @@ final readonly class DeductCredits
     /** Spend the credits from the workspace's grants and record the charge. */
     public function handle(Workspace $workspace, int $credits, Model $chargedFor, ?string $reason = null): CreditTransaction
     {
-        $current = $this->usagePeriods->current($workspace);
-
-        $transaction = DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason, $current): CreditTransaction {
+        [$transaction, $period] = DB::transaction(function () use ($workspace, $credits, $chargedFor, $reason): array {
             $locked = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
-            $period = UsagePeriod::query()->whereKey($current->id)->lockForUpdate()->firstOrFail();
+            // Read under the lock, so a billing cycle that just closed the period isn't charged.
+            $period = UsagePeriod::query()->whereKey($this->usagePeriods->current($locked)->id)->lockForUpdate()->firstOrFail();
 
             $existing = CreditTransaction::query()
                 ->where('source_type', $chargedFor->getMorphClass())
@@ -45,7 +44,7 @@ final readonly class DeductCredits
                 ->first();
 
             if ($existing !== null) {
-                return $existing;
+                return [$existing, $period];
             }
 
             $spend = $period->credits_limit === null ? null : $this->wallet->spend($locked, $credits);
@@ -81,10 +80,10 @@ final readonly class DeductCredits
             $period->increment('credits_used', $credits);
             $workspace->credit_debt = $locked->credit_debt;
 
-            return $transaction;
+            return [$transaction, $period];
         });
 
-        $this->notifyCreditUsage->handle($workspace, $current->refresh());
+        $this->notifyCreditUsage->handle($workspace, $period->refresh());
 
         return $transaction;
     }

@@ -12,6 +12,7 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Events\Billing\SubscriptionPaidAgain;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
+use App\Models\Billing\TrialClaim;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\PaymentFailed;
 use App\Notifications\Billing\PaymentRecovered;
@@ -21,6 +22,7 @@ use App\Notifications\Billing\SubscriptionRenewed;
 use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\UsagePeriods;
 use App\Services\Billing\Payments\PaymentManager;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -62,8 +64,8 @@ final readonly class ApplySubscriptionUpdate
             $subscription = Subscription::query()->where('gateway', $update->gateway)->where('gateway_id', $gatewayId)->lockForUpdate()->first()
                 ?? new Subscription(['workspace_id' => $workspace->id, 'gateway' => $update->gateway]);
 
-            // A canceled subscription stays canceled: a delayed snapshot from before the cancellation must not revive it.
-            if ($subscription->exists && $subscription->status === SubscriptionStatus::Canceled && $update->attributes['status'] !== SubscriptionStatus::Canceled) {
+            // An ended subscription stays ended, and none goes back to incomplete: gateways deliver events out of order, and a delayed snapshot must not undo a newer one.
+            if ($subscription->exists && $this->isOutdated($subscription->status, $update->attributes['status'])) {
                 $stale = true;
 
                 return $subscription;
@@ -76,13 +78,7 @@ final readonly class ApplySubscriptionUpdate
                 $attributes['ends_at'] = $subscription->ends_at;
             }
 
-            $subscription->forceFill($attributes);
-
-            if ($subscription->exists && $subscription->isDirty('ends_at')) {
-                $subscription->forceFill(['end_reminded_at' => null]);
-            }
-
-            $subscription->save();
+            $subscription->forceFill($attributes)->save();
 
             return $subscription;
         });
@@ -91,10 +87,8 @@ final readonly class ApplySubscriptionUpdate
             return $subscription;
         }
 
-        $trialStarting = $existing?->status !== SubscriptionStatus::Trialing && $subscription->status === SubscriptionStatus::Trialing;
-
-        if ($trialStarting && $update->card instanceof PaymentCard) {
-            $this->checkTrialCard($workspace, $subscription, $update->card);
+        if ($subscription->status === SubscriptionStatus::Trialing && $this->trialNeedsCheck($subscription, $update->card)) {
+            $this->checkTrialCard($workspace, $subscription, $update->card ?? new PaymentCard(null, null));
         }
 
         $workspace = Workspace::query()->findOrFail($workspace->id);
@@ -103,6 +97,31 @@ final readonly class ApplySubscriptionUpdate
         $this->announce($workspace, $existing, $subscription);
 
         return $subscription;
+    }
+
+    /** Determine whether an update is older news than what is already saved. */
+    private function isOutdated(SubscriptionStatus $saved, SubscriptionStatus $reported): bool
+    {
+        $ended = [SubscriptionStatus::Canceled, SubscriptionStatus::IncompleteExpired];
+
+        return (in_array($saved, $ended, true) && ! in_array($reported, $ended, true))
+            || ($saved !== SubscriptionStatus::Incomplete && $reported === SubscriptionStatus::Incomplete);
+    }
+
+    /**
+     * Determine whether a trial still has to be recorded, or its card is only now known.
+     *
+     * A trial counts against the person even when no card is reported, and Razorpay's checkout confirmation starts it before the webhook brings the card.
+     */
+    private function trialNeedsCheck(Subscription $subscription, ?PaymentCard $card): bool
+    {
+        $claims = TrialClaim::query()->where('subscription_id', $subscription->id);
+
+        if ($card instanceof PaymentCard) {
+            $claims->where(fn (Builder $query): Builder => $query->whereNotNull('card_funding')->orWhereNotNull('card_fingerprint'));
+        }
+
+        return ! $claims->exists();
     }
 
     /** Find the workspace from the id our checkout stamped on the subscription, or from its gateway customer. */

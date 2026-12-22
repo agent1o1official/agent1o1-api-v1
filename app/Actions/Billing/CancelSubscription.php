@@ -16,6 +16,8 @@ use App\Models\Billing\SubscriptionCancellation;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\CancellationOffers;
 use App\Services\Billing\Payments\PaymentManager;
+use Illuminate\Support\Facades\Cache;
+use LogicException;
 
 /** Cancel a workspace's subscription at the end of what it paid for. */
 final readonly class CancelSubscription
@@ -34,25 +36,35 @@ final readonly class CancelSubscription
      */
     public function handle(Workspace $workspace, ?User $user = null, ?CancellationReason $reason = null, ?string $comment = null): Subscription
     {
-        $subscription = $workspace->liveSubscription() ?? throw new BillingRequestRejected('This workspace has no subscription to cancel.', 404);
-        $offerShown = $this->offers->offerFor($workspace, $reason);
+        // Held so a double submit can't cancel twice and record the reason twice.
+        $canceled = Cache::lock("billing:cancel-subscription:{$workspace->id}", 30)->block(10, function () use ($workspace, $user, $reason, $comment): Subscription {
+            $subscription = $workspace->liveSubscription() ?? throw new BillingRequestRejected('This workspace has no subscription to cancel.', 404);
 
-        $subscription = $this->payments->driver($subscription->gateway)->cancel($subscription);
+            if ($subscription->onGracePeriod()) {
+                throw new BillingRequestRejected('This subscription is already cancelled.', 409);
+            }
 
-        SubscriptionCancellation::query()->create([
-            'workspace_id' => $workspace->id,
-            'user_id' => $user?->id,
-            'plan_id' => $subscription->plan_id,
-            'interval' => $subscription->interval,
-            'reason' => $reason,
-            'comment' => $comment,
-            'offer' => $offerShown?->type,
-            'outcome' => CancellationOutcome::Canceled,
-            'months_subscribed' => (int) $subscription->created_at?->diffInMonths(now()),
-        ]);
+            $offerShown = $this->offers->offerFor($workspace, $reason);
 
-        $this->recordAuditEvent->handle($workspace, AuditAction::SubscriptionCanceled, $subscription, ['reason' => $reason?->value]);
+            $subscription = $this->payments->driver($subscription->gateway)->cancel($subscription);
 
-        return $subscription;
+            SubscriptionCancellation::query()->create([
+                'workspace_id' => $workspace->id,
+                'user_id' => $user?->id,
+                'plan_id' => $subscription->plan_id,
+                'interval' => $subscription->interval,
+                'reason' => $reason,
+                'comment' => $comment,
+                'offer' => $offerShown?->type,
+                'outcome' => CancellationOutcome::Canceled,
+                'months_subscribed' => (int) $subscription->created_at?->diffInMonths(now()),
+            ]);
+
+            $this->recordAuditEvent->handle($workspace, AuditAction::SubscriptionCanceled, $subscription, ['reason' => $reason?->value]);
+
+            return $subscription;
+        });
+
+        return $canceled instanceof Subscription ? $canceled : throw new LogicException('The cancellation lock returned no subscription.');
     }
 }

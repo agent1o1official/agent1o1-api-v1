@@ -8,6 +8,7 @@ use App\Enums\Billing\PlanGrantStatus;
 use App\Models\Billing\PlanGrant;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Credits\UsagePeriods;
+use Illuminate\Support\Facades\DB;
 
 /** Take a granted plan away. */
 final readonly class RevokePlanGrant
@@ -23,8 +24,10 @@ final readonly class RevokePlanGrant
             return;
         }
 
-        $grant->update(['status' => PlanGrantStatus::Revoked]);
-
-        $this->usagePeriods->sync(Workspace::query()->findOrFail($grant->workspace_id));
+        // Together, so a failed resize leaves the grant active for a retry rather than revoked with its credits.
+        DB::transaction(function () use ($grant): void {
+            $grant->update(['status' => PlanGrantStatus::Revoked]);
+            $this->usagePeriods->sync(Workspace::query()->findOrFail($grant->workspace_id));
+        });
     }
 }

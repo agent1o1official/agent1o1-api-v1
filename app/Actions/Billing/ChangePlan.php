@@ -42,6 +42,11 @@ final readonly class ChangePlan
             throw new BillingRequestRejected("{$subscription->gateway->label()} payments are not available right now.");
         }
 
+        // Where a cancellation can't be undone, the subscription still ends at the gateway whatever plan it is moved to.
+        if ($subscription->onGracePeriod() && ! $this->payments->driver($subscription->gateway)->capabilities()->resume) {
+            throw new BillingRequestRejected("This subscription is cancelled and {$subscription->gateway->label()} can't undo that. Subscribe again once it has ended.", 409);
+        }
+
         if (! $interval->isRecurring() || ! $plan->isSoldOn($interval, $subscription->gateway)) {
             throw new BillingRequestRejected("Plan [{$plan->slug}] is not sold {$interval->value} through {$subscription->gateway->label()}.");
         }

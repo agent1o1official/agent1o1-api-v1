@@ -9,6 +9,7 @@ use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralStatus;
 use App\Enums\Billing\ReferralTrigger;
 use App\Events\Billing\ReferralSignupsSurged;
+use App\Exceptions\Billing\PaymentGatewayFailed;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Models\Auth\User;
 use App\Models\Billing\Referral;
@@ -61,30 +62,50 @@ final readonly class Referrals
             throw new ReferralRefused('The visit to that referral link was too long ago.');
         }
 
-        $reason = $this->fraud->reason($program, $link->user, $joined);
-
-        $referral = Referral::query()->createOrFirst(['referred_id' => $joined->id], [
-            'program_id' => $program->id,
-            'referrer_id' => $link->user_id,
-            'status' => $reason === null ? ReferralStatus::Pending : ReferralStatus::Rejected,
-            'rejection_reason' => $reason,
-            'rejected_at' => $reason === null ? null : now(),
-            'network_hash' => $this->signals->networkHash($joined),
-            'source' => $source === [] ? null : $source,
-        ]);
-
-        if (! $referral->wasRecentlyCreated) {
-            throw new ReferralRefused('A referral link was already used for this account.');
-        }
+        $referral = $this->record($program, $link, $joined, $source);
 
         $this->watchForBursts($program, $link);
 
-        if ($reason === null) {
+        if ($referral->status !== ReferralStatus::Rejected) {
             $this->send->handle([$link->user], new ReferralJoined($joined));
             $this->advance($referral);
         }
 
         return $referral->refresh();
+    }
+
+    /**
+     * Check the link and save the referral while the code is locked, so sign-ups arriving together can't get past its limits.
+     *
+     * @param  array<string, mixed>  $source
+     *
+     * @throws ReferralRefused
+     */
+    private function record(ReferralProgram $program, ReferralCode $link, User $joined, array $source): Referral
+    {
+        return DB::transaction(function () use ($program, $link, $joined, $source): Referral {
+            if (! ReferralCode::query()->whereKey($link->id)->lockForUpdate()->firstOrFail()->isUsable()) {
+                throw new ReferralRefused('That referral link isn\'t valid.');
+            }
+
+            $reason = $this->fraud->reason($program, $link->user, $joined);
+
+            $referral = Referral::query()->createOrFirst(['referred_id' => $joined->id], [
+                'program_id' => $program->id,
+                'referrer_id' => $link->user_id,
+                'status' => $reason === null ? ReferralStatus::Pending : ReferralStatus::Rejected,
+                'rejection_reason' => $reason,
+                'rejected_at' => $reason === null ? null : now(),
+                'network_hash' => $this->signals->networkHash($joined),
+                'source' => $source === [] ? null : $source,
+            ]);
+
+            if (! $referral->wasRecentlyCreated) {
+                throw new ReferralRefused('A referral link was already used for this account.');
+            }
+
+            return $referral;
+        });
     }
 
     /** Tell the operators when the link has signed up more people in the last hour than the programme allows before a look. */
@@ -190,7 +211,11 @@ final readonly class Referrals
 
         foreach ($recent->lazyById(100) as $reward) {
             if ($reward->referral instanceof Referral && $this->milestones->wasRefunded($reward->referral)) {
-                $this->rewards->revoke($reward, 'The payment was refunded.');
+                try {
+                    $this->rewards->revoke($reward, 'The payment was refunded.');
+                } catch (PaymentGatewayFailed $exception) {
+                    report($exception);
+                }
             }
         }
     }

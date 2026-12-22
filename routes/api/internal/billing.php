@@ -33,7 +33,8 @@ use Illuminate\Support\Facades\Route;
 |
 | A workspace's plan, subscription, credits, overage, credit packs,
 | invoices and cancellation flow. `invoices/upcoming` is declared before
-| `invoices/{invoiceId}` so the literal isn't read as an id.
+| `invoices/{invoiceId}` so the literal isn't read as an id. Routes that call a
+| payment gateway are throttled, so one account can't use up its rate limit.
 |
 */
 
@@ -43,6 +44,9 @@ Route::prefix('workspaces/{workspace}/billing')
     ->as('billing.')
     ->scopeBindings()
     ->group(function (): void {
+        $gatewayReads = 'throttle:60,1,billing-gateway-read';
+        $gatewayWrites = 'throttle:20,1,billing-gateway-write';
+
         Route::get('/', [BillingController::class, 'show'])->name('show');
         Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
         Route::get('credits', [CreditController::class, 'index'])->name('credits.index');
@@ -52,19 +56,19 @@ Route::prefix('workspaces/{workspace}/billing')
         Route::put('credit-notifications', [CreditNotificationController::class, 'update'])->name('credit-notifications.update');
         Route::get('credit-packs', [CreditPackController::class, 'index'])->name('credit-packs.index');
         Route::get('credit-packs/purchased', [PurchasedCreditPackController::class, 'index'])->name('credit-packs.purchased');
-        Route::post('credit-packs/checkout', [CreditPackCheckoutController::class, 'store'])->name('credit-packs.checkout');
+        Route::post('credit-packs/checkout', [CreditPackCheckoutController::class, 'store'])->middleware($gatewayWrites)->name('credit-packs.checkout');
         Route::get('subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
-        Route::get('subscription/preview', [PlanChangePreviewController::class, 'show'])->name('subscription.preview');
-        Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
-        Route::get('invoices/upcoming', [UpcomingInvoiceController::class, 'show'])->name('invoices.upcoming');
-        Route::get('invoices/{invoiceId}', [InvoiceController::class, 'show'])->name('invoices.show');
-        Route::post('subscription/checkout', [CheckoutController::class, 'store'])->name('subscription.checkout');
+        Route::get('subscription/preview', [PlanChangePreviewController::class, 'show'])->middleware($gatewayReads)->name('subscription.preview');
+        Route::get('invoices', [InvoiceController::class, 'index'])->middleware($gatewayReads)->name('invoices.index');
+        Route::get('invoices/upcoming', [UpcomingInvoiceController::class, 'show'])->middleware($gatewayReads)->name('invoices.upcoming');
+        Route::get('invoices/{invoiceId}', [InvoiceController::class, 'show'])->middleware($gatewayReads)->name('invoices.show');
+        Route::post('subscription/checkout', [CheckoutController::class, 'store'])->middleware($gatewayWrites)->name('subscription.checkout');
         Route::get('subscription/cancellation', [CancellationController::class, 'show'])->name('subscription.cancellation.show');
-        Route::post('subscription/cancellation/accept-offer', [CancellationOfferController::class, 'store'])->name('subscription.cancellation.accept');
-        Route::post('subscription/cancel', [CancelSubscriptionController::class, 'store'])->name('subscription.cancel');
-        Route::post('subscription/resume', [ResumeSubscriptionController::class, 'store'])->name('subscription.resume');
-        Route::post('portal', [BillingPortalController::class, 'store'])->name('portal.store');
-        Route::post('razorpay/confirm', [RazorpayConfirmationController::class, 'store'])->name('razorpay.confirm');
+        Route::post('subscription/cancellation/accept-offer', [CancellationOfferController::class, 'store'])->middleware($gatewayWrites)->name('subscription.cancellation.accept');
+        Route::post('subscription/cancel', [CancelSubscriptionController::class, 'store'])->middleware($gatewayWrites)->name('subscription.cancel');
+        Route::post('subscription/resume', [ResumeSubscriptionController::class, 'store'])->middleware($gatewayWrites)->name('subscription.resume');
+        Route::post('portal', [BillingPortalController::class, 'store'])->middleware($gatewayWrites)->name('portal.store');
+        Route::post('razorpay/confirm', [RazorpayConfirmationController::class, 'store'])->middleware($gatewayWrites)->name('razorpay.confirm');
     });
 
 /*

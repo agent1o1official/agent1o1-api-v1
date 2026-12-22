@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Data\Billing\PaymentCard;
 use App\Models\Auth\User;
 use App\Models\Billing\Plan;
+use App\Models\Billing\Subscription;
 use App\Models\Billing\TrialClaim;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Abuse\IdentitySignals;
+use App\Services\Billing\Abuse\TrialCreditPolicy;
 use App\Services\Billing\Credits\CreditGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -101,4 +105,28 @@ it('ends a trial at once when it starts on a prepaid card', function (): void {
     ]]])->assertOk();
 
     expect(collect($stripe->requests)->firstWhere('url', 'https://api.stripe.com/v1/subscriptions/sub_1')['params'] ?? null)->toBe(['trial_end' => 'now']);
+});
+
+it('remembers free credits and trials after the account is deleted', function (): void {
+    $owner = User::factory()->create(['email' => 'ada@studio.test']);
+    $workspace = Workspace::factory()->create(['owner_id' => $owner->id]);
+    expect(freeCredits($workspace))->toBe(100);
+    TrialClaim::query()->create(['user_id' => $owner->id, 'workspace_id' => $workspace->id, 'email_hash' => resolve(IdentitySignals::class)->emailHash($owner), 'decision' => 'granted']);
+
+    $workspace->delete();
+    $owner->delete();
+    $again = User::factory()->create(['email' => 'ada@studio.test']);
+    $new = Workspace::factory()->create(['owner_id' => $again->id]);
+
+    expect(freeCredits($new))->toBe(0)
+        ->and(resolve(TrialCreditPolicy::class)->trialDeniedReason($new, $again))->toBe('You have already used a free trial.');
+});
+
+it('refuses a second trial that was checked out before the first one started', function (): void {
+    $owner = User::factory()->create();
+    [$first, $second] = Workspace::factory()->count(2)->create(['owner_id' => $owner->id]);
+    $policy = resolve(TrialCreditPolicy::class);
+
+    expect($policy->checkCard($first, Subscription::factory()->create(['workspace_id' => $first->id]), new PaymentCard('fp_1', 'credit')))->toBeNull()
+        ->and($policy->checkCard($second, Subscription::factory()->create(['workspace_id' => $second->id]), new PaymentCard('fp_2', 'credit')))->toBe('You have already used a free trial.');
 });

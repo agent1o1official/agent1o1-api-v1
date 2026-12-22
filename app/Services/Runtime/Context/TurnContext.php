@@ -48,7 +48,7 @@ final readonly class TurnContext
 
         if ($this->compactor->needsCompaction($session, $model)) {
             try {
-                $this->compactor->compact($session, $turn, $model, $host->chargeReason());
+                $this->compactor->compact($session, $model, $host->chargeReason());
             } catch (Throwable $exception) {
                 report($exception);
             }

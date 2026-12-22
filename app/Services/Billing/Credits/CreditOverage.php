@@ -64,6 +64,7 @@ final readonly class CreditOverage
     /** Get the price of overage credits, in cents, rounded up. */
     public function priceInCents(int $credits): int
     {
-        return (int) ceil($credits * config()->float('billing.overage.credit_value_usd') * 100);
+        // Rounding first keeps float noise, such as 7.000000000000001, from adding a cent.
+        return (int) ceil(round($credits * config()->float('billing.overage.credit_value_usd') * 100, 9));
     }
 }

@@ -56,6 +56,7 @@ final readonly class RazorpayGateway implements PaymentDriver
      * Create the Razorpay subscription, record it as incomplete, and give the modal its options.
      *
      * An unfinished earlier checkout for the same choice is reused; one for another choice is cancelled first.
+     * One Razorpay has already closed, such as a trial left unauthorised past its start, is replaced.
      *
      * @throws PaymentGatewayFailed
      */
@@ -68,12 +69,17 @@ final readonly class RazorpayGateway implements PaymentDriver
             ->latest()
             ->first();
 
-        if ($pending !== null && $pending->gateway_price === $razorpayPlanId) {
-            return $this->modal($pending->gateway_id, $checkout);
-        }
-
         if ($pending !== null) {
-            $this->client->post("subscriptions/{$pending->gateway_id}/cancel", ['cancel_at_cycle_end' => 0]);
+            $closed = in_array($this->client->get("subscriptions/{$pending->gateway_id}")['status'] ?? null, ['expired', 'cancelled', 'completed'], true);
+
+            if (! $closed && $pending->gateway_price === $razorpayPlanId) {
+                return $this->modal($pending->gateway_id, $checkout);
+            }
+
+            if (! $closed) {
+                $this->client->post("subscriptions/{$pending->gateway_id}/cancel", ['cancel_at_cycle_end' => 0]);
+            }
+
             $pending->forceFill(['status' => SubscriptionStatus::IncompleteExpired, 'ends_at' => now()])->save();
         }
 

@@ -107,8 +107,11 @@ final readonly class FreeCreditPolicy
             return 'Free credits are not available for disposable email addresses.';
         }
 
+        // A deleted account's claim has no user any more, and still counts.
+        $anotherPerson = fn (Builder $query): Builder => $query->whereNull('user_id')->orWhere('user_id', '!=', $owner->id);
+
         $claimedBefore = FreeCreditClaim::query()
-            ->where('user_id', '!=', $owner->id)
+            ->where($anotherPerson)
             ->whereIn('decision', [ClaimDecision::Granted, ClaimDecision::ShadowDenied])
             ->where(fn (Builder $query): Builder => $query->where('email_hash', $emailHash)->when($oauthHash !== null, fn (Builder $query): Builder => $query->orWhere('oauth_hash', $oauthHash)))
             ->exists();
@@ -121,7 +124,7 @@ final readonly class FreeCreditPolicy
 
         $networkFull = $networkHash !== null && $perNetwork > 0 && FreeCreditClaim::query()
             ->where('network_hash', $networkHash)
-            ->where('user_id', '!=', $owner->id)
+            ->where($anotherPerson)
             ->where('decision', ClaimDecision::Granted)
             ->where('created_at', '>=', now()->subDay())
             ->count() >= $perNetwork;

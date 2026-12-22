@@ -6,12 +6,15 @@ namespace App\Actions\Billing;
 
 use App\Actions\Notifications\SendNotification;
 use App\Data\Billing\CustomerDeleted;
+use App\Enums\Billing\PaymentGateway;
 use App\Enums\Billing\SubscriptionStatus;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Billing\SubscriptionCanceled;
 use App\Services\Billing\Credits\UsagePeriods;
+use App\Services\Billing\Payments\Stripe\StripeCustomers;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,6 +42,10 @@ final readonly class ForgetGatewayCustomer
 
         if ($customer === null) {
             return;
+        }
+
+        if ($customer->gateway === PaymentGateway::Stripe) {
+            Cache::put(StripeCustomers::replacedCustomerKey($customer->workspace_id), $event->customerId, now()->addDays(2));
         }
 
         $ended = DB::transaction(function () use ($customer): int {

@@ -51,14 +51,14 @@ final readonly class CreditMeter
 
         if (($usage['own_key'] ?? false) === true) {
             $waived = $this->tokenCredits($usage, record: false);
-            $orchestration = (int) ceil(($waived + $toolCalls + $compute) * config()->float('ai.pricing.own_key_fee_rate', 0.16));
+            $orchestration = $this->roundUp(($waived + $toolCalls + $compute) * config()->float('ai.pricing.own_key_fee_rate', 0.16));
 
             return ['reasoning' => 0, 'tool_calls' => $toolCalls, 'compute' => $compute, 'orchestration' => $orchestration, 'waived_reasoning' => $waived, 'total' => $toolCalls + $compute + $orchestration];
         }
 
         $reasoning = $this->tokenCredits($usage);
         $subtotal = $reasoning + $toolCalls + $compute;
-        $orchestration = (int) ceil($subtotal * config()->float('ai.pricing.orchestration_fee_rate', 0.08));
+        $orchestration = $this->roundUp($subtotal * config()->float('ai.pricing.orchestration_fee_rate', 0.08));
 
         return ['reasoning' => $reasoning, 'tool_calls' => $toolCalls, 'compute' => $compute, 'orchestration' => $orchestration, 'waived_reasoning' => 0, 'total' => $subtotal + $orchestration];
     }
@@ -152,7 +152,13 @@ final readonly class CreditMeter
             $rates = $this->prices->fallbackFor($provider, $model);
         }
 
-        return (int) ceil($this->pricer->dollars($tokens, $rates) / config()->float('billing.credit_value_usd', 0.005));
+        return $this->roundUp($this->pricer->dollars($tokens, $rates) / config()->float('billing.credit_value_usd', 0.005));
+    }
+
+    /** Round up to whole credits, without float noise such as 7.000000000000001 adding one. */
+    private function roundUp(float $credits): int
+    {
+        return (int) ceil(round($credits, 9));
     }
 
     /** Price compute time: five credits a minute, at least one. */

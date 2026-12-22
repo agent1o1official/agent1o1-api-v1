@@ -71,8 +71,11 @@ final readonly class ReversePayment
             return false;
         }
 
-        return CreditPack::query()->where('workspace_id', $workspaceId)->where('status', CreditPackStatus::Pending)->whereNull('payment_reference')->exists()
-            || PlanGrant::query()->where('workspace_id', $workspaceId)->where('status', PlanGrantStatus::Pending)->whereNull('payment_reference')->exists();
+        // An abandoned checkout stays pending for good, so only a recent one can still be confirmed.
+        $since = now()->subDays(10);
+
+        return CreditPack::query()->where('workspace_id', $workspaceId)->where('gateway', $gateway)->where('status', CreditPackStatus::Pending)->whereNull('payment_reference')->where('created_at', '>=', $since)->exists()
+            || PlanGrant::query()->where('workspace_id', $workspaceId)->where('gateway', $gateway)->where('status', PlanGrantStatus::Pending)->whereNull('payment_reference')->where('created_at', '>=', $since)->exists();
     }
 
     /** Note a refunded subscription payment on the payer's referral and take back what it earned, so nobody is rewarded for it; a partial refund only counts where the programme says so. */

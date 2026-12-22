@@ -299,26 +299,30 @@ final readonly class StripeGateway implements PaymentDriver
             ?? throw new BillingRequestRejected('This workspace has no Stripe customer to invoice.');
         $metadata = ['type' => 'credit_overage', 'overage_invoice_id' => $reference];
 
+        // Pending items are left out: they are other charges, such as prorations, and voiding this invoice would drop them for good.
         $invoice = $this->call(function () use ($customerId, $description, $amountCents, $reference, $metadata): StripeInvoice {
-            $this->stripe->invoiceItems->create(
-                ['customer' => $customerId, 'amount' => $amountCents, 'currency' => config()->string('payments.currency'), 'description' => $description, 'metadata' => $metadata],
-                ['idempotency_key' => "overage-item:{$reference}"],
+            $invoice = $this->stripe->invoices->create(
+                ['customer' => $customerId, 'pending_invoice_items_behavior' => 'exclude', 'auto_advance' => false, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-invoice:{$reference}"],
             );
 
-            $invoice = $this->stripe->invoices->create(
-                ['customer' => $customerId, 'pending_invoice_items_behavior' => 'include', 'auto_advance' => false, 'metadata' => $metadata],
-                ['idempotency_key' => "overage-invoice:{$reference}"],
+            $this->stripe->invoiceItems->create(
+                ['customer' => $customerId, 'invoice' => $invoice->id, 'amount' => $amountCents, 'currency' => config()->string('payments.currency'), 'description' => $description, 'metadata' => $metadata],
+                ['idempotency_key' => "overage-item:{$reference}"],
             );
 
             return $this->stripe->invoices->finalizeInvoice($invoice->id);
         });
 
         try {
-            $invoice = $this->stripe->invoices->pay($invoice->id);
+            $this->stripe->invoices->pay($invoice->id);
         } catch (ApiErrorException $exception) {
-            $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
+            // The charge can go through even when its answer is lost, and billing it again would charge twice.
+            if ($this->call(fn (): StripeInvoice => $this->stripe->invoices->retrieve($invoice->id))->status !== 'paid') {
+                $this->call(fn (): StripeInvoice => $this->stripe->invoices->voidInvoice($invoice->id));
 
-            throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+                throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+            }
         }
 
         return $invoice->id;

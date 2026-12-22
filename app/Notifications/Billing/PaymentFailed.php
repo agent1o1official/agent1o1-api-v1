@@ -18,8 +18,12 @@ final class PaymentFailed extends AppNotification
             type: NotificationType::PaymentFailed,
             title: $attempt > 1 ? "Payment for {$workspace->name} failed again (attempt {$attempt})" : "A payment for {$workspace->name} failed",
             body: ($attempt > 1 ? 'We still could not charge your payment method.' : 'We could not charge your payment method.')
-                .' Paid features are paused until a payment goes through, so new work may be refused.'
-                .($nextAttemptAt instanceof CarbonInterface ? " We will try again on {$nextAttemptAt->toFormattedDateString()}, or update your payment method now to get them back at once." : ' Update your payment method to get them back.'),
+                .($subscriptionId === null ? '' : ' Paid features are paused until a payment goes through, so new work may be refused.')
+                .match (true) {
+                    $nextAttemptAt instanceof CarbonInterface => " We will try again on {$nextAttemptAt->toFormattedDateString()}, or update your payment method now".($subscriptionId === null ? '.' : ' to get them back at once.'),
+                    $subscriptionId === null => ' Update your payment method.',
+                    default => ' Update your payment method to get them back.',
+                },
             data: ['attempt' => $attempt, 'subscription_id' => $subscriptionId, 'invoice_id' => $invoiceId, 'next_attempt_at' => $nextAttemptAt?->toIso8601String()],
             workspaceId: $workspace->id,
         );
