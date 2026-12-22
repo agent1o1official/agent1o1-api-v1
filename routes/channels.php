@@ -18,6 +18,17 @@ use Illuminate\Support\Facades\Broadcast;
 
 /*
 |--------------------------------------------------------------------------
+| Workspace Access
+|--------------------------------------------------------------------------
+|
+| Workspace channels refuse a suspended workspace, as its API routes do.
+|
+*/
+
+$allowed = fn (User $user, string $workspace, Permission $permission): bool => ($found = Workspace::query()->find($workspace)) instanceof Workspace && ! $found->isSuspended() && $found->allows($user, $permission);
+
+/*
+|--------------------------------------------------------------------------
 | User Channel
 |--------------------------------------------------------------------------
 |
@@ -49,7 +60,7 @@ Broadcast::channel(AnnouncementsChanged::CHANNEL, fn (User $user): bool => true)
 |
 */
 
-Broadcast::channel('workspaces.{workspace}.runs', fn (User $user, string $workspace): bool => Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::RunView) ?? false);
+Broadcast::channel('workspaces.{workspace}.runs', fn (User $user, string $workspace): bool => $allowed($user, $workspace, Permission::RunView));
 
 /*
 |--------------------------------------------------------------------------
@@ -61,7 +72,7 @@ Broadcast::channel('workspaces.{workspace}.runs', fn (User $user, string $worksp
 |
 */
 
-Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $workspace, string $run): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::RunView) ?? false) && Run::query()->whereKey($run)->where('workspace_id', $workspace)->exists());
+Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $workspace, string $run): bool => $allowed($user, $workspace, Permission::RunView) && Run::query()->whereKey($run)->where('workspace_id', $workspace)->exists());
 
 /*
 |--------------------------------------------------------------------------
@@ -73,7 +84,7 @@ Broadcast::channel('workspaces.{workspace}.runs.{run}', fn (User $user, string $
 |
 */
 
-Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowBuilderUse) ?? false) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
+Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}', fn (User $user, string $workspace, string $session): bool => $allowed($user, $workspace, Permission::WorkflowBuilderUse) && WorkflowBuilderSession::query()->whereKey($session)->where('workspace_id', $workspace)->exists());
 
 /*
 |--------------------------------------------------------------------------
@@ -85,7 +96,7 @@ Broadcast::channel('workspaces.{workspace}.workflow-builder-sessions.{session}',
 |
 */
 
-Broadcast::channel('workspaces.{workspace}.workflows.{workflow}', fn (User $user, string $workspace, string $workflow): array|false => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::WorkflowView) ?? false) && Workflow::query()->whereKey($workflow)->where('workspace_id', $workspace)->exists()
+Broadcast::channel('workspaces.{workspace}.workflows.{workflow}', fn (User $user, string $workspace, string $workflow): array|false => $allowed($user, $workspace, Permission::WorkflowView) && Workflow::query()->whereKey($workflow)->where('workspace_id', $workspace)->exists()
     ? ['id' => $user->id, 'name' => $user->name, 'avatar' => $user->avatarUrl()]
     : false);
 
@@ -121,7 +132,7 @@ Broadcast::channel('orb.{user}', fn (User $user, string $id): bool => $user->id 
 |
 */
 
-Broadcast::channel('agent-sessions.{session}', fn (User $user, string $session): bool => ($found = Session::query()->with('workspace')->find($session)) instanceof Session && $found->host === AgentHost::KEY && resolve(SessionHosts::class)->for($found)->canAccess($user, $found));
+Broadcast::channel('agent-sessions.{session}', fn (User $user, string $session): bool => ($found = Session::query()->with('workspace')->find($session)) instanceof Session && ($workspace = $found->getRelationValue('workspace')) instanceof Workspace && ! $workspace->isSuspended() && $found->host === AgentHost::KEY && resolve(SessionHosts::class)->for($found)->canAccess($user, $found));
 
 /*
 |--------------------------------------------------------------------------
@@ -132,4 +143,4 @@ Broadcast::channel('agent-sessions.{session}', fn (User $user, string $session):
 |
 */
 
-Broadcast::channel('workspaces.{workspace}.pages.{page}', fn (User $user, string $workspace, string $page): bool => (Workspace::query()->find($workspace)?->roleOf($user)?->has(Permission::PageView) ?? false) && Page::query()->whereKey($page)->where('workspace_id', $workspace)->exists());
+Broadcast::channel('workspaces.{workspace}.pages.{page}', fn (User $user, string $workspace, string $page): bool => $allowed($user, $workspace, Permission::PageView) && Page::query()->whereKey($page)->where('workspace_id', $workspace)->exists());
