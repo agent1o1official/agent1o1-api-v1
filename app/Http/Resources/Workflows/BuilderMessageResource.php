@@ -38,9 +38,25 @@ final class BuilderMessageResource extends JsonResource
             'error_message' => $this->error_message,
             'user_id' => $this->user_id,
             'draft_version_id' => $this->draft_version_id,
-            'model' => $this->whenLoaded('modelCatalog', fn (): ?array => $this->modelCatalog instanceof ModelCatalog ? ['id' => $this->modelCatalog->id, 'slug' => $this->modelCatalog->slug, 'display_name' => $this->modelCatalog->display_name] : null),
+            'model' => $this->whenLoaded('modelCatalog', fn (): ?array => $this->modelCatalog instanceof ModelCatalog ? $this->answeredBy($this->modelCatalog) : null),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
+        ];
+    }
+
+    /**
+     * Describe the model that answered; the builder's own keeps its brand private.
+     *
+     * @return array{id: string, slug: string, display_name: string, brand: ?string, is_default: bool}
+     */
+    private function answeredBy(ModelCatalog $model): array
+    {
+        return [
+            'id' => $model->id,
+            'slug' => $model->slug,
+            'display_name' => $model->display_name,
+            'brand' => $model->is_internal ? null : $model->brand,
+            'is_default' => $model->is_internal,
         ];
     }
 }

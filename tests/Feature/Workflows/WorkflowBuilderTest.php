@@ -70,6 +70,23 @@ it('builds a draft through the agent tools, streams the reply and records what c
     $this->getJson("{$this->base}/{$session->id}")->assertOk()->assertJsonCount(2, 'data.session.messages')->assertJsonPath('data.session.draft_graph.nodes.0.key', 'read');
 });
 
+it('answers with several models on offer and says which one replied', function (): void {
+    ModelCatalog::query()->create(['slug' => 'claude-a', 'display_name' => 'Claude A', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => false]);
+    ModelCatalog::query()->create(['slug' => 'claude-b', 'display_name' => 'Claude B', 'brand' => 'anthropic', 'is_active' => true, 'is_internal' => false]);
+    ModelCatalog::query()->where('slug', 'workflow-builder-assistant')->sole()->routes()->delete();
+
+    $this->getJson("{$this->base}/model-availability")->assertOk()->assertJsonPath('data.is_available', false);
+
+    ModelCatalog::query()->where('slug', 'workflow-builder-assistant')->sole()->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'claude-x', 'priority' => 0, 'is_enabled' => true]);
+    WorkflowBuilderAgent::fake(['Done.']);
+    $session = $this->postJson($this->base, ['title' => 'Digest', 'prompt' => 'Read my feed'])->assertCreated()->json('data.session.id');
+
+    $this->getJson("{$this->base}/{$session}/messages")->assertOk()
+        ->assertJsonPath('data.messages.1.model.slug', 'workflow-builder-assistant')
+        ->assertJsonPath('data.messages.1.model.is_default', true)
+        ->assertJsonPath('data.messages.1.model.brand', null);
+});
+
 it('reads the files sent with a builder message', function (): void {
     Storage::fake(config()->string('artifacts.disk'));
     WorkflowBuilderAgent::fake(['Started.', 'I read your spec.']);
