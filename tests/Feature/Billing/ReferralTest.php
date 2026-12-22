@@ -295,6 +295,10 @@ it('adds plan time, stacks it, and gives credits instead to someone already on a
     $grant = PlanGrant::query()->sole();
     expect((int) round(now()->diffInDays($grant->expires_at)))->toBe(60)
         ->and($this->home->fresh()?->currentPlan()?->id)->toBe($pro->id);
+    Passport::actingAs($this->referrer);
+    $this->getJson('/api/v1/referrals')
+        ->assertJsonPath('data.totals.plan_days_earned', 60)
+        ->assertJsonPath('data.free_plan_time', ['plan' => $pro->name, 'expires_at' => $grant->expires_at?->toJSON()]);
 
     $grant->update(['expires_at' => now()->subDay()]);
     Subscription::factory()->create(['workspace_id' => $this->home->id, 'plan_id' => Plan::factory()->create(['tier' => 4])->id]);
@@ -423,12 +427,23 @@ it('takes the price of plan time off the next invoice for a payer through Stripe
     expect($reward->status)->toBe(ReferralRewardStatus::Granted)->and($reward->amount_cents)->toBe(9900)->and($reward->credits)->toBeNull()->and($reward->plan_grant_id)->toBeNull();
     Notification::assertSentTo($this->referrer, ReferralRewardGranted::class, fn (ReferralRewardGranted $sent): bool => str_contains($sent->body ?? '', 'comes off your next invoice'));
 
+    Passport::actingAs($this->referrer);
+    $this->getJson('/api/v1/referrals')
+        ->assertJsonPath('data.totals.invoice_credit_cents', 9900)
+        ->assertJsonPath('data.free_plan_time', null);
+
     $subscription->update(['gateway' => PaymentGateway::Razorpay]);
     joinWith($this->code->code);
     resolve(Referrals::class)->advanceAll();
     ApiRequestor::setHttpClient(null);
     expect(ReferralReward::query()->whereNotNull('balance_transaction_id')->count())->toBe(1)
         ->and(ReferralReward::query()->whereNotNull('credit_grant_id')->count())->toBe(2);
+});
+
+it('shows a member with a brand new link zero visits', function (): void {
+    Passport::actingAs(User::factory()->create());
+
+    $this->getJson('/api/v1/referrals')->assertOk()->assertJsonPath('data.totals.visits', 0);
 });
 
 it('lets a member choose free words and only a workspace they own', function (): void {

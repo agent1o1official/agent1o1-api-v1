@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Billing;
 
+use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralRewardType;
 use App\Enums\Billing\ReferralStatus;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
@@ -42,12 +44,15 @@ final readonly class ReferralController
         $referrals = Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', '!=', ReferralStatus::Rejected);
         $rewards = ReferralReward::query()->where('user_id', $user->id);
 
+        $rewardWorkspace = $this->codes->rewardWorkspace($user);
+        $planTime = $rewardWorkspace instanceof Workspace ? $this->planTime($rewardWorkspace) : null;
+
         return ApiResponse::success([
             'enabled' => $program instanceof ReferralProgram,
             'can_customize_code' => ($program->allow_custom_codes ?? false) && $code->custom_code_set_at === null,
             'code' => $code->code,
             'link' => $this->codes->link($code),
-            'reward_workspace_id' => $this->codes->rewardWorkspace($user)?->id,
+            'reward_workspace_id' => $rewardWorkspace?->id,
             'program' => $program instanceof ReferralProgram ? [
                 'name' => $program->name,
                 'description' => $program->getAttribute('description'),
@@ -61,7 +66,10 @@ final readonly class ReferralController
                 'paying' => (clone $referrals)->where('status', ReferralStatus::Converted)->count(),
                 'credits_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('credit_grant_id')->sum('credits'),
                 'credits_coming' => (int) (clone $rewards)->whereIn('status', [ReferralRewardStatus::Held, ReferralRewardStatus::AwaitingApproval])->where('reward', ReferralRewardType::Credits)->sum('credits'),
+                'plan_days_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('plan_grant_id')->sum('days'),
+                'invoice_credit_cents' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('balance_transaction_id')->sum('amount_cents'),
             ],
+            'free_plan_time' => $planTime instanceof PlanGrant ? ['plan' => $planTime->plan?->name, 'expires_at' => $planTime->expires_at] : null,
             'pages' => [
                 'page' => $page,
                 'per_page' => $perPage,
@@ -100,5 +108,11 @@ final readonly class ReferralController
         }
 
         return $this->show($request, $user);
+    }
+
+    /** Get the plan time rewards are giving the workspace now, the one that lasts longest. */
+    private function planTime(Workspace $workspace): ?PlanGrant
+    {
+        return PlanGrant::query()->active()->with('plan')->where('workspace_id', $workspace->id)->where('source', PlanGrantSource::Referral)->latest('expires_at')->first();
     }
 }
