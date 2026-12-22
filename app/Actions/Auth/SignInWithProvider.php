@@ -6,6 +6,7 @@ namespace App\Actions\Auth;
 
 use App\Data\Auth\ProviderUser;
 use App\Enums\Auth\AuthEvent;
+use App\Events\Auth\AccountReclaimed;
 use App\Models\Auth\ApiKey;
 use App\Models\Auth\SocialAccount;
 use App\Models\Auth\User;
@@ -138,6 +139,7 @@ final readonly class SignInWithProvider
 
         $this->revokeTokens->handle($user);
         $this->closeBackDoors($user);
+        event(new AccountReclaimed($user));
         $this->verifyEmail->handle($user);
     }
 
