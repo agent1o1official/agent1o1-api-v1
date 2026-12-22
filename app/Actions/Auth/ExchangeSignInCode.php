@@ -24,16 +24,16 @@ final readonly class ExchangeSignInCode
     ) {}
 
     /**
-     * Sign in the user the code was made for, or start their two-factor challenge; the code works once, in the browser that asked for it.
+     * Sign in the user the code was made for, or start their two-factor challenge; the code works once, for whoever holds the verifier of the sign-in that made it.
      *
      * @throws ValidationException
      */
-    public function handle(string $code, ?string $state): SignedIn|TwoFactorChallenge
+    public function handle(string $code, string $codeVerifier): SignedIn|TwoFactorChallenge
     {
         $userId = Cache::get(OneTimeCodeGrant::cacheKey($code));
         $user = is_string($userId) ? User::query()->find($userId) : null;
 
-        if ($user === null || ! $this->signInState->matches($code, $state)) {
+        if ($user === null || ! $this->signInState->matches($code, $codeVerifier)) {
             throw ValidationException::withMessages(['code' => 'This sign-in link has expired. Please try again.']);
         }
 

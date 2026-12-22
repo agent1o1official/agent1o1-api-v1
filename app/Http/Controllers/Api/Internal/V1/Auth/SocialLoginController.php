@@ -13,7 +13,6 @@ use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 use Throwable;
@@ -25,15 +24,15 @@ use Throwable;
  */
 final class SocialLoginController extends Controller
 {
-    /** Get the provider's sign-in page address. */
+    /** Get the provider's sign-in page address, for a sign-in that only the holder of the challenge's verifier can finish. */
     public function create(Request $request, string $provider): JsonResponse
     {
-        $cookie = $request->cookie(SocialSignInState::COOKIE);
-        // One state per browser, so starting sign-in in a second tab doesn't strand the first.
-        $state = is_string($cookie) && preg_match('/^[A-Za-z0-9]{40}$/', $cookie) === 1 ? $cookie : Str::random(40);
+        $request->validate(['code_challenge' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/']]);
 
-        return ApiResponse::success(['url' => $this->driver($provider)->with(['state' => $state])->redirect()->getTargetUrl()])
-            ->withCookie(cookie(name: SocialSignInState::COOKIE, value: $state, minutes: SocialSignInState::MINUTES, secure: true, httpOnly: true, sameSite: 'none'));
+        // The provider hands the state back to the callback, which is how the challenge reaches it without a cookie.
+        $url = $this->driver($provider)->with(['state' => $request->string('code_challenge')->toString()])->redirect()->getTargetUrl();
+
+        return ApiResponse::success(['url' => $url]);
     }
 
     /** Finish the provider's sign-in and send the frontend a one-time code. */

@@ -6,6 +6,7 @@ use App\Enums\Auth\AuthEvent;
 use App\Models\Auth\User;
 use App\Notifications\Auth\ConfirmationCode;
 use App\Notifications\Auth\SecurityAlert;
+use App\Services\Auth\SocialSignInState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -14,6 +15,8 @@ use Laravel\Socialite\Two\AbstractProvider;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
 uses(RefreshDatabase::class);
+
+const CODE_VERIFIER = 'a-verifier-only-the-app-that-started-this-knows';
 
 beforeEach(function (): void {
     createPasswordClient();
@@ -36,9 +39,7 @@ function googleReturns(string $id, string $email, string $name = 'Ada Lovelace')
 /** Run the callback and get the one-time code it hands the frontend. */
 function codeFromCallback(): string
 {
-    test()->withCredentials()->withUnencryptedCookie('oauth_state', 'browser-state');
-
-    $location = (string) test()->get('/api/v1/auth/social/google/callback?code=provider-code&state=browser-state')->headers->get('Location');
+    $location = (string) test()->get('/api/v1/auth/social/google/callback?code=provider-code&state='.SocialSignInState::challengeFor(CODE_VERIFIER))->headers->get('Location');
 
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
 
@@ -50,7 +51,7 @@ it('creates a verified account from a new google sign-in', function (): void {
 
     $code = codeFromCallback();
 
-    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code])
+    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code, 'code_verifier' => CODE_VERIFIER])
         ->assertOk()
         ->assertJsonPath('data.user.email', 'ada@example.com')
         ->assertJsonStructure(['data' => ['tokens' => ['access_token']]]);
@@ -65,7 +66,7 @@ it('links google to an existing account with the same email and alerts the owner
     $user = User::factory()->create(['email' => 'ada@example.com']);
     googleReturns('google-1', 'ada@example.com');
 
-    $this->postJson('/api/v1/auth/social/exchange', ['code' => codeFromCallback()])->assertJsonPath('data.user.id', $user->id);
+    $this->postJson('/api/v1/auth/social/exchange', ['code' => codeFromCallback(), 'code_verifier' => CODE_VERIFIER])->assertJsonPath('data.user.id', $user->id);
 
     expect($user->socialAccounts()->count())->toBe(1);
     Notification::assertSentTo($user, fn (SecurityAlert $alert): bool => $alert->event === AuthEvent::SocialAccountLinked);
@@ -75,8 +76,8 @@ it('takes each sign-in code once', function (): void {
     googleReturns('google-1', 'ada@example.com');
     $code = codeFromCallback();
 
-    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code])->assertOk();
-    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code])->assertUnprocessable()->assertJsonValidationErrors('code');
+    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code, 'code_verifier' => CODE_VERIFIER])->assertOk();
+    $this->postJson('/api/v1/auth/social/exchange', ['code' => $code, 'code_verifier' => CODE_VERIFIER])->assertUnprocessable()->assertJsonValidationErrors('code');
 });
 
 it('sends a suspended account back to the frontend with an error', function (): void {
@@ -89,7 +90,7 @@ it('sends a suspended account back to the frontend with an error', function (): 
 
 it('lets a social-only account delete itself with an emailed code', function (): void {
     googleReturns('google-1', 'ada@example.com');
-    $this->postJson('/api/v1/auth/social/exchange', ['code' => codeFromCallback()]);
+    $this->postJson('/api/v1/auth/social/exchange', ['code' => codeFromCallback(), 'code_verifier' => CODE_VERIFIER]);
     Passport::actingAs($user = User::query()->sole());
 
     $this->deleteJson('/api/v1/user', ['confirm_email' => 'ada@example.com'])->assertUnprocessable()->assertJsonValidationErrors('confirmation_code');
