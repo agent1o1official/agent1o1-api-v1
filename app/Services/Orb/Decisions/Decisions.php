@@ -7,6 +7,7 @@ namespace App\Services\Orb\Decisions;
 use App\Actions\Approvals\ResolveApproval;
 use App\Actions\Orb\CreateRule;
 use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Workspaces\Permission;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Exceptions\Orb\RuleRefused;
 use App\Models\Approvals\Approval;
@@ -42,10 +43,11 @@ final readonly class Decisions
                     ->when($decidesForAgents, fn (Builder $query): Builder => $query->orWhereNull('approver_ids')))));
     }
 
-    /** Determine whether the decision is one of the member's own to make. */
+    /** Determine whether the decision is one of the member's own to make, while they may still use Orb there. */
     public function belongsTo(Approval $approval, Workspace $workspace, User $user): bool
     {
-        if ($approval->workspace_id !== $workspace->id) {
+        // Channel buttons reach here without the app's gate, and a removed member's chat stays linked.
+        if ($approval->workspace_id !== $workspace->id || ! $workspace->allows($user, Permission::AssistantUse)) {
             return false;
         }
 

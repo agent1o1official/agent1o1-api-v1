@@ -13,6 +13,8 @@ use App\Data\Channels\OutgoingMessage;
 use App\Data\Orb\IncomingMessage;
 use App\Enums\Billing\Feature;
 use App\Enums\Channels\ChannelKind;
+use App\Enums\Channels\ChannelMessageStatus;
+use App\Enums\Channels\MessageDirection;
 use App\Enums\Orb\ThreadKind;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Exceptions\Billing\InsufficientCredits;
@@ -33,6 +35,8 @@ use Illuminate\Support\Facades\RateLimiter;
 /** Orb as where channel messages go: a linked member's message becomes an IncomingMessage, answered back in the same conversation, and a card's button or typed answer decides it. */
 final readonly class OrbChannelDestination implements ChannelDestination, StopsReplies
 {
+    private const int RECENT_SENDS = 50;
+
     public function __construct(
         private ReceiveMessage $receive,
         private ChannelOutbox $outbox,
@@ -112,7 +116,7 @@ final readonly class OrbChannelDestination implements ChannelDestination, StopsR
         return $allowed ? null : 'You\'ve reached today\'s limit for texting Orb. Carry on in the app, or text again tomorrow.';
     }
 
-    /** Decide a card when the message is a press of its button, or a typed "allow" or "decline" for the latest card waiting; get whether it was. */
+    /** Decide a card when the message is a press of its button, or a typed "allow" or "decline" for the latest card waiting that was sent here; get whether it was. */
     private function decide(ChannelConversation $conversation, ChannelMessage $message, InboundMessage $inbound, User $user): bool
     {
         $pressed = ChannelCards::parseButton($inbound->buttonId);
@@ -125,7 +129,7 @@ final readonly class OrbChannelDestination implements ChannelDestination, StopsR
         $workspace = $conversation->workspace;
         $approval = $pressed !== null
             ? Approval::query()->find($pressed[1])
-            : $this->decisions->for($workspace, $user)->pending()->latest('requested_at')->first();
+            : $this->latestShown($conversation, $user);
 
         if (! $approval instanceof Approval) {
             if ($pressed === null) {
@@ -155,5 +159,25 @@ final readonly class OrbChannelDestination implements ChannelDestination, StopsR
         $this->outbox->send($conversation, new OutgoingMessage($reply), "orb-decided:{$message->id}");
 
         return true;
+    }
+
+    /** Get the newest decision still waiting whose card was sent into this conversation, so a typed answer never decides one the member didn't see here. */
+    private function latestShown(ChannelConversation $conversation, User $user): ?Approval
+    {
+        $ids = ChannelMessage::query()
+            ->where('conversation_id', $conversation->id)
+            ->where('direction', MessageDirection::Outbound)
+            ->where('status', '!=', ChannelMessageStatus::Failed)
+            ->where('idempotency_key', 'like', 'out:orb:%')
+            ->latest()
+            ->latest('id')
+            ->limit(self::RECENT_SENDS)
+            ->get()
+            ->map(fn (ChannelMessage $sent): ?string => ChannelCards::parseButton(Cast::string(data_get($sent->payload, 'buttons.0.id')))[1] ?? null)
+            ->filter()
+            ->values()
+            ->all();
+
+        return $ids === [] ? null : $this->decisions->for($conversation->workspace, $user)->pending()->whereKey($ids)->latest('requested_at')->first();
     }
 }

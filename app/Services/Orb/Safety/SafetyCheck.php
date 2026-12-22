@@ -14,10 +14,12 @@ use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Message;
 use App\Models\Runtime\Session;
+use App\Models\Runtime\Turn;
 use App\Services\Ai\Calls\AiCalls;
 use App\Services\Ai\Catalog\WorkspaceModels;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Integrations\Nodes\Cast;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 use Throwable;
@@ -72,7 +74,11 @@ final readonly class SafetyCheck
     /** Get what the member asked, in their own words: their recent messages, and the task they set when this is a task's chat. */
     private function requests(Session $session): string
     {
-        $lines = Message::query()->where('session_id', $session->id)->where('role', MessageRole::User)->latest()->latest('id')->limit(self::REQUESTS)->pluck('content')->reverse()
+        // A task run's prompt carries webhook payloads and meeting invitations, which are other people's words.
+        $runs = Turn::query()->where('session_id', $session->id)->whereNotNull('run_id')->select('id');
+        $lines = Message::query()->where('session_id', $session->id)->where('role', MessageRole::User)
+            ->where(fn (Builder $query): Builder => $query->whereNull('turn_id')->orWhereNotIn('turn_id', $runs))
+            ->latest()->latest('id')->limit(self::REQUESTS)->pluck('content')->reverse()
             ->map(fn (mixed $content): string => '- '.Str::limit(Cast::string($content), self::CHARS))->values()->all();
         $thread = Thread::query()->find($session->host_id);
 

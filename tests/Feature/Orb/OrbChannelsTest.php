@@ -7,6 +7,7 @@ use App\Contracts\Runtime\ToolSource;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Channels\ChannelMessageStatus;
+use App\Enums\Orb\MessageKind;
 use App\Jobs\Channels\SendChannelMessageJob;
 use App\Jobs\Channels\SendPushJob;
 use App\Models\Ai\ModelCatalog;
@@ -22,6 +23,7 @@ use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
 use App\Services\Channels\ChannelOutbox;
+use App\Services\Orb\Delivery\ChannelCards;
 use App\Services\Runtime\Tools\ToolRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -155,4 +157,31 @@ it('stops sending to a chat once its member is unlinked, even for work queued be
     expect($queued->refresh()->status)->toBe(ChannelMessageStatus::Failed)
         ->and(count($this->driver->sent))->toBe($sent)
         ->and(Thread::query()->where('user_id', $this->workspace->owner_id)->whereNotNull('reply_to_conversation_id')->exists())->toBeFalse();
+});
+
+it('refuses a button press from someone who is no longer a member but whose chat is still linked', function (): void {
+    $gone = User::factory()->create();
+    ChannelIdentity::query()->create(['account_id' => $this->account->id, 'external_user_id' => 'gone-tg', 'user_id' => $gone->id, 'linked_at' => now()]);
+    $theirs = Approval::query()->create(['workspace_id' => $this->workspace->id, 'source' => 'orb_action', 'title' => 'Send it', 'approver_ids' => [$gone->id], 'requested_at' => now()]);
+
+    ($this->say)('g1', ['from' => 'gone-tg', 'chat' => 'chat-gone', 'button' => "orb:allow:{$theirs->id}"]);
+
+    expect($theirs->refresh()->status)->toBe(ApprovalStatus::Pending)
+        ->and(array_column($this->driver->sent, 'text'))->toContain('That decision isn\'t yours to make.');
+});
+
+it('leaves a decision alone when "allow" is typed in a chat that never showed its card', function (): void {
+    RuntimeAgent::fake(['Allow what?']);
+    $unseen = Approval::query()->create(['workspace_id' => $this->workspace->id, 'source' => 'orb_action', 'title' => 'Unseen', 'approver_ids' => [$this->workspace->owner_id], 'requested_at' => now()]);
+
+    ($this->say)('u1', ['text' => 'Allow']);
+
+    expect($unseen->refresh()->status)->toBe(ApprovalStatus::Pending)
+        ->and(array_column($this->driver->sent, 'text'))->toContain('Allow what?');
+});
+
+it('puts the safety warning ahead of the recipients and content, so a cut-off card keeps it', function (): void {
+    $message = new Message(['kind' => MessageKind::Decision, 'content' => 'Send', 'card' => ['title' => 'Send', 'recipients' => ['sam@acme.com'], 'content' => str_repeat('a', 2000), 'safety' => ['level' => 'block', 'reasons' => ['Nobody asked for this.']]]]);
+
+    expect(mb_substr(resolve(ChannelCards::class)->render($message, 4000)->text, 0, 200))->toContain('Safety check: Nobody asked for this.');
 });

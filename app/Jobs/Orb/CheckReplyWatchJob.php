@@ -11,9 +11,11 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Tries;
+use Illuminate\Queue\Attributes\UniqueFor;
 
 /** See whether a watched email thread got its reply. */
 #[Tries(1)]
+#[UniqueFor(900)]
 final class CheckReplyWatchJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
