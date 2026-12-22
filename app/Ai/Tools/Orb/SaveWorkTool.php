@@ -124,6 +124,6 @@ final readonly class SaveWorkTool implements Tool
     /** Find a piece Orb saved for the member, to put a new version on. */
     private function previous(string $id): ?Artifact
     {
-        return Artifact::query()->where('workspace_id', $this->session->workspace_id)->where('created_by', $this->session->user_id)->where('origin', ArtifactOrigin::Made)->with('subject')->find($id);
+        return Str::isUuid($id) ? Artifact::query()->where('workspace_id', $this->session->workspace_id)->where('created_by', $this->session->user_id)->where('origin', ArtifactOrigin::Made)->with('subject')->find($id) : null;
     }
 }
