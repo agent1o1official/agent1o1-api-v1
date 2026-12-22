@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Requests\Auth\Concerns;
+namespace App\Concerns;
 
 use App\Models\Auth\User;
 use App\Services\Auth\ConfirmationCodes;
