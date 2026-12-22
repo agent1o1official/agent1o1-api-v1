@@ -154,7 +154,7 @@ it('shows how full a chat\'s memory is', function (): void {
 });
 
 it('keeps a settled turn settled when something listening for its end fails', function (): void {
-    Event::listen(TurnFinished::class, fn () => throw new RuntimeException('The listener broke.'));
+    Event::listen(TurnFinished::class, fn (): never => throw new RuntimeException('The listener broke.'));
     RuntimeAgent::fake(['Hi there.']);
 
     $turn = resolve(TurnLoop::class)->send($this->session, 'hello');

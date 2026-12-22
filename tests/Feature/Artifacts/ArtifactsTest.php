@@ -28,6 +28,7 @@ use App\Services\Knowledge\KnowledgeBase;
 use App\Services\Runtime\TurnFiles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Embeddings;
@@ -186,7 +187,7 @@ it('escapes text so a Word document with an ampersand or a less-than sign still 
     $zip->open($path);
     $xml = (string) $zip->getFromName('word/document.xml');
     $zip->close();
-    unlink($path);
+    File::delete($path);
 
     expect(simplexml_load_string($xml))->not->toBeFalse()->and($xml)->toContain('&amp;')->toContain('&lt;');
 });

@@ -123,7 +123,7 @@ final readonly class ApplySubscriptionUpdate
         }
 
         // A billing cycle only moves forward, so a snapshot of an earlier one was delivered late; an ending still counts.
-        if (! in_array($reported, $ended, true) && $periodStart !== null && $saved->current_period_starts_at?->gt($periodStart) === true) {
+        if (! in_array($reported, $ended, true) && $periodStart instanceof CarbonImmutable && $saved->current_period_starts_at?->gt($periodStart) === true) {
             return true;
         }
 

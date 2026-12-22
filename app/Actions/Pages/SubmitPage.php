@@ -58,7 +58,7 @@ final readonly class SubmitPage
         $input = $this->validated($workflow, $input);
 
         // Text inputs have no length limit of their own, and a visitor's text is paid for by the workspace.
-        if ($user === null && strlen((string) json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) > self::MAX_VISITOR_INPUT_BYTES) {
+        if (! $user instanceof User && strlen((string) json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) > self::MAX_VISITOR_INPUT_BYTES) {
             throw ValidationException::withMessages(['input' => 'That is too much to send at once. Shorten it and try again.']);
         }
 

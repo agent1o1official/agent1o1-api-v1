@@ -91,7 +91,7 @@ final readonly class RunPlaybookTool implements ActsWithEffect, Tool
             title: 'Run the Playbook "'.($workflow->name ?? 'unknown').'"',
             summary: $workflow?->description,
             // Names the Playbook, so a rule saved from this card covers only this one.
-            destination: $workflow === null ? null : "{$workflow->name} ({$workflow->id})",
+            destination: $workflow instanceof Workflow ? "{$workflow->name} ({$workflow->id})" : null,
             contentPreview: $input === [] ? null : (json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: null),
         );
     }

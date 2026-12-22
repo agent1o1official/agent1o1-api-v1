@@ -158,7 +158,9 @@ describe('telegram nodes', function (): void {
         Http::fake(['api.telegram.org/*' => fn (): never => throw new ConnectionException('cURL error 28 for https://api.telegram.org/bot'.TELEGRAM_TOKEN.'/sendMessage')]);
 
         expect(fn (): array => (new TelegramSendMessageNode)->execute(appContext('telegram', ['api_key' => TELEGRAM_TOKEN]), telegramConfig(['chat_id' => '1', 'text' => 'x'])))
-            ->toThrow(fn (RuntimeException $exception) => expect($exception->getMessage())->toBe('Telegram could not be reached. Try again in a moment.'));
+            ->toThrow(function (RuntimeException $exception): void {
+                expect($exception->getMessage())->toBe('Telegram could not be reached. Try again in a moment.');
+            });
     });
 
     it('turns Telegram\'s refusal into an error that says what it said', function (): void {

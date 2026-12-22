@@ -49,7 +49,7 @@ final class SocialLoginController extends Controller
                 name: $socialUser->getName() ?? $socialUser->getNickname() ?? (string) $socialUser->getEmail(),
                 avatar: $socialUser->getAvatar(),
                 // Google says so itself; GitHub only ever hands over a verified address.
-                emailVerified: ! ($socialUser instanceof AbstractUser && ($socialUser->getRaw()['email_verified'] ?? null) === false),
+                emailVerified: ! $socialUser instanceof AbstractUser || ($socialUser->getRaw()['email_verified'] ?? null) !== false,
             ));
         } catch (Throwable $e) {
             report($e);
