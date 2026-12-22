@@ -6,6 +6,7 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -31,7 +32,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * Outside WhatsApp's 24-hour window a plain message is refused, so it goes
  * out through the approved template the account names, when it has one.
  */
-final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
+final class WhatsAppDriver implements ChannelDriver, DownloadsFiles, ShowsActivity
 {
     private const string API = 'https://graph.facebook.com/v21.0/';
 
@@ -157,6 +158,17 @@ final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
 
             return $this->deliver($account, $to, $this->template($account, $template, $message->text));
         }
+    }
+
+    /** Mark the message read and show typing until the reply arrives. */
+    public function showPickedUp(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        if (($inbound->externalMessageId ?? '') === '') {
+            return;
+        }
+
+        $account = $conversation->account;
+        $this->call($account, 'post', ($account->credential('phone_number_id') ?? '').'/messages', ['messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $inbound->externalMessageId, 'typing_indicator' => ['type' => 'text']]);
     }
 
     /**

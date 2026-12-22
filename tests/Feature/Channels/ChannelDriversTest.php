@@ -11,6 +11,7 @@ use App\Models\Channels\ChannelMessage;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelDestinations;
 use App\Services\Channels\ChannelOutbox;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -71,12 +72,17 @@ it('connects a Telegram bot, reads private messages, mentions in groups and butt
 });
 
 it('connects a WhatsApp number with setup details, verifies Meta, reads signed messages, and falls back to the template outside the window', function (): void {
+    $sends = 0;
     Http::fake([
         'graph.facebook.com/v21.0/1234567?fields=*' => Http::response(['verified_name' => 'Acme', 'display_phone_number' => '+1 555 0100']),
-        'graph.facebook.com/v21.0/1234567/messages' => Http::sequence()
-            ->push(['messages' => [['id' => 'wamid.1']]])
-            ->push(['error' => ['code' => 131047, 'message' => 'Re-engagement message']], 400)
-            ->push(['messages' => [['id' => 'wamid.2']]]),
+        'graph.facebook.com/v21.0/1234567/messages' => function (HttpRequest $request) use (&$sends): PromiseInterface {
+            return match (true) {
+                ($request['status'] ?? null) === 'read' => Http::response(['success' => true]),
+                ++$sends === 1 => Http::response(['messages' => [['id' => 'wamid.1']]]),
+                $sends === 2 => Http::response(['error' => ['code' => 131047, 'message' => 'Re-engagement message']], 400),
+                default => Http::response(['messages' => [['id' => 'wamid.2']]]),
+            };
+        },
     ]);
 
     $response = $this->postJson("{$this->base}/accounts", ['kind' => 'whatsapp', 'destination' => 'fake_destination', 'credentials' => [
@@ -109,6 +115,8 @@ it('connects a WhatsApp number with setup details, verifies Meta, reads signed m
         ->and($conversation->identity->phone)->toBe('+15550001')
         ->and($conversation->identity->display_name)->toBe('Sam');
 
+    Http::assertSent(fn (HttpRequest $request): bool => ($request['status'] ?? null) === 'read' && $request['message_id'] === 'wamid.in1' && $request['typing_indicator'] === ['type' => 'text']);
+
     $outbox = resolve(ChannelOutbox::class);
     $outbox->send($conversation, new OutgoingMessage('Shipped. Need anything else?', [new Button('more', 'Yes'), new Button('done', 'No')]));
     $late = $outbox->send($conversation, new OutgoingMessage("Your order\nhas arrived."));
@@ -125,7 +133,7 @@ it('changes a WhatsApp number\'s reply template without reconnecting, and keeps 
     ]])->assertCreated()->json('data.account.id');
 
     $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => 'Bad Name'])->assertUnprocessable();
-    $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => 'order_update', 'template_language' => 'en_US'])->assertOk();
+    $this->patchJson("{$this->base}/accounts/{$id}", ['template_name' => 'order_update', 'template_language' => 'en_US'])->assertOk()->assertJsonPath('data.account.template_name', 'order_update')->assertJsonPath('data.account.template_language', 'en_US');
 
     $account = ChannelAccount::query()->sole();
     expect($account->credential('template_name'))->toBe('order_update')->and($account->credential('template_language'))->toBe('en_US')->and($account->credential('access_token'))->toBe(str_repeat('t', 30));
