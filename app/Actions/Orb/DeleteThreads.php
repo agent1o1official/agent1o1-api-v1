@@ -4,18 +4,11 @@ declare(strict_types=1);
 
 namespace App\Actions\Orb;
 
-use App\Actions\Approvals\CloseApprovals;
-use App\Enums\Approvals\ApprovalStatus;
+use App\Actions\Runtime\CloseSessionWork;
 use App\Enums\Orb\ThreadKind;
-use App\Enums\Runs\RunStatus;
-use App\Events\Runs\RunCancelled;
-use App\Models\Approvals\Approval;
 use App\Models\Artifacts\Artifact;
 use App\Models\Orb\Thread;
-use App\Models\Runs\Run;
 use App\Models\Runtime\Session;
-use App\Models\Runtime\ToolCall;
-use App\Models\Runtime\Turn;
 use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +22,7 @@ final readonly class DeleteThreads
     /**
      * Create a new action instance.
      */
-    public function __construct(private CloseApprovals $approvals) {}
+    public function __construct(private CloseSessionWork $closeWork) {}
 
     /**
      * Delete the threads, getting how many went.
@@ -44,9 +37,7 @@ final readonly class DeleteThreads
         $files = [];
 
         $deleted = DB::transaction(function () use ($threads, $ids, $privateIds, $sessionIds, &$files): int {
-            $calls = ToolCall::query()->whereIn('session_id', $sessionIds)->whereNotNull('approval_id')->select('approval_id');
-            $this->approvals->handle(Approval::query()->whereIn('id', $calls), ApprovalStatus::Withdrawn, 'The chat was deleted.');
-            $this->cancelRuns($sessionIds);
+            $this->closeWork->handle($sessionIds, 'The chat was deleted.');
             $files = $this->removeUploads($privateIds);
             Session::query()->whereIn('id', $sessionIds)->delete();
 
@@ -58,21 +49,6 @@ final readonly class DeleteThreads
         }
 
         return $deleted;
-    }
-
-    /**
-     * Cancel the runs that were working in the sessions, so a schedule isn't held back by a run nobody can finish.
-     *
-     * @param  list<string>  $sessionIds
-     */
-    private function cancelRuns(array $sessionIds): void
-    {
-        $runs = Run::query()->whereIn('id', Turn::query()->whereIn('session_id', $sessionIds)->whereNotNull('run_id')->select('run_id'))->whereIn('status', RunStatus::inFlight())->get();
-
-        foreach ($runs as $run) {
-            $run->update(['status' => RunStatus::Cancelled, 'finished_at' => now()]);
-            event(new RunCancelled($run));
-        }
     }
 
     /**
