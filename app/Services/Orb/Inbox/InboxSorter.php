@@ -13,6 +13,7 @@ use App\Enums\Billing\Feature;
 use App\Enums\Orb\InboxMessageStatus;
 use App\Enums\Orb\InboxReplyStatus;
 use App\Enums\Orb\StyleKind;
+use App\Exceptions\Billing\InsufficientCredits;
 use App\Models\Orb\Inbox;
 use App\Models\Orb\InboxLabel;
 use App\Models\Orb\InboxMessage;
@@ -44,6 +45,8 @@ final readonly class InboxSorter
 
     private const int MOST_LOOKED_AT = 500;
 
+    private const int MOST_ATTEMPTS = 3;
+
     public function __construct(
         private Inboxes $inboxes,
         private AiCalls $calls,
@@ -74,13 +77,21 @@ final readonly class InboxSorter
 
         $known = Cast::strings($inbox->messages()->whereIn('provider_message_id', $ids)->pluck('provider_message_id')->all());
         $new = array_reverse(array_values(array_diff($ids, $known)));
-        $now = array_slice($new, 0, self::PER_CHECK);
+        // What failed earlier is past the check point by now, so it is asked for by its record.
+        $failed = Cast::strings($inbox->messages()->where('status', InboxMessageStatus::Failed)->where('attempts', '<', self::MOST_ATTEMPTS)->oldest()->limit(self::PER_CHECK)->pluck('provider_message_id')->all());
+        $now = array_slice([...$failed, ...$new], 0, self::PER_CHECK);
 
-        foreach ($now as $id) {
-            $this->sort($inbox, $mailbox, $id);
+        try {
+            foreach ($now as $id) {
+                $this->sort($inbox, $mailbox, $id);
+            }
+        } catch (InsufficientCredits $exception) {
+            $inbox->update(['last_error' => Str::limit($exception->getMessage(), 500, '')]);
+
+            return 0;
         }
 
-        $caughtUp = $complete && count($new) <= count($now);
+        $caughtUp = $complete && count($new) <= count(array_intersect($now, $new));
 
         $inbox->update(['last_checked_at' => $caughtUp ? $startedAt : $inbox->last_checked_at, 'last_error' => null]);
 
@@ -110,10 +121,15 @@ final readonly class InboxSorter
         }
     }
 
-    /** Sort one email. */
+    /**
+     * Sort one email.
+     *
+     * @throws InsufficientCredits
+     */
     private function sort(Inbox $inbox, Mailbox $mailbox, string $id): void
     {
-        $record = $inbox->messages()->create(['provider_message_id' => $id, 'status' => InboxMessageStatus::Failed]);
+        $record = $inbox->messages()->firstOrNew(['provider_message_id' => $id]);
+        $record->fill(['status' => InboxMessageStatus::Failed, 'attempts' => ($record->attempts ?? 0) + 1, 'note' => null])->save();
 
         try {
             $message = $mailbox->message($id);
@@ -141,6 +157,11 @@ final readonly class InboxSorter
             if ($needsReply && $inbox->draft_replies && $this->isWorthAnswering($inbox, $mailbox, $message)) {
                 $this->draft($inbox, $mailbox, $message, $record);
             }
+        } catch (InsufficientCredits $exception) {
+            // Running out of credits says nothing about the email, so it doesn't use up a try.
+            $record->update(['attempts' => $record->attempts - 1]);
+
+            throw $exception;
         } catch (Throwable $exception) {
             report($exception);
             $record->update(['note' => Str::limit($exception->getMessage(), 250, '')]);
