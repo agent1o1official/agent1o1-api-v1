@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Triggers;
 
 use App\Data\Triggers\IncomingEvent;
+use App\Data\Triggers\PolledItems;
 use App\Enums\Triggers\SubscriptionStatus;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
@@ -87,8 +88,11 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
 
         Cache::forget($this->transientStreakKey());
 
-        $items = array_slice($polled->items, 0, max(1, config()->integer('triggers.poll_max_items')));
-        $isBaseline = $trigger->poll_cursor === null && ! $trigger->events()->exists() && ($trigger->config['start_from'] ?? 'now') !== 'beginning';
+        $isBaseline = ($trigger->config['start_from'] ?? 'now') !== 'beginning'
+            && (($trigger->poll_cursor === null && ! $trigger->events()->exists()) || ($trigger->poll_cursor['rebaseline'] ?? false) === true);
+        $unseen = $this->unseen($trigger, $polled);
+        // The cap counts only new items, so a long feed can't hide them; a baseline records them all.
+        $items = $isBaseline ? $unseen : array_slice($unseen, 0, max(1, config()->integer('triggers.poll_max_items')));
         $newItems = 0;
 
         foreach ($items as $item) {
@@ -97,10 +101,6 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
             if ($isBaseline) {
                 $intake->recordBaseline($trigger, $item, $deliveryId);
 
-                continue;
-            }
-
-            if ($trigger->events()->where('delivery_id', $deliveryId)->exists()) {
                 continue;
             }
 
@@ -124,17 +124,37 @@ final class PollTriggerJob implements ShouldBeUnique, ShouldQueue
         if (! $wasPoked && $newItems > 0 && $trigger->hasWorkingPush()) {
             $trigger->subscription?->forceFill(['status' => SubscriptionStatus::Degraded, 'last_error' => 'Instant delivery missed an event, so this trigger is checking on a timer until it recovers.'])->save();
         }
-        $last = end($items);
+        // With items left over, the cursor stops at the last one taken, so the rest are asked for again.
+        $reached = count($items) < count($unseen) ? $items : $polled->items;
+        $last = end($reached);
 
         $trigger->forceFill([
             'poll_cursor' => array_filter([
                 'value' => $last === false ? $trigger->poll_cursor['value'] ?? null : ($polled->cursorOf)($last),
                 'idle' => $idlePolls,
-                'state' => $polled->nextState,
+                // Leftover items would be lost if the reader moved past them.
+                'state' => count($items) < count($unseen) ? $trigger->poll_cursor['state'] ?? null : $polled->nextState,
             ], fn (mixed $value, string $key): bool => $key !== 'state' || $value !== null, ARRAY_FILTER_USE_BOTH),
             'last_run_at' => now(),
             'next_poll_at' => $this->nextPollAt($trigger, $idlePolls, $polled->nextLookAt instanceof CarbonInterface ? CarbonImmutable::instance($polled->nextLookAt) : null),
         ])->save();
+    }
+
+    /**
+     * Get the items no event was recorded for yet, in the order they were read.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function unseen(Trigger $trigger, PolledItems $polled): array
+    {
+        $ids = array_map($polled->idOf, $polled->items);
+        $seen = [];
+
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $seen += array_flip(Cast::strings($trigger->events()->whereIn('delivery_id', $chunk)->pluck('delivery_id')->all()));
+        }
+
+        return array_values(array_filter($polled->items, fn (array $item): bool => ! isset($seen[($polled->idOf)($item)])));
     }
 
     /** Get when to poll next: now if push asked again meanwhile, else one interval on, or sooner when the source knows when it next has something, never under half a minute. */
