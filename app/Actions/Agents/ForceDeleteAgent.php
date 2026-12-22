@@ -12,6 +12,7 @@ use App\Models\Agents\Agent;
 use App\Models\Agents\AgentConversation;
 use App\Models\Agents\AgentDeployment;
 use App\Models\Approvals\Approval;
+use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Runtime\Memory;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
@@ -52,6 +53,7 @@ final readonly class ForceDeleteAgent
             $this->approvals->handle(Approval::query()->whereIn('id', $calls), ApprovalStatus::Withdrawn, 'The agent was deleted.');
             Trigger::query()->where('workspace_id', $agent->workspace_id)->where('target_type', AgentTriggerTarget::TYPE)->where('target_id', $agent->id)->get()->each->delete();
             Memory::query()->where('workspace_id', $agent->workspace_id)->where('scope', "agent:{$agent->id}")->delete();
+            DocumentEmbedding::query()->where('workspace_id', $agent->workspace_id)->where('collection', DocumentEmbedding::ARTIFACT_COLLECTION_PREFIX.$agent->id)->delete();
             $sessions()->delete();
             $agent->forceDelete();
 

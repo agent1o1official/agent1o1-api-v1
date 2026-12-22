@@ -49,7 +49,8 @@ final class IndexAgentFileJob implements ShouldQueue
         $session = is_string($sessionId) ? Session::query()->find($sessionId) : null;
         $agentId = $session?->host === AgentHost::KEY ? AgentConversation::query()->whereKey($session->host_id)->value('agent_id') : null;
 
-        if ($artifact === null || ! is_string($agentId)) {
+        // A retry can run after a newer version was made, and must not put the old text back.
+        if ($artifact === null || ! is_string($agentId) || $artifact->versions()->where('version', '>', $artifact->version)->exists()) {
             return;
         }
 
