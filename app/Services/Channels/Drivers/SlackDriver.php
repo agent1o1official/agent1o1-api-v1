@@ -10,6 +10,7 @@ use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
 use App\Contracts\Channels\IdentifiesMembers;
 use App\Contracts\Channels\PostsToPlaces;
+use App\Contracts\Channels\ReadsThreads;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Contracts\Channels\ShowsActivity;
 use App\Contracts\Channels\StreamsMessages;
@@ -20,6 +21,7 @@ use App\Data\Channels\ConnectedAccount;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\LinkPreview;
 use App\Data\Channels\OutgoingMessage;
+use App\Data\Channels\ThreadMessage;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -50,11 +52,17 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * in, and button presses; every call must carry Slack's signature, at most
  * five minutes old.
  */
-final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, RoutesByPayload, ShowsActivity, StreamsMessages
+final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, EditsMessages, IdentifiesMembers, PostsToPlaces, ReadsThreads, RoutesByPayload, ShowsActivity, StreamsMessages
 {
     private const string API = 'https://slack.com/api/';
 
     private const int MAX_AGE_SECONDS = 300;
+
+    private const int THREAD_PAGE_SIZE = 200;
+
+    private const int MAX_THREAD_PAGES = 5;
+
+    private const int MAX_EARLIER_MESSAGES = 20;
 
     /** Get the service it talks to. */
     public function kind(): ChannelKind
@@ -400,6 +408,39 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
     public function memberOf(ChannelAccount $account, InboundMessage $inbound): ?User
     {
         return $inbound->externalUserId === '' ? null : $this->memberFor($account, $inbound->externalUserId);
+    }
+
+    /**
+     * Get the last messages of a channel's thread before this one, oldest first.
+     *
+     * @return list<ThreadMessage>
+     */
+    public function earlierInThread(ChannelConversation $conversation, InboundMessage $inbound): array
+    {
+        $channel = Cast::string($inbound->context['channel'] ?? null);
+        $thread = Cast::string($inbound->context['thread_ts'] ?? null);
+        $asked = $inbound->externalMessageId ?? '';
+
+        if ($channel === '' || $thread === '' || $asked === '' || $thread === $asked || str_starts_with($channel, 'D')) {
+            return [];
+        }
+
+        $token = $conversation->account->credential('bot_token') ?? '';
+        $messages = [];
+        $cursor = '';
+
+        // Slack gives a thread from its start, so the latest messages are on its last page.
+        for ($page = 0; $page < self::MAX_THREAD_PAGES; $page++) {
+            $response = $this->read($token, 'conversations.replies', ['channel' => $channel, 'ts' => $thread, 'latest' => $asked, 'limit' => self::THREAD_PAGE_SIZE, ...($cursor === '' ? [] : ['cursor' => $cursor])]);
+            $messages = array_slice([...$messages, ...array_filter(Cast::rows($response->json('messages')), fn (array $message): bool => Cast::string($message['ts'] ?? null) !== $asked && trim(Cast::string($message['text'] ?? null)) !== '')], -self::MAX_EARLIER_MESSAGES);
+            $cursor = Cast::string($response->json('response_metadata.next_cursor'));
+
+            if ($cursor === '') {
+                break;
+            }
+        }
+
+        return array_map(fn (array $message): ThreadMessage => new ThreadMessage(isset($message['bot_id']) || ! isset($message['user']) ? 'a bot' : '<@'.Cast::string($message['user']).'>', trim(Cast::string($message['text'] ?? null))), $messages);
     }
 
     /**

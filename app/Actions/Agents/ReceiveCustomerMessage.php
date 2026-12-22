@@ -19,6 +19,7 @@ use App\Models\Channels\ChannelMessage;
 use App\Services\Agents\PlaceCommands;
 use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
+use App\Services\Channels\ThreadHistory;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -27,7 +28,8 @@ use Illuminate\Database\Eloquent\Builder;
  * While a person has the conversation, the message goes to them instead of
  * the agent. A paused deployment, or an agent in the
  * trash, stays silent; one past its monthly credits, or a
- * workspace out of credits, answers with the fallback message instead.
+ * workspace out of credits, answers with the fallback message instead. An agent
+ * brought into a thread midway reads what was said there before.
  */
 final readonly class ReceiveCustomerMessage
 {
@@ -39,6 +41,7 @@ final readonly class ReceiveCustomerMessage
         private ChannelOutbox $outbox,
         private PlaceCommands $places,
         private ChannelFiles $files,
+        private ThreadHistory $threadHistory,
     ) {}
 
     /** Receive it. */
@@ -72,6 +75,7 @@ final readonly class ReceiveCustomerMessage
             return;
         }
 
+        $isNewHere = ! AgentConversation::query()->where('channel_conversation_id', $channel->id)->where('agent_id', $agent->id)->exists();
         $conversation = $this->conversation($deployment, $agent, $channel, $inbound);
 
         if ($conversation->isHandedOff()) {
@@ -83,7 +87,7 @@ final readonly class ReceiveCustomerMessage
         }
 
         try {
-            $this->send->handle($conversation, $text, attachments: [...$inbound->attachments, ...array_keys($files->files ?? [])]);
+            $this->send->handle($conversation, $isNewHere ? $this->threadHistory->addTo($text, $channel, $inbound) : $text, attachments: [...$inbound->attachments, ...array_keys($files->files ?? [])]);
         } catch (InsufficientCredits) {
             $this->fallback($deployment, $channel, $message);
         }
