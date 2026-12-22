@@ -8,9 +8,12 @@ use App\Actions\Auth\SignInWithProvider;
 use App\Data\Auth\ProviderUser;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
+use App\Services\Auth\SocialSignInState;
 use App\Services\Auth\Tokens\TokenIssuer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 use Throwable;
@@ -23,13 +26,18 @@ use Throwable;
 final class SocialLoginController extends Controller
 {
     /** Get the provider's sign-in page address. */
-    public function create(string $provider): JsonResponse
+    public function create(Request $request, string $provider): JsonResponse
     {
-        return ApiResponse::success(['url' => $this->driver($provider)->redirect()->getTargetUrl()]);
+        $cookie = $request->cookie(SocialSignInState::COOKIE);
+        // One state per browser, so starting sign-in in a second tab doesn't strand the first.
+        $state = is_string($cookie) && preg_match('/^[A-Za-z0-9]{40}$/', $cookie) === 1 ? $cookie : Str::random(40);
+
+        return ApiResponse::success(['url' => $this->driver($provider)->with(['state' => $state])->redirect()->getTargetUrl()])
+            ->withCookie(cookie(name: SocialSignInState::COOKIE, value: $state, minutes: SocialSignInState::MINUTES, secure: true, httpOnly: true, sameSite: 'none'));
     }
 
     /** Finish the provider's sign-in and send the frontend a one-time code. */
-    public function store(string $provider, SignInWithProvider $signInWithProvider, TokenIssuer $tokens): RedirectResponse
+    public function store(Request $request, string $provider, SignInWithProvider $signInWithProvider, TokenIssuer $tokens, SocialSignInState $signInState): RedirectResponse
     {
         try {
             $socialUser = $this->driver($provider)->user();
@@ -47,7 +55,10 @@ final class SocialLoginController extends Controller
             return $this->toFrontend(['error' => 'Sign-in failed. Please try again.']);
         }
 
-        return $this->toFrontend(['code' => $tokens->mintCode($user)]);
+        $code = $tokens->mintCode($user);
+        $signInState->bind($code, $request->string('state')->toString());
+
+        return $this->toFrontend(['code' => $code]);
     }
 
     /** Get the provider's driver, without a session. */
