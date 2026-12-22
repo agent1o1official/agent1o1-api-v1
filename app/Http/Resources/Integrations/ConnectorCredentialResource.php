@@ -24,6 +24,8 @@ final class ConnectorCredentialResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            // The page an app sends people back to after signing in sits outside any workspace, so it needs to know which one to return to.
+            'workspace_id' => $this->workspace_id,
             'connector_id' => $this->connector_id,
             'connector' => ConnectorResource::make($this->whenLoaded('connector')),
             'name' => $this->name,

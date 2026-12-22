@@ -42,6 +42,7 @@ it('sends the code as a form, saves the tokens, and never shows them', function 
     $response = $this->postJson('/api/v1/connector-credentials/oauth/complete', ['state' => ($this->start)(), 'code' => 'code_1'])
         ->assertOk()
         ->assertJsonPath('message', 'App connected.')
+        ->assertJsonPath('data.connector_credential.workspace_id', $this->workspace->id)
         ->assertJsonMissingPath('data.connector_credential.data');
 
     Http::assertSent(fn (HttpRequest $request): bool => $request->hasHeader('Accept', 'application/json')
