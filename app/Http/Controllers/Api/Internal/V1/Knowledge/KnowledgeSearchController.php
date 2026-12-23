@@ -7,11 +7,12 @@ namespace App\Http\Controllers\Api\Internal\V1\Knowledge;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Knowledge\SearchKnowledgeRequest;
+use App\Http\Resources\Knowledge\KnowledgeSearchResultResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
-use App\Models\Knowledge\KnowledgeSource;
 use App\Models\Workspaces\Workspace;
 use App\Services\Knowledge\KnowledgeBase;
+use App\Services\Knowledge\KnowledgeSearchResults;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
 final class KnowledgeSearchController extends Controller
 {
     /** Find the best chunks for a query, each with the synced source that brought it in. */
-    public function __invoke(SearchKnowledgeRequest $request, Workspace $workspace, #[CurrentUser] User $user, KnowledgeBase $knowledgeBase): JsonResponse
+    public function __invoke(SearchKnowledgeRequest $request, Workspace $workspace, #[CurrentUser] User $user, KnowledgeBase $knowledgeBase, KnowledgeSearchResults $searchResults): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AgentView]);
 
@@ -33,16 +34,6 @@ final class KnowledgeSearchController extends Controller
             excludeArtifactCollections: true,
         );
 
-        $sources = KnowledgeSource::query()->findMany($results->pluck('knowledge_source_id')->filter()->unique())->keyBy('id');
-
-        return ApiResponse::success(['results' => $results->map(function (array $result) use ($sources): array {
-            $source = $sources->get($result['knowledge_source_id'] ?? '');
-
-            return [
-                ...$result,
-                'knowledge_source' => $source === null ? null : ['id' => $source->id, 'name' => $source->name, 'type' => $source->type->value],
-                'score' => round($result['score'], 4),
-            ];
-        })]);
+        return ApiResponse::success(['results' => KnowledgeSearchResultResource::collection($searchResults->withSources($results))]);
     }
 }
