@@ -71,4 +71,28 @@ final readonly class StripeCustomers
 
         return is_string($customerId) ? $customerId : throw new LogicException('The Stripe customer lock returned no id.');
     }
+
+    /**
+     * Change the address Stripe sends the workspace's billing emails to, when it is still the one given.
+     *
+     * @throws PaymentGatewayFailed
+     */
+    public function replaceEmail(Workspace $workspace, string $from, string $to): void
+    {
+        $customerId = $workspace->billingCustomerId(PaymentGateway::Stripe);
+
+        if ($customerId === null) {
+            return;
+        }
+
+        try {
+            $email = $this->stripe->customers->retrieve($customerId)->toArray()['email'] ?? null;
+
+            if (is_string($email) && strcasecmp($email, $from) === 0) {
+                $this->stripe->customers->update($customerId, ['email' => $to]);
+            }
+        } catch (ApiErrorException $exception) {
+            throw new PaymentGatewayFailed(PaymentGateway::Stripe, $exception->getMessage(), $exception);
+        }
+    }
 }

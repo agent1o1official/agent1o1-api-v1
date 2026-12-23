@@ -14,6 +14,7 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Workspaces\Role;
 use App\Events\Billing\SubscriptionPaidAgain;
 use App\Exceptions\Billing\ReferralRefused;
+use App\Jobs\Billing\MoveBillingEmailJob;
 use App\Models\Auth\User;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\CreditGrant;
@@ -42,6 +43,7 @@ use App\Services\Billing\Referrals\Referrals;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -232,6 +234,7 @@ function handOver(Workspace $workspace, User $to): Workspace
 {
     test()->travel(1)->hours();
     $workspace->members()->create(['user_id' => $to->id, 'role' => Role::Editor, 'joined_at' => now()]);
+    Bus::fake([MoveBillingEmailJob::class]);
 
     return resolve(TransferOwnership::class)->handle($workspace, $workspace->owner, $to->id);
 }

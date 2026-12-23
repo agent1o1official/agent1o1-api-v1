@@ -25,7 +25,8 @@ docs {
   Transfer the workspace, answering with it as its previous owner now sees it.
 
   The member becomes the owner and the previous owner stays on as an admin.
-  The plan, credits and payment details stay with the workspace.
+  The plan, credits and saved payment method stay with the workspace; Stripe's
+  billing emails move to the new owner, unless another address was chosen.
 
   Needs a signed-in member: uses the collection's bearer `accessToken`.
 

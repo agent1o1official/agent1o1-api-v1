@@ -7,10 +7,13 @@ namespace App\Actions\Workspaces;
 use App\Actions\Notifications\SendNotification;
 use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Role;
+use App\Jobs\Billing\MoveBillingEmailJob;
 use App\Models\Auth\User;
+use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Workspaces\OwnershipTransferred;
 use App\Services\Billing\Abuse\FreeCreditPolicy;
+use App\Services\Billing\Payments\PaymentManager;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +26,7 @@ final readonly class TransferOwnership
         private FreeCreditPolicy $freeCredits,
         private RecordAuditEvent $recordAuditEvent,
         private SendNotification $sendNotification,
+        private PaymentManager $payments,
     ) {}
 
     /**
@@ -69,8 +73,13 @@ final readonly class TransferOwnership
             return [$locked, $newOwner];
         });
 
+        dispatch(new MoveBillingEmailJob($transferred->id, $owner->id));
+
+        $renewing = $transferred->renewingSubscription();
+        $gateway = $renewing instanceof Subscription ? $this->payments->driver($renewing->gateway)->capabilities() : null;
+
         // The previous owner hears too, in case it wasn't them.
-        $this->sendNotification->handle($transferred->ownersAndAdmins(), new OwnershipTransferred($transferred, $newOwner->name, $owner->name));
+        $this->sendNotification->handle($transferred->ownersAndAdmins(), new OwnershipTransferred($transferred, $newOwner->name, $owner->name, $gateway));
 
         return $transferred;
     }

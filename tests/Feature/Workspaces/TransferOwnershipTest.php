@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use App\Actions\Workspaces\TransferOwnership;
+use App\Enums\Billing\PaymentGateway;
 use App\Enums\Workspaces\Role;
 use App\Models\Auth\User;
+use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
 use App\Notifications\Auth\ConfirmationCode;
 use App\Notifications\Workspaces\OwnershipTransferred;
@@ -13,6 +16,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
+use Stripe\ApiRequestor;
 
 uses(RefreshDatabase::class);
 
@@ -136,3 +140,44 @@ it('gives no second helping of free credits to someone who gives their first wor
     expect(resolve(CreditGate::class)->available($workspace->fresh()))->toBe(100)
         ->and(resolve(CreditGate::class)->available($next))->toBe(0);
 });
+
+it('says a renewing plan still charges the payment method saved before, and links to billing', function (PaymentGateway $gateway, string $advice): void {
+    [$workspace, $ada] = workspaceWithMember();
+    Subscription::factory()->create(['workspace_id' => $workspace->id, 'gateway' => $gateway]);
+
+    resolve(TransferOwnership::class)->handle($workspace, $workspace->owner, $ada->id);
+
+    Notification::assertSentTo($ada, OwnershipTransferred::class, fn (OwnershipTransferred $notification): bool => str_contains((string) $notification->body, 'payment method saved before the transfer')
+        && str_contains((string) $notification->body, $advice)
+        && str_ends_with((string) $notification->actionUrl(), "/{$workspace->id}/settings/billing")
+        && $notification->type->actionLabel($notification->data) === 'Open billing');
+})->with([
+    'Stripe, where the card can be changed' => [PaymentGateway::Stripe, 'Ada should add their own in Billing.'],
+    'Razorpay, where it can not' => [PaymentGateway::Razorpay, 'Ada should cancel it in Billing and subscribe again when it ends.'],
+]);
+
+it('says nothing about payment when no plan renews', function (): void {
+    [$workspace, $ada] = workspaceWithMember();
+    Subscription::factory()->create(['workspace_id' => $workspace->id, 'ends_at' => now()->addWeek()]);
+
+    resolve(TransferOwnership::class)->handle($workspace, $workspace->owner, $ada->id);
+
+    Notification::assertSentTo($ada, OwnershipTransferred::class, fn (OwnershipTransferred $notification): bool => ! str_contains((string) $notification->body, 'payment method')
+        && str_ends_with((string) $notification->actionUrl(), "/{$workspace->id}/settings/members"));
+});
+
+it('moves Stripe\'s billing emails to the new owner, unless another address was chosen for them', function (?string $chosen, bool $moves): void {
+    [$workspace, $ada] = workspaceWithMember();
+    BillingCustomer::query()->create(['workspace_id' => $workspace->id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_acme']);
+    $customer = ['id' => 'cus_acme', 'object' => 'customer', 'email' => $chosen ?? strtoupper($workspace->owner->email)];
+    $stripe = fakePayments(['GET /v1/customers/cus_acme' => $customer, 'POST /v1/customers/cus_acme' => $customer]);
+
+    resolve(TransferOwnership::class)->handle($workspace, $workspace->owner, $ada->id);
+
+    $sent = array_values(array_filter($stripe->requests, fn (array $request): bool => $request['method'] === 'POST'));
+    expect(array_column(array_column($sent, 'params'), 'email'))->toBe($moves ? [$ada->email] : []);
+    ApiRequestor::setHttpClient(null);
+})->with([
+    'the previous owner\'s address' => [null, true],
+    'an address chosen for billing' => ['accounts@acme.test', false],
+]);

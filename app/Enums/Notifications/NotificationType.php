@@ -387,7 +387,8 @@ enum NotificationType: string
         $workspace = '/'.rawurlencode($workspaceId);
 
         return match ($this) {
-            self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged, self::OwnershipTransferred => "{$workspace}/settings/members",
+            self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged => "{$workspace}/settings/members",
+            self::OwnershipTransferred => ($data['plan_renews'] ?? false) === true ? "{$workspace}/settings/billing" : "{$workspace}/settings/members",
             self::PlanPurchased, self::PaymentFailed, self::PaymentRecovered, self::SubscriptionRenewed => "{$workspace}/settings/billing",
             self::SubscriptionCanceled, self::TrialEnding, self::PlanEnding => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
@@ -419,6 +420,10 @@ enum NotificationType: string
     {
         if ($this === self::PlatformMessage || $this === self::ProductNews) {
             return is_string($data['action_label'] ?? null) ? $data['action_label'] : null;
+        }
+
+        if ($this === self::OwnershipTransferred && ($data['plan_renews'] ?? false) === true) {
+            return 'Open billing';
         }
 
         return $this->definition()->actionLabel;
