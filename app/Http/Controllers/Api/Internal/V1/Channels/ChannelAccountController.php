@@ -6,9 +6,8 @@ namespace App\Http\Controllers\Api\Internal\V1\Channels;
 
 use App\Actions\Channels\ConnectChannelAccount;
 use App\Actions\Channels\DisconnectChannelAccount;
-use App\Actions\Workspaces\RecordAuditEvent;
+use App\Actions\Channels\UpdateChannelAccount;
 use App\Enums\Channels\ChannelKind;
-use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Channels\StoreChannelAccountRequest;
@@ -69,14 +68,12 @@ final class ChannelAccountController extends Controller
     }
 
     /** Rename, pause or re-point one. */
-    public function update(UpdateChannelAccountRequest $request, Workspace $workspace, ChannelAccount $account, RecordAuditEvent $audit): JsonResponse
+    public function update(UpdateChannelAccountRequest $request, Workspace $workspace, ChannelAccount $account, UpdateChannelAccount $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::ChannelManage]);
         abort_if($account->workspace_id !== $workspace->id, 404);
 
-        $credentials = $request->credentialChanges($account);
-        $account->update([...$request->accountChanges(), ...($credentials === null ? [] : ['credentials' => $credentials])]);
-        $audit->handle($workspace, AuditAction::ChannelAccountUpdated, $account, ['changed' => array_keys($account->getChanges())]);
+        $account = $update->handle($workspace, $account, $request->accountChanges(), $request->credentialChanges($account));
 
         return ApiResponse::success(['account' => ChannelAccountResource::make($account)], 'Account updated.');
     }
