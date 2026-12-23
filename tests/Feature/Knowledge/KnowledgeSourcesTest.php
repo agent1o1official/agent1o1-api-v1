@@ -170,3 +170,16 @@ it('keeps what a personal account reads to its owner, and stops once they leave'
 
     expect(KnowledgeSource::query()->findOrFail($id)->last_error)->toContain('left the workspace');
 });
+
+it('says which synced source and document a search result came from', function (): void {
+    Http::fake([...fakeEmbeddings(), 'docs.example.com/*' => Http::response('Refunds take 14 days.', 200, ['Content-Type' => 'text/plain'])]);
+    $id = $this->postJson($this->base, ['type' => 'url', 'name' => 'Refund page', 'config' => ['url' => 'https://docs.example.com/refunds']])->assertCreated()->json('data.source.id');
+    $this->postJson(dirname($this->base), ['text' => 'Shipping is free.', 'source' => 'Shipping'])->assertCreated();
+
+    $results = $this->postJson(dirname($this->base).'/search', ['query' => 'refunds'])->assertOk()->assertJsonCount(2, 'data.results')->json('data.results');
+
+    expect($results[0]['knowledge_source'])->toBe(['id' => $id, 'name' => 'Refund page', 'type' => 'url'])
+        ->and($results[0]['external_id'])->toBe('page')
+        ->and($results[1]['source'])->toBe('Shipping')
+        ->and($results[1]['knowledge_source'])->toBeNull();
+});
