@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Channels;
 
+use App\Actions\Channels\AskToHearAboutChannel;
+use App\Actions\Channels\StopWaitingForChannel;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Workspaces\Permission;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
-use App\Models\Channels\ChannelInterest;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -19,18 +20,18 @@ use Illuminate\Support\Facades\Gate;
 final readonly class ChannelInterestController
 {
     /** Ask; someone already told once is told again. */
-    public function store(Workspace $workspace, string $kind, #[CurrentUser] User $user): JsonResponse
+    public function store(Workspace $workspace, string $kind, #[CurrentUser] User $user, AskToHearAboutChannel $ask): JsonResponse
     {
-        ChannelInterest::query()->updateOrCreate(['kind' => ChannelKind::from($kind)->value, 'workspace_id' => $workspace->id, 'user_id' => $user->id], ['notified_at' => null]);
+        $ask->handle($workspace, $user, ChannelKind::from($kind));
 
         return ApiResponse::created(null, 'We will tell you when it opens.');
     }
 
     /** Stop asking. */
-    public function destroy(Workspace $workspace, string $kind, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, string $kind, #[CurrentUser] User $user, StopWaitingForChannel $stopWaiting): Response
     {
         Gate::authorize('perform', [$workspace, Permission::ChannelView]);
-        ChannelInterest::query()->where('kind', $kind)->where('workspace_id', $workspace->id)->where('user_id', $user->id)->delete();
+        $stopWaiting->handle($workspace, $user, ChannelKind::from($kind));
 
         return ApiResponse::noContent();
     }
