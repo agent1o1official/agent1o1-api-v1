@@ -9,6 +9,7 @@ enum AuditAction: string
 {
     case WorkspaceUpdated = 'workspace.updated';
     case WorkspaceDeleted = 'workspace.deleted';
+    case WorkspaceOwnershipTransferred = 'workspace.ownership_transferred';
 
     case MemberAdded = 'member.added';
     case MemberRoleChanged = 'member.role_changed';

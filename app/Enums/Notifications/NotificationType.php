@@ -20,6 +20,7 @@ enum NotificationType: string
     case MemberJoined = 'workspace.member_joined';
     case MemberRemoved = 'workspace.member_removed';
     case MemberRoleChanged = 'workspace.member_role_changed';
+    case OwnershipTransferred = 'workspace.ownership_transferred';
     case PlanPurchased = 'billing.plan_purchased';
     case CreditPackPurchased = 'billing.credit_pack_purchased';
     case SubscriptionCanceled = 'billing.subscription_canceled';
@@ -68,6 +69,7 @@ enum NotificationType: string
             self::MemberJoined => 'Someone joined',
             self::MemberRemoved => 'Someone was removed',
             self::MemberRoleChanged => "Someone's role changed",
+            self::OwnershipTransferred => 'The workspace has a new owner',
             self::PlanPurchased => 'Plan purchased',
             self::CreditPackPurchased => 'Credits purchased',
             self::SubscriptionCanceled => 'Subscription cancelled',
@@ -122,6 +124,13 @@ enum NotificationType: string
             self::MemberJoined => new NotificationDefinition(
                 category: NotificationCategory::Workspace,
                 severity: NotificationSeverity::Success,
+                actionLabel: 'Open members',
+            ),
+            self::OwnershipTransferred => new NotificationDefinition(
+                category: NotificationCategory::Workspace,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                mandatory: true,
                 actionLabel: 'Open members',
             ),
             self::PlanPurchased, self::CreditPackPurchased => new NotificationDefinition(
@@ -378,7 +387,7 @@ enum NotificationType: string
         $workspace = '/'.rawurlencode($workspaceId);
 
         return match ($this) {
-            self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged => "{$workspace}/settings/members",
+            self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged, self::OwnershipTransferred => "{$workspace}/settings/members",
             self::PlanPurchased, self::PaymentFailed, self::PaymentRecovered, self::SubscriptionRenewed => "{$workspace}/settings/billing",
             self::SubscriptionCanceled, self::TrialEnding, self::PlanEnding => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
