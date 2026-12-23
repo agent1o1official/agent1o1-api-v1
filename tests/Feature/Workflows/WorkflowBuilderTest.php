@@ -209,3 +209,17 @@ it('lets an app that reconnects catch up on a reply\'s stream from the last even
 
     Event::assertDispatched(BuilderActivity::class, fn (BuilderActivity $event): bool => $event->seq === $all['head']);
 });
+
+it('archives a promoted session, unarchives it as promoted, and deletes it with its messages but not its workflow', function (): void {
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Live', 'slug' => 'live']);
+    $session = WorkflowBuilderSession::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'workflow_id' => $workflow->id, 'title' => 'Draft', 'status' => BuilderSessionStatus::Promoted]);
+    $message = $session->messages()->create(['role' => 'user', 'content' => 'Read a feed']);
+
+    $this->patchJson("{$this->base}/{$session->id}", ['status' => 'archived', 'title' => 'Old draft'])->assertOk()->assertJsonPath('data.session.status', 'archived')->assertJsonPath('data.session.title', 'Old draft');
+    $this->patchJson("{$this->base}/{$session->id}", ['status' => 'active'])->assertOk()->assertJsonPath('data.session.status', 'promoted')->assertJsonPath('data.session.title', 'Old draft');
+    $this->deleteJson("{$this->base}/{$session->id}")->assertNoContent();
+
+    $this->assertModelMissing($session);
+    $this->assertModelMissing($message);
+    $this->assertModelExists($workflow);
+});

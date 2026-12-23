@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
 use App\Actions\Workflows\Builder\CreateBuilderSession;
+use App\Actions\Workflows\Builder\DeleteBuilderSession;
 use App\Actions\Workflows\Builder\SendBuilderMessage;
+use App\Actions\Workflows\Builder\UpdateBuilderSession;
 use App\Enums\Workflows\BuilderMessageMode;
 use App\Enums\Workflows\BuilderSessionStatus;
 use App\Enums\Workspaces\Permission;
@@ -87,28 +89,21 @@ final class BuilderSessionController extends Controller
     }
 
     /** Rename, archive or unarchive it; unarchiving a promoted session keeps it promoted. */
-    public function update(UpdateBuilderSessionRequest $request, Workspace $workspace, WorkflowBuilderSession $session): JsonResponse
+    public function update(UpdateBuilderSessionRequest $request, Workspace $workspace, WorkflowBuilderSession $session, UpdateBuilderSession $update): JsonResponse
     {
         $this->authorizeSession($workspace, $session);
 
-        /** @var array{title?: string, status?: string} $attributes */
-        $attributes = $request->validated();
-
-        if (($attributes['status'] ?? null) === BuilderSessionStatus::Active->value && $session->workflow_id !== null) {
-            $attributes['status'] = BuilderSessionStatus::Promoted->value;
-        }
-
-        $session->update($attributes);
+        $session = $update->handle($session, $request->filled('title') ? $request->string('title')->toString() : null, $request->enum('status', BuilderSessionStatus::class));
 
         return ApiResponse::success(['session' => BuilderSessionResource::make($session)], 'Session updated.');
     }
 
     /** Delete it with its messages and history. */
-    public function destroy(Workspace $workspace, WorkflowBuilderSession $session): Response
+    public function destroy(Workspace $workspace, WorkflowBuilderSession $session, DeleteBuilderSession $delete): Response
     {
         $this->authorizeSession($workspace, $session);
 
-        $session->delete();
+        $delete->handle($session);
 
         return ApiResponse::noContent();
     }

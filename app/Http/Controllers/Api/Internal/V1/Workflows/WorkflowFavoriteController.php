@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
+use App\Actions\Workflows\SetWorkflowFavorite;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\UpdateWorkflowFavoriteRequest;
@@ -19,16 +20,12 @@ use Illuminate\Support\Facades\Gate;
 final class WorkflowFavoriteController extends Controller
 {
     /** Set the star. */
-    public function update(UpdateWorkflowFavoriteRequest $request, Workspace $workspace, Workflow $workflow, #[CurrentUser] User $user): JsonResponse
+    public function update(UpdateWorkflowFavoriteRequest $request, Workspace $workspace, Workflow $workflow, #[CurrentUser] User $user, SetWorkflowFavorite $setFavorite): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowView]);
         abort_if($workflow->workspace_id !== $workspace->id, 404);
 
-        if ($request->boolean('is_favorite')) {
-            $workflow->favoritedByUsers()->syncWithoutDetaching([$user->id]);
-        } else {
-            $workflow->favoritedByUsers()->detach($user->id);
-        }
+        $setFavorite->handle($workflow, $user, $request->boolean('is_favorite'));
 
         return ApiResponse::success(message: 'Workflow favorite updated.');
     }

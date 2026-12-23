@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
+use App\Actions\Workflows\PinNodeData;
+use App\Actions\Workflows\UnpinNodeData;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\PinWorkflowNodeRequest;
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\Gate;
 final class WorkflowNodePinController extends Controller
 {
     /** Pin data given outright, or a past run's output of this workflow. */
-    public function store(PinWorkflowNodeRequest $request, Workspace $workspace, Workflow $workflow, WorkflowNode $node, #[CurrentUser] User $user): JsonResponse
+    public function store(PinWorkflowNodeRequest $request, Workspace $workspace, Workflow $workflow, WorkflowNode $node, #[CurrentUser] User $user, PinNodeData $pin): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($workflow->workspace_id !== $workspace->id || $node->workflow_id !== $workflow->id, 404);
@@ -32,21 +34,15 @@ final class WorkflowNodePinController extends Controller
             ? NodeRun::query()->whereKey($request->string('node_run_id')->toString())->whereHas('run', fn (Builder $runs): Builder => $runs->where('workflow_id', $workflow->id))->firstOrFail()->output ?? []
             : $request->array('data');
 
-        $node->forceFill(['pinned_data' => $data, 'pinned_at' => now(), 'pinned_by' => $user->id])->save();
-        $workflow->forceFill(['has_unpublished_changes' => true])->save();
-
-        return ApiResponse::success(['node' => WorkflowNodeResource::make($node)], 'Node data pinned successfully.');
+        return ApiResponse::success(['node' => WorkflowNodeResource::make($pin->handle($workflow, $node, $user, $data))], 'Node data pinned successfully.');
     }
 
     /** Take the pin off. */
-    public function destroy(Workspace $workspace, Workflow $workflow, WorkflowNode $node): JsonResponse
+    public function destroy(Workspace $workspace, Workflow $workflow, WorkflowNode $node, UnpinNodeData $unpin): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($workflow->workspace_id !== $workspace->id || $node->workflow_id !== $workflow->id, 404);
 
-        $node->forceFill(['pinned_data' => null, 'pinned_at' => null, 'pinned_by' => null])->save();
-        $workflow->forceFill(['has_unpublished_changes' => true])->save();
-
-        return ApiResponse::success(['node' => WorkflowNodeResource::make($node)], 'Node unpinned successfully.');
+        return ApiResponse::success(['node' => WorkflowNodeResource::make($unpin->handle($workflow, $node))], 'Node unpinned successfully.');
     }
 }

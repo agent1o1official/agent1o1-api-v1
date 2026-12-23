@@ -9,6 +9,7 @@ use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Folder;
+use App\Models\Workflows\Tag;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -140,4 +141,60 @@ it('refuses moving a folder inside its own sub-folders', function (): void {
     $child = Folder::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Child', 'parent_id' => $parent->id]);
 
     $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/folders/{$parent->id}", ['parent_id' => $child->id])->assertJsonValidationErrors('parent_id');
+});
+
+it('changes a workflow\'s details without touching its steps', function (): void {
+    $workflow = workflowNamed($this, 'Weekly report', ['description' => 'Every Monday']);
+    $this->putJson("{$this->base}/workflows/{$workflow->id}/graph", feedGraph())->assertOk();
+
+    $this->patchJson("{$this->base}/workflows/{$workflow->id}", ['name' => 'Monthly report', 'description' => null])
+        ->assertOk()
+        ->assertJsonPath('data.workflow.name', 'Monthly report')
+        ->assertJsonPath('data.workflow.description', null);
+
+    expect($workflow->refresh()->only(['name', 'description']))->toBe(['name' => 'Monthly report', 'description' => null])
+        ->and($workflow->nodes()->count())->toBe(2);
+});
+
+it('changes and deletes a folder, leaving its workflows without one', function (): void {
+    $folder = Folder::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Sales', 'type' => 'workflow', 'color' => '#ff0000']);
+    $workflow = workflowNamed($this, 'Inbox triage', ['folder_id' => $folder->id]);
+
+    $this->patchJson("{$this->base}/folders/{$folder->id}", ['name' => 'Support', 'color' => null])
+        ->assertOk()
+        ->assertJsonPath('data.folder.name', 'Support')
+        ->assertJsonPath('data.folder.color', null);
+    $this->deleteJson("{$this->base}/folders/{$folder->id}")->assertNoContent();
+
+    $this->assertModelMissing($folder);
+    expect($workflow->refresh()->folder_id)->toBeNull();
+});
+
+it('changes and deletes a tag, keeping the workflows it labels', function (): void {
+    $tag = Tag::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Leads', 'color' => '#ff0000']);
+    $workflow = workflowNamed($this, 'Inbox triage');
+    $workflow->tags()->attach($tag);
+
+    $this->patchJson("{$this->base}/tags/{$tag->id}", ['name' => 'Customers'])
+        ->assertOk()
+        ->assertJsonPath('data.tag.name', 'Customers')
+        ->assertJsonPath('data.tag.color', '#ff0000');
+    $this->deleteJson("{$this->base}/tags/{$tag->id}")->assertNoContent();
+
+    $this->assertModelMissing($tag);
+    expect($workflow->refresh()->tags()->count())->toBe(0);
+});
+
+it('answers 404 for another workspace\'s folder, tag or workflow, and changes nothing', function (): void {
+    $other = Workspace::factory()->create();
+    $folder = Folder::query()->create(['workspace_id' => $other->id, 'name' => 'Theirs', 'type' => 'workflow']);
+    $tag = Tag::query()->create(['workspace_id' => $other->id, 'name' => 'Theirs']);
+    $workflow = Workflow::query()->create(['workspace_id' => $other->id, 'name' => 'Theirs', 'slug' => 'theirs']);
+
+    foreach (["folders/{$folder->id}", "tags/{$tag->id}", "workflows/{$workflow->id}"] as $path) {
+        $this->patchJson("{$this->base}/{$path}", ['name' => 'Mine'])->assertNotFound();
+        $this->deleteJson("{$this->base}/{$path}")->assertNotFound();
+    }
+
+    expect([$folder->refresh()->name, $tag->refresh()->name, $workflow->refresh()->name])->toBe(['Theirs', 'Theirs', 'Theirs']);
 });

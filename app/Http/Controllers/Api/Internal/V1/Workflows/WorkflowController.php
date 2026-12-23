@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
 use App\Actions\Workflows\CreateWorkflow;
 use App\Actions\Workflows\TrashWorkflow;
+use App\Actions\Workflows\UpdateWorkflow;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\IndexWorkflowsRequest;
@@ -91,14 +92,15 @@ final class WorkflowController extends Controller
     }
 
     /** Change its details. */
-    public function update(UpdateWorkflowRequest $request, Workspace $workspace, Workflow $workflow): JsonResponse
+    public function update(UpdateWorkflowRequest $request, Workspace $workspace, Workflow $workflow, UpdateWorkflow $updateWorkflow): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($workflow->workspace_id !== $workspace->id, 404);
 
-        $workflow->update($request->validated());
+        /** @var array{name?: string, slug?: string, description?: ?string, allow_slack_runs?: bool, folder_id?: ?string} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['workflow' => WorkflowResource::make($workflow)], 'Workflow updated successfully.');
+        return ApiResponse::success(['workflow' => WorkflowResource::make($updateWorkflow->handle($workflow, $changes))], 'Workflow updated successfully.');
     }
 
     /** Move it to the trash. */

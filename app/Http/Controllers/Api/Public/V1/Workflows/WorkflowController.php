@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Public\V1\Workflows;
 
 use App\Actions\Workflows\CreateWorkflow;
 use App\Actions\Workflows\TrashWorkflow;
+use App\Actions\Workflows\UpdateWorkflow;
 use App\Http\Controllers\Api\Public\V1\PublicController;
 use App\Http\Resources\Workflows\PublicWorkflowResource;
 use App\Http\Responses\ApiResponse;
@@ -48,15 +49,14 @@ final class WorkflowController extends PublicController
     }
 
     /** Change its name or description. */
-    public function update(Request $request, Workflow $workflow): JsonResponse
+    public function update(Request $request, Workflow $workflow, UpdateWorkflow $update): JsonResponse
     {
         $this->authorizeWorkflow($request, $workflow);
 
         /** @var array{name?: string, description?: ?string} $data */
         $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], 'description' => ['sometimes', 'nullable', 'string']]);
-        $workflow->update($data);
 
-        return ApiResponse::success(['workflow' => PublicWorkflowResource::make($workflow)], 'Workflow updated.');
+        return ApiResponse::success(['workflow' => PublicWorkflowResource::make($update->handle($workflow, $data))], 'Workflow updated.');
     }
 
     /** Move it to the trash. */

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
+use App\Actions\Workflows\CreateTag;
+use App\Actions\Workflows\DeleteTag;
+use App\Actions\Workflows\UpdateTag;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\TagRequest;
@@ -27,33 +30,35 @@ final class TagController extends Controller
     }
 
     /** Create one. */
-    public function store(TagRequest $request, Workspace $workspace): JsonResponse
+    public function store(TagRequest $request, Workspace $workspace, CreateTag $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
 
-        $tag = Tag::query()->create([...$request->validated(), 'workspace_id' => $workspace->id]);
+        /** @var array{name: string, color?: ?string} $details */
+        $details = $request->validated();
 
-        return ApiResponse::created(['tag' => TagResource::make($tag)], 'Tag created successfully.');
+        return ApiResponse::created(['tag' => TagResource::make($create->handle($workspace, $details))], 'Tag created successfully.');
     }
 
     /** Change one. */
-    public function update(TagRequest $request, Workspace $workspace, Tag $tag): JsonResponse
+    public function update(TagRequest $request, Workspace $workspace, Tag $tag, UpdateTag $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($tag->workspace_id !== $workspace->id, 404);
 
-        $tag->update($request->validated());
+        /** @var array{name?: string, color?: ?string} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['tag' => TagResource::make($tag)], 'Tag updated successfully.');
+        return ApiResponse::success(['tag' => TagResource::make($update->handle($tag, $changes))], 'Tag updated successfully.');
     }
 
     /** Delete one. */
-    public function destroy(Workspace $workspace, Tag $tag): Response
+    public function destroy(Workspace $workspace, Tag $tag, DeleteTag $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($tag->workspace_id !== $workspace->id, 404);
 
-        $tag->delete();
+        $delete->handle($tag);
 
         return ApiResponse::noContent();
     }
