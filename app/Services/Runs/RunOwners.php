@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Runs;
 
 use App\Models\Runs\Run;
-use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -65,26 +64,6 @@ final readonly class RunOwners
         }
 
         return $owners;
-    }
-
-    /**
-     * Find a workspace's workflows and agents by name, deleted ones included.
-     *
-     * @return array{workflow_ids: list<string>, agent_ids: list<string>}
-     */
-    public function named(string $workspaceId, string $search): array
-    {
-        return ['workflow_ids' => $this->idsNamed('workflows', $workspaceId, $search), 'agent_ids' => $this->idsNamed('agents', $workspaceId, $search)];
-    }
-
-    /**
-     * Get the ids of a table's rows whose name contains the search.
-     *
-     * @return list<string>
-     */
-    private function idsNamed(string $table, string $workspaceId, string $search): array
-    {
-        return array_values(DB::table($table)->where('workspace_id', $workspaceId)->whereLike('name', '%'.addcslashes($search, '\\%_').'%')->pluck('id')->map(Cast::string(...))->all());
     }
 
     /** Get the agent a run worked for, when it did. */

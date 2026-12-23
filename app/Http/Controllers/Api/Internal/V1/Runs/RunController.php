@@ -14,10 +14,10 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runs\RunOwners;
+use App\Services\Runs\RunSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 
 /** List and show a workspace's runs. */
 final class RunController extends Controller
@@ -29,7 +29,7 @@ final class RunController extends Controller
      *
      * A search finds runs by the name of their workflow or agent, or by their own id.
      */
-    public function index(IndexRunsRequest $request, Workspace $workspace): JsonResponse
+    public function index(IndexRunsRequest $request, Workspace $workspace, RunSearch $runSearch): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunView]);
 
@@ -46,7 +46,7 @@ final class RunController extends Controller
             ->when($request->string('runnable_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('runnable_type', $type))
             ->when($request->string('trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', $type))
             ->when($request->string('exclude_trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', '!=', $type))
-            ->when($search !== '', fn (Builder $query): Builder => $this->search($query, $workspace, $search))
+            ->when($search !== '', fn (Builder $query): Builder => $runSearch->apply($query, $workspace, $search))
             ->with('nodeRuns.creditTransaction')
             ->latest()
             ->paginate($request->integer('per_page', 25))
@@ -65,22 +65,5 @@ final class RunController extends Controller
         $this->owners->name([$run->load('nodeRuns.creditTransaction')]);
 
         return ApiResponse::success(['run' => RunResource::make($run)]);
-    }
-
-    /**
-     * Keep the runs whose workflow, agent or own id matches the search.
-     *
-     * @param  Builder<Run>  $query
-     *
-     * @return Builder<Run>
-     */
-    private function search(Builder $query, Workspace $workspace, string $search): Builder
-    {
-        $owners = $this->owners->named($workspace->id, $search);
-
-        return $query->where(fn (Builder $match): Builder => $match
-            ->whereIn('workflow_id', $owners['workflow_ids'])
-            ->orWhereIn('agent_context->agent_id', $owners['agent_ids'])
-            ->when(Str::isUuid($search), fn (Builder $match): Builder => $match->orWhere('id', $search)));
     }
 }
