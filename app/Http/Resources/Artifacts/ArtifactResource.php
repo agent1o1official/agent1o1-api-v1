@@ -57,10 +57,27 @@ final class ArtifactResource extends JsonResource
             'created_by' => $this->created_by,
             'agent' => $this->when($this->showsChat, fn (): ?array => $this->chat instanceof FileChat ? ['id' => $this->chat->agentId, 'name' => $this->chat->agentName, 'icon' => $this->chat->agentIcon, 'color' => $this->chat->agentColor] : null),
             'chat' => $this->when($this->showsChat, fn (): ?array => $this->chat?->chatId === null ? null : ['id' => $this->chat->chatId, 'title' => $this->chat->chatTitle]),
-            'preview_url' => $this->isPreviewable() ? URL::temporarySignedRoute('internal.artifacts.preview', now()->addMinutes(config()->integer('artifacts.preview_minutes')), ['artifact' => $this->id]) : null,
-            'versions' => $this->whenLoaded('versions', fn (): array => $this->versions->map(fn (Artifact $version): array => ['id' => $version->id, 'version' => $version->version, 'size' => $version->size, 'created_at' => $version->created_at])->all()),
+            'preview_url' => $this->resource instanceof Artifact ? $this->previewUrl($this->resource) : null,
+            'versions' => $this->whenLoaded('versions', fn (): array => $this->versions->map(fn (Artifact $version): array => [
+                'id' => $version->id,
+                'version' => $version->version,
+                'filename' => $version->filename,
+                'size' => $version->size,
+                'origin' => $version->origin->value,
+                'created_by' => $version->created_by,
+                'preview_url' => $this->previewUrl($version),
+                'created_at' => $version->created_at,
+            ])->all()),
             'shares' => $this->whenLoaded('shares', fn (): array => $this->shares->map(fn (ArtifactShare $share): array => ['user_id' => $share->user_id, 'name' => $share->user->name])->all()),
             'created_at' => $this->created_at,
         ];
+    }
+
+    /** Get a short-lived link that shows a version in the browser, or null when it can't. */
+    private function previewUrl(Artifact $version): ?string
+    {
+        return $version->isPreviewable()
+            ? URL::temporarySignedRoute('internal.artifacts.preview', now()->addMinutes(config()->integer('artifacts.preview_minutes')), ['artifact' => $version->id])
+            : null;
     }
 }
