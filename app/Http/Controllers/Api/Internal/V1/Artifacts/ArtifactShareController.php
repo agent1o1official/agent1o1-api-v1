@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Artifacts;
 
+use App\Actions\Artifacts\ShareArtifact;
+use App\Actions\Artifacts\UnshareArtifact;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Artifacts\ShareArtifactRequest;
 use App\Http\Resources\Artifacts\ArtifactResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Artifacts\Artifact;
-use App\Models\Artifacts\ArtifactShare;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -21,24 +22,24 @@ use Illuminate\Support\Facades\Gate;
 final class ArtifactShareController extends Controller
 {
     /** Share it. */
-    public function store(ShareArtifactRequest $request, Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user): JsonResponse
+    public function store(ShareArtifactRequest $request, Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user, ShareArtifact $share): JsonResponse
     {
         $this->authorizeChange($workspace, $artifact, $user);
 
         $member = User::query()->find($request->string('user_id')->toString());
         abort_if(! $member instanceof User || ! $workspace->isMember($member), 422, 'Share only with members of this workspace.');
 
-        ArtifactShare::query()->firstOrCreate(['group_id' => $artifact->group_id, 'user_id' => $member->id], ['granted_by' => $user->id]);
+        $share->handle($artifact, $member, $user);
 
         return ApiResponse::success(['artifact' => ArtifactResource::make($artifact->load(['versions', 'shares.user']))], 'Shared.');
     }
 
     /** Stop sharing it with a member. */
-    public function destroy(Workspace $workspace, Artifact $artifact, User $member, #[CurrentUser] User $user): JsonResponse
+    public function destroy(Workspace $workspace, Artifact $artifact, User $member, #[CurrentUser] User $user, UnshareArtifact $unshare): JsonResponse
     {
         $this->authorizeChange($workspace, $artifact, $user);
 
-        ArtifactShare::query()->where('group_id', $artifact->group_id)->where('user_id', $member->id)->delete();
+        $unshare->handle($artifact, $member);
 
         return ApiResponse::success(['artifact' => ArtifactResource::make($artifact->load(['versions', 'shares.user']))], 'No longer shared.');
     }

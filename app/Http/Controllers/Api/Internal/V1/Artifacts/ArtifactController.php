@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Artifacts;
 
 use App\Actions\Artifacts\DeleteArtifact;
 use App\Actions\Artifacts\StoreArtifact;
+use App\Actions\Artifacts\UpdateArtifact;
 use App\Contracts\Artifacts\FindsFileChats;
 use App\Enums\Artifacts\ArtifactKind;
 use App\Enums\Artifacts\ArtifactOrigin;
@@ -105,13 +106,14 @@ final class ArtifactController extends Controller
     }
 
     /** Rename it or change its access, for its creator or a manager; applies to every version. */
-    public function update(UpdateArtifactRequest $request, Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user): JsonResponse
+    public function update(UpdateArtifactRequest $request, Workspace $workspace, Artifact $artifact, #[CurrentUser] User $user, UpdateArtifact $update): JsonResponse
     {
         $this->authorizeChange($workspace, $artifact, $user);
 
-        Artifact::query()->where('group_id', $artifact->group_id)->update($request->validated());
+        /** @var array{title?: string, access?: string} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['artifact' => ArtifactResource::make($artifact->refresh())], 'Saved.');
+        return ApiResponse::success(['artifact' => ArtifactResource::make($update->handle($artifact, $changes))], 'Saved.');
     }
 
     /** Delete the work, every version, for its creator or a manager. */
