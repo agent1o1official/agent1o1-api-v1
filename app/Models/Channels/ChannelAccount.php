@@ -20,13 +20,14 @@ use Override;
  * A bot, number or app connected to a messaging service, and where its messages go by default.
  *
  * @property ChannelKind $kind
+ * @property string $app_key tells apart the apps connected to one Slack team: the bot of a member's own app, empty for the platform's
  * @property ?array<string, mixed> $credentials
  * @property ?array<string, mixed> $settings
  * @property ChannelAccountStatus $status
  * @property-read Workspace $workspace
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'kind', 'name', 'external_id', 'credentials', 'settings', 'webhook_secret', 'destination', 'destination_id', 'status', 'created_by'])]
+#[Fillable(['workspace_id', 'kind', 'name', 'external_id', 'app_key', 'credentials', 'settings', 'webhook_secret', 'destination', 'destination_id', 'status', 'created_by'])]
 #[Hidden(['credentials', 'webhook_secret'])]
 class ChannelAccount extends Model
 {
@@ -34,7 +35,7 @@ class ChannelAccount extends Model
 
     /** @var array<string, mixed> */
     #[Override]
-    protected $attributes = ['status' => 'active'];
+    protected $attributes = ['status' => 'active', 'app_key' => ''];
 
     /**
      * Get the workspace.

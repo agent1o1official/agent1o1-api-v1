@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Channels;
 
 use App\Actions\Workspaces\RecordAuditEvent;
+use App\Data\Channels\ConnectedAccount;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -58,7 +59,11 @@ final readonly class ReplaceChannelCredentials
         $url = $this->channels->webhookUrl($account);
 
         if (! $driver instanceof TelegramDriver) {
-            return $driver->connect($account, $url)->externalId;
+            $connected = $driver->connect($account, $url);
+            $this->assertAppIsFree($account, $connected);
+            $account->app_key = $connected->appKey;
+
+            return $connected->externalId;
         }
 
         // Telegram's repoint keeps the updates waiting for the bot, which connecting would drop.
@@ -80,6 +85,25 @@ final readonly class ReplaceChannelCredentials
             ChannelKind::Sms => $account->credential('phone_number') ?? '',
             default => Cast::string($account->external_id),
         };
+    }
+
+    /**
+     * Refuse the keys of an app that is already connected as another account.
+     *
+     * @throws ChannelConnectFailed
+     */
+    private function assertAppIsFree(ChannelAccount $account, ConnectedAccount $connected): void
+    {
+        $isTaken = ChannelAccount::query()
+            ->where('kind', $account->kind)
+            ->where('external_id', $connected->externalId)
+            ->where('app_key', $connected->appKey)
+            ->whereKeyNot($account->id)
+            ->exists();
+
+        if ($isTaken) {
+            throw new ChannelConnectFailed("Those keys are for another {$account->kind->label()} account that is already connected.");
+        }
     }
 
     /**

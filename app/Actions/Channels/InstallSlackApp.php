@@ -33,7 +33,7 @@ final readonly class InstallSlackApp
     {
         $this->availability->assertCanConnect(ChannelKind::Slack, $workspace);
         $install = $this->slack->exchangeCode($code, $redirectUri);
-        $existing = ChannelAccount::query()->where('kind', ChannelKind::Slack)->where('external_id', $install['team_id'])->first();
+        $existing = ChannelAccount::query()->where('kind', ChannelKind::Slack)->where('external_id', $install['team_id'])->where('app_key', '')->first();
 
         if ($existing instanceof ChannelAccount && $existing->workspace_id !== $workspace->id) {
             throw new ChannelConnectFailed('This Slack team is already connected to another workspace.');

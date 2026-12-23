@@ -6,6 +6,7 @@ namespace App\Actions\Channels;
 
 use App\Actions\Workspaces\RecordAuditEvent;
 use App\Contracts\Channels\ChannelDriver;
+use App\Data\Channels\ConnectedAccount;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -61,18 +62,18 @@ final readonly class ConnectChannelAccount
 
         $connected = $driver->connect($account, route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]));
 
-        $this->assertNotConnected($driver, $kind, $connected->externalId);
+        $this->assertNotConnected($driver, $kind, $connected);
 
         try {
             return DB::transaction(function () use ($account, $connected, $workspace): ChannelAccount {
-                $account->forceFill(['external_id' => $connected->externalId, 'name' => $account->name !== '' ? $account->name : ($connected->name ?? $account->kind->label())])->save();
+                $account->forceFill(['external_id' => $connected->externalId, 'app_key' => $connected->appKey, 'name' => $account->name !== '' ? $account->name : ($connected->name ?? $account->kind->label())])->save();
                 $this->audit->handle($workspace, AuditAction::ChannelAccountConnected, $account, ['kind' => $account->kind->value, 'name' => $account->name]);
 
                 return $account;
             });
         } catch (UniqueConstraintViolationException $exception) {
             // Another request connected it in the meantime.
-            $this->assertNotConnected($driver, $kind, $connected->externalId);
+            $this->assertNotConnected($driver, $kind, $connected);
 
             throw $exception;
         }
@@ -83,9 +84,9 @@ final readonly class ConnectChannelAccount
      *
      * @throws ChannelConnectFailed
      */
-    private function assertNotConnected(ChannelDriver $driver, ChannelKind $kind, string $externalId): void
+    private function assertNotConnected(ChannelDriver $driver, ChannelKind $kind, ConnectedAccount $connected): void
     {
-        $existing = ChannelAccount::query()->where('kind', $kind)->where('external_id', $externalId)->first();
+        $existing = ChannelAccount::query()->where('kind', $kind)->where('external_id', $connected->externalId)->where('app_key', $connected->appKey)->first();
 
         if (! $existing instanceof ChannelAccount) {
             return;

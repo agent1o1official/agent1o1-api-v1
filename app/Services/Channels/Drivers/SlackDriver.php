@@ -22,6 +22,7 @@ use App\Data\Channels\InboundMessage;
 use App\Data\Channels\LinkPreview;
 use App\Data\Channels\OutgoingMessage;
 use App\Data\Channels\ThreadMessage;
+use App\Enums\Channels\ChannelAccountStatus;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -93,9 +94,10 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             throw new ChannelConnectFailed('Slack refused the bot token. Copy the Bot User OAuth Token from your app again.');
         }
 
-        $account->settings = [...$account->settings ?? [], 'bot_user_id' => Cast::string($auth->json('user_id'))];
+        $botUser = Cast::string($auth->json('user_id'));
+        $account->settings = [...$account->settings ?? [], 'bot_user_id' => $botUser];
 
-        return new ConnectedAccount(Cast::string($auth->json('team_id')), Cast::string($auth->json('team')) ?: null);
+        return new ConnectedAccount(Cast::string($auth->json('team_id')), Cast::string($auth->json('team')) ?: null, $botUser);
     }
 
     /** Uninstall a platform install; a member's own app stays theirs to remove. */
@@ -519,7 +521,36 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             return false;
         }
 
-        return isset($event['thread_ts']) && $account->conversations()->where('thread_key', Cast::string($event['channel']).':'.Cast::string($event['thread_ts']))->exists();
+        $thread = isset($event['thread_ts']) ? $account->conversations()->where('thread_key', Cast::string($event['channel']).':'.Cast::string($event['thread_ts']))->first() : null;
+
+        return $thread !== null && ! $this->isForAnotherApp($account, $thread, Cast::string($event['text'] ?? null));
+    }
+
+    /** Determine whether a reply in a thread is for another connected app of the same Slack team: one it mentions, or the last one spoken to there. */
+    private function isForAnotherApp(ChannelAccount $account, ChannelConversation $thread, string $text): bool
+    {
+        $others = ChannelAccount::query()
+            ->where('kind', ChannelKind::Slack)
+            ->where('external_id', $account->external_id)
+            ->where('status', ChannelAccountStatus::Active)
+            ->whereKeyNot($account->id)
+            ->get();
+
+        if ($others->contains(fn (ChannelAccount $other): bool => $this->mentions($text, Cast::string($other->settings['bot_user_id'] ?? null)))) {
+            return true;
+        }
+
+        return $others->isNotEmpty() && ChannelConversation::query()
+            ->whereIn('account_id', $others->modelKeys())
+            ->where('thread_key', $thread->thread_key)
+            ->where('last_inbound_at', '>', $thread->last_inbound_at)
+            ->exists();
+    }
+
+    /** Determine whether a message mentions a Slack user. */
+    private function mentions(string $text, string $userId): bool
+    {
+        return $userId !== '' && (str_contains($text, "<@{$userId}>") || str_contains($text, "<@{$userId}|"));
     }
 
     /**
