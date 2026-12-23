@@ -74,3 +74,11 @@ it('accepts a choice from a list whose values are numbers, as the editor sends i
     expect($schema['properties']['auto_archive_minutes']['enum'])->toBe(['60', '1440', '4320', '10080'])
         ->and(resolve(ConfigSchemaValidator::class)->issues($schema, ['channel_id' => '123456789012345678', 'name' => 'Release', 'auto_archive_minutes' => '1440']))->toBe([]);
 });
+
+it('deletes a workspace\'s own custom node', function (): void {
+    $node = CustomNode::query()->create(['workspace_id' => $this->workspace->id, 'category_id' => NodeCategory::query()->where('slug', 'custom')->sole()->id, 'type' => 'lead_score', 'name' => 'Lead score', 'config_schema' => [], 'is_active' => true]);
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/nodes/{$node->id}")->assertNoContent();
+
+    $this->assertModelMissing($node);
+});

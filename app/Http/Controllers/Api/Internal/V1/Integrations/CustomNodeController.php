@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Integrations;
 
+use App\Actions\Integrations\DeleteCustomNode;
 use App\Actions\Integrations\SaveCustomNode;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -58,12 +59,12 @@ final class CustomNodeController extends Controller
     }
 
     /** Delete one. */
-    public function destroy(Workspace $workspace, CustomNode $node): Response
+    public function destroy(Workspace $workspace, CustomNode $node, DeleteCustomNode $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::NodeManage]);
         abort_unless($node->workspace_id === $workspace->id, 404);
 
-        $node->delete();
+        $delete->handle($node);
 
         return ApiResponse::noContent();
     }
