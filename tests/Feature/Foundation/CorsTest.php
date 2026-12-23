@@ -15,3 +15,10 @@ it('lets only the frontend call the api from a browser', function (string $origi
     'the frontend' => ['https://beta.example.test', true],
     'another website' => ['https://evil.example.test', false],
 ]);
+
+it('lets the frontend read how long to wait', function (): void {
+    config()->set('cors.allowed_origins', ['https://app.example.test']);
+
+    $this->getJson('/api/v1/missing', ['Origin' => 'https://app.example.test'])
+        ->assertHeader('Access-Control-Expose-Headers', 'Retry-After');
+});

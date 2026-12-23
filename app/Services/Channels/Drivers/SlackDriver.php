@@ -22,6 +22,7 @@ use App\Data\Channels\InboundMessage;
 use App\Data\Channels\LinkPreview;
 use App\Data\Channels\OutgoingMessage;
 use App\Data\Channels\ThreadMessage;
+use App\Enums\Channels\ChannelAccountStatus;
 use App\Enums\Channels\ChannelKind;
 use App\Enums\Channels\SlackStepStatus;
 use App\Exceptions\Channels\ChannelConnectFailed;
@@ -33,6 +34,7 @@ use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\SlackWorkflowStep;
 use App\Services\Channels\LinkPreviews;
+use App\Services\Channels\Slack\SlackFormat;
 use App\Services\Integrations\Nodes\Cast;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -92,9 +94,10 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             throw new ChannelConnectFailed('Slack refused the bot token. Copy the Bot User OAuth Token from your app again.');
         }
 
-        $account->settings = [...$account->settings ?? [], 'bot_user_id' => Cast::string($auth->json('user_id'))];
+        $botUser = Cast::string($auth->json('user_id'));
+        $account->settings = [...$account->settings ?? [], 'bot_user_id' => $botUser];
 
-        return new ConnectedAccount(Cast::string($auth->json('team_id')), Cast::string($auth->json('team')) ?: null);
+        return new ConnectedAccount(Cast::string($auth->json('team_id')), Cast::string($auth->json('team')) ?: null, $botUser);
     }
 
     /** Uninstall a platform install; a member's own app stays theirs to remove. */
@@ -235,11 +238,9 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
     public function send(ChannelConversation $conversation, OutgoingMessage $message): string
     {
         $context = $conversation->context ?? [];
-        $text = mb_substr($message->text, 0, $this->capabilities()->maxTextLength);
-
-        if ($message->buttons === [] && mb_strlen($text) >= config()->integer('channels.slack.canvas_min_chars', 4000)) {
-            $text = $this->asCanvas($conversation->account, Cast::string($context['channel'] ?? null), $text) ?? $text;
-        }
+        $written = mb_substr($message->text, 0, $this->capabilities()->maxTextLength);
+        $isLong = $message->buttons === [] && mb_strlen($written) >= config()->integer('channels.slack.canvas_min_chars', 4000);
+        $text = ($isLong ? $this->asCanvas($conversation->account, Cast::string($context['channel'] ?? null), $written) : null) ?? SlackFormat::mrkdwn($written);
 
         $blocks = $message->buttons === [] ? null : [
             ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => mb_substr($text, 0, 3000)]],
@@ -264,7 +265,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
         $finished = ! str_ends_with($text, ' …');
         $canvas = $finished && mb_strlen($text) >= config()->integer('channels.slack.canvas_min_chars', 4000) ? $this->asCanvas($conversation->account, $channel, $text) : null;
 
-        $this->call($conversation->account->credential('bot_token') ?? '', 'chat.update', ['channel' => $channel, 'ts' => $messageId, 'text' => mb_substr($canvas ?? $text, 0, $this->capabilities()->maxTextLength)]);
+        $this->call($conversation->account->credential('bot_token') ?? '', 'chat.update', ['channel' => $channel, 'ts' => $messageId, 'text' => mb_substr($canvas ?? SlackFormat::mrkdwn($text), 0, $this->capabilities()->maxTextLength)]);
     }
 
     /**
@@ -313,8 +314,8 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
 
             if ($preview instanceof LinkPreview) {
                 $unfurls[$url] = ['blocks' => [
-                    ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*<{$url}|".$this->escape($preview->title).'>*'.($preview->description === null ? '' : "\n".$this->escape(Str::limit($preview->description, 200)))]],
-                    ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => $this->escape($preview->kind)]]],
+                    ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*<{$url}|".SlackFormat::escape($preview->title).'>*'.($preview->description === null ? '' : "\n".SlackFormat::escape(Str::limit($preview->description, 200)))]],
+                    ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => SlackFormat::escape($preview->kind)]]],
                 ]];
             }
         }
@@ -520,7 +521,36 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             return false;
         }
 
-        return isset($event['thread_ts']) && $account->conversations()->where('thread_key', Cast::string($event['channel']).':'.Cast::string($event['thread_ts']))->exists();
+        $thread = isset($event['thread_ts']) ? $account->conversations()->where('thread_key', Cast::string($event['channel']).':'.Cast::string($event['thread_ts']))->first() : null;
+
+        return $thread !== null && ! $this->isForAnotherApp($account, $thread, Cast::string($event['text'] ?? null));
+    }
+
+    /** Determine whether a reply in a thread is for another connected app of the same Slack team: one it mentions, or the last one spoken to there. */
+    private function isForAnotherApp(ChannelAccount $account, ChannelConversation $thread, string $text): bool
+    {
+        $others = ChannelAccount::query()
+            ->where('kind', ChannelKind::Slack)
+            ->where('external_id', $account->external_id)
+            ->where('status', ChannelAccountStatus::Active)
+            ->whereKeyNot($account->id)
+            ->get();
+
+        if ($others->contains(fn (ChannelAccount $other): bool => $this->mentions($text, Cast::string($other->settings['bot_user_id'] ?? null)))) {
+            return true;
+        }
+
+        return $others->isNotEmpty() && ChannelConversation::query()
+            ->whereIn('account_id', $others->modelKeys())
+            ->where('thread_key', $thread->thread_key)
+            ->where('last_inbound_at', '>', $thread->last_inbound_at)
+            ->exists();
+    }
+
+    /** Determine whether a message mentions a Slack user. */
+    private function mentions(string $text, string $userId): bool
+    {
+        return $userId !== '' && (str_contains($text, "<@{$userId}>") || str_contains($text, "<@{$userId}|"));
     }
 
     /**
@@ -609,13 +639,7 @@ final class SlackDriver implements AcknowledgesEvents, ChannelDriver, DownloadsF
             return null;
         }
 
-        return $link === '' ? null : Str::limit($text, 600)."\n\n<{$link}|Read the full answer>";
-    }
-
-    /** Keep text from being read as Slack markup. */
-    private function escape(string $text): string
-    {
-        return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
+        return $link === '' ? null : SlackFormat::mrkdwn(Str::limit($text, 600))."\n\n<{$link}|Read the full answer>";
     }
 
     /** Name the mark that a thread is in Slack's Agents panel; Slack doesn't say so on its messages. */

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Contracts\Artifacts\FindsFileChats;
 use App\Services\Agents\AgentChannelDestination;
 use App\Services\Agents\AgentCredentialUse;
 use App\Services\Agents\AgentCreditUse;
+use App\Services\Agents\AgentFileChats;
 use App\Services\Agents\AgentHost;
 use App\Services\Agents\AgentLinkPreview;
 use App\Services\Agents\AgentPersonalData;
@@ -32,6 +34,8 @@ final class AgentsServiceProvider extends ServiceProvider
     /** Register any application services. */
     public function register(): void
     {
+        $this->app->bind(FindsFileChats::class, AgentFileChats::class);
+
         $this->app->afterResolving(LinkPreviews::class, function (LinkPreviews $previews): void {
             $previews->register($this->app->make(AgentLinkPreview::class));
         });

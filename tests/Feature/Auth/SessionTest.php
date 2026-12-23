@@ -35,6 +35,15 @@ it('lists the sessions with their device and marks the current one', function ()
     expect(collect($sessions)->pluck('is_current', 'user_agent')->all())->toBe(['Phone' => true, 'Laptop' => false]);
 });
 
+it('says when a session was last used with its timezone', function (): void {
+    $this->freezeSecond();
+    User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
+
+    $this->withToken(signInFrom('Laptop'))->getJson('/api/v1/auth/sessions')
+        ->assertOk()
+        ->assertJsonPath('data.sessions.0.last_used_at', now()->toJSON());
+});
+
 it('signs one session out', function (): void {
     $user = User::factory()->create(['email' => 'ada@example.com', 'password' => 'Str0ng-pass!']);
     signInFrom('Laptop');

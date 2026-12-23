@@ -63,6 +63,7 @@ class CreditTransaction extends Model
     {
         return [
             'credits' => 'integer',
+            'overage_credits' => 'integer',
             'debt_credits' => 'integer',
         ];
     }

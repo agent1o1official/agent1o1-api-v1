@@ -7,6 +7,7 @@ namespace App\Services\Channels;
 use App\Contracts\Channels\ChannelDriver;
 use App\Enums\Channels\ChannelKind;
 use App\Exceptions\Channels\ChannelUnavailable;
+use App\Models\Channels\ChannelAccount;
 use App\Services\Channels\Drivers\DiscordDriver;
 use App\Services\Channels\Drivers\EmailDriver;
 use App\Services\Channels\Drivers\SlackDriver;
@@ -41,6 +42,26 @@ final class ChannelManager extends Manager
         }
 
         return $driver instanceof ChannelDriver ? $driver : throw new ChannelUnavailable($kind);
+    }
+
+    /** Get the address an account's service calls, secret included. */
+    public function webhookUrl(ChannelAccount $account): string
+    {
+        return route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]);
+    }
+
+    /**
+     * Get what a member pastes into the account's service themselves; null when connecting it did so, or it uses the platform's app.
+     *
+     * @return ?array{webhook_url: string, verify_token: string}
+     */
+    public function manualSetup(ChannelAccount $account): ?array
+    {
+        if ($account->usesPlatformApp() || ! $this->for($account->kind)->capabilities()->manualWebhook) {
+            return null;
+        }
+
+        return ['webhook_url' => $this->webhookUrl($account), 'verify_token' => $account->webhook_secret];
     }
 
     /** Create the Telegram driver. */

@@ -55,7 +55,7 @@ final class ChannelAccountController extends Controller
 
         return ApiResponse::created([
             'account' => ChannelAccountResource::make($account),
-            'setup' => $channels->for($account->kind)->capabilities()->manualWebhook ? ['webhook_url' => route('hooks.channels', ['account' => $account->id, 'secret' => $account->webhook_secret]), 'verify_token' => $account->webhook_secret] : null,
+            'setup' => $channels->manualSetup($account),
         ], 'Account connected.');
     }
 

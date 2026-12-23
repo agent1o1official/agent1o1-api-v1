@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Resources\Integrations;
 
 use App\Models\Integrations\NodeCategory;
+use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Registry\AppTaxonomy;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,6 +32,7 @@ final class NodeCategoryResource extends JsonResource
             'is_pinned' => in_array($this->getAttribute('is_pinned'), [true, 1, '1'], true),
             'status' => $this->status,
             'status_note' => $this->status_note,
+            ...resolve(AppTaxonomy::class)->of(Cast::strings($this->functions), $this->vendor),
         ];
     }
 }

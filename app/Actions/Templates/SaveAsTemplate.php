@@ -36,7 +36,12 @@ final readonly class SaveAsTemplate
             $type,
             filled($details['name'] ?? null) ? (string) $details['name'] : $name,
             $content,
-            [...$details, 'description' => $details['description'] ?? $description],
+            [
+                ...$details,
+                'description' => $details['description'] ?? $description,
+                'icon' => $details['icon'] ?? ($source instanceof Agent ? $source->icon : null),
+                'color' => $details['color'] ?? ($source instanceof Agent ? $source->color : null),
+            ],
             $source,
         );
     }

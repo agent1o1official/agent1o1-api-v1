@@ -20,6 +20,7 @@ enum NotificationType: string
     case MemberJoined = 'workspace.member_joined';
     case MemberRemoved = 'workspace.member_removed';
     case MemberRoleChanged = 'workspace.member_role_changed';
+    case OwnershipTransferred = 'workspace.ownership_transferred';
     case PlanPurchased = 'billing.plan_purchased';
     case CreditPackPurchased = 'billing.credit_pack_purchased';
     case SubscriptionCanceled = 'billing.subscription_canceled';
@@ -68,6 +69,7 @@ enum NotificationType: string
             self::MemberJoined => 'Someone joined',
             self::MemberRemoved => 'Someone was removed',
             self::MemberRoleChanged => "Someone's role changed",
+            self::OwnershipTransferred => 'The workspace has a new owner',
             self::PlanPurchased => 'Plan purchased',
             self::CreditPackPurchased => 'Credits purchased',
             self::SubscriptionCanceled => 'Subscription cancelled',
@@ -122,6 +124,13 @@ enum NotificationType: string
             self::MemberJoined => new NotificationDefinition(
                 category: NotificationCategory::Workspace,
                 severity: NotificationSeverity::Success,
+                actionLabel: 'Open members',
+            ),
+            self::OwnershipTransferred => new NotificationDefinition(
+                category: NotificationCategory::Workspace,
+                severity: NotificationSeverity::Warning,
+                defaultEmail: true,
+                mandatory: true,
                 actionLabel: 'Open members',
             ),
             self::PlanPurchased, self::CreditPackPurchased => new NotificationDefinition(
@@ -379,23 +388,26 @@ enum NotificationType: string
 
         return match ($this) {
             self::MemberInvited, self::MemberJoined, self::MemberRemoved, self::MemberRoleChanged => "{$workspace}/settings/members",
+            self::OwnershipTransferred => ($data['plan_renews'] ?? false) === true ? "{$workspace}/settings/billing" : "{$workspace}/settings/members",
             self::PlanPurchased, self::PaymentFailed, self::PaymentRecovered, self::SubscriptionRenewed => "{$workspace}/settings/billing",
             self::SubscriptionCanceled, self::TrialEnding, self::PlanEnding => "{$workspace}/settings/billing/plans",
             self::CreditPackPurchased, self::CreditsLow, self::CreditsExhausted, self::OverageCapReached => "{$workspace}/settings/billing/credits",
             self::ChannelDisabled => "{$workspace}/settings/notification-channels",
             self::ChannelPaused, self::ChannelResumed => "{$workspace}/settings/channels",
-            self::AccountNeedsReconnect => "{$workspace}/apps",
+            self::AccountNeedsReconnect => "{$workspace}/apps".self::query('account', $data['connector_credential_id'] ?? null),
             self::RunFailed => "{$workspace}/runs/".rawurlencode(is_string($data['run_id'] ?? null) ? $data['run_id'] : ''),
             self::RunApprovalRequested => is_string($data['run_id'] ?? null) ? "{$workspace}/runs/".rawurlencode($data['run_id']) : "{$workspace}/approvals",
             self::AgentActionApprovalRequested => "{$workspace}/approvals",
             self::TriggerDisabled => "{$workspace}/settings/triggers",
-            self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null) ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']) : "{$workspace}/workflows",
+            self::PublishReviewRequested, self::PublishRequestDecided => is_string($data['workflow_id'] ?? null)
+                ? "{$workspace}/workflows/".rawurlencode($data['workflow_id']).self::query('publish_request', $data['publish_request_id'] ?? null)
+                : "{$workspace}/workflows",
             self::AiProviderCredentialInvalid, self::AiProviderAvailabilityChanged => "{$workspace}/settings/ai-providers",
             self::ChannelAvailable => "{$workspace}/settings/channels",
             self::AgentEvalRegressed => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/evals' : "{$workspace}/agents",
             self::AgentChatNeedsAttention, self::AgentReportReady => "{$workspace}/agents/".rawurlencode(is_string($data['agent_id'] ?? null) ? $data['agent_id'] : '').'/conversations/'.rawurlencode(is_string($data['conversation_id'] ?? null) ? $data['conversation_id'] : ''),
             self::AgentReflectionsReady, self::AgentReviewSkipped => is_string($data['agent_id'] ?? null) ? "{$workspace}/agents/".rawurlencode($data['agent_id']).'/reflections' : "{$workspace}/agents",
-            self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/orb",
+            self::OrbBriefReady, self::OrbMeetingBriefReady, self::OrbFollowUpDue => "{$workspace}/assistant",
         };
     }
 
@@ -408,6 +420,10 @@ enum NotificationType: string
     {
         if ($this === self::PlatformMessage || $this === self::ProductNews) {
             return is_string($data['action_label'] ?? null) ? $data['action_label'] : null;
+        }
+
+        if ($this === self::OwnershipTransferred && ($data['plan_renews'] ?? false) === true) {
+            return 'Open billing';
         }
 
         return $this->definition()->actionLabel;
@@ -462,5 +478,11 @@ enum NotificationType: string
         }
 
         return $catalog;
+    }
+
+    /** Get the query string that opens one thing on the page a path leads to, or nothing without an id. */
+    private static function query(string $name, mixed $id): string
+    {
+        return is_string($id) && $id !== '' ? '?'.http_build_query([$name => $id]) : '';
     }
 }

@@ -29,6 +29,12 @@ final class WorkspacePolicy
         return $this->perform($user, $workspace, Permission::WorkspaceDelete);
     }
 
+    /** Determine whether the user can hand the workspace to another member. */
+    public function transferOwnership(User $user, Workspace $workspace): bool
+    {
+        return $this->perform($user, $workspace, Permission::WorkspaceTransfer);
+    }
+
     /** Determine whether the user's role here has the permission; used as Gate::authorize('perform', [$workspace, $permission]). */
     public function perform(User $user, Workspace $workspace, Permission $permission): bool
     {

@@ -53,6 +53,12 @@ final readonly class ReferralRewards
         private StripeBalance $balance,
     ) {}
 
+    /** Get the plan time rewards are giving a workspace now, the one that lasts longest. */
+    public function planTimeFor(Workspace $workspace): ?PlanGrant
+    {
+        return PlanGrant::query()->active()->with('plan')->where('workspace_id', $workspace->id)->where('source', PlanGrantSource::Referral)->latest('expires_at')->first();
+    }
+
     /** Earn what the programme gives for a step; one that can happen again names the occasion and its payment. */
     public function earn(Referral $referral, ReferralTrigger $trigger, ?string $occasion = null, ?ReferralPayment $payment = null): void
     {

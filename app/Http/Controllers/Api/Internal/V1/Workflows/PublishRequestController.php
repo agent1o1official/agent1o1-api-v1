@@ -29,7 +29,7 @@ final class PublishRequestController extends Controller
             ->where('status', PublishRequestStatus::Pending)
             // A trashed Playbook's request waits until it is restored.
             ->whereHas('workflow')
-            ->with(['workflow:id,name', 'requester:id,name'])
+            ->with(['workflow:id,name', 'requester:id,name', 'baseVersion:id,version'])
             ->oldest()
             ->orderBy('id')
             ->cursorPaginate(min(100, max(1, $request->integer('per_page', 25))))

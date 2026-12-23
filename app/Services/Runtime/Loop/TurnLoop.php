@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Runtime\Loop;
 
 use App\Actions\Approvals\CloseApprovals;
+use App\Actions\Artifacts\LinkFilesToSession;
 use App\Actions\Runtime\SettleTurnRun;
 use App\Enums\Approvals\ApprovalStatus;
 use App\Enums\Runtime\MessageRole;
@@ -41,6 +42,7 @@ final readonly class TurnLoop
         private SessionHosts $hosts,
         private CloseApprovals $closeApprovals,
         private SettleTurnRun $settleRun,
+        private LinkFilesToSession $linkFiles,
     ) {}
 
     /**
@@ -64,6 +66,7 @@ final readonly class TurnLoop
         $turn = Cache::lock("runtime-session:{$session->id}", 10)->block(5, fn (): Turn => DB::transaction(function () use ($session, $content, $runId, $attachments, $meta): Turn {
             $busy = $session->inFlightTurn() instanceof Turn || $session->turns()->whereIn('status', [TurnStatus::Waiting, TurnStatus::AwaitingApproval])->exists();
             $message = $session->messages()->create(['role' => MessageRole::User, 'content' => $content, 'attachments' => $attachments === [] ? null : $attachments, 'meta' => $meta]);
+            $this->linkFiles->handle($session->workspace_id, $session->id, $session->user_id, $attachments);
             $turn = $session->turns()->create(['run_id' => $runId, 'user_message_id' => $message->id, 'status' => $busy ? TurnStatus::Waiting : TurnStatus::Queued]);
             $message->forceFill(['turn_id' => $turn->id])->save();
             $session->forceFill(['title' => $session->title ?? Str::limit(Str::squish($content), self::TITLE_LENGTH), 'last_activity_at' => now()])->save();

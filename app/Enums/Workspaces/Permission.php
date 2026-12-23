@@ -10,6 +10,7 @@ enum Permission: string
     case WorkspaceView = 'workspace.view';
     case WorkspaceUpdate = 'workspace.update';
     case WorkspaceDelete = 'workspace.delete';
+    case WorkspaceTransfer = 'workspace.transfer';
 
     case MemberView = 'member.view';
     case MemberInvite = 'member.invite';
@@ -191,6 +192,7 @@ enum Permission: string
     {
         return [
             self::WorkspaceDelete,
+            self::WorkspaceTransfer,
         ];
     }
 }

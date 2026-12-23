@@ -23,6 +23,7 @@ final class CreditController extends Controller
         Gate::authorize('perform', [$workspace, Permission::BillingView]);
 
         $transactions = CreditTransaction::query()
+            ->with('allocations.grant')
             ->where('workspace_id', $workspace->id)
             ->latest()
             ->paginate(min(max($request->integer('per_page', 25), 1), 100));

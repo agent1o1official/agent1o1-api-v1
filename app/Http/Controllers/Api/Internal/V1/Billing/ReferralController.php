@@ -10,12 +10,14 @@ use App\Enums\Billing\ReferralStatus;
 use App\Exceptions\Billing\ReferralRefused;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
+use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Referral;
 use App\Models\Billing\ReferralProgram;
 use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Referrals\ReferralCodes;
+use App\Services\Billing\Referrals\ReferralRewards;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,7 +31,8 @@ final readonly class ReferralController
 
     private const int MAX_PER_PAGE = 100;
 
-    public function __construct(private ReferralCodes $codes) {}
+    /** Create a new controller instance. */
+    public function __construct(private ReferralCodes $codes, private ReferralRewards $rewards) {}
 
     /** Show it all, a page of people and rewards at a time; people who joined are shown by first name only. */
     public function show(Request $request, #[CurrentUser] User $user): JsonResponse
@@ -42,12 +45,15 @@ final readonly class ReferralController
         $referrals = Referral::query()->with('referred')->where('referrer_id', $user->id)->where('status', '!=', ReferralStatus::Rejected);
         $rewards = ReferralReward::query()->where('user_id', $user->id);
 
+        $rewardWorkspace = $this->codes->rewardWorkspace($user);
+        $planTime = $rewardWorkspace instanceof Workspace ? $this->rewards->planTimeFor($rewardWorkspace) : null;
+
         return ApiResponse::success([
             'enabled' => $program instanceof ReferralProgram,
             'can_customize_code' => ($program->allow_custom_codes ?? false) && $code->custom_code_set_at === null,
             'code' => $code->code,
             'link' => $this->codes->link($code),
-            'reward_workspace_id' => $this->codes->rewardWorkspace($user)?->id,
+            'reward_workspace_id' => $rewardWorkspace?->id,
             'program' => $program instanceof ReferralProgram ? [
                 'name' => $program->name,
                 'description' => $program->getAttribute('description'),
@@ -61,7 +67,10 @@ final readonly class ReferralController
                 'paying' => (clone $referrals)->where('status', ReferralStatus::Converted)->count(),
                 'credits_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('credit_grant_id')->sum('credits'),
                 'credits_coming' => (int) (clone $rewards)->whereIn('status', [ReferralRewardStatus::Held, ReferralRewardStatus::AwaitingApproval])->where('reward', ReferralRewardType::Credits)->sum('credits'),
+                'plan_days_earned' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('plan_grant_id')->sum('days'),
+                'invoice_credit_cents' => (int) (clone $rewards)->where('status', ReferralRewardStatus::Granted)->whereNotNull('balance_transaction_id')->sum('amount_cents'),
             ],
+            'free_plan_time' => $planTime instanceof PlanGrant ? ['plan' => $planTime->plan?->name, 'expires_at' => $planTime->expires_at] : null,
             'pages' => [
                 'page' => $page,
                 'per_page' => $perPage,

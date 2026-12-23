@@ -46,7 +46,7 @@ final readonly class NotifyCreditUsage
         if ($outOfCredits && $workspace->out_of_credits_notification_enabled && $this->claimOutOfCredits($period)) {
             $overageLimit = $this->overage->isEnabledFor($workspace) ? (int) $this->overage->effectiveLimitFor($workspace) : 0;
 
-            $this->sendNotification->handle($workspace->ownersAndAdmins(), $overageLimit > 0 ? new OverageCapReached($workspace, $overageLimit) : new OutOfCredits($workspace->id, $workspace->name));
+            $this->sendNotification->handle($workspace->ownersAndAdmins(), $overageLimit > 0 ? new OverageCapReached($workspace, $overageLimit) : new OutOfCredits($workspace->id, $workspace->name, $this->upgrades->for($workspace)));
         }
     }
 

@@ -7,6 +7,7 @@ namespace App\Services\Channels\Drivers;
 use App\Contracts\Channels\AcknowledgesEvents;
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\NamesAccountInKeys;
 use App\Contracts\Channels\RoutesByPayload;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -34,7 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Buttons are written as options the person can text back. Workspaces without a
  * number can use the platform's shared one, routed by the sender's linked mobile.
  */
-final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, RoutesByPayload
+final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, DownloadsFiles, NamesAccountInKeys, RoutesByPayload
 {
     private const string API = 'https://api.twilio.com/2010-04-01/Accounts/';
 
@@ -83,6 +84,12 @@ final readonly class SmsDriver implements AcknowledgesEvents, ChannelDriver, Dow
         $account->settings = [...$account->settings ?? [], 'number_sid' => $sid];
 
         return new ConnectedAccount($number, $number);
+    }
+
+    /** Get the account the keys are for. */
+    public function accountNamedInKeys(ChannelAccount $account): string
+    {
+        return $account->credential('phone_number') ?? '';
     }
 
     /** Stop the number sending here; best effort. */

@@ -42,21 +42,10 @@ final readonly class PageSubmissions
     {
         $run = $submission->run;
         $state = $this->state($run);
-        $output = $run->output ?? [];
-        $outputs = [];
-
-        if ($run instanceof Run && $run->status === RunStatus::Completed) {
-            foreach ($submission->output_keys ?? PageSchema::shownOutputs($content) as $name) {
-                if (array_key_exists($name, $output)) {
-                    $outputs[$name] = $output[$name];
-                }
-            }
-        }
-
         $result = [
             'id' => $submission->id,
             'state' => $state,
-            'outputs' => (object) $outputs,
+            'outputs' => (object) $this->outputs($submission, $content),
             'progress' => $this->progress($run),
             'error' => $state === 'failed' ? ($forMember && filled($run?->error) ? $run->error : 'The Playbook could not finish. Try again in a moment.') : null,
             'started_at' => $submission->created_at?->toIso8601String(),
@@ -69,6 +58,30 @@ final readonly class PageSubmissions
         }
 
         return $result;
+    }
+
+    /**
+     * Get the values of a finished run that the page shows, against the content it was made on.
+     *
+     * @param  array{blocks: array<int, array{id: string, type: string, width: string, props: array<string, mixed>, children?: array<int, mixed>}>, theme: array<string, mixed>}  $content
+     *
+     * @return array<string, mixed>
+     */
+    public function outputs(PageSubmission $submission, array $content): array
+    {
+        $run = $submission->run;
+        $output = $run->output ?? [];
+        $outputs = [];
+
+        if ($run instanceof Run && $run->status === RunStatus::Completed) {
+            foreach ($submission->output_keys ?? PageSchema::shownOutputs($content) as $name) {
+                if (array_key_exists($name, $output)) {
+                    $outputs[$name] = $output[$name];
+                }
+            }
+        }
+
+        return $outputs;
     }
 
     /** Get the run's state as a page shows it. */

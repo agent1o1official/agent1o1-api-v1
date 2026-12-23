@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /*
-| One node category per app, named by the app's connector key.
+| One node category per app, named by the app's connector key, filed under a
+| vendor and functions from app-taxonomy.php.
 */
 
 return [
@@ -14,6 +15,8 @@ return [
         'color' => '#4A154B',
         'description' => 'Post messages, manage channels, and look up users in Slack.',
         'sort_order' => 1,
+        'vendor' => null,
+        'functions' => ['messaging'],
     ],
     [
         'slug' => 'gmail',
@@ -22,6 +25,8 @@ return [
         'color' => '#EA4335',
         'description' => 'Send, read, and organize email in Gmail.',
         'sort_order' => 2,
+        'vendor' => 'google',
+        'functions' => ['email', 'productivity'],
     ],
     [
         'slug' => 'github',
@@ -30,6 +35,8 @@ return [
         'color' => '#24292E',
         'description' => 'Manage repositories, issues, pull requests, and commits on GitHub.',
         'sort_order' => 3,
+        'vendor' => null,
+        'functions' => ['developer'],
     ],
     [
         'slug' => 'google_drive',
@@ -38,6 +45,8 @@ return [
         'color' => '#0F9D58',
         'description' => 'List, fetch, and delete files in Google Drive.',
         'sort_order' => 4,
+        'vendor' => 'google',
+        'functions' => ['storage', 'productivity'],
     ],
     [
         'slug' => 'google_sheets',
@@ -46,6 +55,8 @@ return [
         'color' => '#0F9D58',
         'description' => 'Read, append, and update values in Google Sheets.',
         'sort_order' => 5,
+        'vendor' => 'google',
+        'functions' => ['productivity'],
     ],
     [
         'slug' => 'google_docs',
@@ -54,6 +65,8 @@ return [
         'color' => '#4285F4',
         'description' => 'Create and edit Google Docs.',
         'sort_order' => 6,
+        'vendor' => 'google',
+        'functions' => ['productivity'],
     ],
     [
         'slug' => 'google_calendar',
@@ -62,6 +75,8 @@ return [
         'color' => '#4285F4',
         'description' => 'List, create, and delete events on Google Calendar.',
         'sort_order' => 7,
+        'vendor' => 'google',
+        'functions' => ['productivity'],
     ],
     [
         'slug' => 'google_tasks',
@@ -70,6 +85,8 @@ return [
         'color' => '#4285F4',
         'description' => 'List, create, update, and complete tasks in Google Tasks.',
         'sort_order' => 9,
+        'vendor' => 'google',
+        'functions' => ['productivity'],
     ],
     [
         'slug' => 'google_contacts',
@@ -78,6 +95,8 @@ return [
         'color' => '#4285F4',
         'description' => 'Search, create, update, and delete contacts in Google Contacts.',
         'sort_order' => 10,
+        'vendor' => 'google',
+        'functions' => ['productivity', 'crm-sales'],
     ],
     [
         'slug' => 'google_forms',
@@ -86,6 +105,8 @@ return [
         'color' => '#673AB7',
         'description' => 'Read forms and their responses, and create new forms.',
         'sort_order' => 11,
+        'vendor' => 'google',
+        'functions' => ['forms', 'marketing'],
     ],
     [
         'slug' => 'google_slides',
@@ -94,6 +115,8 @@ return [
         'color' => '#F4B400',
         'description' => 'Create presentations, add slides, and fill in templates in Google Slides.',
         'sort_order' => 12,
+        'vendor' => 'google',
+        'functions' => ['productivity'],
     ],
     [
         'slug' => 'google_youtube',
@@ -102,6 +125,8 @@ return [
         'color' => '#FF0000',
         'description' => 'Search videos, read channels and playlists, and watch for new videos and comments.',
         'sort_order' => 13,
+        'vendor' => 'google',
+        'functions' => ['media', 'marketing'],
     ],
     [
         'slug' => 'google_analytics',
@@ -110,6 +135,8 @@ return [
         'color' => '#F9AB00',
         'description' => 'Run GA4 reports and see who is on your site right now.',
         'sort_order' => 14,
+        'vendor' => 'google',
+        'functions' => ['analytics', 'marketing'],
     ],
     [
         'slug' => 'google_search_console',
@@ -118,6 +145,8 @@ return [
         'color' => '#4285F4',
         'description' => 'Read search performance, sitemaps, and index status for your sites.',
         'sort_order' => 15,
+        'vendor' => 'google',
+        'functions' => ['analytics', 'marketing'],
     ],
     [
         'slug' => 'outlook',
@@ -126,6 +155,8 @@ return [
         'color' => '#0078D4',
         'description' => 'Read, draft and send email, and manage your calendar in Outlook (Microsoft 365).',
         'sort_order' => 8,
+        'vendor' => 'microsoft',
+        'functions' => ['email', 'productivity'],
     ],
     [
         'slug' => 'notion',
@@ -134,6 +165,8 @@ return [
         'color' => '#000000',
         'description' => 'Create and update pages and database items, query databases, and work with content, comments and people in Notion.',
         'sort_order' => 16,
+        'vendor' => null,
+        'functions' => ['project-management', 'productivity'],
     ],
     [
         'slug' => 'linear',
@@ -142,6 +175,8 @@ return [
         'color' => '#5E6AD2',
         'description' => 'Create, search and update issues, projects and initiatives, relate issues, comment, and post project updates in Linear.',
         'sort_order' => 17,
+        'vendor' => null,
+        'functions' => ['project-management', 'developer'],
     ],
     [
         'slug' => 'jira',
@@ -150,6 +185,8 @@ return [
         'color' => '#0052CC',
         'description' => 'Create, search, update and transition issues, manage projects, comments, attachments, links, users and groups, and Service Management requests in Jira Cloud.',
         'sort_order' => 18,
+        'vendor' => 'atlassian',
+        'functions' => ['project-management', 'developer'],
     ],
     [
         'slug' => 'telegram',
@@ -158,6 +195,8 @@ return [
         'color' => '#26A5E4',
         'description' => 'Send and edit messages, photos, files, polls and locations, moderate chats, and start flows from messages and button presses with a Telegram bot.',
         'sort_order' => 19,
+        'vendor' => null,
+        'functions' => ['messaging'],
     ],
     [
         'slug' => 'discord',
@@ -166,6 +205,8 @@ return [
         'color' => '#5865F2',
         'description' => 'Post, edit and react to messages, manage channels, threads, roles and members, and start flows from new messages, slash commands and buttons with a Discord bot.',
         'sort_order' => 20,
+        'vendor' => null,
+        'functions' => ['messaging'],
     ],
     [
         'slug' => 'twilio',
@@ -174,6 +215,8 @@ return [
         'color' => '#F22F46',
         'description' => 'Send and read SMS, MMS and WhatsApp messages, place and manage calls, look up phone numbers, verify codes, and start flows from incoming messages and calls with Twilio.',
         'sort_order' => 21,
+        'vendor' => null,
+        'functions' => ['messaging'],
     ],
     [
         'slug' => 'smtp',
@@ -182,6 +225,8 @@ return [
         'color' => '#475569',
         'description' => 'Send email through any SMTP server: your own domain, Google Workspace, Microsoft 365, Mailgun, SendGrid, Postmark and the like.',
         'sort_order' => 22,
+        'vendor' => null,
+        'functions' => ['email'],
     ],
     [
         'slug' => 'typeform',
@@ -190,6 +235,8 @@ return [
         'color' => '#262627',
         'description' => 'Read forms and responses, manage forms, workspaces and webhooks, and start flows the moment someone submits a Typeform.',
         'sort_order' => 23,
+        'vendor' => null,
+        'functions' => ['forms', 'marketing'],
     ],
     [
         'slug' => 'mailchimp',
@@ -198,6 +245,8 @@ return [
         'color' => '#FFE01B',
         'description' => 'Add, update, tag and unsubscribe audience members, build and send campaigns, read reports, and start flows from new subscribers and unsubscribes.',
         'sort_order' => 24,
+        'vendor' => null,
+        'functions' => ['marketing', 'email'],
     ],
     [
         'slug' => 'kit',
@@ -206,6 +255,8 @@ return [
         'color' => '#FB6970',
         'description' => 'Add and update subscribers, tag them, put them in forms and sequences, write broadcasts, and start flows from new subscribers, unsubscribes and tags.',
         'sort_order' => 25,
+        'vendor' => null,
+        'functions' => ['marketing', 'email'],
     ],
     [
         'slug' => 'activecampaign',
@@ -214,6 +265,8 @@ return [
         'color' => '#356AE6',
         'description' => 'Create and sync contacts, manage lists, tags, automations, deals and notes, and start flows from new contacts, deals and list changes.',
         'sort_order' => 26,
+        'vendor' => null,
+        'functions' => ['marketing', 'crm-sales'],
     ],
     [
         'slug' => 'klaviyo',
@@ -222,6 +275,8 @@ return [
         'color' => '#232426',
         'description' => 'Create and update profiles, manage lists and segments, subscribe and unsubscribe, track events, read campaigns and flows, and start flows from new profiles and events.',
         'sort_order' => 27,
+        'vendor' => null,
+        'functions' => ['marketing', 'email'],
     ],
     [
         'slug' => 'brevo',
@@ -230,6 +285,8 @@ return [
         'color' => '#0B996E',
         'description' => 'Create and update contacts, manage lists, send transactional email and SMS, send campaigns, and start flows from new and updated contacts.',
         'sort_order' => 28,
+        'vendor' => null,
+        'functions' => ['email', 'marketing'],
     ],
     [
         'slug' => 'sendgrid',
@@ -238,6 +295,8 @@ return [
         'color' => '#1A82E2',
         'description' => 'Send email, manage marketing contacts and lists, read stats and suppressions, and start flows from bounces, spam reports and unsubscribes.',
         'sort_order' => 29,
+        'vendor' => null,
+        'functions' => ['email'],
     ],
     [
         'slug' => 'resend',
@@ -246,6 +305,8 @@ return [
         'color' => '#000000',
         'description' => 'Send email and batches, manage audiences, contacts and broadcasts, and start flows from delivered, bounced, opened and clicked email.',
         'sort_order' => 30,
+        'vendor' => null,
+        'functions' => ['email'],
     ],
     [
         'slug' => 'postmark',
@@ -254,6 +315,8 @@ return [
         'color' => '#FFDE00',
         'description' => 'Send transactional email, read messages, bounces and stats, manage templates and suppressions, and start flows from bounces, complaints, opens and clicks.',
         'sort_order' => 31,
+        'vendor' => null,
+        'functions' => ['email'],
     ],
     [
         'slug' => 'mailgun',
@@ -262,6 +325,8 @@ return [
         'color' => '#F06B66',
         'description' => 'Send email, read events and stats, manage mailing lists, templates and suppressions, and start flows from delivered, failed, opened, clicked and unsubscribed email.',
         'sort_order' => 32,
+        'vendor' => null,
+        'functions' => ['email'],
     ],
     [
         'slug' => 'trello',
@@ -270,6 +335,8 @@ return [
         'color' => '#0079BF',
         'description' => 'Create and move cards, manage boards, lists, labels and checklists, and start flows from new cards, moves and comments.',
         'sort_order' => 33,
+        'vendor' => 'atlassian',
+        'functions' => ['project-management'],
     ],
     [
         'slug' => 'asana',
@@ -278,6 +345,8 @@ return [
         'color' => '#F06A6A',
         'description' => 'Create and update tasks, subtasks, projects, sections and comments, and start flows from new, completed and changed tasks.',
         'sort_order' => 34,
+        'vendor' => null,
+        'functions' => ['project-management'],
     ],
     [
         'slug' => 'clickup',
@@ -286,6 +355,8 @@ return [
         'color' => '#7B68EE',
         'description' => 'Create and update tasks, lists, comments and checklists, and start flows from new and changed tasks.',
         'sort_order' => 35,
+        'vendor' => null,
+        'functions' => ['project-management'],
     ],
     [
         'slug' => 'monday',
@@ -294,6 +365,8 @@ return [
         'color' => '#FF3D57',
         'description' => 'Create and update items, boards, groups and updates, and start flows from new and changed items.',
         'sort_order' => 36,
+        'vendor' => null,
+        'functions' => ['project-management'],
     ],
     [
         'slug' => 'airtable',
@@ -302,6 +375,8 @@ return [
         'color' => '#18BFFF',
         'description' => 'Create, find, update and delete records, and start flows from new and changed records.',
         'sort_order' => 37,
+        'vendor' => null,
+        'functions' => ['project-management', 'productivity'],
     ],
     [
         'slug' => 'hubspot',
@@ -310,6 +385,8 @@ return [
         'color' => '#FF7A59',
         'description' => 'Find, create and update contacts, companies, deals and tickets, log notes and tasks, and start flows from new and changed records.',
         'sort_order' => 38,
+        'vendor' => null,
+        'functions' => ['crm-sales', 'marketing'],
     ],
     [
         'slug' => 'pipedrive',
@@ -318,6 +395,8 @@ return [
         'color' => '#017737',
         'description' => 'Find, create and update people, organizations, deals, leads and activities, and start flows from new and changed ones.',
         'sort_order' => 39,
+        'vendor' => null,
+        'functions' => ['crm-sales'],
     ],
     [
         'slug' => 'salesforce',
@@ -326,6 +405,8 @@ return [
         'color' => '#00A1E0',
         'description' => 'Find, create and update leads, contacts, accounts, opportunities and cases, run SOQL, and start flows from new and changed records.',
         'sort_order' => 40,
+        'vendor' => null,
+        'functions' => ['crm-sales'],
     ],
     [
         'slug' => 'zoho',
@@ -334,6 +415,8 @@ return [
         'color' => '#E42527',
         'description' => 'Find, create and update leads, contacts, accounts, deals and tasks, and start flows from new and changed records.',
         'sort_order' => 41,
+        'vendor' => 'zoho',
+        'functions' => ['crm-sales'],
     ],
     [
         'slug' => 'zoho_desk',
@@ -342,6 +425,8 @@ return [
         'color' => '#0B8C52',
         'description' => 'Create, find, update and reply to support tickets, manage contacts, comments and agents, and start flows from new tickets, ticket changes and customer replies.',
         'sort_order' => 42,
+        'vendor' => 'zoho',
+        'functions' => ['support'],
     ],
     [
         'slug' => 'zoho_books',
@@ -350,6 +435,8 @@ return [
         'color' => '#2D7BC4',
         'description' => 'Create and send invoices and estimates, record payments, manage customers, items and bills, and start flows from new invoices, payments and customers.',
         'sort_order' => 43,
+        'vendor' => 'zoho',
+        'functions' => ['finance-payments'],
     ],
     [
         'slug' => 'zoho_projects',
@@ -358,6 +445,8 @@ return [
         'color' => '#E7A32B',
         'description' => 'Create and update projects, tasks, issues and milestones, log time, add comments, and start flows from new and changed tasks and issues.',
         'sort_order' => 44,
+        'vendor' => 'zoho',
+        'functions' => ['project-management'],
     ],
     [
         'slug' => 'zoho_campaigns',
@@ -366,6 +455,8 @@ return [
         'color' => '#E4485A',
         'description' => 'Add and remove subscribers, read lists and campaigns, send a campaign, and start flows from new subscribers and sent campaigns.',
         'sort_order' => 45,
+        'vendor' => 'zoho',
+        'functions' => ['marketing', 'email'],
     ],
     [
         'slug' => 'zoho_mail',
@@ -374,6 +465,8 @@ return [
         'color' => '#F5821F',
         'description' => 'Send, search and read mail, mark and move messages, list folders, and start flows from new mail.',
         'sort_order' => 46,
+        'vendor' => 'zoho',
+        'functions' => ['email'],
     ],
     [
         'slug' => 'zoho_cliq',
@@ -382,6 +475,8 @@ return [
         'color' => '#0E7BCB',
         'description' => 'Send messages to channels, people and chats, read channels and users, and start flows from new chat messages.',
         'sort_order' => 47,
+        'vendor' => 'zoho',
+        'functions' => ['messaging'],
     ],
     [
         'slug' => 'stripe',
@@ -390,6 +485,8 @@ return [
         'color' => '#635BFF',
         'description' => 'Manage customers, payments, refunds, invoices, subscriptions, products and prices, and start flows once for each Stripe event, the moment it happens.',
         'sort_order' => 48,
+        'vendor' => null,
+        'functions' => ['finance-payments', 'commerce'],
     ],
     [
         'slug' => 'shopify',
@@ -398,6 +495,8 @@ return [
         'color' => '#95BF47',
         'description' => 'Read and manage orders, customers, products, inventory, fulfillment and refunds, and start flows the moment an order is placed or paid, a product or customer changes, or a checkout is abandoned.',
         'sort_order' => 49,
+        'vendor' => null,
+        'functions' => ['commerce', 'finance-payments'],
     ],
     [
         'slug' => 'brave_search',
@@ -406,6 +505,8 @@ return [
         'color' => '#FB542B',
         'description' => 'Search the web and the news and get the top results.',
         'sort_order' => 50,
+        'vendor' => null,
+        'functions' => ['analytics', 'marketing'],
     ],
     [
         'slug' => 'tavily',
@@ -414,6 +515,8 @@ return [
         'color' => '#3B82F6',
         'description' => 'Search the web and read pages, built for AI steps.',
         'sort_order' => 51,
+        'vendor' => null,
+        'functions' => ['developer', 'analytics'],
     ],
     [
         'slug' => 'hunter',
@@ -422,6 +525,8 @@ return [
         'color' => '#F97316',
         'description' => 'Find and verify professional emails and look up companies.',
         'sort_order' => 52,
+        'vendor' => null,
+        'functions' => ['crm-sales', 'marketing'],
     ],
     [
         'slug' => 'apollo',
@@ -430,6 +535,8 @@ return [
         'color' => '#EBF212',
         'description' => 'Enrich people and companies with titles, employers and headcount.',
         'sort_order' => 53,
+        'vendor' => null,
+        'functions' => ['crm-sales', 'marketing'],
     ],
     [
         'slug' => 'maps_platform',
@@ -438,6 +545,8 @@ return [
         'color' => '#34A853',
         'description' => 'Find places and businesses and convert addresses to coordinates.',
         'sort_order' => 54,
+        'vendor' => null,
+        'functions' => ['developer', 'productivity'],
     ],
     [
         'slug' => 'docusign',
@@ -446,6 +555,8 @@ return [
         'color' => '#4C00FF',
         'description' => 'Send documents for signature, track who has signed and download the signed copy.',
         'sort_order' => 55,
+        'vendor' => null,
+        'functions' => ['crm-sales', 'productivity'],
     ],
     [
         'slug' => 'dropbox_sign',
@@ -454,6 +565,8 @@ return [
         'color' => '#0061FE',
         'description' => 'Send documents for signature, remind signers and download the signed copy.',
         'sort_order' => 56,
+        'vendor' => null,
+        'functions' => ['crm-sales', 'productivity'],
     ],
     [
         'slug' => 'zoom',
@@ -462,6 +575,8 @@ return [
         'color' => '#0B5CFF',
         'description' => 'Schedule meetings, register attendees and get recordings and transcripts.',
         'sort_order' => 57,
+        'vendor' => null,
+        'functions' => ['productivity', 'messaging'],
     ],
     [
         'slug' => 'calendly',
@@ -470,6 +585,8 @@ return [
         'color' => '#006BFF',
         'description' => 'See who booked, find open times and make one-time booking links.',
         'sort_order' => 58,
+        'vendor' => null,
+        'functions' => ['productivity', 'crm-sales'],
     ],
     [
         'slug' => 'cal_com',
@@ -478,6 +595,8 @@ return [
         'color' => '#111827',
         'description' => 'Book and cancel meetings and find open times.',
         'sort_order' => 59,
+        'vendor' => null,
+        'functions' => ['productivity', 'crm-sales'],
     ],
     [
         'slug' => 'microsoft_teams',
@@ -486,5 +605,7 @@ return [
         'color' => '#5059C9',
         'description' => 'Schedule Teams meetings with invitations and a join link.',
         'sort_order' => 60,
+        'vendor' => 'microsoft',
+        'functions' => ['productivity', 'messaging'],
     ],
 ];

@@ -57,7 +57,7 @@ final readonly class ReversePayment
         }
 
         if (! $boughtOnce && $reversal->customerId !== null && ! $this->hasUnconfirmedPurchase($reversal->gateway, $reversal->customerId)) {
-            $this->markReferralRefunded($reversal->gateway, $reversal->customerId, $reversal->partial);
+            $this->markReferralRefunded($reversal, $reversal->customerId);
         }
     }
 
@@ -89,21 +89,22 @@ final readonly class ReversePayment
             || PlanGrant::query()->where('workspace_id', $workspaceId)->where('gateway', $gateway)->where('status', PlanGrantStatus::Pending)->whereNull('payment_reference')->where('created_at', '>=', $since)->exists();
     }
 
-    /** Note a refunded subscription payment on the payer's referral and take back what it earned, so nobody is rewarded for it; a partial refund only counts where the programme says so. */
-    private function markReferralRefunded(PaymentGateway $gateway, string $customerId, bool $partial): void
+    /** Note a refunded subscription payment on the referral of who owned the workspace when it was paid, and take back what it earned, so nobody is rewarded for it; a partial refund only counts where the programme says so. */
+    private function markReferralRefunded(PaymentReversed $reversal, string $customerId): void
     {
-        $workspace = BillingCustomer::query()->where('gateway', $gateway)->where('gateway_customer_id', $customerId)->first()?->workspace;
+        $workspace = BillingCustomer::query()->where('gateway', $reversal->gateway)->where('gateway_customer_id', $customerId)->first()?->workspace;
+        $payer = User::query()->find($workspace?->ownerIdAt($reversal->paidAt));
 
-        if ($workspace === null) {
+        if (! $payer instanceof User) {
             return;
         }
 
-        $marked = Referral::query()->where('referred_id', $workspace->owner_id)
-            ->when($partial, fn (Builder $query): Builder => $query->whereHas('program', fn (Builder $program): Builder => $program->where('revoke_on_partial_refund', true)))
+        $marked = Referral::query()->where('referred_id', $payer->id)
+            ->when($reversal->partial, fn (Builder $query): Builder => $query->whereHas('program', fn (Builder $program): Builder => $program->where('revoke_on_partial_refund', true)))
             ->update(['refunded_at' => now()]);
 
-        if ($marked > 0 && $workspace->owner instanceof User) {
-            $this->referrals->withdrawRefundedFor($workspace->owner);
+        if ($marked > 0) {
+            $this->referrals->withdrawRefundedFor($payer);
         }
     }
 }

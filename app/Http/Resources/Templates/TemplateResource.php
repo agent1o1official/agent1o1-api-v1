@@ -10,7 +10,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Override;
 
 /**
- * A template as a card in the catalogue; its content only when one is read.
+ * A template as a card in the catalogue; its content only when one is read, or when a list asks for it.
  *
  * @mixin Template
  */
@@ -37,7 +37,7 @@ final class TemplateResource extends JsonResource
             'is_featured' => $this->is_featured,
             'is_recommended' => (bool) ($this->getAttributes()['is_recommended'] ?? false),
             'usage_count' => $this->usage_count,
-            'content' => $this->when($request->route('template') !== null, fn (): array => $this->content),
+            'content' => $this->when($request->route('template') !== null || $request->boolean('with_content'), fn (): array => $this->content),
             'created_at' => $this->created_at,
         ];
     }

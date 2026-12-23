@@ -10,6 +10,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Pages\PageLimitReached;
 use App\Exceptions\Workflows\WorkflowNotPublished;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Pages\PageSubmissionFiltersRequest;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Pages\Page;
@@ -31,13 +32,15 @@ final class PageSubmissionController extends Controller
 {
     private const int PER_PAGE = 50;
 
-    /** List the page's submissions, newest first, by status, version, dates and whether tests are included. */
-    public function index(Request $request, Workspace $workspace, Page $page, PageInsights $insights): JsonResponse
+    /** List the page's submissions, newest first, by status, version, dates and whether tests are included, with how many match. */
+    public function index(PageSubmissionFiltersRequest $request, Workspace $workspace, Page $page, PageInsights $insights, PageSubmissions $submissions): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageView]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
-        $history = $insights->submissions($page, $this->filters($request))->with(['user', 'run'])->cursorPaginate(self::PER_PAGE);
+        $matching = $insights->submissions($page, $request->filters());
+        $total = (clone $matching)->count();
+        $history = $matching->with(['user', 'run'])->cursorPaginate(self::PER_PAGE);
 
         return ApiResponse::success([
             'submissions' => $history->getCollection()->map(fn (PageSubmission $submission): array => [
@@ -47,9 +50,12 @@ final class PageSubmissionController extends Controller
                 'variant' => $submission->variant,
                 'is_test' => $submission->is_test,
                 'input' => $submission->input,
+                'outputs' => (object) $submissions->outputs($submission, $this->contentFor($page, $submission)),
+                'duration_seconds' => $submission->durationSeconds(),
                 'run_id' => $submission->run_id,
                 'created_at' => $submission->created_at,
             ])->all(),
+            'total' => $total,
             'next_cursor' => $history->nextCursor()?->encode(),
         ]);
     }
@@ -98,29 +104,5 @@ final class PageSubmissionController extends Controller
     private function contentFor(Page $page, PageSubmission $submission): array
     {
         return $page->contentFor($submission->variant, published: ! $submission->is_test) ?? $page->published_content ?? $page->content;
-    }
-
-    /**
-     * Read the list's filters.
-     *
-     * @return array{status: ?string, variant: ?string, include_tests: bool, from: ?string, to: ?string}
-     */
-    private function filters(Request $request): array
-    {
-        $request->validate([
-            'status' => ['sometimes', Rule::in(array_keys(PageInsights::STATUSES))],
-            'variant' => ['sometimes', Rule::in(['a', 'b'])],
-            'include_tests' => ['sometimes', 'boolean'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date'],
-        ]);
-
-        return [
-            'status' => $request->filled('status') ? $request->string('status')->toString() : null,
-            'variant' => $request->filled('variant') ? $request->string('variant')->toString() : null,
-            'include_tests' => $request->boolean('include_tests', true),
-            'from' => $request->filled('from') ? $request->string('from')->toString() : null,
-            'to' => $request->filled('to') ? $request->string('to')->toString() : null,
-        ];
     }
 }

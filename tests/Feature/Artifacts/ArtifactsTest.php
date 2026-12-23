@@ -64,6 +64,15 @@ it('uploads work, adds versions to it, lists only the newest, and downloads any 
         ->and($this->get("{$this->base}/{$second['id']}/download")->streamedContent())->toBe('# v2');
 });
 
+it('finds work by its title or its filename', function (): void {
+    $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('q3-final.md', '# Q3'), 'title' => 'Launch plan'])->assertCreated();
+    $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('notes.md', '# Notes')])->assertCreated();
+
+    $this->getJson("{$this->base}?search=launch")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Launch plan');
+    $this->getJson("{$this->base}?search=q3-final.md")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Launch plan');
+    $this->getJson("{$this->base}?search=launch&kind=image")->assertOk()->assertJsonCount(0, 'data');
+});
+
 it('keeps work private to its creator until it is opened to the workspace or shared', function (): void {
     $id = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('notes.txt', 'secret')])->json('data.artifact.id');
 

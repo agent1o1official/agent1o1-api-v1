@@ -54,7 +54,7 @@ it('grants each role exactly its own permissions and everything below it', funct
         Permission::BillingManage, Permission::NotificationChannelManage, Permission::ChannelManage,
         Permission::AgentPolicyManage, Permission::AuditLogView, Permission::WorkflowApprovePublish,
     ], Role::Editor],
-    'owner' => [Role::Owner, [Permission::WorkspaceDelete], Role::Admin],
+    'owner' => [Role::Owner, [Permission::WorkspaceDelete, Permission::WorkspaceTransfer], Role::Admin],
 ]);
 
 it('gives every permission to some role', function (): void {

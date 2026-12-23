@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Pages;
 
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Pages\PageSubmissionFiltersRequest;
 use App\Models\Pages\Page;
 use App\Models\Pages\PageSubmission;
 use App\Models\Workflows\Workflow;
@@ -14,23 +15,22 @@ use App\Services\Integrations\Nodes\Cast;
 use App\Services\Pages\PageInsights;
 use App\Services\Pages\PageSchema;
 use App\Services\Workflows\WorkflowInterface;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Every submission of a page as a CSV file: when, how it ended, who, the version, the inputs and the outputs the page shows. */
+/** A page's submissions, all or those matching the list's filters, as a CSV file: when, how it ended, who, the version, the inputs and the outputs the page shows. */
 final class PageSubmissionExportController extends Controller
 {
     /** Download it. */
-    public function index(Request $request, Workspace $workspace, Page $page, PageInsights $insights, WorkflowInterface $interface): StreamedResponse
+    public function index(PageSubmissionFiltersRequest $request, Workspace $workspace, Page $page, PageInsights $insights, WorkflowInterface $interface): StreamedResponse
     {
         Gate::authorize('perform', [$workspace, Permission::PageManage]);
         abort_if($page->workspace_id !== $workspace->id, 404);
 
         $fields = $page->workflow instanceof Workflow ? $interface->describe($page->workflow)['fields'] : [];
         $outputs = array_values(array_unique(array_merge(...array_map(PageSchema::shownOutputs(...), array_filter([$page->published_content, $page->published_variant_content, $page->content])))));
-        $query = $insights->submissions($page, ['include_tests' => $request->boolean('include_tests', true)])->with(['user', 'run']);
+        $query = $insights->submissions($page, $request->filters())->with(['user', 'run']);
         $name = Str::slug($page->name) ?: 'page';
 
         return response()->streamDownload(function () use ($query, $fields, $outputs): void {
@@ -71,7 +71,7 @@ final class PageSubmissionExportController extends Controller
             $this->cell($submission->user->name ?? 'Visitor'),
             strtoupper($submission->variant),
             $submission->is_test ? 'yes' : 'no',
-            $run?->started_at !== null && $run->finished_at !== null ? (string) (int) $run->started_at->diffInSeconds($run->finished_at) : '',
+            (string) $submission->durationSeconds(),
             ...array_map(fn (array $field): string => $this->cell($input[$field['key']] ?? null), $fields),
             ...array_map(fn (string $name): string => $this->cell($output[$name] ?? null), $outputs),
         ];

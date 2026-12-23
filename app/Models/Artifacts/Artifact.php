@@ -29,10 +29,11 @@ use Override;
  *
  * Versions of one piece of work share a group id; sharing is per group. The
  * subject is what it belongs to (a run, a session, a task), and sources are
- * the links it was made from.
+ * the links it was made from. The session is the chat it was made or first sent in.
  *
  * @property int $version
  * @property int $size
+ * @property ?string $session_id
  * @property ArtifactKind $kind
  * @property ArtifactOrigin $origin
  * @property ArtifactAccess $access
@@ -41,7 +42,7 @@ use Override;
  * @property-read Workspace $workspace
  * @property-read ?User $creator
  */
-#[Fillable(['workspace_id', 'group_id', 'version', 'title', 'filename', 'mime_type', 'size', 'kind', 'origin', 'access', 'disk', 'path', 'subject_type', 'subject_id', 'sources', 'metadata', 'created_by'])]
+#[Fillable(['workspace_id', 'group_id', 'version', 'title', 'filename', 'mime_type', 'size', 'kind', 'origin', 'access', 'disk', 'path', 'subject_type', 'subject_id', 'session_id', 'sources', 'metadata', 'created_by'])]
 class Artifact extends Model
 {
     use HasUuids;

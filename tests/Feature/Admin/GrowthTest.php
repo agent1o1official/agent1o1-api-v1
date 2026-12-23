@@ -284,6 +284,28 @@ it('makes the app read-only for members during a blocking maintenance window', f
     $this->patchJson('/api/v1/communication-preferences', ['marketing' => false])->assertOk();
 });
 
+it('announces planned maintenance before it starts, saying it will pause changes, but keeps a planned banner back', function (): void {
+    $window = ['starts_at' => now()->addDay()->toIso8601String(), 'ends_at' => now()->addDay()->addHour()->toIso8601String()];
+
+    foreach ([
+        ['type' => 'maintenance', 'title' => 'Database upgrade', 'blocks_writes' => true, 'read_only_message' => 'Back at noon.', ...$window],
+        ['type' => 'banner', 'title' => 'Webinar', ...$window],
+    ] as $announcement) {
+        $id = $this->postJson('/api/super-admin/v1/announcements', $announcement, $this->headers)->assertCreated()->json('data.id');
+        $this->postJson("/api/super-admin/v1/announcements/{$id}/publish", [], $this->headers)->assertOk();
+    }
+
+    Passport::actingAs($this->member);
+    $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.title', 'Database upgrade')
+        ->assertJsonPath('data.0.blocks_writes', true)
+        ->assertJsonPath('data.0.read_only_message', 'Back at noon.');
+    $this->postJson('/api/v1/changelog-reads')->assertOk();
+
+    $this->travel(2)->days();
+    $this->getJson('/api/v1/announcements')->assertOk()->assertJsonCount(0, 'data');
+});
+
 it('shows an entry only to its audience, files it under areas and archives it', function (): void {
     $other = Workspace::factory()->create()->owner;
     $id = $this->postJson('/api/super-admin/v1/changelog', ['slug' => 'pro-only', 'title' => 'For you', 'summary' => 'S', 'body' => '**Bold** <script>x</script>', 'areas' => ['orb'], 'audience' => ['user_ids' => [$this->member->id]]], $this->headers)->assertCreated()->json('data.id');

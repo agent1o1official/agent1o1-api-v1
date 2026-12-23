@@ -23,7 +23,7 @@ final readonly class AnnouncementController
     {
         $user = $request->user();
 
-        return ApiResponse::success($user instanceof User ? array_map(fn (Announcement $announcement): array => $announcement->only(['id', 'type', 'severity', 'title', 'body', 'cta_label', 'cta_url', 'dismissible', 'starts_at', 'ends_at']), $this->announcements->for($user)) : []);
+        return ApiResponse::success($user instanceof User ? array_map(fn (Announcement $announcement): array => $announcement->only(['id', 'type', 'severity', 'title', 'body', 'cta_label', 'cta_url', 'dismissible', 'blocks_writes', 'read_only_message', 'starts_at', 'ends_at']), $this->announcements->for($user)) : []);
     }
 
     /** Close one for good. */

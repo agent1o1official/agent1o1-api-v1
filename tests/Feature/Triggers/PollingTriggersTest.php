@@ -81,6 +81,20 @@ it('reads an app reader node and starts from the beginning when asked', function
     $this->getJson("{$this->base}/{$trigger->id}/sample")->assertOk()->assertJsonPath('data.items.0.id', 'a');
 });
 
+it('refuses an app action that can\'t act as a trigger, when made and when changed', function (string $type): void {
+    $this->postJson($this->base, ['target_type' => 'fake_target', 'target_id' => $this->targetId, 'type' => 'polling', 'config' => ['node_type' => $type]])->assertUnprocessable()->assertJsonValidationErrors('config.node_type');
+
+    $config = ['node_type' => 'rss_read', 'node_config' => ['url' => 'https://feeds.example.com/rss']];
+    $trigger = poller($this, $config);
+
+    $this->patchJson("{$this->base}/{$trigger->id}", ['config' => [...$config, 'node_type' => $type]])->assertUnprocessable()->assertJsonValidationErrors('config.node_type');
+
+    expect($trigger->refresh()->config['node_type'])->toBe('rss_read');
+})->with([
+    'an action' => 'gmail_send_email',
+    'no such step' => 'nope',
+]);
+
 it('counts a broken source at once but only a long run of temporary errors', function (): void {
     config()->set('triggers.poll_transient_failures_before_count', 2);
     Http::fakeSequence('api.example.com/*')

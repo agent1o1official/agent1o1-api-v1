@@ -6,6 +6,8 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\NamesAccountInKeys;
+use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
 use App\Data\Channels\ChannelFile;
@@ -31,7 +33,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * Outside WhatsApp's 24-hour window a plain message is refused, so it goes
  * out through the approved template the account names, when it has one.
  */
-final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
+final class WhatsAppDriver implements ChannelDriver, DownloadsFiles, NamesAccountInKeys, ShowsActivity
 {
     private const string API = 'https://graph.facebook.com/v21.0/';
 
@@ -73,6 +75,12 @@ final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
         }
 
         return new ConnectedAccount($id, trim(Cast::string($number->json('verified_name')).' '.Cast::string($number->json('display_phone_number'))) ?: null);
+    }
+
+    /** Get the account the keys are for. */
+    public function accountNamedInKeys(ChannelAccount $account): string
+    {
+        return $account->credential('phone_number_id') ?? '';
     }
 
     /** The webhook lives in Meta's dashboard, so there is nothing to undo here. */
@@ -157,6 +165,17 @@ final class WhatsAppDriver implements ChannelDriver, DownloadsFiles
 
             return $this->deliver($account, $to, $this->template($account, $template, $message->text));
         }
+    }
+
+    /** Mark the message read and show typing until the reply arrives. */
+    public function showPickedUp(ChannelConversation $conversation, InboundMessage $inbound): void
+    {
+        if (($inbound->externalMessageId ?? '') === '') {
+            return;
+        }
+
+        $account = $conversation->account;
+        $this->call($account, 'post', ($account->credential('phone_number_id') ?? '').'/messages', ['messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $inbound->externalMessageId, 'typing_indicator' => ['type' => 'text']]);
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
 use App\Rules\Triggers\TriggerConfigRules;
+use App\Rules\Triggers\TriggerReader;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Triggers\TriggerTargets;
 use Illuminate\Foundation\Http\FormRequest;
@@ -51,6 +52,12 @@ final class UpdateTriggerRequest extends FormRequest
 
             if ($trigger instanceof Trigger && $validator->errors()->isEmpty() && $this->sendsHiddenAccount($trigger)) {
                 $validator->errors()->add('credential_id', 'This trigger uses someone else\'s account. Pick one of yours to change where it reads.');
+
+                return;
+            }
+
+            if ($validator->errors()->isEmpty() && $this->filled('config.node_type') && ! TriggerReader::accepts($this->input('config.node_type'))) {
+                $validator->errors()->add('config.node_type', TriggerReader::MESSAGE);
 
                 return;
             }

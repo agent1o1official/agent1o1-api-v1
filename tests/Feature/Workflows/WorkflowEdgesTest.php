@@ -55,7 +55,7 @@ it('runs from a filled-in form and returns its Output steps as the result', func
         ->assertJsonPath('data.interface.fields.1.options.1.value', 'loud')
         ->assertJsonPath('data.interface.outputs.0.name', 'headline');
 
-    $this->postJson("{$url}/runs", ['input' => []])->assertJsonValidationErrors('input.topic');
+    $this->postJson("{$url}/runs", ['input' => []])->assertJsonValidationErrors(['input.topic' => 'The Topic field is required.']);
     $this->postJson("{$url}/runs", ['input' => ['topic' => 'ai', 'tone' => 'shy']])->assertJsonValidationErrors('input.tone');
 
     $id = $this->postJson("{$url}/runs", ['input' => ['topic' => 'ai']])->assertStatus(202)->json('data.run.id');
@@ -79,6 +79,7 @@ it('reads the form from the graph when no Input steps or declared fields exist',
 
     expect(Run::query()->findOrFail($id)->output['s']['result'])->toBe('Bo');
 
+    $this->putJson($url, ['fields' => [['key' => 'full name', 'type' => 'string']]])->assertJsonValidationErrors(['fields.0.key' => 'An interface field key must start with a letter or underscore']);
     $this->putJson($url, ['fields' => []])->assertOk()->assertJsonPath('data.interface.source', 'derived');
 });
 

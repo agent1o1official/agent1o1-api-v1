@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Internal\V1\Workspaces\InvitationController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\LeaveWorkspaceController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\MemberController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\TimezoneController;
+use App\Http\Controllers\Api\Internal\V1\Workspaces\TransferOwnershipController;
 use App\Http\Controllers\Api\Internal\V1\Workspaces\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,7 @@ Route::middleware('auth:api')->group(function (): void {
             Route::patch('members/{member}', [MemberController::class, 'update'])->whereUuid('member')->name('members.update');
             Route::delete('members/{member}', [MemberController::class, 'destroy'])->whereUuid('member')->name('members.destroy');
             Route::post('leave', [LeaveWorkspaceController::class, 'store'])->name('leave');
+            Route::post('transfer-ownership', [TransferOwnershipController::class, 'store'])->middleware('throttle:5,1,transfer-ownership')->name('transfer-ownership');
 
             Route::prefix('api-keys')->as('api-keys.')->middleware('public-api.enabled')->group(function (): void {
                 Route::get('/', [ApiKeyController::class, 'index'])->name('index');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Workspaces;
 
+use App\Services\Auth\Timezones;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -34,5 +35,15 @@ final class UpdateWorkspaceRequest extends FormRequest
         $settings = $this->safe()->only(['name', 'timezone']);
 
         return $settings;
+    }
+
+    /** Give a timezone the browser still calls by its old name its current one, the only name the rules accept. */
+    protected function prepareForValidation(): void
+    {
+        $timezone = Timezones::canonical($this->input('timezone'));
+
+        if ($timezone !== null) {
+            $this->merge(['timezone' => $timezone]);
+        }
     }
 }

@@ -60,6 +60,8 @@ it('keeps running past zero into overage, up to the limit, once turned on', func
     $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing/overage")
         ->assertJsonPath('data.overage.credits_used', 300)
         ->assertJsonPath('data.overage.credits_remaining', 200);
+    $this->getJson("/api/v1/workspaces/{$this->workspace->id}/billing/credits")
+        ->assertJsonPath('data.0.overage_credits', 300);
 
     resolve(CreditGate::class)->assertCanSpend($this->workspace->fresh() ?? $this->workspace, 200);
     expect(fn () => resolve(CreditGate::class)->assertCanSpend($this->workspace->fresh() ?? $this->workspace, 201))
@@ -129,7 +131,7 @@ it('emails owners at each usage threshold once and when credits run out', functi
     spend($this->workspace, 1100);
 
     Notification::assertSentToTimes($this->workspace->owner, CreditsRunningLow::class, 2);
-    Notification::assertSentTo($this->workspace->owner, OutOfCredits::class);
+    Notification::assertSentTo($this->workspace->owner, OutOfCredits::class, fn (OutOfCredits $sent): bool => is_array($sent->data['upgrade'] ?? null) && $sent->data['upgrade']['credits_monthly'] > 4500);
 });
 
 it('saves custom thresholds sorted', function (): void {

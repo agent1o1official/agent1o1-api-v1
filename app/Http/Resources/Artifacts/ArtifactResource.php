@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Artifacts;
 
+use App\Data\Artifacts\FileChat;
 use App\Models\Artifacts\Artifact;
 use App\Models\Artifacts\ArtifactShare;
 use Illuminate\Http\Request;
@@ -18,6 +19,19 @@ use Override;
  */
 final class ArtifactResource extends JsonResource
 {
+    private bool $showsChat = false;
+
+    private ?FileChat $chat = null;
+
+    /** Show which agent and chat the file came from, or that it came from none. */
+    public function withChat(?FileChat $chat): self
+    {
+        $this->showsChat = true;
+        $this->chat = $chat;
+
+        return $this;
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -41,6 +55,8 @@ final class ArtifactResource extends JsonResource
             'subject_id' => $this->subject_id,
             'sources' => $this->sources ?? [],
             'created_by' => $this->created_by,
+            'agent' => $this->when($this->showsChat, fn (): ?array => $this->chat instanceof FileChat ? ['id' => $this->chat->agentId, 'name' => $this->chat->agentName, 'icon' => $this->chat->agentIcon, 'color' => $this->chat->agentColor] : null),
+            'chat' => $this->when($this->showsChat, fn (): ?array => $this->chat?->chatId === null ? null : ['id' => $this->chat->chatId, 'title' => $this->chat->chatTitle]),
             'preview_url' => $this->isPreviewable() ? URL::temporarySignedRoute('internal.artifacts.preview', now()->addMinutes(config()->integer('artifacts.preview_minutes')), ['artifact' => $this->id]) : null,
             'versions' => $this->whenLoaded('versions', fn (): array => $this->versions->map(fn (Artifact $version): array => ['id' => $version->id, 'version' => $version->version, 'size' => $version->size, 'created_at' => $version->created_at])->all()),
             'shares' => $this->whenLoaded('shares', fn (): array => $this->shares->map(fn (ArtifactShare $share): array => ['user_id' => $share->user_id, 'name' => $share->user->name])->all()),
