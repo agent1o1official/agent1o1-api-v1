@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Billing;
 
-use App\Enums\Billing\PlanGrantSource;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralRewardType;
 use App\Enums\Billing\ReferralStatus;
@@ -18,6 +17,7 @@ use App\Models\Billing\ReferralReward;
 use App\Models\Billing\ReferralRule;
 use App\Models\Workspaces\Workspace;
 use App\Services\Billing\Referrals\ReferralCodes;
+use App\Services\Billing\Referrals\ReferralRewards;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +31,8 @@ final readonly class ReferralController
 
     private const int MAX_PER_PAGE = 100;
 
-    public function __construct(private ReferralCodes $codes) {}
+    /** Create a new controller instance. */
+    public function __construct(private ReferralCodes $codes, private ReferralRewards $rewards) {}
 
     /** Show it all, a page of people and rewards at a time; people who joined are shown by first name only. */
     public function show(Request $request, #[CurrentUser] User $user): JsonResponse
@@ -45,7 +46,7 @@ final readonly class ReferralController
         $rewards = ReferralReward::query()->where('user_id', $user->id);
 
         $rewardWorkspace = $this->codes->rewardWorkspace($user);
-        $planTime = $rewardWorkspace instanceof Workspace ? $this->planTime($rewardWorkspace) : null;
+        $planTime = $rewardWorkspace instanceof Workspace ? $this->rewards->planTimeFor($rewardWorkspace) : null;
 
         return ApiResponse::success([
             'enabled' => $program instanceof ReferralProgram,
@@ -108,11 +109,5 @@ final readonly class ReferralController
         }
 
         return $this->show($request, $user);
-    }
-
-    /** Get the plan time rewards are giving the workspace now, the one that lasts longest. */
-    private function planTime(Workspace $workspace): ?PlanGrant
-    {
-        return PlanGrant::query()->active()->with('plan')->where('workspace_id', $workspace->id)->where('source', PlanGrantSource::Referral)->latest('expires_at')->first();
     }
 }
