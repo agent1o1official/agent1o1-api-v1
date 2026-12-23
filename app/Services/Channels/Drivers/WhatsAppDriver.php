@@ -6,6 +6,7 @@ namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
 use App\Contracts\Channels\DownloadsFiles;
+use App\Contracts\Channels\NamesAccountInKeys;
 use App\Contracts\Channels\ShowsActivity;
 use App\Data\Channels\Button;
 use App\Data\Channels\ChannelCapabilities;
@@ -32,7 +33,7 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * Outside WhatsApp's 24-hour window a plain message is refused, so it goes
  * out through the approved template the account names, when it has one.
  */
-final class WhatsAppDriver implements ChannelDriver, DownloadsFiles, ShowsActivity
+final class WhatsAppDriver implements ChannelDriver, DownloadsFiles, NamesAccountInKeys, ShowsActivity
 {
     private const string API = 'https://graph.facebook.com/v21.0/';
 
@@ -74,6 +75,12 @@ final class WhatsAppDriver implements ChannelDriver, DownloadsFiles, ShowsActivi
         }
 
         return new ConnectedAccount($id, trim(Cast::string($number->json('verified_name')).' '.Cast::string($number->json('display_phone_number'))) ?: null);
+    }
+
+    /** Get the account the keys are for. */
+    public function accountNamedInKeys(ChannelAccount $account): string
+    {
+        return $account->credential('phone_number_id') ?? '';
     }
 
     /** The webhook lives in Meta's dashboard, so there is nothing to undo here. */

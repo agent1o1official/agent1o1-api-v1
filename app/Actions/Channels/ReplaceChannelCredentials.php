@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace App\Actions\Channels;
 
 use App\Actions\Workspaces\RecordAuditEvent;
+use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\ChecksReplacedKeys;
+use App\Contracts\Channels\NamesAccountInKeys;
 use App\Data\Channels\ConnectedAccount;
-use App\Enums\Channels\ChannelKind;
 use App\Enums\Workspaces\AuditAction;
 use App\Exceptions\Channels\ChannelConnectFailed;
 use App\Models\Channels\ChannelAccount;
 use App\Services\Channels\ChannelManager;
-use App\Services\Channels\Drivers\TelegramDriver;
-use App\Services\Integrations\Nodes\Cast;
-use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * Replace the keys of a connected bot, number or app, keeping its address, conversations and what answers it.
@@ -24,6 +22,7 @@ use Throwable;
  */
 final readonly class ReplaceChannelCredentials
 {
+    /** Create a new action instance. */
     public function __construct(
         private ChannelManager $channels,
         private RecordAuditEvent $audit,
@@ -43,8 +42,13 @@ final readonly class ReplaceChannelCredentials
         }
 
         $account->credentials = [...$account->credentials ?? [], ...$credentials];
-        $this->assertSameAccount($account, $this->namedByKeys($account));
-        $this->assertSameAccount($account, $this->check($account));
+        $driver = $this->channels->for($account->kind);
+
+        if ($driver instanceof NamesAccountInKeys) {
+            $this->assertSameAccount($account, $driver->accountNamedInKeys($account));
+        }
+
+        $this->assertSameAccount($account, $this->check($driver, $account));
 
         $account->save();
         $this->audit->handle($account->workspace, AuditAction::ChannelAccountUpdated, $account, ['changed' => ['credentials']]);
@@ -52,39 +56,20 @@ final readonly class ReplaceChannelCredentials
         return $account;
     }
 
-    /** Check the new keys with the service, getting the account they are for. */
-    private function check(ChannelAccount $account): string
+    /**
+     * Check the new keys with the service, getting the account they are for.
+     *
+     * @throws ChannelConnectFailed
+     */
+    private function check(ChannelDriver $driver, ChannelAccount $account): string
     {
-        $driver = $this->channels->for($account->kind);
         $url = $this->channels->webhookUrl($account);
+        $connected = $driver instanceof ChecksReplacedKeys ? $driver->checkReplacedKeys($account, $url) : $driver->connect($account, $url);
 
-        if (! $driver instanceof TelegramDriver) {
-            $connected = $driver->connect($account, $url);
-            $this->assertAppIsFree($account, $connected);
-            $account->app_key = $connected->appKey;
+        $this->assertAppIsFree($account, $connected);
+        $account->app_key = $connected->appKey;
 
-            return $connected->externalId;
-        }
-
-        // Telegram's repoint keeps the updates waiting for the bot, which connecting would drop.
-        try {
-            $driver->repoint($account, $url);
-        } catch (Throwable) {
-            throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
-        }
-
-        return $this->namedByKeys($account);
-    }
-
-    /** Get the account the keys themselves name, known before the service is asked, as asking would move another bot's or number's webhook here. */
-    private function namedByKeys(ChannelAccount $account): string
-    {
-        return match ($account->kind) {
-            ChannelKind::Telegram => Str::before($account->credential('token') ?? '', ':'),
-            ChannelKind::WhatsApp => $account->credential('phone_number_id') ?? '',
-            ChannelKind::Sms => $account->credential('phone_number') ?? '',
-            default => Cast::string($account->external_id),
-        };
+        return $connected->externalId;
     }
 
     /**

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Channels\Drivers;
 
 use App\Contracts\Channels\ChannelDriver;
+use App\Contracts\Channels\ChecksReplacedKeys;
 use App\Contracts\Channels\DescribesAccount;
 use App\Contracts\Channels\DownloadsFiles;
 use App\Contracts\Channels\EditsMessages;
+use App\Contracts\Channels\NamesAccountInKeys;
 use App\Contracts\Channels\PostsToPlaces;
 use App\Contracts\Channels\PresentsProfile;
 use App\Contracts\Channels\SendsFiles;
@@ -48,7 +50,7 @@ use Throwable;
  * off in the account's settings it stays quiet in groups altogether. The
  * groups and channels it is added to are kept, so an agent can post there.
  */
-final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessages, PostsToPlaces, PresentsProfile, SendsFiles, ShowsActivity
+final class TelegramDriver implements ChannelDriver, ChecksReplacedKeys, DownloadsFiles, EditsMessages, NamesAccountInKeys, PostsToPlaces, PresentsProfile, SendsFiles, ShowsActivity
 {
     private const string API = 'https://api.telegram.org/bot';
 
@@ -100,6 +102,28 @@ final class TelegramDriver implements ChannelDriver, DownloadsFiles, EditsMessag
     {
         $this->call($account->credential('token') ?? '', 'setWebhook', ['url' => $webhookUrl, 'secret_token' => $account->webhook_secret, 'allowed_updates' => self::UPDATES, 'drop_pending_updates' => false]);
         $this->present($account);
+    }
+
+    /** Get the account the keys are for. */
+    public function accountNamedInKeys(ChannelAccount $account): string
+    {
+        return Str::before($account->credential('token') ?? '', ':');
+    }
+
+    /**
+     * Check the bot's new token by pointing its webhook here again, which keeps the updates waiting for it, unlike connecting.
+     *
+     * @throws ChannelConnectFailed
+     */
+    public function checkReplacedKeys(ChannelAccount $account, string $webhookUrl): ConnectedAccount
+    {
+        try {
+            $this->repoint($account, $webhookUrl);
+        } catch (Throwable) {
+            throw new ChannelConnectFailed('Telegram refused the bot token. Copy it again from BotFather.');
+        }
+
+        return new ConnectedAccount($this->accountNamedInKeys($account));
     }
 
     /** Give the bot its command menu, and the description of what answers it, else the platform's; a bot that refuses keeps working without them. */
