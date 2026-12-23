@@ -27,20 +27,8 @@ final class ReadNotificationController extends Controller
     /** Mark the chosen notifications read, or all of them. */
     public function store(NotificationSelectionRequest $request, #[CurrentUser] User $user): JsonResponse
     {
-        $query = $user->notifications()->reorder()->whereNull('read_at');
+        $updated = $request->chosen($user)->whereNull('read_at')->toBase()->update(['read_at' => now(), 'updated_at' => now()]);
 
-        if (! $request->boolean('all')) {
-            $query->whereKey($request->array('ids'));
-        }
-
-        if ($request->filled('category')) {
-            $query->where('category', $request->string('category')->toString());
-        }
-
-        if ($request->filled('workspace_id')) {
-            $query->where('workspace_id', $request->string('workspace_id')->toString());
-        }
-
-        return ApiResponse::success(['updated' => $query->toBase()->update(['read_at' => now(), 'updated_at' => now()])], 'Notifications marked read.');
+        return ApiResponse::success(['updated' => $updated], 'Notifications marked read.');
     }
 }
