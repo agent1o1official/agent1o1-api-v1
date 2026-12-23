@@ -216,11 +216,11 @@ it('marks one changelog entry read at a time, and takes the breaking, deprecatio
 
 it('publishes a scheduled entry once its time comes', function (): void {
     $entry = ChangelogEntry::query()->create(['slug' => 'later', 'title' => 'Later', 'summary' => 'S', 'body' => 'B']);
-    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->addHour()->toIso8601String()], $this->headers)->assertOk()->assertJsonPath('data.status', 'scheduled');
-
-    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->subHour()->toIso8601String()], $this->headers)->assertJsonValidationErrors('at');
     $due = now()->addHour()->startOfSecond();
 
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => $due->toIso8601String()], $this->headers)->assertOk()->assertJsonPath('data.status', 'scheduled');
+
+    $this->postJson("/api/super-admin/v1/changelog/{$entry->id}/publish", ['at' => now()->subHour()->toIso8601String()], $this->headers)->assertJsonValidationErrors('at');
     $this->travel(2)->hours();
     $this->artisan('super-admin:growth-due')->assertSuccessful();
 
