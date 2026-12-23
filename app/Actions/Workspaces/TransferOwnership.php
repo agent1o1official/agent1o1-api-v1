@@ -18,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 /** Hand a workspace to another of its members. */
 final readonly class TransferOwnership
 {
+    /** Create a new action instance. */
     public function __construct(
         private FreeCreditPolicy $freeCredits,
         private RecordAuditEvent $recordAuditEvent,

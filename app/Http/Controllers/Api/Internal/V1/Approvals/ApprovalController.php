@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Gate;
 /** List and show a workspace's approvals. */
 final class ApprovalController extends Controller
 {
+    /** Create a new controller instance. */
     public function __construct(private readonly RunOwners $owners) {}
 
     /** List them, pending by default and oldest first, since the longest-blocked work is the one to unblock. */

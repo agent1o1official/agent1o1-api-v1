@@ -8,7 +8,11 @@ use App\Models\Billing\UsagePeriod;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin UsagePeriod */
+/**
+ * The billing period a workspace is in: when its allowance resets, and how much was used so far.
+ *
+ * @mixin UsagePeriod
+ */
 final class UsagePeriodResource extends JsonResource
 {
     /**

@@ -11,6 +11,7 @@ use App\Notifications\AppNotification;
 /** Tell the new owner, the previous one and the admins that a workspace changed hands. */
 final class OwnershipTransferred extends AppNotification
 {
+    /** Create a new notification instance. */
     public function __construct(Workspace $workspace, string $newOwnerName, string $previousOwnerName)
     {
         parent::__construct(
