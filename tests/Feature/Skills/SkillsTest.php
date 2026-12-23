@@ -188,3 +188,17 @@ it('drafts a skill on the chosen model, keeping only allowed values, and charges
 
     expect(CreditTransaction::query()->sole()->reason)->toBe('Skill draft');
 });
+
+it('removes a reference as a new version of the skill, and answers 404 for another skill\'s', function (): void {
+    $skill = Skill::query()->create(['workspace_id' => $this->workspace->id, 'created_by' => $this->workspace->owner_id, 'name' => 'Triage', 'slug' => 'triage', 'instructions' => 'Sort.', 'version' => 1]);
+    $other = Skill::query()->create(['workspace_id' => $this->workspace->id, 'created_by' => $this->workspace->owner_id, 'name' => 'Report', 'slug' => 'report', 'instructions' => 'Write.', 'version' => 1]);
+    $reference = $skill->references()->create(['title' => 'Levels', 'content' => 'P1, P2']);
+
+    $this->deleteJson("{$this->base}/{$other->id}/references/{$reference->id}")->assertNotFound();
+    $this->assertModelExists($reference);
+    $this->deleteJson("{$this->base}/{$skill->id}/references/{$reference->id}")->assertNoContent();
+
+    $this->assertModelMissing($reference);
+    expect($skill->refresh()->version)->toBe(2)
+        ->and($other->refresh()->version)->toBe(1);
+});

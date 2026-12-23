@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Skills;
 
 use App\Actions\Skills\CreateSkill;
+use App\Actions\Skills\DeleteSkill;
 use App\Actions\Skills\UpdateSkill;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -74,13 +75,12 @@ final class SkillController extends Controller
     }
 
     /** Remove a skill; a synced one goes from its repository. */
-    public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user, DeleteSkill $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::AgentSkillManage]);
         abort_if($skill->workspace_id !== $workspace->id || ! $skill->isVisibleTo($user, $workspace), 404);
 
-        $skill->ensureEditable();
-        $skill->delete();
+        $delete->handle($skill);
 
         return ApiResponse::noContent();
     }
