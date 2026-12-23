@@ -10,10 +10,11 @@ use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Exceptions\StreamErrorException;
+use PDOException;
 use Throwable;
 
 /**
- * Turn a model provider's error into words a workspace member can act on, without the provider's raw reply.
+ * Turn a model provider's error into words a workspace member can act on, without the provider's raw reply or our own database errors.
  */
 final class ProviderErrorMessage
 {
@@ -28,6 +29,8 @@ final class ProviderErrorMessage
             $e instanceof InvalidApiKeyException => 'The key behind this model was refused. Pick another model or source, or ask an admin to check the provider key.',
             $e instanceof InsufficientCreditsException => 'The account behind this model is out of credit. Try again later, or pick another source.',
             $e instanceof StreamErrorException => 'The model returned an error. Try again, or pick another model or source.',
+            // Its message holds SQL and the values in it.
+            $e instanceof PDOException => 'Something went wrong on our side. Try again in a moment.',
             default => $e->getMessage(),
         };
     }
