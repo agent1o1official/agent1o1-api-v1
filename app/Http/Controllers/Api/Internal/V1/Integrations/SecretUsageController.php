@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Integrations;
 use App\Contracts\Integrations\ReportsStepUse;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Integrations\StepUseResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Integrations\Secret;
 use App\Models\Workspaces\Workspace;
@@ -22,6 +23,6 @@ final class SecretUsageController extends Controller
         Gate::authorize('perform', [$workspace, Permission::SecretView]);
         abort_unless($secret->workspace_id === $workspace->id, 404);
 
-        return ApiResponse::success(['usage' => ['workflows' => $steps->ofSecret($secret)]]);
+        return ApiResponse::success(['usage' => ['workflows' => StepUseResource::collection($steps->ofSecret($secret))]]);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Integrations;
 
+use App\Data\Integrations\StepUse;
 use App\Models\Integrations\Secret;
 use App\Models\Workspaces\Workspace;
 
@@ -15,14 +16,14 @@ interface ReportsStepUse
      *
      * @param  list<string>  $nodeTypes
      *
-     * @return list<array{id: string, name: string, count: int, without_account: int, is_live: bool}>
+     * @return list<StepUse>
      */
     public function ofNodes(Workspace $workspace, array $nodeTypes): array;
 
     /**
      * List the workflows with steps whose settings reference the secret, and whether the published version has any.
      *
-     * @return list<array{id: string, name: string, count: int, is_live: bool}>
+     * @return list<StepUse>
      */
     public function ofSecret(Secret $secret): array;
 }

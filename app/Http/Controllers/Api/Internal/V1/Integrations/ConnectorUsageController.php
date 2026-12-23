@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Integrations;
 use App\Contracts\Integrations\ReportsStepUse;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Integrations\StepUseResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Integrations\Connector;
 use App\Models\Workspaces\Workspace;
@@ -22,6 +23,6 @@ final class ConnectorUsageController extends Controller
     {
         Gate::authorize('perform', [$workspace, Permission::ConnectorView]);
 
-        return ApiResponse::success(['usage' => ['workflows' => $steps->ofNodes($workspace, $catalog->typesOf($connector->key))]]);
+        return ApiResponse::success(['usage' => ['workflows' => StepUseResource::collection($steps->ofNodes($workspace, $catalog->typesOf($connector->key)))]]);
     }
 }

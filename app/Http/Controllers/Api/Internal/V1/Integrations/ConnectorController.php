@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Integrations;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Integrations\AppCapabilityResource;
 use App\Http\Resources\Integrations\ConnectorResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Integrations\Connector;
-use App\Models\Integrations\NodeCategory;
 use App\Services\Integrations\Registry\NodeCatalog;
 use Illuminate\Http\JsonResponse;
 
@@ -26,13 +26,14 @@ final class ConnectorController extends Controller
     /** Show one app with the triggers and actions it offers, and any problem an admin reported with it. */
     public function show(Connector $connector, NodeCatalog $catalog): JsonResponse
     {
-        $category = NodeCategory::query()->firstWhere('slug', $connector->key);
+        $capabilities = $catalog->offeredBy($connector->key);
 
         return ApiResponse::success([
             'connector' => ConnectorResource::make($connector),
-            ...$catalog->offeredBy($connector->key),
-            'status' => $category->status ?? 'operational',
-            'status_note' => $category?->status_note,
+            'triggers' => AppCapabilityResource::collection($capabilities->triggers),
+            'actions' => AppCapabilityResource::collection($capabilities->actions),
+            'status' => $capabilities->status,
+            'status_note' => $capabilities->statusNote,
         ]);
     }
 }

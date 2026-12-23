@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Workflows;
 
 use App\Contracts\Integrations\ReportsCredentialUse;
+use App\Data\Integrations\StepUse;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
@@ -38,7 +39,7 @@ final readonly class WorkflowCredentialUse implements ReportsCredentialUse
      */
     public function uses(ConnectorCredential $credential): array
     {
-        $pinned = $this->steps->pinning($credential);
+        $pinned = array_map(fn (StepUse $use): array => ['id' => $use->id, 'name' => $use->name, 'count' => $use->count], $this->steps->pinning($credential));
         $counted = array_column($pinned, 'id');
         // A live trigger can still poll with the account after its step changed, so its workflow counts too.
         $polling = Workflow::query()->whereKey($this->triggers($credential)->whereNotIn('target_id', $counted)->pluck('target_id'))->get(['id', 'name'])

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Integrations\Registry;
 
+use App\Data\Integrations\AppCapabilities;
+use App\Data\Integrations\AppCapability;
 use App\Data\Integrations\NodeDescriptor;
 use App\Enums\Integrations\CoreCategory;
 use App\Models\Integrations\CatalogNodeOverride;
@@ -88,27 +90,26 @@ final readonly class NodeCatalog
             ->values();
     }
 
-    /**
-     * Get the names of what an app offers, without the settings the builder needs: events that start a flow, and actions a step can do.
-     *
-     * @return array{triggers: list<array{type: string, name: string, description: string, flag: ?string, flag_note: ?string}>, actions: list<array{type: string, name: string, description: string, flag: ?string, flag_note: ?string}>}
-     */
-    public function offeredBy(string $category): array
+    /** Get what an app offers, without the settings the builder needs: events that start a flow, and actions a step can do. */
+    public function offeredBy(string $category): AppCapabilities
     {
+        $app = NodeCategory::query()->firstWhere('slug', $category);
         $overrides = CatalogNodeOverride::query()->get()->keyBy('node_type');
-        $listed = array_filter($this->registry->descriptors(), fn (NodeDescriptor $node): bool => $node->category === $category && $node->listed && $overrides->get($node->type)?->status !== 'hidden');
-        $summary = fn (NodeDescriptor $node, ?string $name = null, ?string $description = null): array => [
-            'type' => $node->type,
-            'name' => $name ?? $node->name,
-            'description' => $description ?? $node->description,
-            'flag' => $overrides->get($node->type)?->status,
-            'flag_note' => $overrides->get($node->type)?->note,
-        ];
+        $listed = collect($this->registry->descriptors())
+            ->filter(fn (NodeDescriptor $node): bool => $node->category === $category && $node->listed && $overrides->get($node->type)?->status !== 'hidden');
 
-        return [
-            'triggers' => array_values(collect($listed)->filter(fn (NodeDescriptor $node): bool => $node->isTriggerNode || $node->supportsTriggerMode)->map(fn (NodeDescriptor $node): array => $summary($node, $node->triggerName, $node->triggerDescription))->sortBy('name')->all()),
-            'actions' => array_values(collect($listed)->reject(fn (NodeDescriptor $node): bool => $node->isTriggerNode)->map(fn (NodeDescriptor $node): array => $summary($node))->sortBy('name')->all()),
-        ];
+        return new AppCapabilities(
+            triggers: array_values($listed
+                ->filter(fn (NodeDescriptor $node): bool => $node->isTriggerNode || $node->supportsTriggerMode)
+                ->map(fn (NodeDescriptor $node): AppCapability => $this->capability($node, $overrides->get($node->type), $node->triggerName, $node->triggerDescription))
+                ->sortBy('name')->all()),
+            actions: array_values($listed
+                ->reject(fn (NodeDescriptor $node): bool => $node->isTriggerNode)
+                ->map(fn (NodeDescriptor $node): AppCapability => $this->capability($node, $overrides->get($node->type)))
+                ->sortBy('name')->all()),
+            status: $app->status ?? 'operational',
+            statusNote: $app?->status_note,
+        );
     }
 
     /**
@@ -119,6 +120,12 @@ final readonly class NodeCatalog
     public function typesOf(string $category): array
     {
         return array_values(array_map(fn (NodeDescriptor $node): string => $node->type, array_filter($this->registry->descriptors(), fn (NodeDescriptor $node): bool => $node->category === $category)));
+    }
+
+    /** Describe one trigger or action of an app, under its trigger's name when it has one. */
+    private function capability(NodeDescriptor $node, ?CatalogNodeOverride $override, ?string $name = null, ?string $description = null): AppCapability
+    {
+        return new AppCapability($node->type, $name ?? $node->name, $description ?? $node->description, $override?->status, $override?->note);
     }
 
     /**

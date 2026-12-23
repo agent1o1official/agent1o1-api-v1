@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Workflows;
 
 use App\Contracts\Integrations\ReportsStepUse;
+use App\Data\Integrations\StepUse;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Integrations\Secret;
 use App\Models\Workflows\Workflow;
@@ -29,46 +30,47 @@ final readonly class WorkflowStepUse implements ReportsStepUse
      *
      * @param  list<string>  $nodeTypes
      *
-     * @return list<array{id: string, name: string, count: int, without_account: int, is_live: bool}>
+     * @return list<StepUse>
      */
     public function ofNodes(Workspace $workspace, array $nodeTypes): array
     {
-        return array_map(fn (array $use): array => [
-            'id' => $use['workflow']->id,
-            'name' => $use['workflow']->name,
-            'count' => count($use['steps']),
-            'without_account' => count(array_filter($use['steps'], $this->picksNoAccount(...))),
-            'is_live' => $use['is_live'],
-        ], $this->matching($workspace->id, fn (string $type): bool => in_array($type, $nodeTypes, true)));
+        return array_map(fn (array $use): StepUse => new StepUse(
+            id: $use['workflow']->id,
+            name: $use['workflow']->name,
+            count: count($use['steps']),
+            isLive: $use['is_live'],
+            withoutAccount: count(array_filter($use['steps'], $this->picksNoAccount(...))),
+        ), $this->matching($workspace->id, fn (string $type): bool => in_array($type, $nodeTypes, true)));
     }
 
     /**
      * List the workflows with steps whose settings reference the secret.
      *
-     * @return list<array{id: string, name: string, count: int, is_live: bool}>
+     * @return list<StepUse>
      */
     public function ofSecret(Secret $secret): array
     {
-        return array_map(fn (array $use): array => [
-            'id' => $use['workflow']->id,
-            'name' => $use['workflow']->name,
-            'count' => count($use['steps']),
-            'is_live' => $use['is_live'],
-        ], $this->matching($secret->workspace_id, fn (string $type, array $config): bool => in_array($secret->key, $this->secrets->referencedKeys($config), true)));
+        return array_map(fn (array $use): StepUse => new StepUse(
+            id: $use['workflow']->id,
+            name: $use['workflow']->name,
+            count: count($use['steps']),
+            isLive: $use['is_live'],
+        ), $this->matching($secret->workspace_id, fn (string $type, array $config): bool => in_array($secret->key, $this->secrets->referencedKeys($config), true)));
     }
 
     /**
      * List the workflows with steps that pin a connected account.
      *
-     * @return list<array{id: string, name: string, count: int}>
+     * @return list<StepUse>
      */
     public function pinning(ConnectorCredential $credential): array
     {
-        return array_map(fn (array $use): array => [
-            'id' => $use['workflow']->id,
-            'name' => $use['workflow']->name,
-            'count' => count($use['steps']),
-        ], $this->matching($credential->workspace_id, fn (string $type, array $config): bool => ($config['credential_id'] ?? null) === $credential->id));
+        return array_map(fn (array $use): StepUse => new StepUse(
+            id: $use['workflow']->id,
+            name: $use['workflow']->name,
+            count: count($use['steps']),
+            isLive: $use['is_live'],
+        ), $this->matching($credential->workspace_id, fn (string $type, array $config): bool => ($config['credential_id'] ?? null) === $credential->id));
     }
 
     /**
