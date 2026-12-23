@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
 use App\Actions\Templates\CreateTemplate;
 use App\Actions\Templates\DeleteTemplate;
+use App\Actions\Templates\UpdateTemplate;
 use App\Enums\Auth\JobRole;
 use App\Enums\Templates\TemplateType;
 use App\Enums\Workspaces\Permission;
@@ -79,13 +80,11 @@ final class TemplateController extends Controller
     }
 
     /** Rename or re-describe one of the workspace's own. */
-    public function update(TemplateDetailsRequest $request, Workspace $workspace, Template $template): JsonResponse
+    public function update(TemplateDetailsRequest $request, Workspace $workspace, Template $template, UpdateTemplate $update): JsonResponse
     {
         $this->authorizeOwn($workspace, $template);
 
-        $template->update(array_filter($request->details(), fn (mixed $value, string $key): bool => $key !== 'name' || filled($value), ARRAY_FILTER_USE_BOTH));
-
-        return ApiResponse::success(['template' => TemplateResource::make($template)], 'Saved.');
+        return ApiResponse::success(['template' => TemplateResource::make($update->handle($template, $request->details()))], 'Saved.');
     }
 
     /** Delete one of the workspace's own. */

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
+use App\Actions\Templates\AddTemplateToCollection;
+use App\Actions\Templates\RemoveTemplateFromCollection;
+use App\Actions\Templates\ReorderTemplateCollection;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Templates\TemplateCollectionResource;
@@ -22,38 +25,35 @@ use Illuminate\Support\Facades\Gate;
 final class TemplateCollectionItemController extends Controller
 {
     /** Add a template the workspace can see, at the end. */
-    public function store(Request $request, Workspace $workspace, TemplateCollection $collection): JsonResponse
+    public function store(Request $request, Workspace $workspace, TemplateCollection $collection, AddTemplateToCollection $add): JsonResponse
     {
         $this->authorizeCollection($workspace, $collection);
         $request->validate(['template_id' => ['required', 'uuid']]);
 
         $template = Template::query()->visibleTo($workspace)->findOrFail($request->string('template_id')->toString());
-        abort_if($collection->items()->where('template_id', $template->id)->exists(), 422, 'That template is already in the collection.');
-        $collection->items()->create(['template_id' => $template->id, 'position' => Cast::int($collection->items()->max('position')) + 1]);
+        $add->handle($collection, $template);
 
         return ApiResponse::created(['collection' => TemplateCollectionResource::make($collection->load('items.template'))], 'Added.');
     }
 
     /** Put the items in the order given. */
-    public function update(Request $request, Workspace $workspace, TemplateCollection $collection): JsonResponse
+    public function update(Request $request, Workspace $workspace, TemplateCollection $collection, ReorderTemplateCollection $reorder): JsonResponse
     {
         $this->authorizeCollection($workspace, $collection);
         $request->validate(['item_ids' => ['required', 'array'], 'item_ids.*' => ['uuid']]);
 
-        foreach (Cast::strings($request->input('item_ids')) as $position => $id) {
-            $collection->items()->whereKey($id)->update(['position' => $position]);
-        }
+        $reorder->handle($collection, Cast::strings($request->input('item_ids')));
 
         return ApiResponse::success(['collection' => TemplateCollectionResource::make($collection->load('items.template'))], 'Reordered.');
     }
 
     /** Take one out. */
-    public function destroy(Workspace $workspace, TemplateCollection $collection, TemplateCollectionItem $item): Response
+    public function destroy(Workspace $workspace, TemplateCollection $collection, TemplateCollectionItem $item, RemoveTemplateFromCollection $remove): Response
     {
         $this->authorizeCollection($workspace, $collection);
         abort_if($item->collection_id !== $collection->id, 404);
 
-        $item->delete();
+        $remove->handle($item);
 
         return ApiResponse::noContent();
     }
