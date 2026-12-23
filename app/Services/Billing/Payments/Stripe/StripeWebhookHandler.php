@@ -104,7 +104,7 @@ final readonly class StripeWebhookHandler implements WebhookHandler
             'checkout.session.completed' => data_get($object, 'payment_status') === 'unpaid' ? [] : $this->checkoutPaid($object),
             'checkout.session.async_payment_succeeded' => $this->checkoutPaid($object),
             'charge.refunded' => $this->reversal($object, 'Payment refunded', partial: ($object['refunded'] ?? true) !== true),
-            'charge.dispute.created' => $this->reversal([...$object, 'customer' => $this->disputedCustomer($object)], 'Payment disputed'),
+            'charge.dispute.created' => $this->reversal([...$this->disputedCharge($object), 'payment_intent' => $object['payment_intent'] ?? null], 'Payment disputed'),
             'customer.deleted' => $this->customerDeleted($object),
             'invoice.payment_failed' => [$this->paymentFailed($object)],
             default => [],
@@ -148,7 +148,9 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     {
         $paymentIntent = $this->id($charge['payment_intent'] ?? null);
 
-        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null), $partial)];
+        $paidAt = $charge['created'] ?? null;
+
+        return $paymentIntent === null ? [] : [new PaymentReversed(PaymentGateway::Stripe, $paymentIntent, $reason, $this->id($charge['customer'] ?? null), $partial, is_numeric($paidAt) ? CarbonImmutable::createFromTimestampUTC((int) $paidAt) : null)];
     }
 
     /**
@@ -185,16 +187,23 @@ final readonly class StripeWebhookHandler implements WebhookHandler
     }
 
     /**
-     * Find who paid a disputed charge, which the dispute itself doesn't say.
+     * Get the charge a dispute is about; the dispute itself doesn't say who paid it or when.
      *
      * @param  array<array-key, mixed>  $dispute
+     *
+     * @return array<array-key, mixed>
      */
-    private function disputedCustomer(array $dispute): ?string
+    private function disputedCharge(array $dispute): array
     {
         $charge = $dispute['charge'] ?? null;
+
+        if (is_array($charge) && $this->id($charge['customer'] ?? null) !== null) {
+            return $charge;
+        }
+
         $chargeId = $this->id($charge);
 
-        return (is_array($charge) ? $this->id($charge['customer'] ?? null) : null) ?? ($chargeId === null ? null : $this->charges->customer($chargeId));
+        return $chargeId === null ? [] : $this->charges->find($chargeId);
     }
 
     /** Read an id Stripe sends either as a string or as an expanded object. */

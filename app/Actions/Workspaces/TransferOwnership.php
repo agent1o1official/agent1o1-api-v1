@@ -57,6 +57,7 @@ final readonly class TransferOwnership
             $this->freeCredits->freeWorkspaceIdFor($newOwner);
 
             $locked->update(['owner_id' => $newOwner->id]);
+            $locked->transfers()->create(['previous_owner_id' => $owner->id]);
             $member->update(['role' => Role::Owner]);
             $locked->members()->where('user_id', $owner->id)->firstOrFail()->update(['role' => Role::Admin]);
 

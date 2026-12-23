@@ -17,12 +17,14 @@ use App\Models\Billing\Referral;
 use App\Models\Billing\Subscription;
 use App\Models\Billing\TrialClaim;
 use App\Models\Workspaces\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * What a person who joined has done, read from the billing records rather than from payment webhooks, so it is the same on every gateway and nothing missed can lose a reward.
  *
- * Only workspaces they own count: joining someone else's team earns nothing.
+ * Only workspaces they own count: joining someone else's team earns nothing. When a workspace changed hands, a payment stays with who owned it at the time.
  */
 final readonly class ReferralMilestones
 {
@@ -33,7 +35,7 @@ final readonly class ReferralMilestones
         $since = $referral->created_at;
         $sources = $program->activation_work->sources();
 
-        return CreditTransaction::query()->whereIn('workspace_id', $this->owned($referral->referred))
+        return CreditTransaction::query()->whereIn('workspace_id', Workspace::query()->where('owner_id', $referral->referred_id)->select('id'))
             ->when($sources !== null, fn (Builder $query): Builder => $query->whereIn('source_type', $sources ?? []))
             ->when($since !== null, fn (Builder $query): Builder => $query->where('created_at', '>=', $since))
             ->when($since !== null && $program->activation_window_days !== null, fn (Builder $query): Builder => $query->where('created_at', '<=', $since?->addDays($program->activation_window_days ?? 0)))
@@ -53,11 +55,12 @@ final readonly class ReferralMilestones
      */
     public function payments(User $user): array
     {
-        $subscriptions = Subscription::query()->with('plan')->whereIn('workspace_id', $this->owned($user))->where('status', SubscriptionStatus::Active)
+        $subscriptions = Subscription::query()->with(['plan', 'workspace.transfers'])->whereIn('workspace_id', $this->everOwned($user))->where('status', SubscriptionStatus::Active)
             ->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhere('trial_ends_at', '<=', now()))
-            ->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->get();
-        $packs = CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Active)->where('price_cents', '>', 0)->get();
-        $lifetimes = PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Active)->where('price_cents', '>', 0)->get();
+            ->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))->get()
+            ->filter(fn (Subscription $subscription): bool => $this->ownedAt($user, $subscription->workspace, $subscription->current_period_starts_at ?? $subscription->created_at));
+        $packs = $this->packs($user, CreditPackStatus::Active);
+        $lifetimes = $this->lifetimes($user, PlanGrantStatus::Active);
 
         return [
             ...$subscriptions->map(fn (Subscription $subscription): ReferralPayment => $this->subscriptionPayment($subscription, 1))->values()->all(),
@@ -87,13 +90,25 @@ final readonly class ReferralMilestones
             return false;
         }
 
-        // A subscription left during its trial never charged anything, so it can't stand in for the refunded purchase.
-        if (Subscription::query()->whereIn('workspace_id', $this->owned($user))->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhereColumn('current_period_starts_at', '>=', 'trial_ends_at'))->exists()) {
+        if ($this->paidForASubscription($user)) {
             return false;
         }
 
-        return CreditPack::query()->whereIn('workspace_id', $this->owned($user))->where('status', CreditPackStatus::Refunded)->exists()
-            || PlanGrant::query()->whereIn('workspace_id', $this->owned($user))->where('status', PlanGrantStatus::Revoked)->where('price_cents', '>', 0)->exists();
+        return $this->packs($user, CreditPackStatus::Refunded)->isNotEmpty() || $this->lifetimes($user, PlanGrantStatus::Revoked)->isNotEmpty();
+    }
+
+    /** Determine whether a subscription charged them that has ended since, or that whoever they gave the workspace to pays for now. */
+    private function paidForASubscription(User $user): bool
+    {
+        // A subscription left during its trial never charged anything, so it can't stand in for the refunded purchase.
+        return Subscription::query()->with('workspace.transfers')->whereIn('workspace_id', $this->everOwned($user))
+            ->where(fn (Builder $query): Builder => $query
+                ->whereIn('status', [SubscriptionStatus::PastDue, SubscriptionStatus::Canceled])
+                ->orWhere(fn (Builder $query): Builder => $query->where('status', SubscriptionStatus::Active)->whereHas('plan', fn (Builder $plan): Builder => $plan->where('price_monthly', '>', 0))))
+            ->where(fn (Builder $query): Builder => $query->whereNull('trial_ends_at')->orWhereColumn('current_period_starts_at', '>=', 'trial_ends_at'))
+            ->get()
+            ->contains(fn (Subscription $subscription): bool => $this->ownedAt($user, $subscription->workspace, $subscription->trial_ends_at ?? $subscription->created_at)
+                || $this->ownedAt($user, $subscription->workspace, $subscription->current_period_starts_at ?? $subscription->created_at));
     }
 
     /** Determine whether two people have started trials with the same card. */
@@ -103,12 +118,41 @@ final readonly class ReferralMilestones
     }
 
     /**
-     * Get the workspaces a person owns.
+     * Get the credit packs they paid for.
+     *
+     * @return Collection<int, CreditPack>
+     */
+    private function packs(User $user, CreditPackStatus $status): Collection
+    {
+        return CreditPack::query()->with('workspace.transfers')->whereIn('workspace_id', $this->everOwned($user))->where('status', $status)->where('price_cents', '>', 0)->get()
+            ->filter(fn (CreditPack $pack): bool => $this->ownedAt($user, $pack->workspace, $pack->purchased_at ?? $pack->created_at));
+    }
+
+    /**
+     * Get the plans they bought outright.
+     *
+     * @return Collection<int, PlanGrant>
+     */
+    private function lifetimes(User $user, PlanGrantStatus $status): Collection
+    {
+        return PlanGrant::query()->with('workspace.transfers')->whereIn('workspace_id', $this->everOwned($user))->where('status', $status)->where('price_cents', '>', 0)->get()
+            ->filter(fn (PlanGrant $grant): bool => $this->ownedAt($user, $grant->workspace, $grant->granted_at ?? $grant->created_at));
+    }
+
+    /** Determine whether a person owned a workspace at a time. */
+    private function ownedAt(User $user, Workspace $workspace, ?CarbonInterface $time): bool
+    {
+        return $workspace->ownerIdAt($time) === $user->id;
+    }
+
+    /**
+     * Get the workspaces a person owns, or owned before giving them away.
      *
      * @return Builder<Workspace>
      */
-    private function owned(User $user): Builder
+    private function everOwned(User $user): Builder
     {
-        return Workspace::query()->where('owner_id', $user->id)->select('id');
+        return Workspace::query()->where(fn (Builder $query): Builder => $query->where('owner_id', $user->id)
+            ->orWhereHas('transfers', fn (Builder $transfer): Builder => $transfer->where('previous_owner_id', $user->id)))->select('id');
     }
 }

@@ -192,6 +192,7 @@ use App\Models\Workspaces\AuditLog;
 use App\Models\Workspaces\Workspace;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Models\Workspaces\WorkspaceMember;
+use App\Models\Workspaces\WorkspaceTransfer;
 use App\Services\Ai\Http\RetriesProviderConnections;
 use App\Services\Auth\AccountPersonalData;
 use App\Services\Auth\PersonalData;
@@ -303,6 +304,7 @@ class AppServiceProvider extends ServiceProvider
             'workspace' => Workspace::class,
             'workspace_member' => WorkspaceMember::class,
             'workspace_invitation' => WorkspaceInvitation::class,
+            'workspace_transfer' => WorkspaceTransfer::class,
             'audit_log' => AuditLog::class,
             'api_key' => ApiKey::class,
             'plan' => Plan::class,

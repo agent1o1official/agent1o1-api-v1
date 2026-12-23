@@ -18,6 +18,7 @@ use App\Models\Billing\PlanGrant;
 use App\Models\Billing\Subscription;
 use App\Models\Notifications\NotificationChannel;
 use App\Models\Notifications\NotificationRoute;
+use Carbon\CarbonInterface;
 use Database\Factories\Workspaces\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -75,6 +76,24 @@ class Workspace extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * Get the times the workspace changed hands, oldest first.
+     *
+     * @return HasMany<WorkspaceTransfer, $this>
+     */
+    public function transfers(): HasMany
+    {
+        return $this->hasMany(WorkspaceTransfer::class)->oldest()->orderBy('id');
+    }
+
+    /** Get the id of who owned the workspace at a time, the owner now when it isn't known; null when their account is gone. */
+    public function ownerIdAt(?CarbonInterface $time): ?string
+    {
+        $next = $time instanceof CarbonInterface ? $this->transfers->first(fn (WorkspaceTransfer $transfer): bool => $transfer->created_at?->gt($time) === true) : null;
+
+        return $next instanceof WorkspaceTransfer ? $next->previous_owner_id : $this->owner_id;
     }
 
     /**

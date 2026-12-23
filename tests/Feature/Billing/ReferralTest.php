@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Workspaces\TransferOwnership;
 use App\Enums\Admin\SuperAdminRole;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Billing\CreditPackStatus;
@@ -224,6 +225,71 @@ it('takes a given reward back when the payment is refunded later, but not when a
     resolve(Referrals::class)->advanceAll();
     expect($reward->refresh()->status)->toBe(ReferralRewardStatus::Revoked)
         ->and(CreditGrant::query()->findOrFail($reward->credit_grant_id)->remaining)->toBe(0);
+});
+
+/** Hand a referred person's workspace to someone else, an hour from now, and get it. */
+function handOver(Workspace $workspace, User $to): Workspace
+{
+    test()->travel(1)->hours();
+    $workspace->members()->create(['user_id' => $to->id, 'role' => Role::Editor, 'joined_at' => now()]);
+
+    return resolve(TransferOwnership::class)->handle($workspace, $workspace->owner, $to->id);
+}
+
+it('takes a refunded payment back from who owned the workspace when it was paid, not from who owns it now', function (string $paid, string $first, string $second): void {
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, []);
+    [$giver, $receiver] = [joinWith($this->code->code), joinWith($this->code->code)];
+    $workspace = payFor($giver)->workspace;
+    payFor($receiver);
+    BillingCustomer::query()->create(['workspace_id' => $workspace->id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_shared']);
+    resolve(Referrals::class)->advanceAll();
+    $before = now()->getTimestamp();
+    handOver($workspace, $receiver->referred);
+    $this->travel(1)->hours();
+
+    $this->postJson('/api/stripe/webhook', ['id' => 'evt_refund', 'type' => 'charge.refunded', 'data' => ['object' => ['payment_intent' => 'pi_sub', 'customer' => 'cus_shared', 'created' => $paid === 'before' ? $before : now()->getTimestamp()]]])->assertOk();
+
+    expect($giver->rewards()->sole()->status->value)->toBe($first)
+        ->and($receiver->rewards()->sole()->status->value)->toBe($second);
+})->with([
+    'paid before the transfer' => ['before', 'revoked', 'granted'],
+    'paid after the transfer' => ['after', 'granted', 'revoked'],
+]);
+
+it('takes back the reward for a pack refunded after its workspace changed hands, and leaves the new owner\'s alone', function (): void {
+    $this->program->update(['hold_days' => 0]);
+    rewardRule($this->program, []);
+    [$giver, $receiver] = [joinWith($this->code->code), joinWith($this->code->code)];
+    $workspace = Workspace::factory()->create(['owner_id' => $giver->referred_id]);
+    $pack = ['pack_key' => 'small', 'credits_amount' => 1000, 'price_cents' => 900, 'currency' => 'usd', 'status' => CreditPackStatus::Active, 'purchased_at' => now()];
+    $bought = CreditPack::query()->create(['workspace_id' => $workspace->id, ...$pack]);
+    CreditPack::query()->create(['workspace_id' => Workspace::factory()->create(['owner_id' => $receiver->referred_id])->id, ...$pack]);
+    resolve(Referrals::class)->advanceAll();
+    handOver($workspace, $receiver->referred);
+
+    $bought->update(['status' => CreditPackStatus::Refunded]);
+    resolve(Referrals::class)->advanceAll();
+
+    expect($giver->rewards()->sole()->status)->toBe(ReferralRewardStatus::Revoked)
+        ->and($receiver->rewards()->sole()->status)->toBe(ReferralRewardStatus::Granted);
+});
+
+it('does not count what a previous owner paid as a payment by the new owner, until they pay for a period themselves', function (): void {
+    rewardRule($this->program, []);
+    [$giver, $receiver] = [joinWith($this->code->code), joinWith($this->code->code)];
+    $subscription = payFor($giver, ['current_period_starts_at' => now()]);
+    handOver($subscription->workspace, $receiver->referred);
+    resolve(Referrals::class)->advanceAll();
+
+    expect($giver->refresh()->status)->toBe(ReferralStatus::Converted)
+        ->and($receiver->refresh()->status)->toBe(ReferralStatus::Verified);
+
+    $this->travel(1)->months();
+    $subscription->update(['current_period_starts_at' => now()]);
+    resolve(Referrals::class)->advanceAll();
+
+    expect($receiver->refresh()->status)->toBe(ReferralStatus::Converted);
 });
 
 it('records a link that does not count as rejected, without telling the person who joined', function (array $referrer, array $joined): void {
@@ -544,8 +610,8 @@ it('never counts sign-ups from a blocked domain, or one under it', function (): 
         ->and(joinWith($this->code->code, ['email' => 'a@notfarm.test'])->status)->toBe(ReferralStatus::Verified);
 });
 
-it('takes back the reward for a subscription payment the customer disputed, finding who paid from the charge', function (): void {
-    fakePayments(['GET /v1/charges/ch_1' => ['id' => 'ch_1', 'object' => 'charge', 'customer' => 'cus_referred']]);
+it('takes back the reward for a subscription payment the customer disputed, finding who paid and when from the charge', function (): void {
+    fakePayments(['GET /v1/charges/ch_1' => ['id' => 'ch_1', 'object' => 'charge', 'customer' => 'cus_referred', 'created' => now()->getTimestamp()]]);
     config()->set('payments.gateways.stripe.webhook.secret', 'whsec_test');
     $this->program->update(['hold_days' => 0]);
     rewardRule($this->program, []);
@@ -554,6 +620,7 @@ it('takes back the reward for a subscription payment the customer disputed, find
     BillingCustomer::query()->create(['workspace_id' => $subscription->workspace_id, 'gateway' => PaymentGateway::Stripe, 'gateway_customer_id' => 'cus_referred']);
     resolve(Referrals::class)->advanceAll();
     expect(ReferralReward::query()->sole()->status)->toBe(ReferralRewardStatus::Granted);
+    handOver($subscription->workspace, User::factory()->create());
 
     $body = (string) json_encode(['id' => 'evt_dispute', 'type' => 'charge.dispute.created', 'data' => ['object' => ['id' => 'dp_1', 'object' => 'dispute', 'charge' => 'ch_1', 'payment_intent' => 'pi_sub']]]);
     $at = time();

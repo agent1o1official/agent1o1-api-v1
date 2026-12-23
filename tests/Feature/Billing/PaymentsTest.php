@@ -356,12 +356,13 @@ it('re-reads a trial that ended without its webhook arriving', function (): void
 it('reads a razorpay refund from the payment when the refund leaves its payment id empty', function (): void {
     $delivery = new WebhookDelivery(PaymentGateway::Razorpay, 'evt_refund', 'refund.processed', [
         'event' => 'refund.processed',
-        'payload' => ['refund' => ['entity' => ['payment_id' => null]], 'payment' => ['entity' => ['id' => 'pay_9', 'customer_id' => 'cust_1']]],
+        'payload' => ['refund' => ['entity' => ['payment_id' => null]], 'payment' => ['entity' => ['id' => 'pay_9', 'customer_id' => 'cust_1', 'created_at' => 1_790_000_000]]],
     ]);
 
     $events = resolve(RazorpayWebhookHandler::class)->events($delivery);
 
     expect($events)->toHaveCount(1)
         ->and($events[0])->toBeInstanceOf(PaymentReversed::class)
-        ->and($events[0]->paymentReference)->toBe('pay_9');
+        ->and($events[0]->paymentReference)->toBe('pay_9')
+        ->and($events[0]->paidAt?->getTimestamp())->toBe(1_790_000_000);
 });

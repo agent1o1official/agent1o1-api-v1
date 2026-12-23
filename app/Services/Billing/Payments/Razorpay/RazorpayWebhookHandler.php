@@ -13,6 +13,7 @@ use App\Data\Billing\SubscriptionUpdate;
 use App\Data\Billing\WebhookDelivery;
 use App\Enums\Billing\OneTimePurchase;
 use App\Enums\Billing\PaymentGateway;
+use Carbon\CarbonImmutable;
 
 /** Read Razorpay's subscription, failed renewal, order, refund and dispute webhooks. */
 final readonly class RazorpayWebhookHandler implements WebhookHandler
@@ -75,8 +76,8 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
             'subscription.halted', 'subscription.paused', 'subscription.resumed', 'subscription.updated' => $this->subscription($payload, ended: false),
             'subscription.cancelled', 'subscription.completed' => $this->subscription($payload, ended: true),
             'order.paid' => $this->orderPaid($payload),
-            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id') ?? data_get($payload, 'payload.payment.entity.id'), 'Payment refunded', data_get($payload, 'payload.payment.entity.customer_id'), $this->refundedInPart($payload)),
-            'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed', data_get($payload, 'payload.payment.entity.customer_id')),
+            'refund.processed' => $this->reversal(data_get($payload, 'payload.refund.entity.payment_id') ?? data_get($payload, 'payload.payment.entity.id'), 'Payment refunded', data_get($payload, 'payload.payment.entity'), $this->refundedInPart($payload)),
+            'payment.dispute.created' => $this->reversal(data_get($payload, 'payload.dispute.entity.payment_id'), 'Payment disputed', data_get($payload, 'payload.payment.entity')),
             default => [],
         };
     }
@@ -181,8 +182,15 @@ final readonly class RazorpayWebhookHandler implements WebhookHandler
      *
      * @return list<PaymentReversed>
      */
-    private function reversal(mixed $paymentId, string $reason, mixed $customerId, bool $partial = false): array
+    private function reversal(mixed $paymentId, string $reason, mixed $payment, bool $partial = false): array
     {
-        return is_string($paymentId) && $paymentId !== '' ? [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason, is_string($customerId) ? $customerId : null, $partial)] : [];
+        if (! is_string($paymentId) || $paymentId === '') {
+            return [];
+        }
+
+        $customerId = data_get($payment, 'customer_id');
+        $paidAt = data_get($payment, 'created_at');
+
+        return [new PaymentReversed(PaymentGateway::Razorpay, $paymentId, $reason, is_string($customerId) ? $customerId : null, $partial, is_numeric($paidAt) ? CarbonImmutable::createFromTimestampUTC((int) $paidAt) : null)];
     }
 }
