@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialCheckController;
 use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialDefaultController;
 use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialRestoreController;
+use App\Http\Controllers\Api\Internal\V1\Ai\AiProviderCredentialUsageController;
 use App\Http\Controllers\Api\Internal\V1\Ai\ModelCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Ai\ModelTrialController;
 use App\Http\Controllers\Api\Internal\V1\Ai\WorkspaceModelPreferenceController;
@@ -59,6 +60,7 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::post('/', [AiProviderCredentialController::class, 'store'])->middleware('throttle:ai-credential-checks')->name('store');
         Route::patch('{aiProviderCredential}', [AiProviderCredentialController::class, 'update'])->whereUuid('aiProviderCredential')->middleware('throttle:ai-credential-checks')->name('update');
         Route::delete('{aiProviderCredential}', [AiProviderCredentialController::class, 'destroy'])->whereUuid('aiProviderCredential')->name('destroy');
+        Route::get('{aiProviderCredential}/usage', [AiProviderCredentialUsageController::class, 'index'])->whereUuid('aiProviderCredential')->name('usage');
         Route::post('{aiProviderCredential}/restore', [AiProviderCredentialRestoreController::class, 'store'])->whereUuid('aiProviderCredential')->withTrashed()->name('restore');
         Route::post('{aiProviderCredential}/default', [AiProviderCredentialDefaultController::class, 'store'])->whereUuid('aiProviderCredential')->name('set-default');
         Route::post('{aiProviderCredential}/validate', [AiProviderCredentialCheckController::class, 'store'])->whereUuid('aiProviderCredential')->middleware('throttle:ai-credential-checks')->name('validate');
