@@ -14,8 +14,8 @@ use App\Services\Ai\Usage\UsageLabels;
 use App\Services\Integrations\Registry\NodeRegistry;
 
 /**
- * Break a run's credits into what members recognise: steps run, AI steps, other steps, and each step,
- * with the models its AI calls used.
+ * Break a run's credits into what members recognise: steps run, AI steps, other steps, the runs it started,
+ * and each step, with the models its AI calls used.
  *
  * A step not charged yet shows what it will cost. Steps that are never charged are left out: the skipped and cancelled
  * ones, and those a retry kept from the earlier run.
@@ -47,16 +47,22 @@ final readonly class RunCostBreakdown
             $steps[] = ['node_run_id' => $nodeRun->id, 'key' => $nodeRun->key, 'type' => $nodeRun->type, 'status' => $nodeRun->status->value, 'credits' => $credits, 'charged' => $nodeRun->creditTransaction !== null];
         }
 
+        $charged = (int) $nodeRuns->sum(fn (NodeRun $nodeRun): int => $nodeRun->creditTransaction->credits ?? 0);
+
+        // A run's accrued credits also hold those of the loop items and workflows it ran.
+        $started = max(0, $run->credits_accrued - $charged);
+
         return [
             'run_id' => $run->id,
             'status' => $run->status->value,
             'in_progress' => ! $run->status->isTerminal(),
-            'credits' => array_sum($groups),
-            'charged_credits' => (int) $nodeRuns->sum(fn (NodeRun $nodeRun): int => $nodeRun->creditTransaction->credits ?? 0),
+            'credits' => array_sum($groups) + $started,
+            'charged_credits' => $charged + $started,
             'lines' => [
                 ['key' => 'base', 'label' => 'Steps run', 'credits' => $groups['base']],
                 ['key' => 'ai', 'label' => 'AI steps', 'credits' => $groups['ai']],
                 ['key' => 'other', 'label' => 'Data, web and custom steps', 'credits' => $groups['other']],
+                ['key' => 'started_runs', 'label' => 'Loop items and workflows it ran', 'credits' => $started],
             ],
             'steps' => $steps,
             'models' => $this->models($run),

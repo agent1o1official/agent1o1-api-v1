@@ -163,4 +163,7 @@ it('names the runs a step started, and prices only the steps this run is charged
         ->assertJsonPath('data.node_run.carried_over', false);
     $this->getJson("{$this->base}/{$run->id}/node-runs/{$kept->id}")->assertOk()->assertJsonPath('data.node_run.carried_over', true);
     $this->getJson("{$this->base}/{$run->id}/cost")->assertOk()->assertJsonCount(1, 'data.steps')->assertJsonPath('data.steps.0.key', 'call')->assertJsonPath('data.credits', 1);
+
+    $run->forceFill(['credits_accrued' => 3])->save();
+    $this->getJson("{$this->base}/{$run->id}/cost")->assertOk()->assertJsonPath('data.lines.3.key', 'started_runs')->assertJsonPath('data.lines.3.credits', 3)->assertJsonPath('data.credits', 4);
 });
