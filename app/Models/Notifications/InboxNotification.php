@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Notifications;
 
+use App\Data\Notifications\NotificationSelection;
 use App\Enums\Notifications\NotificationCategory;
 use App\Enums\Notifications\NotificationSeverity;
 use App\Enums\Notifications\NotificationType;
@@ -55,6 +56,21 @@ class InboxNotification extends DatabaseNotification
     protected function needingAction(Builder $query): void
     {
         $query->where(fn (Builder $query): Builder => $query->whereIn('event_key', NotificationType::needingAction())->orWhere('severity', NotificationSeverity::Critical));
+    }
+
+    /**
+     * Keep only the notifications someone chose.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function chosen(Builder $query, NotificationSelection $selection): void
+    {
+        $query
+            ->unless($selection->all, fn (Builder $query): Builder => $query->whereKey($selection->ids))
+            ->when($selection->category, fn (Builder $query, NotificationCategory $category): Builder => $query->where('category', $category))
+            ->when($selection->workspaceId, fn (Builder $query, string $workspaceId): Builder => $query->where('workspace_id', $workspaceId))
+            ->when($selection->accountOnly, fn (Builder $query): Builder => $query->whereNull('workspace_id'));
     }
 
     /**

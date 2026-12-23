@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Notifications\MarkNotificationsRead;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notifications\NotificationSelectionRequest;
 use App\Http\Resources\Notifications\NotificationResource;
@@ -25,10 +26,8 @@ final class ReadNotificationController extends Controller
     }
 
     /** Mark the chosen notifications read, or all of them. */
-    public function store(NotificationSelectionRequest $request, #[CurrentUser] User $user): JsonResponse
+    public function store(NotificationSelectionRequest $request, #[CurrentUser] User $user, MarkNotificationsRead $markRead): JsonResponse
     {
-        $updated = $request->chosen($user)->whereNull('read_at')->toBase()->update(['read_at' => now(), 'updated_at' => now()]);
-
-        return ApiResponse::success(['updated' => $updated], 'Notifications marked read.');
+        return ApiResponse::success(['updated' => $markRead->handle($user, $request->toData())], 'Notifications marked read.');
     }
 }

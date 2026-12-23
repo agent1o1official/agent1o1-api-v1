@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Notifications;
 
+use App\Data\Notifications\NotificationSelection;
 use App\Enums\Notifications\NotificationCategory;
-use App\Models\Auth\User;
-use App\Models\Notifications\InboxNotification;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Rule;
@@ -33,29 +31,18 @@ final class NotificationSelectionRequest extends FormRequest
         ];
     }
 
-    /**
-     * Get the user's notifications the request chose: by ids or all of them, in the category or workspace given ("none" is the account's own).
-     *
-     * @return MorphMany<InboxNotification, User>
-     */
-    public function chosen(User $user): MorphMany
+    /** Turn the input into a selection; the workspace "none" is the account's own notifications. */
+    public function toData(): NotificationSelection
     {
-        $query = $user->notifications()->reorder();
+        $workspaceId = $this->string('workspace_id')->toString();
 
-        if (! $this->boolean('all')) {
-            $query->whereKey($this->array('ids'));
-        }
-
-        if ($this->filled('category')) {
-            $query->where('category', $this->string('category')->toString());
-        }
-
-        if ($this->filled('workspace_id')) {
-            $workspaceId = $this->string('workspace_id')->toString();
-            $workspaceId === 'none' ? $query->whereNull('workspace_id') : $query->where('workspace_id', $workspaceId);
-        }
-
-        return $query;
+        return new NotificationSelection(
+            ids: array_values(array_filter($this->array('ids'), is_string(...))),
+            all: $this->boolean('all'),
+            category: $this->enum('category', NotificationCategory::class),
+            workspaceId: in_array($workspaceId, ['', 'none'], true) ? null : $workspaceId,
+            accountOnly: $workspaceId === 'none',
+        );
     }
 
     /** Treat mark-all-read as choosing every notification. */
