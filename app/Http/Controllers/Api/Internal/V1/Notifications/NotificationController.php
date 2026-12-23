@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Notifications\DeleteNotification;
 use App\Enums\Notifications\NotificationCategory;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Notifications\NotificationResource;
@@ -55,9 +56,9 @@ final class NotificationController extends Controller
     }
 
     /** Delete one notification. */
-    public function destroy(#[CurrentUser] User $user, string $notification): JsonResponse
+    public function destroy(#[CurrentUser] User $user, string $notification, DeleteNotification $delete): JsonResponse
     {
-        $user->notifications()->findOrFail($notification)->delete();
+        $delete->handle($user->notifications()->findOrFail($notification));
 
         return ApiResponse::success(message: 'Notification deleted.');
     }

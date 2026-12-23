@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Notifications;
 
+use App\Data\Notifications\ChannelDetails;
 use App\Enums\Notifications\ChannelType;
 use App\Rules\SafeOutboundUrl;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -34,21 +35,17 @@ final class StoreNotificationChannelRequest extends FormRequest
         ];
     }
 
-    /**
-     * Get the channel attributes the request sets.
-     *
-     * @return array<string, mixed>
-     */
-    public function channelAttributes(): array
+    /** Get what to save on the channel. */
+    public function toData(): ChannelDetails
     {
-        $attributes = [];
+        /** @var ?array{url: string, headers?: array<string, string>} $config */
+        $config = $this->validated('config');
 
-        foreach (['type', 'name', 'config', 'is_active'] as $key) {
-            if ($this->has($key)) {
-                $attributes[$key] = $this->validated($key);
-            }
-        }
-
-        return $attributes;
+        return new ChannelDetails(
+            type: $this->enum('type', ChannelType::class),
+            name: $this->filled('name') ? $this->string('name')->toString() : null,
+            config: $config,
+            isActive: $this->has('is_active') ? $this->boolean('is_active') : null,
+        );
     }
 }

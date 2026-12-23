@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Notifications\DismissAnnouncement;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Notifications\Announcement;
-use App\Models\Notifications\AnnouncementDismissal;
 use App\Services\Notifications\Announcements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,12 +27,12 @@ final readonly class AnnouncementController
     }
 
     /** Close one for good. */
-    public function destroy(Request $request, Announcement $announcement): Response
+    public function destroy(Request $request, Announcement $announcement, DismissAnnouncement $dismiss): Response
     {
         $user = $request->user();
 
-        if ($user instanceof User && (bool) $announcement->getAttribute('dismissible')) {
-            AnnouncementDismissal::query()->firstOrCreate(['announcement_id' => $announcement->id, 'user_id' => $user->id], ['dismissed_at' => now()]);
+        if ($user instanceof User) {
+            $dismiss->handle($user, $announcement);
         }
 
         return ApiResponse::noContent();

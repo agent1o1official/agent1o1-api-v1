@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
-use App\Actions\Workspaces\RecordAuditEvent;
-use App\Enums\Workspaces\AuditAction;
+use App\Actions\Notifications\CreateNotificationChannel;
+use App\Actions\Notifications\DeleteNotificationChannel;
+use App\Actions\Notifications\UpdateNotificationChannel;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notifications\StoreNotificationChannelRequest;
@@ -30,50 +31,29 @@ final class NotificationChannelController extends Controller
     }
 
     /** Add a channel; its webhook signing secret is shown this once. */
-    public function store(StoreNotificationChannelRequest $request, Workspace $workspace, #[CurrentUser] User $user, RecordAuditEvent $recordAuditEvent): JsonResponse
+    public function store(StoreNotificationChannelRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateNotificationChannel $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $channel = NotificationChannel::query()->create([
-            ...$request->channelAttributes(),
-            'workspace_id' => $workspace->id,
-            'created_by' => $user->id,
-        ]);
-
-        $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelCreated, $channel, ['type' => $channel->type->value, 'name' => $channel->name]);
+        $channel = $create->handle($workspace, $user, $request->toData());
 
         return ApiResponse::created(['channel' => NotificationChannelResource::make($channel), 'signing_secret' => $channel->signing_secret], 'Notification channel created.');
     }
 
     /** Change a channel; switching it back on clears its failures. */
-    public function update(StoreNotificationChannelRequest $request, Workspace $workspace, NotificationChannel $notificationChannel, RecordAuditEvent $recordAuditEvent): JsonResponse
+    public function update(StoreNotificationChannelRequest $request, Workspace $workspace, NotificationChannel $notificationChannel, UpdateNotificationChannel $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $notificationChannel->fill($request->channelAttributes());
-
-        if ($request->boolean('is_active') && $notificationChannel->isDirty('is_active')) {
-            $notificationChannel->forceFill(['consecutive_failures' => 0, 'disabled_at' => null]);
-        }
-
-        $changed = array_keys($notificationChannel->getDirty());
-        $notificationChannel->save();
-
-        if ($changed !== []) {
-            $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelUpdated, $notificationChannel, ['type' => $notificationChannel->type->value, 'name' => $notificationChannel->name, 'changed' => array_values(array_diff($changed, ['config', 'signing_secret', 'updated_at']))]);
-        }
-
-        return ApiResponse::success(['channel' => NotificationChannelResource::make($notificationChannel)], 'Notification channel updated.');
+        return ApiResponse::success(['channel' => NotificationChannelResource::make($update->handle($workspace, $notificationChannel, $request->toData()))], 'Notification channel updated.');
     }
 
     /** Delete a channel, with its rules and history. */
-    public function destroy(Workspace $workspace, NotificationChannel $notificationChannel, RecordAuditEvent $recordAuditEvent): JsonResponse
+    public function destroy(Workspace $workspace, NotificationChannel $notificationChannel, DeleteNotificationChannel $delete): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $notificationChannel->delete();
-
-        $recordAuditEvent->handle($workspace, AuditAction::NotificationChannelDeleted, $notificationChannel, ['type' => $notificationChannel->type->value, 'name' => $notificationChannel->name]);
+        $delete->handle($workspace, $notificationChannel);
 
         return ApiResponse::success(message: 'Notification channel deleted.');
     }
