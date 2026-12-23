@@ -14,7 +14,9 @@ use App\Services\Ai\Usage\UsageLabels;
 use App\Services\Integrations\Nodes\Cast;
 use App\Services\Workflows\Diagnostics\NodeTester;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -166,6 +168,27 @@ final readonly class WorkspaceUsage
             ->selectRaw('workflows.id as id, workflows.name as name, sum(credit_transactions.credits) as credits, count(distinct runs.id) as runs')
             ->groupBy('workflows.id', 'workflows.name')->orderByDesc('credits')->limit(5)->get()
             ->map(fn (object $row): array => ['id' => Cast::string($row->id ?? ''), 'name' => Cast::string($row->name ?? ''), 'credits' => Cast::int($row->credits ?? 0), 'count' => Cast::int($row->runs ?? 0)])->all());
+    }
+
+    /**
+     * Get the members whose runs and chats spent the most credits. A run a trigger started counts for whoever set the trigger up; work nobody started, such as a visitor's chat, is left out.
+     *
+     * @return list<array{id: string, name: string, credits: int, count: int}>
+     */
+    public function topMembers(string $workspaceId, int $days, int $limit = 5): array
+    {
+        $since = CarbonImmutable::now()->subDays($days - 1)->startOfDay();
+        $chargedTo = fn (string $table, string $type): Closure => fn (JoinClause $join): JoinClause => $join->on("{$table}.id", '=', 'credit_transactions.source_id')->where('credit_transactions.source_type', $type);
+
+        return array_values(DB::table('credit_transactions')
+            ->leftJoin('node_runs', $chargedTo('node_runs', 'node_run'))->leftJoin('runs', 'runs.id', '=', 'node_runs.run_id')
+            ->leftJoin('runtime_turns', $chargedTo('runtime_turns', 'runtime_turn'))->leftJoin('runtime_messages', $chargedTo('runtime_messages', 'runtime_message'))
+            ->leftJoin('runtime_sessions', 'runtime_sessions.id', '=', DB::raw('coalesce(runtime_turns.session_id, runtime_messages.session_id)'))
+            ->join('users', 'users.id', '=', DB::raw('coalesce(runs.triggered_by, runtime_sessions.user_id)'))
+            ->where('credit_transactions.workspace_id', $workspaceId)->where('credit_transactions.created_at', '>=', $since)
+            ->selectRaw('users.id as id, users.name as name, sum(credit_transactions.credits) as credits, count(*) as charges')
+            ->groupBy('users.id', 'users.name')->orderByDesc('credits')->limit($limit)->get()
+            ->map(fn (object $row): array => ['id' => Cast::string($row->id ?? ''), 'name' => Cast::string($row->name ?? ''), 'credits' => Cast::int($row->credits ?? 0), 'count' => Cast::int($row->charges ?? 0)])->all());
     }
 
     /**
