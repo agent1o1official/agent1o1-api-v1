@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Billing;
 
+use App\Actions\Billing\UpdateReferralCode;
 use App\Enums\Billing\ReferralRewardStatus;
 use App\Enums\Billing\ReferralRewardType;
 use App\Enums\Billing\ReferralStatus;
 use App\Exceptions\Billing\ReferralRefused;
+use App\Http\Requests\Billing\UpdateReferralRequest;
 use App\Http\Responses\ApiResponse;
 use App\Models\Auth\User;
 use App\Models\Billing\PlanGrant;
@@ -22,7 +24,6 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 /** Show a member their link, what it earns and who joined with it, and let them change its words and where rewards go. */
 final readonly class ReferralController
@@ -88,25 +89,11 @@ final readonly class ReferralController
      *
      * @throws ReferralRefused
      */
-    public function update(Request $request, #[CurrentUser] User $user): JsonResponse
+    public function update(UpdateReferralRequest $request, #[CurrentUser] User $user, UpdateReferralCode $update): JsonResponse
     {
-        $request->validate([
-            'code' => ['sometimes', 'string', 'regex:'.ReferralCodes::PATTERN],
-            'reward_workspace_id' => ['sometimes', 'nullable', 'uuid', Rule::exists((new Workspace)->getTable(), 'id')->where('owner_id', $user->id)],
-        ]);
-        $code = $this->codes->for($user);
-
-        if ($request->filled('code')) {
-            if ($this->codes->programFor($code)?->allow_custom_codes !== true) {
-                throw new ReferralRefused('Choosing your own link isn\'t open right now.');
-            }
-
-            $this->codes->rename($code, $request->string('code')->toString(), byMember: true);
-        }
-
-        if ($request->has('reward_workspace_id')) {
-            $code->update(['reward_workspace_id' => $request->input('reward_workspace_id')]);
-        }
+        /** @var array{code?: string, reward_workspace_id?: ?string} $changes */
+        $changes = $request->validated();
+        $update->handle($user, $changes);
 
         return $this->show($request, $user);
     }
