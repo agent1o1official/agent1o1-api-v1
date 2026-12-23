@@ -149,3 +149,18 @@ it('finds runs by the name of their workflow or agent, or by id, within the work
         ->and($found('%'))->toBe([]);
     $this->getJson("{$this->base}?search=nightly&runnable_type=agent_conversation")->assertOk()->assertJsonCount(0, 'data');
 });
+
+it('names the runs a step started, and prices only the steps this run is charged for', function (): void {
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Nightly', 'slug' => 'nightly']);
+    $run = workflowRun($this->workspace);
+    $kept = $run->nodeRuns()->create(['key' => 'first', 'type' => 'string', 'status' => NodeRunStatus::Completed, 'carried_over' => true, 'started_at' => now(), 'finished_at' => now()]);
+    $run->nodeRuns()->create(['key' => 'other', 'type' => 'string', 'status' => NodeRunStatus::Skipped, 'finished_at' => now()]);
+    $step = $run->nodeRuns()->create(['key' => 'call', 'type' => 'subflow', 'status' => NodeRunStatus::Completed, 'started_at' => now(), 'finished_at' => now()]);
+    workflowRun($this->workspace, ['workflow_id' => $workflow->id, 'parent_run_id' => $run->id, 'parent_node_id' => $step->id]);
+
+    $this->getJson("{$this->base}/{$run->id}/node-runs/{$step->id}")->assertOk()
+        ->assertJsonPath('data.node_run.child_runs.0.workflow_name', 'Nightly')
+        ->assertJsonPath('data.node_run.carried_over', false);
+    $this->getJson("{$this->base}/{$run->id}/node-runs/{$kept->id}")->assertOk()->assertJsonPath('data.node_run.carried_over', true);
+    $this->getJson("{$this->base}/{$run->id}/cost")->assertOk()->assertJsonCount(1, 'data.steps')->assertJsonPath('data.steps.0.key', 'call')->assertJsonPath('data.credits', 1);
+});

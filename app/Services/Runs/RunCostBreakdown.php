@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Runs;
 
 use App\Enums\Integrations\CoreCategory;
+use App\Enums\Runs\NodeRunStatus;
 use App\Models\Ai\AiCallEvent;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
@@ -16,7 +17,8 @@ use App\Services\Integrations\Registry\NodeRegistry;
  * Break a run's credits into what members recognise: steps run, AI steps, other steps, and each step,
  * with the models its AI calls used.
  *
- * A step not charged yet shows what it will cost.
+ * A step not charged yet shows what it will cost. Steps that are never charged are left out: the skipped and cancelled
+ * ones, and those a retry kept from the earlier run.
  */
 final readonly class RunCostBreakdown
 {
@@ -33,7 +35,7 @@ final readonly class RunCostBreakdown
      */
     public function for(Run $run): array
     {
-        $nodeRuns = $run->nodeRuns()->with('creditTransaction')->whereNotNull('finished_at')->oldest()->get();
+        $nodeRuns = $run->nodeRuns()->with('creditTransaction')->whereIn('status', [NodeRunStatus::Completed, NodeRunStatus::Failed])->where('carried_over', false)->oldest()->get();
         $groups = ['base' => 0, 'ai' => 0, 'other' => 0];
         $steps = [];
 

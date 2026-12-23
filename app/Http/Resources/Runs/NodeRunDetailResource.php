@@ -42,6 +42,7 @@ final class NodeRunDetailResource extends JsonResource
             'state' => $this->state,
             'error' => $this->error,
             'attempt' => $this->attempt,
+            'carried_over' => $this->carried_over,
             'max_attempts' => $this->max_attempts,
             'retry_delay_seconds' => $this->retry_delay_seconds,
             'awaiting_callback_until' => $this->callback_expires_at,
