@@ -73,7 +73,7 @@ final readonly class CreateFileTool implements Tool
         $filename = Artifact::fitFilename($replaces instanceof Artifact ? $replaces->filename : $filename);
         $previous = $replaces ?? Artifact::withTrashed()->where('workspace_id', $session->workspace_id)->where('filename', $filename)->where('metadata->session_id', $session->id)->latest('version')->first();
         $title = $request->filled('title') ? Str::limit($request->string('title')->toString(), 200, '') : null;
-        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'turn_id' => $this->turn->id, 'made_by' => $session->host]);
+        $artifact = resolve(StoreArtifact::class)->handle($session->workspace, $filename, $type, $bytes, ArtifactOrigin::Made, $session->user, $title, groupId: $previous?->group_id, metadata: ['session_id' => $session->id, 'turn_id' => $this->turn->id, 'made_by' => $session->host], sessionId: $session->id);
         event(new FileMade($session, $artifact));
 
         return json_encode(['artifact_id' => $artifact->id, 'filename' => $filename, 'version' => $artifact->version], JSON_THROW_ON_ERROR);

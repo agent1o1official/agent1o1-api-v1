@@ -49,6 +49,7 @@ final readonly class StoreArtifact
         ?Model $subject = null,
         array $sources = [],
         array $metadata = [],
+        ?string $sessionId = null,
     ): Artifact {
         $filename = Artifact::fitFilename($filename);
         $title = $title === null ? null : mb_substr($title, 0, Artifact::MAX_NAME_LENGTH);
@@ -79,7 +80,7 @@ final readonly class StoreArtifact
         }
 
         try {
-            $artifact = $this->createVersion($workspace, $filename, $mimeType, $contents, $disk, $origin, $createdBy, $title, $kind, $groupId, $subject, $sources, $metadata);
+            $artifact = $this->createVersion($workspace, $filename, $mimeType, $contents, $disk, $origin, $createdBy, $title, $kind, $groupId, $subject, $sources, $metadata, $sessionId);
 
             $this->publish($artifact, $disk, $staging, $filename);
         } catch (Throwable $exception) {
@@ -125,7 +126,7 @@ final readonly class StoreArtifact
      * @param  list<array{title?: string, url?: string}>  $sources
      * @param  array<string, mixed>  $metadata
      */
-    private function createVersion(Workspace $workspace, string $filename, string $mimeType, string|SplFileInfo $contents, string $disk, ArtifactOrigin $origin, ?User $createdBy, ?string $title, ?ArtifactKind $kind, ?string $groupId, ?Model $subject, array $sources, array $metadata): Artifact
+    private function createVersion(Workspace $workspace, string $filename, string $mimeType, string|SplFileInfo $contents, string $disk, ArtifactOrigin $origin, ?User $createdBy, ?string $title, ?ArtifactKind $kind, ?string $groupId, ?Model $subject, array $sources, array $metadata, ?string $sessionId): Artifact
     {
         for ($attempt = 1; ; $attempt++) {
             $previous = $groupId === null ? null : Artifact::withTrashed()->where('workspace_id', $workspace->id)->where('group_id', $groupId)->orderByDesc('version')->first();
@@ -153,6 +154,7 @@ final readonly class StoreArtifact
                     'path' => "artifacts/{$workspace->id}/{$group}/v{$version}-{$safeName}",
                     'subject_type' => $subject?->getMorphClass() ?? $previous?->subject_type,
                     'subject_id' => $subject?->getKey() ?? $previous?->subject_id,
+                    'session_id' => $sessionId ?? $previous?->session_id,
                     'sources' => $sources === [] ? null : $sources,
                     'metadata' => $metadata === [] ? null : $metadata,
                     'created_by' => $createdBy?->id,

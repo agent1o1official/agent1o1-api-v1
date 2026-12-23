@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Agents;
 
+use App\Actions\Artifacts\LinkFilesToSession;
 use App\Data\Channels\InboundMessage;
 use App\Data\Channels\OutgoingMessage;
 use App\Enums\Agents\ConversationSource;
@@ -42,6 +43,7 @@ final readonly class ReceiveCustomerMessage
         private PlaceCommands $places,
         private ChannelFiles $files,
         private ThreadHistory $threadHistory,
+        private LinkFilesToSession $linkFiles,
     ) {}
 
     /** Receive it. */
@@ -80,6 +82,11 @@ final readonly class ReceiveCustomerMessage
 
         if ($conversation->isHandedOff()) {
             $conversation->runtimeSession?->messages()->create(['role' => MessageRole::User, 'content' => $text, 'attachments' => array_keys($files->files ?? []) ?: null, 'meta' => ['handoff' => true]]);
+
+            if ($conversation->runtime_session_id !== null) {
+                $this->linkFiles->handle($conversation->workspace_id, $conversation->runtime_session_id, $conversation->user_id, array_keys($files->files ?? []));
+            }
+
             $conversation->forceFill(['last_message_at' => now()])->save();
             event(new CustomerWroteDuringHandoff($conversation, $text));
 
