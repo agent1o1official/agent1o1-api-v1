@@ -89,6 +89,39 @@ final readonly class NodeCatalog
     }
 
     /**
+     * Get the names of what an app offers, without the settings the builder needs: events that start a flow, and actions a step can do.
+     *
+     * @return array{triggers: list<array{type: string, name: string, description: string, flag: ?string, flag_note: ?string}>, actions: list<array{type: string, name: string, description: string, flag: ?string, flag_note: ?string}>}
+     */
+    public function offeredBy(string $category): array
+    {
+        $overrides = CatalogNodeOverride::query()->get()->keyBy('node_type');
+        $listed = array_filter($this->registry->descriptors(), fn (NodeDescriptor $node): bool => $node->category === $category && $node->listed && $overrides->get($node->type)?->status !== 'hidden');
+        $summary = fn (NodeDescriptor $node, ?string $name = null, ?string $description = null): array => [
+            'type' => $node->type,
+            'name' => $name ?? $node->name,
+            'description' => $description ?? $node->description,
+            'flag' => $overrides->get($node->type)?->status,
+            'flag_note' => $overrides->get($node->type)?->note,
+        ];
+
+        return [
+            'triggers' => array_values(collect($listed)->filter(fn (NodeDescriptor $node): bool => $node->isTriggerNode || $node->supportsTriggerMode)->map(fn (NodeDescriptor $node): array => $summary($node, $node->triggerName, $node->triggerDescription))->sortBy('name')->all()),
+            'actions' => array_values(collect($listed)->reject(fn (NodeDescriptor $node): bool => $node->isTriggerNode)->map(fn (NodeDescriptor $node): array => $summary($node))->sortBy('name')->all()),
+        ];
+    }
+
+    /**
+     * Get every node type of an app, retired and hidden ones too, since saved steps may still use them.
+     *
+     * @return list<string>
+     */
+    public function typesOf(string $category): array
+    {
+        return array_values(array_map(fn (NodeDescriptor $node): string => $node->type, array_filter($this->registry->descriptors(), fn (NodeDescriptor $node): bool => $node->category === $category)));
+    }
+
+    /**
      * Add the trigger readers to a category's nodes when it is Triggers & Events.
      *
      * @param  Collection<int, non-empty-array<string, mixed>>  $nodes
