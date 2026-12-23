@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Api\Internal\V1\Ai;
 
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Ai\AiKeyRemovalResource;
+use App\Http\Resources\Ai\AiKeyUsageResource;
 use App\Http\Responses\ApiResponse;
 use App\Models\Ai\AiProviderCredential;
 use App\Models\Auth\User;
 use App\Models\Workspaces\Workspace;
-use App\Services\Ai\Providers\AiKeyPolicyImpact;
+use App\Services\Ai\Providers\AiKeyRemovalImpact;
 use App\Services\Ai\Providers\AiKeyUsage;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -20,14 +22,14 @@ use Illuminate\Support\Facades\Gate;
 final class AiProviderCredentialUsageController extends Controller
 {
     /** Show both. */
-    public function index(Workspace $workspace, AiProviderCredential $aiProviderCredential, #[CurrentUser] User $user, AiKeyUsage $usage, AiKeyPolicyImpact $impact): JsonResponse
+    public function index(Workspace $workspace, AiProviderCredential $aiProviderCredential, #[CurrentUser] User $user, AiKeyUsage $usage, AiKeyRemovalImpact $impact): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::AiCredentialView]);
         abort_unless($aiProviderCredential->isVisibleTo($workspace, $user), 404);
 
         return ApiResponse::success([
-            'usage' => $usage->for($aiProviderCredential),
-            'removal' => $impact->removing($aiProviderCredential),
+            'usage' => AiKeyUsageResource::make($usage->for($aiProviderCredential)),
+            'removal' => AiKeyRemovalResource::make($impact->preview($aiProviderCredential)),
         ]);
     }
 }
