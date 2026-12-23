@@ -128,3 +128,42 @@ it('lists the runs an agent did, and names their workflow and agent even after t
     $this->getJson("{$this->base}/{$agentRun->id}")->assertOk()->assertJsonPath('data.run.agent.id', $agent->id);
     $this->getJson("{$this->base}?runnable_type=anything")->assertJsonValidationErrors('runnable_type');
 });
+
+it('finds runs by the name of their workflow or agent, or by id, within the workspace', function (): void {
+    $model = ModelCatalog::query()->create(['slug' => 'helper-model', 'display_name' => 'Helper model', 'brand' => 'anthropic', 'is_active' => true]);
+    $agent = Agent::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Report helper', 'slug' => 'helper', 'instructions' => 'Help.', 'model_catalog_id' => $model->id]);
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Nightly report', 'slug' => 'nightly']);
+    $other = Workspace::factory()->create();
+    $foreign = Workflow::query()->create(['workspace_id' => $other->id, 'name' => 'Their report', 'slug' => 'theirs']);
+    $agentRun = workflowRun($this->workspace, ['runnable_type' => 'agent_conversation', 'agent_context' => ['agent_id' => $agent->id]]);
+    $workflowRun = workflowRun($this->workspace, ['workflow_id' => $workflow->id]);
+    $unrelated = workflowRun($this->workspace);
+    $theirs = workflowRun($other, ['workflow_id' => $foreign->id]);
+
+    $found = fn (string $search): array => collect($this->getJson("{$this->base}?".http_build_query(['search' => $search]))->assertOk()->json('data'))->pluck('id')->sort()->values()->all();
+
+    expect($found('REPORT'))->toBe(collect([$agentRun->id, $workflowRun->id])->sort()->values()->all())
+        ->and($found('nightly'))->toBe([$workflowRun->id])
+        ->and($found($unrelated->id))->toBe([$unrelated->id])
+        ->and($found($theirs->id))->toBe([])
+        ->and($found('%'))->toBe([]);
+    $this->getJson("{$this->base}?search=nightly&runnable_type=agent_conversation")->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('names the runs a step started, and prices only the steps this run is charged for', function (): void {
+    $workflow = Workflow::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Nightly', 'slug' => 'nightly']);
+    $run = workflowRun($this->workspace);
+    $kept = $run->nodeRuns()->create(['key' => 'first', 'type' => 'string', 'status' => NodeRunStatus::Completed, 'carried_over' => true, 'started_at' => now(), 'finished_at' => now()]);
+    $run->nodeRuns()->create(['key' => 'other', 'type' => 'string', 'status' => NodeRunStatus::Skipped, 'finished_at' => now()]);
+    $step = $run->nodeRuns()->create(['key' => 'call', 'type' => 'subflow', 'status' => NodeRunStatus::Completed, 'started_at' => now(), 'finished_at' => now()]);
+    workflowRun($this->workspace, ['workflow_id' => $workflow->id, 'parent_run_id' => $run->id, 'parent_node_id' => $step->id]);
+
+    $this->getJson("{$this->base}/{$run->id}/node-runs/{$step->id}")->assertOk()
+        ->assertJsonPath('data.node_run.child_runs.0.workflow_name', 'Nightly')
+        ->assertJsonPath('data.node_run.carried_over', false);
+    $this->getJson("{$this->base}/{$run->id}/node-runs/{$kept->id}")->assertOk()->assertJsonPath('data.node_run.carried_over', true);
+    $this->getJson("{$this->base}/{$run->id}/cost")->assertOk()->assertJsonCount(1, 'data.steps')->assertJsonPath('data.steps.0.key', 'call')->assertJsonPath('data.credits', 1);
+
+    $run->forceFill(['credits_accrued' => 3])->save();
+    $this->getJson("{$this->base}/{$run->id}/cost")->assertOk()->assertJsonPath('data.lines.3.key', 'started_runs')->assertJsonPath('data.lines.3.credits', 3)->assertJsonPath('data.credits', 4);
+});

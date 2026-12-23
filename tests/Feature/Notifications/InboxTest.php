@@ -78,6 +78,43 @@ it('marks everything read', function (): void {
     $this->postJson('/api/v1/notifications/mark-all-read')->assertJsonPath('data.updated', 2);
 });
 
+it('deletes the chosen notifications, and with all only the archived ones', function (): void {
+    foreach (['a', 'b', 'c', 'd'] as $name) {
+        inviteSomeone($this->workspace, "{$name}@example.com");
+    }
+
+    Passport::actingAs($this->admin);
+    [$chosen, $archived, $kept] = $this->admin->notifications()->pluck('id')->all();
+
+    $this->postJson('/api/v1/notifications/delete', ['ids' => [$chosen]])->assertOk()->assertJsonPath('data.deleted', 1);
+    $this->postJson('/api/v1/notifications/archive', ['ids' => [$archived]])->assertOk();
+    $this->postJson('/api/v1/notifications/delete', ['all' => true])->assertOk()->assertJsonPath('data.deleted', 1);
+
+    expect($this->admin->notifications()->count())->toBe(2)
+        ->and($this->admin->notifications()->whereKey($kept)->exists())->toBeTrue();
+});
+
+it("does not delete another person's notifications", function (): void {
+    inviteSomeone($this->workspace);
+    $id = $this->admin->notifications()->value('id');
+    Passport::actingAs(User::factory()->create());
+
+    $this->postJson('/api/v1/notifications/delete', ['ids' => [$id]])->assertOk()->assertJsonPath('data.deleted', 0);
+    $this->postJson('/api/v1/notifications/delete', [])->assertJsonValidationErrors('ids');
+
+    expect($this->admin->notifications()->count())->toBe(1);
+});
+
+it("acts on only the account's own notifications when the workspace is none", function (): void {
+    inviteSomeone($this->workspace);
+    $this->admin->notify(new SecurityAlert(AuthEvent::PasswordChanged));
+    Passport::actingAs($this->admin);
+
+    $this->postJson('/api/v1/notifications/archive', ['all' => true, 'workspace_id' => 'none'])->assertOk()->assertJsonPath('data.updated', 1);
+
+    expect($this->admin->notifications()->whereNotNull('archived_at')->pluck('event_key')->all())->toBe(['auth.security_alert']);
+});
+
 it("keeps other people's notifications out of reach", function (): void {
     inviteSomeone($this->workspace);
     Passport::actingAs(User::factory()->create());

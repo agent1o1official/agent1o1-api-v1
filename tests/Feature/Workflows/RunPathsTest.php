@@ -18,12 +18,15 @@ use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
+use App\Services\Integrations\Nodes\DataTransform\MathNode;
 use App\Services\Workflows\Diagnostics\NodeTester;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
+use Mockery\MockInterface;
 
 uses(RefreshDatabase::class);
 
@@ -454,4 +457,15 @@ it('fails a step test whose request never finished, so it stops holding a run sl
     $this->artisan('workflows:fail-stuck-steps')->assertSuccessful();
 
     expect($run->refresh()->status)->toBe(RunStatus::Failed);
+});
+
+it('never shows a database error to members when a step fails on one', function (): void {
+    $workflow = pathFlow($this, ['sum' => ['math', ['operation' => 'add', 'a' => '1', 'b' => '2']]]);
+    $this->partialMock(MathNode::class, fn (MockInterface $node): mixed => $node->shouldReceive('execute')->andThrow(new QueryException('pgsql', 'update "node_runs" set "output" = ?', ['s3cret'], new PDOException('connection lost'))));
+
+    $run = pathRun($this, $workflow);
+
+    expect($run->status)->toBe(RunStatus::Failed)
+        ->and($run->error)->toBe('Something went wrong on our side. Try again in a moment.')
+        ->and($run->nodeRuns()->sole()->error)->toBe($run->error);
 });

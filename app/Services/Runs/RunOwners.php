@@ -15,6 +15,20 @@ use Illuminate\Support\Facades\DB;
 final readonly class RunOwners
 {
     /**
+     * Give each run the names of its workflow and agent, for its resource.
+     *
+     * @param  iterable<Run>  $runs
+     */
+    public function name(iterable $runs): void
+    {
+        $owners = $this->of($runs);
+
+        foreach ($runs as $run) {
+            $run->setAttribute('owner', $owners[$run->id] ?? null);
+        }
+    }
+
+    /**
      * Get the name of each run's workflow and the agent it ran for, keyed by run id.
      *
      * @param  iterable<Run>  $runs

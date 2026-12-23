@@ -64,6 +64,23 @@ it('uploads work, adds versions to it, lists only the newest, and downloads any 
         ->and($this->get("{$this->base}/{$second['id']}/download")->streamedContent())->toBe('# v2');
 });
 
+it('names each version and links to the ones a browser can show', function (): void {
+    $first = $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('draft.md', '# v1')])->assertCreated()->json('data.artifact');
+    Passport::actingAs($this->workspace->owner);
+    $second = $this->post($this->base, ['file' => UploadedFile::fake()->create('final.zip', 1, 'application/zip'), 'group_id' => $first['group_id']])->assertCreated()->json('data.artifact');
+
+    $versions = $this->getJson("{$this->base}/{$second['id']}")->assertOk()
+        ->assertJsonPath('data.artifact.versions.0.filename', 'final.zip')
+        ->assertJsonPath('data.artifact.versions.0.preview_url', null)
+        ->assertJsonPath('data.artifact.versions.0.created_by', $this->workspace->owner_id)
+        ->assertJsonPath('data.artifact.versions.1.filename', 'draft.md')
+        ->assertJsonPath('data.artifact.versions.1.origin', 'uploaded')
+        ->assertJsonPath('data.artifact.versions.1.created_by', $this->member->id)
+        ->json('data.artifact.versions');
+
+    expect($this->get($versions[1]['preview_url'])->assertOk()->streamedContent())->toBe('# v1');
+});
+
 it('finds work by its title or its filename', function (): void {
     $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('q3-final.md', '# Q3'), 'title' => 'Launch plan'])->assertCreated();
     $this->post($this->base, ['file' => UploadedFile::fake()->createWithContent('notes.md', '# Notes')])->assertCreated();

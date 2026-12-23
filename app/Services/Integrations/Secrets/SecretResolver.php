@@ -105,7 +105,7 @@ final readonly class SecretResolver
      *
      * @return list<string>
      */
-    private function referencedKeys(array $config): array
+    public function referencedKeys(array $config): array
     {
         $keys = [];
 

@@ -143,6 +143,29 @@ it('shows only the url host and rotates the secret', function (): void {
         ->and($this->workspace->auditLogs()->pluck('action')->all())->toContain(AuditAction::NotificationChannelSecretRotated);
 });
 
+it('lists only the deliveries with the status asked for', function (): void {
+    [$channel] = webhookChannel($this->workspace);
+    $channel->deliveries()->create(['workspace_id' => $this->workspace->id, 'event_key' => 'test', 'status' => DeliveryStatus::Delivered, 'payload' => []]);
+    $channel->deliveries()->create(['workspace_id' => $this->workspace->id, 'event_key' => 'test', 'status' => DeliveryStatus::Failed, 'error' => 'The channel answered HTTP 500.', 'payload' => []]);
+    $deliveries = "/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}/deliveries";
+
+    $this->getJson($deliveries)->assertOk()->assertJsonPath('meta.total', 2);
+    $this->getJson("{$deliveries}?status=failed")->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.error', 'The channel answered HTTP 500.');
+    $this->getJson("{$deliveries}?status=lost")->assertJsonValidationErrors('status');
+});
+
+it('switches a rule from an event to a category and back to everything', function (): void {
+    [$channel] = webhookChannel($this->workspace);
+    $route = "/api/v1/workspaces/{$this->workspace->id}/notification-routes/{$channel->routes()->sole()->id}";
+
+    $this->patchJson($route, ['event_key' => 'workspace.member_invited', 'category' => null, 'min_severity' => 'warning'])->assertOk()
+        ->assertJsonPath('data.route.event_key', 'workspace.member_invited')->assertJsonPath('data.route.min_severity', 'warning');
+    $this->patchJson($route, ['event_key' => null, 'category' => 'runs', 'min_severity' => null])->assertOk()
+        ->assertJsonPath('data.route.event_key', null)->assertJsonPath('data.route.category', 'runs');
+    $this->patchJson($route, ['event_key' => null, 'category' => null, 'min_severity' => null])->assertOk()
+        ->assertJsonPath('data.route.category', null)->assertJsonPath('data.route.min_severity', null);
+});
+
 it("keeps another workspace's channels out of reach", function (): void {
     [$channel] = webhookChannel(Workspace::factory()->create(['owner_id' => $this->workspace->owner_id]));
 

@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Enums\Ai\AiCallKind;
+use App\Enums\Ai\AiCallStatus;
 use App\Enums\Ai\AiProviderAuthMethod;
 use App\Enums\Ai\AiProviderCredentialStatus;
 use App\Enums\Integrations\ConnectorCredentialScope;
+use App\Models\Ai\AiCallEvent;
 use App\Models\Ai\AiProviderCredential;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Ai\WorkspaceAiKeyPolicy;
+use App\Models\Ai\WorkspaceModelPreference;
 use App\Models\Auth\User;
 use App\Models\Notifications\InboxNotification;
 use App\Models\Workspaces\Workspace;
@@ -148,4 +152,74 @@ it('previews which models a stricter policy would stop', function (): void {
         ->assertJsonPath('data.impact.unavailable_models.0.display_name', 'Model M');
 
     $this->putJson("{$this->base}/ai-key-policy", ['platform_usage' => 'never'])->assertOk()->assertJsonPath('data.policy.platform_usage', 'never');
+});
+
+it('shows what a key was used for in the last 30 days, and why it last failed', function (): void {
+    ModelCatalog::query()->create(['slug' => 'm', 'display_name' => 'Model M', 'brand' => 'acme'])->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'm-1']);
+    $key = storedKey($this->workspace);
+    $call = fn (array $attributes = []): AiCallEvent => AiCallEvent::query()->create([
+        'occurred_at' => now()->subDay(), 'workspace_id' => $this->workspace->id, 'feature' => 'workflow', 'kind' => AiCallKind::Text, 'provider' => 'anthropic', 'model' => 'm-1',
+        'own_key' => true, 'ai_provider_credential_id' => $key->id, 'status' => AiCallStatus::Ok, 'input_tokens' => 100, 'output_tokens' => 20, 'price_status' => 'own_key', ...$attributes,
+    ]);
+    $call();
+    $call(['status' => AiCallStatus::FailedOver, 'input_tokens' => 0, 'output_tokens' => 0, 'error_message' => 'Rate limited.']);
+    $call(['model' => 'm-unlisted']);
+    $call(['occurred_at' => now()->subDays(31)]);
+    $call(['ai_provider_credential_id' => storedKey($this->workspace)->id]);
+
+    $this->getJson("{$this->base}/ai-provider-credentials/{$key->id}/usage")
+        ->assertOk()
+        ->assertJsonPath('data.usage.calls', 3)
+        ->assertJsonPath('data.usage.failed_calls', 1)
+        ->assertJsonPath('data.usage.input_tokens', 200)
+        ->assertJsonPath('data.usage.models.0', ['model' => 'm-1', 'display_name' => 'Model M', 'calls' => 2, 'failed_calls' => 1, 'input_tokens' => 100, 'output_tokens' => 20])
+        ->assertJsonPath('data.usage.models.1.display_name', 'm-unlisted')
+        ->assertJsonPath('data.usage.last_failure.message', 'Rate limited.');
+});
+
+it('says what removing a key does: another key takes over, the platform does, or its models stop', function (): void {
+    config()->set('ai.providers.anthropic.key', 'sk-platform');
+    ModelCatalog::query()->create(['slug' => 'm', 'display_name' => 'Model M', 'brand' => 'acme'])->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'm-1']);
+    $key = storedKey($this->workspace, ['is_default' => true]);
+    $url = "{$this->base}/ai-provider-credentials/{$key->id}/usage";
+
+    $this->getJson($url)->assertOk()
+        ->assertJsonPath('data.removal.replacement', null)
+        ->assertJsonPath('data.removal.models_on_platform.*.display_name', ['Model M'])
+        ->assertJsonPath('data.removal.unavailable_models', []);
+
+    WorkspaceAiKeyPolicy::query()->create(['workspace_id' => $this->workspace->id, 'platform_usage' => 'never']);
+
+    $this->getJson($url)
+        ->assertJsonPath('data.removal.unavailable_models.*.display_name', ['Model M'])
+        ->assertJsonPath('data.removal.models_on_platform', []);
+
+    storedKey($this->workspace, ['scope' => ConnectorCredentialScope::Personal]);
+    storedKey($this->workspace, ['validation_status' => AiProviderCredentialStatus::Invalid]);
+
+    $this->getJson($url)->assertJsonPath('data.removal.replacement', null);
+
+    $spare = storedKey($this->workspace, ['name' => 'Spare']);
+
+    $this->getJson($url)
+        ->assertJsonPath('data.removal.replacement.id', $spare->id)
+        ->assertJsonPath('data.removal.unavailable_models', []);
+});
+
+it('counts a model set to run only on the key as stopping when it is removed', function (): void {
+    config()->set('ai.providers.anthropic.key', 'sk-platform');
+    $model = ModelCatalog::query()->create(['slug' => 'm', 'display_name' => 'Model M', 'brand' => 'acme']);
+    $model->routes()->create(['execution_provider' => 'anthropic', 'execution_model_id' => 'm-1']);
+    WorkspaceModelPreference::query()->create(['workspace_id' => $this->workspace->id, 'model_catalog_id' => $model->id, 'own_key_provider' => 'anthropic', 'strict' => true]);
+
+    $this->getJson("{$this->base}/ai-provider-credentials/".storedKey($this->workspace)->id.'/usage')
+        ->assertJsonPath('data.removal.unavailable_models.*.display_name', ['Model M'])
+        ->assertJsonPath('data.removal.models_on_platform', []);
+});
+
+it("keeps the usage of someone else's personal key out of sight", function (): void {
+    $key = storedKey($this->workspace, ['scope' => ConnectorCredentialScope::Personal]);
+    signInMember($this->workspace, 'admin');
+
+    $this->getJson("{$this->base}/ai-provider-credentials/{$key->id}/usage")->assertNotFound();
 });

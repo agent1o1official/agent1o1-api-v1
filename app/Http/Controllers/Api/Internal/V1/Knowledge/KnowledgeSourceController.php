@@ -57,13 +57,13 @@ final class KnowledgeSourceController extends Controller
         return ApiResponse::created(['source' => KnowledgeSourceResource::make($source)], 'Source added. Syncing now.');
     }
 
-    /** Rename a source or change what it reads. */
+    /** Rename a source, or change what it reads or through which account. */
     public function update(Request $request, Workspace $workspace, KnowledgeSource $knowledgeSource, #[CurrentUser] User $user, UpdateKnowledgeSource $update): JsonResponse
     {
         $this->authorizeChange($workspace, $knowledgeSource, $user);
 
         /** @var array<string, mixed> $data */
-        $data = $request->only(['name', 'config']);
+        $data = $request->only(['name', 'config', 'credential_id']);
 
         return ApiResponse::success(['source' => KnowledgeSourceResource::make($update->handle($knowledgeSource, $data, $user))], 'Saved.');
     }

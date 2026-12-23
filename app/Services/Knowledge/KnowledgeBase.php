@@ -137,7 +137,7 @@ final readonly class KnowledgeBase
      *
      * @param  string|list<string>|null  $collection
      *
-     * @return Collection<int, array{id: string, collection: string, source: ?string, url: mixed, private: bool, text: string, score: float}>
+     * @return Collection<int, array{id: string, collection: string, source: ?string, url: mixed, private: bool, knowledge_source_id: ?string, external_id: ?string, text: string, score: float}>
      */
     public function search(Workspace $workspace, string $query, string|array|null $collection = null, int $topN = self::DEFAULT_TOP_N, ?User $viewer = null, bool $includeShared = true, bool $excludeArtifactCollections = false, ?FileReader $reader = null): Collection
     {
@@ -149,7 +149,7 @@ final readonly class KnowledgeBase
         $mismatched = 0;
 
         $chunks = $this->keepOpenFiles($this->visible($this->scopedTo($workspace, $collection), $viewer, $includeShared), $workspace, $excludeArtifactCollections ? null : $reader)
-            ->select(['id', 'owner_id', 'collection', 'source', 'chunk_text', 'embedding', 'metadata'])
+            ->select(['id', 'owner_id', 'collection', 'source', 'knowledge_source_id', 'external_id', 'chunk_text', 'embedding', 'metadata'])
             ->lazyById(500);
 
         foreach ($chunks as $chunk) {
@@ -172,6 +172,8 @@ final readonly class KnowledgeBase
                 'source' => $chunk->source,
                 'url' => $chunk->metadata['url'] ?? null,
                 'private' => $chunk->owner_id !== null,
+                'knowledge_source_id' => $chunk->knowledge_source_id,
+                'external_id' => $chunk->external_id,
                 'text' => $chunk->chunk_text,
                 'score' => $semantic + self::KEYWORD_WEIGHT * $keyword + ($phrase !== null && str_contains(mb_strtolower($chunk->chunk_text), $phrase) ? self::PHRASE_WEIGHT : 0.0),
             ];

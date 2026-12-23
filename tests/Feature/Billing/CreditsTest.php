@@ -8,6 +8,7 @@ use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Auth\User;
 use App\Models\Billing\CreditGrant;
+use App\Models\Billing\CreditTransaction;
 use App\Models\Billing\Plan;
 use App\Models\Billing\Subscription;
 use App\Models\Workspaces\Workspace;
@@ -195,6 +196,21 @@ it('lists what the credits were spent on', function (): void {
         ->assertOk()
         ->assertJsonPath('data.0.credits', 5)
         ->assertJsonPath('meta.total', 1);
+});
+
+it('narrows the charges to one kind of work and the last days', function (): void {
+    $workspace = Workspace::factory()->create();
+
+    foreach ([[5, 'page_generation', now()], [7, 'node_run', now()], [9, 'node_run', now()->subDays(10)]] as [$credits, $kind, $at]) {
+        charge($workspace, $credits);
+        CreditTransaction::query()->where('credits', $credits)->update(['source_type' => $kind, 'created_at' => $at]);
+    }
+
+    Passport::actingAs($workspace->owner);
+
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing/credits?source_type=node_run")->assertOk()->assertJsonPath('meta.total', 2);
+    $this->getJson("/api/v1/workspaces/{$workspace->id}/billing/credits?source_type=node_run&days=7")->assertOk()
+        ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.credits', 7);
 });
 
 it('says which credits paid for a charge', function (): void {

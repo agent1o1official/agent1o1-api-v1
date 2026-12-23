@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Services\Workflows;
 
 use App\Contracts\Integrations\ReportsCredentialUse;
+use App\Data\Integrations\StepUse;
 use App\Exceptions\Integrations\ConnectorFailed;
 use App\Models\Auth\User;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Triggers\Trigger;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
-use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 
 /**
  * Report the workflows with steps that pin a connected account.
@@ -21,6 +22,10 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class WorkflowCredentialUse implements ReportsCredentialUse
 {
+    public function __construct(
+        private WorkflowStepUse $steps,
+    ) {}
+
     /** Get the key its list is shown under. */
     public function key(): string
     {
@@ -34,15 +39,13 @@ final readonly class WorkflowCredentialUse implements ReportsCredentialUse
      */
     public function uses(ConnectorCredential $credential): array
     {
-        $counts = WorkflowNode::query()->whereIn('workflow_id', Workflow::query()->where('workspace_id', $credential->workspace_id)->select('id'))
-            ->where('config->credential_id', $credential->id)->selectRaw('workflow_id, count(*) as steps')->groupBy('workflow_id')->pluck('steps', 'workflow_id');
+        $pinned = array_map(fn (StepUse $use): array => ['id' => $use->id, 'name' => $use->name, 'count' => $use->count], $this->steps->pinning($credential));
+        $counted = array_column($pinned, 'id');
+        // A live trigger can still poll with the account after its step changed, so its workflow counts too.
+        $polling = Workflow::query()->whereKey($this->triggers($credential)->whereNotIn('target_id', $counted)->pluck('target_id'))->get(['id', 'name'])
+            ->map(fn (Workflow $workflow): array => ['id' => $workflow->id, 'name' => $workflow->name, 'count' => 1])->all();
 
-        foreach ($this->triggers($credential)->get() as $trigger) {
-            $counts[$trigger->target_id] = Cast::int($counts->get($trigger->target_id, 0)) + 1;
-        }
-
-        return array_values(Workflow::query()->whereKey($counts->keys())->orderBy('name')->get(['id', 'name'])
-            ->map(fn (Workflow $workflow): array => ['id' => $workflow->id, 'name' => $workflow->name, 'count' => Cast::int($counts->get($workflow->id, 0))])->all());
+        return array_values(Arr::sort([...$pinned, ...$polling], 'name'));
     }
 
     /**

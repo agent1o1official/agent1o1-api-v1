@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogFeedController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogLatestMajorController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\ChangelogReadController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\CommunicationPreferenceController;
+use App\Http\Controllers\Api\Internal\V1\Notifications\DeletedNotificationController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationCatalogController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelController;
 use App\Http\Controllers\Api\Internal\V1\Notifications\NotificationChannelSecretController;
@@ -39,6 +40,7 @@ Route::prefix('notifications')->as('notifications.')->middleware('auth:api')->gr
     Route::post('mark-all-read', [ReadNotificationController::class, 'store'])->name('mark-all-read');
     Route::post('archive', [ArchivedNotificationController::class, 'store'])->name('archive');
     Route::post('unarchive', [ArchivedNotificationController::class, 'destroy'])->name('unarchive');
+    Route::post('delete', [DeletedNotificationController::class, 'store'])->name('delete');
     Route::get('preferences', [NotificationPreferenceController::class, 'show'])->name('preferences.show');
     Route::put('preferences', [NotificationPreferenceController::class, 'update'])->name('preferences.update');
     Route::post('{notification}/read', [ReadNotificationController::class, 'update'])->whereUuid('notification')->name('read-one');

@@ -22,6 +22,7 @@ final class IndexRunsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::enum(RunStatus::class)],
             'workflow_id' => ['nullable', 'uuid'],
             'agent_id' => ['nullable', 'uuid'],

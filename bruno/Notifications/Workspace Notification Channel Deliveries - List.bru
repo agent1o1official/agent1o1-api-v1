@@ -11,8 +11,8 @@ get {
 }
 
 params:query {
-  ~per_page: 25
   ~page: 1
+  ~status: failed
 }
 
 params:path {
@@ -21,7 +21,7 @@ params:path {
 }
 
 docs {
-  List the channel's deliveries, newest first.
+  List the channel's deliveries, newest first, or only those with one status.
 
   Show what was posted to a channel.
 
@@ -29,7 +29,10 @@ docs {
 
   Requires the `notification-channel.view` permission.
 
-  Paginated: `?per_page=` and `?page=`.
+  Query fields:
+  - `status` — sometimes, in:pending,delivered,failed
+
+  Paginated, 25 a page: `?page=`.
 
   Response is wrapped: `{ success, statusCode, message, data }`.
 

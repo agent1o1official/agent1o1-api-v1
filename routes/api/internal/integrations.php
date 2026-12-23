@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorCredentialController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\ConnectorUsageController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\CredentialTestController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\CredentialUsageController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\DefaultCredentialController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\OAuthConnectionController;
 use App\Http\Controllers\Api\Internal\V1\Integrations\SecretController;
+use App\Http\Controllers\Api\Internal\V1\Integrations\SecretUsageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,11 +35,13 @@ Route::middleware('auth:api')->group(function (): void {
 |--------------------------------------------------------------------------
 |
 | A workspace's connector credentials (connecting, testing, choosing the
-| default and seeing where each is used) and its secrets.
+| default and seeing where each is used), what uses an app, and its secrets.
 |
 */
 
 Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['auth:api', 'workspace.member'])->group(function (): void {
+    Route::get('connectors/{connector}/usage', [ConnectorUsageController::class, 'index'])->whereUuid('connector')->name('connectors.usage');
+
     Route::prefix('connector-credentials')->as('connector-credentials.')->group(function (): void {
         Route::post('oauth/initiate', [OAuthConnectionController::class, 'store'])->name('oauth.initiate');
         Route::get('/', [ConnectorCredentialController::class, 'index'])->name('index');
@@ -56,5 +60,6 @@ Route::prefix('workspaces/{workspace}')->whereUuid('workspace')->middleware(['au
         Route::get('{secret}', [SecretController::class, 'show'])->whereUuid('secret')->name('show');
         Route::patch('{secret}', [SecretController::class, 'update'])->whereUuid('secret')->name('update');
         Route::delete('{secret}', [SecretController::class, 'destroy'])->whereUuid('secret')->name('destroy');
+        Route::get('{secret}/usage', [SecretUsageController::class, 'index'])->whereUuid('secret')->name('usage');
     });
 });

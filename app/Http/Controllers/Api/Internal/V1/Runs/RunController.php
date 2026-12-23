@@ -14,6 +14,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runs\RunOwners;
+use App\Services\Runs\RunSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -23,12 +24,17 @@ final class RunController extends Controller
 {
     public function __construct(private readonly RunOwners $owners) {}
 
-    /** List the runs, newest first, also by the agent they worked for; "awaiting approval" includes runs with a step waiting for one. */
-    public function index(IndexRunsRequest $request, Workspace $workspace): JsonResponse
+    /**
+     * List the runs, newest first, also by the agent they worked for; "awaiting approval" includes runs with a step waiting for one.
+     *
+     * A search finds runs by the name of their workflow or agent, or by their own id.
+     */
+    public function index(IndexRunsRequest $request, Workspace $workspace, RunSearch $runSearch): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::RunView]);
 
         $status = $request->string('status')->toString();
+        $search = trim($request->string('search')->toString());
 
         $runs = Run::query()
             ->where('workspace_id', $workspace->id)
@@ -40,11 +46,12 @@ final class RunController extends Controller
             ->when($request->string('runnable_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('runnable_type', $type))
             ->when($request->string('trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', $type))
             ->when($request->string('exclude_trigger_type')->toString(), fn (Builder $query, string $type): Builder => $query->where('trigger_type', '!=', $type))
+            ->when($search !== '', fn (Builder $query): Builder => $runSearch->apply($query, $workspace, $search))
             ->with('nodeRuns.creditTransaction')
             ->latest()
             ->paginate($request->integer('per_page', 25))
             ->withQueryString();
-        $this->name($runs->items());
+        $this->owners->name($runs->items());
 
         return ApiResponse::paginated(RunResource::collection($runs));
     }
@@ -55,22 +62,8 @@ final class RunController extends Controller
         Gate::authorize('perform', [$workspace, Permission::RunView]);
         abort_if($run->workspace_id !== $workspace->id, 404);
 
-        $this->name([$run->load('nodeRuns.creditTransaction')]);
+        $this->owners->name([$run->load('nodeRuns.creditTransaction')]);
 
         return ApiResponse::success(['run' => RunResource::make($run)]);
-    }
-
-    /**
-     * Give each run the names of its workflow and agent, for the resource.
-     *
-     * @param  array<int, Run>  $runs
-     */
-    private function name(array $runs): void
-    {
-        $owners = $this->owners->of($runs);
-
-        foreach ($runs as $run) {
-            $run->setAttribute('owner', $owners[$run->id] ?? null);
-        }
     }
 }

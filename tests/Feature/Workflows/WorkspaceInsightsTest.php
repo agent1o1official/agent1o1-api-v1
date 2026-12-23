@@ -10,14 +10,17 @@ use App\Enums\Agents\ConversationSource;
 use App\Enums\Billing\CreditGrantSource;
 use App\Enums\Integrations\ConnectorCredentialScope;
 use App\Enums\Runs\RunStatus;
+use App\Enums\Workspaces\Role;
 use App\Models\Agents\Agent;
 use App\Models\Agents\AgentTool;
 use App\Models\Ai\ModelUsageDaily;
+use App\Models\Auth\User;
 use App\Models\Billing\CreditTransaction;
 use App\Models\Integrations\Connector;
 use App\Models\Integrations\ConnectorCredential;
 use App\Models\Runs\NodeRun;
 use App\Models\Runs\Run;
+use App\Models\Runtime\Session;
 use App\Models\Workflows\Folder;
 use App\Models\Workflows\Workflow;
 use App\Models\Workflows\WorkflowNode;
@@ -88,6 +91,27 @@ it('counts what each agent\'s conversations spent', function (): void {
     $session?->turns()->create(['user_message_id' => $message?->id, 'status' => 'completed', 'credits' => 40]);
 
     $this->getJson("{$this->base}/dashboard/credit-usage")->assertOk()->assertJsonPath('data.top_agents.0.name', 'Helper')->assertJsonPath('data.top_agents.0.credits', 40);
+});
+
+it('shows those who manage billing which members spent most, on runs and on chats', function (): void {
+    $member = User::factory()->create(['name' => 'Ada']);
+    $this->workspace->members()->create(['user_id' => $member->id, 'role' => Role::Viewer]);
+    $this->postJson("{$this->base}/workflows/{$this->workflow->id}/runs", ['input' => []])->assertStatus(202);
+    CreditTransaction::query()->update(['credits' => 15]);
+    $session = Session::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $member->id, 'host' => 'orb']);
+    $message = $session->messages()->create(['role' => 'user', 'content' => 'Hi']);
+    $turn = $session->turns()->create(['user_message_id' => $message->id, 'status' => 'completed']);
+    resolve(DeductCredits::class)->handle($this->workspace, 40, $turn);
+    resolve(DeductCredits::class)->handle($this->workspace, 5, $message);
+    resolve(DeductCredits::class)->handle($this->workspace, 100, $this->workspace);
+
+    $this->getJson("{$this->base}/billing/usage-insights")->assertOk()->assertJsonPath('data.top_members', [
+        ['id' => $member->id, 'name' => 'Ada', 'credits' => 45, 'count' => 2],
+        ['id' => $this->workspace->owner->id, 'name' => $this->workspace->owner->name, 'credits' => 15, 'count' => 1],
+    ]);
+
+    Passport::actingAs($member);
+    $this->getJson("{$this->base}/billing/usage-insights")->assertOk()->assertJsonPath('data.total_credits', 160)->assertJsonPath('data.top_members', null);
 });
 
 it('counts cancelled runs against success, leaves out step tests, and shows run times, top-ups and the billing period', function (): void {

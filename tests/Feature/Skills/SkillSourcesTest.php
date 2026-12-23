@@ -165,6 +165,21 @@ it('publishes edits made here to a two-way repository, and stops for a conflict 
         ->and($this->github['trees'][1][0]['content'])->toContain('Sort tickets here again.');
 });
 
+it('adds a workspace skill to a connected two-way repository, in a folder of its own', function () use ($skillMd): void {
+    $account = ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => Connector::query()->where('key', 'github')->sole()->id, 'name' => 'Main', 'data' => ['access_token' => 'gho_1']]);
+    fakeGitHub($this, ['sha1' => skillTarball(['skills/triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')])]);
+    $id = $this->postJson($this->base, ['repo' => 'acme/skills', 'path' => 'skills', 'two_way' => true, 'credential_id' => $account->id])->assertCreated()->json('data.source.id');
+    $skill = $this->postJson("/api/v1/workspaces/{$this->workspace->id}/skills", ['name' => 'Refunds', 'instructions' => 'Pay them back.'])->assertCreated()->json('data.skill.id');
+
+    $this->postJson("{$this->base}/{$id}/export", ['skill_id' => $skill, 'path' => 'triage'])->assertJsonValidationErrors('path');
+    $this->postJson("{$this->base}/{$id}/export", ['skill_id' => $skill, 'path' => 'refunds'])->assertOk()->assertJsonPath('data.source.pending_changes', ['skills/refunds']);
+    $this->postJson("{$this->base}/{$id}/sync")->assertOk()->assertJsonPath('data.source.status', 'ready')->assertJsonPath('data.source.pending_changes', []);
+
+    expect($this->github['trees'][0][0])->toMatchArray(['path' => 'skills/refunds/SKILL.md'])
+        ->and(Skill::query()->findOrFail($skill)->only(['skill_source_id', 'source_path']))->toBe(['skill_source_id' => $id, 'source_path' => 'skills/refunds']);
+    $this->postJson("{$this->base}/{$id}/export", ['skill_id' => $skill, 'path' => 'again'])->assertJsonValidationErrors('skill_id');
+});
+
 it('refuses changes while the repository syncs, and keeps skills as ordinary ones on disconnect', function () use ($skillMd): void {
     fakeGitHub($this, ['sha1' => skillTarball(['triage/SKILL.md' => $skillMd('Triage', 'Sort tickets.')])]);
     $id = $this->postJson($this->base, ['repo' => 'acme/skills'])->assertCreated()->json('data.source.id');
