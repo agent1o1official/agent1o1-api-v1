@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Knowledge;
 
 use App\Actions\Knowledge\CreateKnowledgeSource;
+use App\Actions\Knowledge\DeleteKnowledgeSource;
 use App\Actions\Knowledge\UpdateKnowledgeSource;
 use App\Enums\Knowledge\KnowledgeSourceType;
 use App\Enums\Workspaces\Permission;
@@ -69,11 +70,11 @@ final class KnowledgeSourceController extends Controller
     }
 
     /** Remove a source and its documents. */
-    public function destroy(Workspace $workspace, KnowledgeSource $knowledgeSource, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, KnowledgeSource $knowledgeSource, #[CurrentUser] User $user, DeleteKnowledgeSource $delete): Response
     {
         $this->authorizeChange($workspace, $knowledgeSource, $user);
 
-        $knowledgeSource->delete();
+        $delete->handle($knowledgeSource);
 
         return ApiResponse::noContent();
     }
