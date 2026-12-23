@@ -183,3 +183,28 @@ it('says which synced source and document a search result came from', function (
         ->and($results[1]['source'])->toBe('Shipping')
         ->and($results[1]['knowledge_source'])->toBeNull();
 });
+
+it('starts a source over on another account once its own is removed, and refuses an account the member cannot use', function (): void {
+    $slack = Connector::query()->where('key', 'slack')->sole()->id;
+    $account = fn (string $name, string $token, array $more = []): ConnectorCredential => ConnectorCredential::query()->create(['workspace_id' => $this->workspace->id, 'connector_id' => $slack, 'name' => $name, 'data' => ['access_token' => $token], ...$more]);
+    $old = $account('Old', 'xoxb-old');
+    Http::fake([...fakeEmbeddings(), 'slack.com/api/conversations.history*' => fn (Request $request) => Http::response(['ok' => true, 'messages' => [
+        ['ts' => (string) now()->subDay()->setTime(9, 0)->getTimestamp(), 'user' => 'U1', 'text' => $request->hasHeader('Authorization', 'Bearer xoxb-new') ? 'From the new account' : 'From the old account'],
+    ]])]);
+    $id = $this->postJson($this->base, ['type' => 'slack', 'name' => 'Engineering', 'config' => ['channel' => 'C123']])->assertCreated()->json('data.source.id');
+    $old->delete();
+    KnowledgeSource::query()->whereKey($id)->update(['connector_credential_id' => null]);
+
+    $other = User::factory()->create();
+    $this->workspace->members()->create(['user_id' => $other->id, 'role' => 'admin']);
+    $personal = $account('Theirs', 'xoxb-theirs', ['scope' => 'personal', 'created_by' => $other->id]);
+    $this->patchJson("{$this->base}/{$id}", ['credential_id' => $personal->id])->assertJsonValidationErrors('credential_id');
+
+    $new = $account('New', 'xoxb-new');
+    $this->patchJson("{$this->base}/{$id}", ['credential_id' => $new->id])->assertOk()
+        ->assertJsonPath('data.source.credential_id', $new->id)
+        ->assertJsonPath('data.source.account', 'New');
+
+    expect(DocumentEmbedding::query()->sole()->chunk_text)->toContain('From the new account')
+        ->and(KnowledgeSource::query()->findOrFail($id)->status->value)->toBe('ready');
+});
