@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Knowledge;
 
+use App\Actions\Knowledge\DeleteKnowledgeCollection;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
@@ -11,7 +12,6 @@ use App\Models\Auth\User;
 use App\Models\Knowledge\DocumentEmbedding;
 use App\Models\Workspaces\Workspace;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -44,17 +44,12 @@ final class KnowledgeCollectionController extends Controller
     }
 
     /** Remove a collection: the member's own chunks in it when private, else the shared ones. */
-    public function destroy(Request $request, Workspace $workspace, string $collection, #[CurrentUser] User $user): JsonResponse
+    public function destroy(Request $request, Workspace $workspace, string $collection, #[CurrentUser] User $user, DeleteKnowledgeCollection $delete): JsonResponse
     {
         $private = $request->boolean('private');
         Gate::authorize('perform', [$workspace, $private ? Permission::AgentView : Permission::AgentManage]);
 
-        $deleted = DocumentEmbedding::query()
-            ->where('workspace_id', $workspace->id)
-            ->where('collection', $collection)
-            ->when($private, fn (Builder $query): Builder => $query->where('owner_id', $user->id), fn (Builder $query): Builder => $query->shared())
-            ->delete();
-
+        $deleted = $delete->handle($workspace, $collection, $private ? $user : null);
         abort_if($deleted === 0, 404);
 
         return ApiResponse::success(['deleted_count' => $deleted], 'Collection deleted.');

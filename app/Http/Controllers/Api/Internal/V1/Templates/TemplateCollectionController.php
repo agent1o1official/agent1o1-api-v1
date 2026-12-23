@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Templates;
 
+use App\Actions\Templates\CreateTemplateCollection;
+use App\Actions\Templates\DeleteTemplateCollection;
+use App\Actions\Templates\UpdateTemplateCollection;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Templates\TemplateDetailsRequest;
@@ -16,7 +19,6 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 
 /** Template collections: the workspace's own and the platform's, and making, changing and deleting the workspace's own. */
 final class TemplateCollectionController extends Controller
@@ -30,19 +32,12 @@ final class TemplateCollectionController extends Controller
     }
 
     /** Make one. */
-    public function store(TemplateDetailsRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
+    public function store(TemplateDetailsRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateTemplateCollection $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TemplateManage]);
         $details = $request->details();
         abort_if(blank($details['name'] ?? null), 422, 'Give the collection a name.');
-        $name = (string) $details['name'];
-        $slug = Str::slug($name) ?: 'collection';
-
-        for ($base = $slug, $number = 2; TemplateCollection::query()->where('workspace_id', $workspace->id)->where('slug', $slug)->exists(); $number++) {
-            $slug = "{$base}-{$number}";
-        }
-
-        $collection = TemplateCollection::query()->create([...$details, 'workspace_id' => $workspace->id, 'name' => $name, 'slug' => $slug, 'created_by' => $user->id]);
+        $collection = $create->handle($workspace, $user, (string) $details['name'], $details);
 
         return ApiResponse::created(['collection' => TemplateCollectionResource::make($collection->load('items.template'))], 'Collection created.');
     }
@@ -57,23 +52,23 @@ final class TemplateCollectionController extends Controller
     }
 
     /** Change one of the workspace's own. */
-    public function update(TemplateDetailsRequest $request, Workspace $workspace, TemplateCollection $collection): JsonResponse
+    public function update(TemplateDetailsRequest $request, Workspace $workspace, TemplateCollection $collection, UpdateTemplateCollection $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TemplateManage]);
         abort_if($collection->workspace_id !== $workspace->id, 404);
 
-        $collection->update(array_filter($request->details(), fn (mixed $value, string $key): bool => $key !== 'name' || filled($value), ARRAY_FILTER_USE_BOTH));
+        $update->handle($collection, $request->details());
 
         return ApiResponse::success(['collection' => TemplateCollectionResource::make($collection->load('items.template'))], 'Saved.');
     }
 
     /** Delete one of the workspace's own; its templates stay. */
-    public function destroy(Workspace $workspace, TemplateCollection $collection): Response
+    public function destroy(Workspace $workspace, TemplateCollection $collection, DeleteTemplateCollection $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::TemplateManage]);
         abort_if($collection->workspace_id !== $workspace->id, 404);
 
-        $collection->delete();
+        $delete->handle($collection);
 
         return ApiResponse::noContent();
     }

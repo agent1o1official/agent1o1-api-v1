@@ -180,3 +180,31 @@ it('lets only admins manage channels', function (): void {
 
     $this->postJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels", ['type' => 'slack', 'name' => 'x', 'config' => ['url' => 'https://hooks.slack.com/x']])->assertForbidden();
 });
+
+it('clears a channel\'s failures when it is switched back on, and records what changed', function (): void {
+    [$channel] = webhookChannel($this->workspace);
+    $channel->forceFill(['is_active' => false, 'consecutive_failures' => 9, 'disabled_at' => now()])->save();
+
+    $this->patchJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}", ['name' => 'Alerts', 'is_active' => true])
+        ->assertOk()
+        ->assertJsonPath('data.channel.name', 'Alerts');
+
+    $audit = $this->workspace->auditLogs()->where('action', AuditAction::NotificationChannelUpdated)->sole();
+    expect($channel->refresh()->only(['is_active', 'consecutive_failures', 'disabled_at']))->toBe(['is_active' => true, 'consecutive_failures' => 0, 'disabled_at' => null])
+        ->and($audit->metadata['changed'])->toEqualCanonicalizing(['name', 'is_active', 'consecutive_failures', 'disabled_at']);
+});
+
+it('deletes a rule, and a channel with the rules it has left, and records it', function (): void {
+    [$channel] = webhookChannel($this->workspace);
+    $first = $channel->routes()->sole();
+    $second = $channel->routes()->create(['workspace_id' => $this->workspace->id, 'category' => 'runs']);
+
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/notification-routes/{$first->id}")->assertOk();
+    $this->assertModelMissing($first);
+    $this->assertModelExists($channel);
+    $this->deleteJson("/api/v1/workspaces/{$this->workspace->id}/notification-channels/{$channel->id}")->assertOk();
+
+    $this->assertModelMissing($channel);
+    $this->assertModelMissing($second);
+    expect($this->workspace->auditLogs()->pluck('action')->all())->toContain(AuditAction::NotificationChannelDeleted);
+});

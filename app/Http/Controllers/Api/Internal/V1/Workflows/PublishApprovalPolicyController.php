@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
-use App\Actions\Workspaces\RecordAuditEvent;
+use App\Actions\Workflows\UpdatePublishApprovalPolicy;
 use App\Enums\Billing\Feature;
-use App\Enums\Workspaces\AuditAction;
 use App\Enums\Workspaces\Permission;
-use App\Exceptions\Billing\FeatureNotAvailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\UpdatePublishApprovalPolicyRequest;
 use App\Http\Responses\ApiResponse;
@@ -35,18 +33,12 @@ final class PublishApprovalPolicyController extends Controller
     }
 
     /** Switch review on or off. */
-    public function update(UpdatePublishApprovalPolicyRequest $request, Workspace $workspace, #[CurrentUser] User $user, RecordAuditEvent $audit): JsonResponse
+    public function update(UpdatePublishApprovalPolicyRequest $request, Workspace $workspace, #[CurrentUser] User $user, UpdatePublishApprovalPolicy $updatePolicy): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkspaceUpdate]);
 
         $enabled = $request->boolean('require_publish_approval');
-
-        throw_if($enabled && ! $this->planIncludesApprovals($workspace), FeatureNotAvailable::class, Feature::WorkflowApprovals);
-
-        if ($workspace->require_publish_approval !== $enabled) {
-            $workspace->forceFill(['require_publish_approval' => $enabled])->save();
-            $audit->handle($workspace, AuditAction::PublishApprovalPolicyUpdated, $workspace, ['require_publish_approval' => $enabled]);
-        }
+        $updatePolicy->handle($workspace, $enabled);
 
         return ApiResponse::success(['policy' => $this->policy($workspace, $user)], $enabled ? 'Changes now need a review before they go live.' : 'Changes can be published directly again.');
     }

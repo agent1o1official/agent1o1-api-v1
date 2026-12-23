@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Triggers;
 
+use App\Actions\Triggers\RotateTriggerToken;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Triggers\TriggerResource;
@@ -17,17 +18,11 @@ use Illuminate\Support\Facades\Gate;
 final class TriggerTokenController extends Controller
 {
     /** Rotate its token; the old URL stops working at once. */
-    public function store(Workspace $workspace, Trigger $trigger): JsonResponse
+    public function store(Workspace $workspace, Trigger $trigger, RotateTriggerToken $rotate): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerManage]);
         abort_if(! $trigger->isSharedIn($workspace), 404);
 
-        if (! $trigger->type->usesToken()) {
-            return ApiResponse::error('Only webhook triggers have a token to rotate.', 422);
-        }
-
-        $trigger->forceFill(['token' => Trigger::generateToken()])->save();
-
-        return ApiResponse::success(['trigger' => TriggerResource::make($trigger)], 'Token rotated successfully.');
+        return ApiResponse::success(['trigger' => TriggerResource::make($rotate->handle($trigger))], 'Token rotated successfully.');
     }
 }

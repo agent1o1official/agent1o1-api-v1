@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Notifications\CreateNotificationRoute;
+use App\Actions\Notifications\DeleteNotificationRoute;
+use App\Actions\Notifications\UpdateNotificationRoute;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notifications\StoreNotificationRouteRequest;
@@ -28,40 +31,33 @@ final class NotificationRouteController extends Controller
     }
 
     /** Add a rule. */
-    public function store(StoreNotificationRouteRequest $request, Workspace $workspace, #[CurrentUser] User $user): JsonResponse
+    public function store(StoreNotificationRouteRequest $request, Workspace $workspace, #[CurrentUser] User $user, CreateNotificationRoute $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $route = NotificationRoute::query()->create([...$request->validated(), 'workspace_id' => $workspace->id, 'created_by' => $user->id]);
+        /** @var array{notification_channel_id: string, event_key?: ?string, category?: ?string, min_severity?: ?string} $details */
+        $details = $request->validated();
 
-        return ApiResponse::created(['route' => NotificationRouteResource::make($route)], 'Notification route created.');
+        return ApiResponse::created(['route' => NotificationRouteResource::make($create->handle($workspace, $user, $details))], 'Notification route created.');
     }
 
     /** Change a rule. */
-    public function update(StoreNotificationRouteRequest $request, Workspace $workspace, NotificationRoute $notificationRoute): JsonResponse
+    public function update(StoreNotificationRouteRequest $request, Workspace $workspace, NotificationRoute $notificationRoute, UpdateNotificationRoute $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
+        /** @var array{notification_channel_id?: string, event_key?: ?string, category?: ?string, min_severity?: ?string} $changes */
         $changes = $request->validated();
 
-        // A rule names an event or a category, and the event wins, so choosing one clears the other.
-        if (isset($changes['event_key'])) {
-            $changes['category'] = null;
-        } elseif (isset($changes['category'])) {
-            $changes['event_key'] = null;
-        }
-
-        $notificationRoute->update($changes);
-
-        return ApiResponse::success(['route' => NotificationRouteResource::make($notificationRoute)], 'Notification route updated.');
+        return ApiResponse::success(['route' => NotificationRouteResource::make($update->handle($notificationRoute, $changes))], 'Notification route updated.');
     }
 
     /** Delete a rule. */
-    public function destroy(Workspace $workspace, NotificationRoute $notificationRoute): JsonResponse
+    public function destroy(Workspace $workspace, NotificationRoute $notificationRoute, DeleteNotificationRoute $delete): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::NotificationChannelManage]);
 
-        $notificationRoute->delete();
+        $delete->handle($notificationRoute);
 
         return ApiResponse::success(message: 'Notification route deleted.');
     }

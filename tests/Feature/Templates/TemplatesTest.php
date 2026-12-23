@@ -10,6 +10,7 @@ use App\Models\Billing\Plan;
 use App\Models\Pages\Page;
 use App\Models\Skills\Skill;
 use App\Models\Templates\Template;
+use App\Models\Templates\TemplateCollection;
 use App\Models\Templates\TemplateCollectionItem;
 use App\Models\Workflows\Workflow;
 use App\Models\Workspaces\Workspace;
@@ -193,4 +194,24 @@ it('still makes a collection after one of its templates is deleted, and drops th
     $this->getJson("{$this->api}/template-collections/{$collection}")->assertOk()->assertJsonPath('data.collection.items_count', 1)->assertJsonCount(1, 'data.collection.items');
     $orphaned = $this->postJson("{$this->api}/template-collections/{$collection}/use")->assertCreated()->json('data');
     expect($orphaned['skipped'])->toBe([['template_id' => $form, 'reason' => 'This template has been deleted.']]);
+});
+
+it('re-describes a collection, keeps its name when a blank one is sent, and takes a template out without deleting it', function (): void {
+    $template = Template::query()->create(['workspace_id' => $this->workspace->id, 'type' => 'workflow', 'name' => 'Intake', 'slug' => 'intake', 'content' => []]);
+    $collection = TemplateCollection::query()->create(['workspace_id' => $this->workspace->id, 'name' => 'Sales starter', 'slug' => 'sales-starter', 'created_by' => $this->workspace->owner_id]);
+    $item = $collection->items()->create(['template_id' => $template->id, 'position' => 1]);
+
+    $this->patchJson("{$this->api}/template-collections/{$collection->id}", ['name' => '', 'description' => 'For new reps'])
+        ->assertOk()
+        ->assertJsonPath('data.collection.name', 'Sales starter')
+        ->assertJsonPath('data.collection.description', 'For new reps');
+    $this->deleteJson("{$this->api}/template-collections/{$collection->id}/items/{$item->id}")->assertNoContent();
+
+    $this->assertModelMissing($item);
+    $this->assertModelExists($template);
+});
+
+it('gives collections of the same name addresses of their own', function (): void {
+    $this->postJson("{$this->api}/template-collections", ['name' => 'Sales starter'])->assertCreated()->assertJsonPath('data.collection.slug', 'sales-starter');
+    $this->postJson("{$this->api}/template-collections", ['name' => 'Sales starter'])->assertCreated()->assertJsonPath('data.collection.slug', 'sales-starter-2');
 });

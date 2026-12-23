@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Skills\SkillSourceStatus;
 use App\Jobs\Skills\SyncSkillSourceJob;
 use App\Models\Auth\User;
 use App\Models\Integrations\Connector;
@@ -301,4 +302,14 @@ it('detaches accounts only when asked, and only where a source works without one
         ->and($publishing->refresh()->connector_credential_id)->toBe($account->id);
 
     Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization'));
+});
+
+it('keeps the reason on the source when switching to its fork fails', function (): void {
+    $source = SkillSource::query()->create(['workspace_id' => $this->workspace->id, 'repo' => 'acme/skills', 'branch' => 'main', 'status' => SkillSourceStatus::Forking]);
+    $source->forceFill(['fork_request' => ['repo' => 'me/skills', 'branch' => 'main', 'credential_id' => (string) Str::uuid()]])->save();
+    $reason = 'Reconnect the GitHub account used to create the fork, or cancel this fork connection.';
+
+    $this->postJson("{$this->base}/{$source->id}/fork/complete")->assertUnprocessable()->assertJsonPath('message', $reason);
+
+    expect($source->refresh()->only(['status', 'last_error', 'repo']))->toBe(['status' => SkillSourceStatus::Failed, 'last_error' => $reason, 'repo' => 'acme/skills']);
 });

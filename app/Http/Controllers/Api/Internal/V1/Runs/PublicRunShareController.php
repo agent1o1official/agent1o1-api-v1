@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Runs;
 
+use App\Actions\Runs\CountRunShareView;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Runs\RunShare;
@@ -15,13 +16,13 @@ use Illuminate\Http\JsonResponse;
 final class PublicRunShareController extends Controller
 {
     /** Show the run as the link shows it, counted as a view. */
-    public function show(string $token, RunShares $shares, RunSharePresenter $presenter): JsonResponse
+    public function show(string $token, RunShares $shares, RunSharePresenter $presenter, CountRunShareView $countView): JsonResponse
     {
         $share = $shares->findActive($token);
 
         abort_if(! $share instanceof RunShare, 404);
 
-        RunShare::query()->whereKey($share->id)->increment('view_count', 1, ['last_viewed_at' => now()]);
+        $countView->handle($share);
 
         return ApiResponse::success(['run' => $presenter->present($share)]);
     }

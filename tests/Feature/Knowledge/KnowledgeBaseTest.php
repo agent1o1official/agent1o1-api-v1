@@ -149,3 +149,25 @@ it('drops the NUL bytes PostgreSQL refuses to store', function (): void {
 
     expect(DocumentEmbedding::query()->sole()->chunk_text)->toBe('Refunds are paid.');
 });
+
+it('removes a collection\'s shared chunks or the member\'s own, never the other kind', function (): void {
+    $chunk = fn (?string $ownerId, string $collection = 'policies'): DocumentEmbedding => DocumentEmbedding::query()->create(['workspace_id' => $this->workspace->id, 'owner_id' => $ownerId, 'collection' => $collection, 'source' => 'Doc', 'chunk_text' => 'Text', 'chunk_index' => 0, 'embedding' => [1.0, 0.0, 0.1]]);
+    $other = User::factory()->create();
+    $shared = $chunk(null);
+    $elsewhere = $chunk(null, 'manuals');
+    $mine = $chunk($this->workspace->owner_id);
+    $theirs = $chunk($other->id);
+
+    $this->deleteJson("{$this->base}/collections/policies?private=1")->assertOk()->assertJsonPath('data.deleted_count', 1);
+    $this->assertModelMissing($mine);
+    $this->assertModelExists($shared);
+    $this->deleteJson("{$this->base}/collections/policies")->assertOk()->assertJsonPath('data.deleted_count', 1);
+    $this->assertModelMissing($shared);
+    $this->assertModelExists($theirs);
+    $this->deleteJson("{$this->base}/collections/policies")->assertNotFound();
+
+    $this->deleteJson("{$this->base}/{$theirs->id}")->assertNotFound();
+    $this->deleteJson("{$this->base}/{$elsewhere->id}")->assertNoContent();
+    $this->assertModelMissing($elsewhere);
+    $this->assertModelExists($theirs);
+});

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
+use App\Actions\Workflows\UpdateWorkflowInterface;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workflows\UpdateWorkflowInterfaceRequest;
@@ -27,14 +28,13 @@ final class WorkflowInterfaceController extends Controller
     }
 
     /** Declare the fields; an empty list removes the declaration so the form is read from the graph again. */
-    public function update(UpdateWorkflowInterfaceRequest $request, Workspace $workspace, Workflow $workflow, WorkflowInterface $interface): JsonResponse
+    public function update(UpdateWorkflowInterfaceRequest $request, Workspace $workspace, Workflow $workflow, WorkflowInterface $interface, UpdateWorkflowInterface $updateInterface): JsonResponse
     {
         Gate::authorize('perform', [$workspace, Permission::WorkflowManage]);
         abort_if($workflow->workspace_id !== $workspace->id, 404);
 
-        $fields = $request->array('fields');
-        $workflow->update(['input_schema' => $fields === [] ? null : ['fields' => $fields]]);
+        $workflow = $updateInterface->handle($workflow, $request->array('fields'));
 
-        return ApiResponse::success(['interface' => $interface->describe($workflow->refresh())], 'Interface updated successfully.');
+        return ApiResponse::success(['interface' => $interface->describe($workflow)], 'Interface updated successfully.');
     }
 }

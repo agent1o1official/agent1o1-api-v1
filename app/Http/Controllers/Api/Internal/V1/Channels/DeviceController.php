@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Channels;
 
+use App\Actions\Channels\DeleteDevice;
 use App\Actions\Channels\RegisterDevice;
+use App\Actions\Channels\UpdateDevice;
 use App\Enums\Channels\DevicePlatform;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Channels\StoreDeviceRequest;
@@ -41,21 +43,22 @@ final class DeviceController extends Controller
     }
 
     /** Change one. */
-    public function update(UpdateDeviceRequest $request, Device $device, #[CurrentUser] User $user): JsonResponse
+    public function update(UpdateDeviceRequest $request, Device $device, #[CurrentUser] User $user, UpdateDevice $update): JsonResponse
     {
         abort_if($device->user_id !== $user->id, 404);
 
-        $device->forceFill([...$request->validated(), 'last_seen_at' => now()])->save();
+        /** @var array{name?: ?string, push_token?: ?string, push_enabled?: bool, app_version?: ?string} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['device' => DeviceResource::make($device)], 'Device updated.');
+        return ApiResponse::success(['device' => DeviceResource::make($update->handle($device, $changes))], 'Device updated.');
     }
 
     /** Remove one, as when signing out on it. */
-    public function destroy(Device $device, #[CurrentUser] User $user): Response
+    public function destroy(Device $device, #[CurrentUser] User $user, DeleteDevice $delete): Response
     {
         abort_if($device->user_id !== $user->id, 404);
 
-        $device->delete();
+        $delete->handle($device);
 
         return ApiResponse::noContent();
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Knowledge;
 
+use App\Actions\Knowledge\DeleteKnowledgeChunk;
 use App\Actions\Knowledge\IngestKnowledge;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -72,7 +73,7 @@ final class KnowledgeChunkController extends Controller
     }
 
     /** Remove one chunk. */
-    public function destroy(Workspace $workspace, DocumentEmbedding $documentEmbedding, #[CurrentUser] User $user): Response
+    public function destroy(Workspace $workspace, DocumentEmbedding $documentEmbedding, #[CurrentUser] User $user, DeleteKnowledgeChunk $delete): Response
     {
         abort_if($documentEmbedding->workspace_id !== $workspace->id, 404);
 
@@ -82,7 +83,7 @@ final class KnowledgeChunkController extends Controller
             abort_if($documentEmbedding->owner_id !== $user->id, 404);
         }
 
-        $documentEmbedding->delete();
+        $delete->handle($documentEmbedding);
 
         return ApiResponse::noContent();
     }

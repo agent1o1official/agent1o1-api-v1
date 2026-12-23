@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Skills;
 
+use App\Actions\Skills\CreateSkillScript;
+use App\Actions\Skills\DeleteSkillScript;
+use App\Actions\Skills\UpdateSkillScript;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Skills\SkillScriptRequest;
@@ -31,33 +34,35 @@ final class SkillScriptController extends Controller
     }
 
     /** Add a script. */
-    public function store(SkillScriptRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user): JsonResponse
+    public function store(SkillScriptRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, CreateSkillScript $create): JsonResponse
     {
         $this->authorizeChange($workspace, $skill, $user);
 
-        $script = $skill->scripts()->create($request->validated());
+        /** @var array{name: string, description?: ?string, language: string, code: string, is_enabled?: bool} $details */
+        $details = $request->validated();
 
-        return ApiResponse::created(['script' => SkillScriptResource::make($script)], 'Script created successfully.');
+        return ApiResponse::created(['script' => SkillScriptResource::make($create->handle($skill, $details))], 'Script created successfully.');
     }
 
     /** Change a script. */
-    public function update(SkillScriptRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillScript $script): JsonResponse
+    public function update(SkillScriptRequest $request, Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillScript $script, UpdateSkillScript $update): JsonResponse
     {
         $this->authorizeChange($workspace, $skill, $user);
         abort_if($script->skill_id !== $skill->id, 404);
 
-        $script->update($request->validated());
+        /** @var array{name?: string, description?: ?string, language?: string, code?: string, is_enabled?: bool} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['script' => SkillScriptResource::make($script->refresh())], 'Script updated successfully.');
+        return ApiResponse::success(['script' => SkillScriptResource::make($update->handle($script, $changes))], 'Script updated successfully.');
     }
 
     /** Remove a script. */
-    public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillScript $script): Response
+    public function destroy(Workspace $workspace, Skill $skill, #[CurrentUser] User $user, SkillScript $script, DeleteSkillScript $delete): Response
     {
         $this->authorizeChange($workspace, $skill, $user);
         abort_if($script->skill_id !== $skill->id, 404);
 
-        $script->delete();
+        $delete->handle($script);
 
         return ApiResponse::noContent();
     }

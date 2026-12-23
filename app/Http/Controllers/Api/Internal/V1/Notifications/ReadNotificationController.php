@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Notifications;
 
+use App\Actions\Notifications\MarkNotificationRead;
 use App\Actions\Notifications\MarkNotificationsRead;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notifications\NotificationSelectionRequest;
@@ -17,10 +18,9 @@ use Illuminate\Http\JsonResponse;
 final class ReadNotificationController extends Controller
 {
     /** Mark one notification read. */
-    public function update(#[CurrentUser] User $user, string $notification): JsonResponse
+    public function update(#[CurrentUser] User $user, string $notification, MarkNotificationRead $markRead): JsonResponse
     {
-        $row = $user->notifications()->findOrFail($notification);
-        $row->markAsRead();
+        $row = $markRead->handle($user->notifications()->findOrFail($notification));
 
         return ApiResponse::success(['notification' => NotificationResource::make($row)], 'Notification marked read.');
     }

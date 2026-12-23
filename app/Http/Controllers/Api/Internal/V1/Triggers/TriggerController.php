@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Internal\V1\Triggers;
 
 use App\Actions\Triggers\CreateTrigger;
+use App\Actions\Triggers\DeleteTrigger;
 use App\Actions\Triggers\UpdateTrigger;
 use App\Enums\Triggers\TriggerEventStatus;
 use App\Enums\Triggers\TriggerType;
@@ -81,16 +82,12 @@ final class TriggerController extends Controller
     }
 
     /** Delete one, unless a workflow node owns it, since the next publish would bring it back. */
-    public function destroy(Workspace $workspace, Trigger $trigger): JsonResponse|Response
+    public function destroy(Workspace $workspace, Trigger $trigger, DeleteTrigger $delete): Response
     {
         Gate::authorize('perform', [$workspace, Permission::TriggerManage]);
         abort_if(! $trigger->isSharedIn($workspace), 404);
 
-        if ($trigger->trigger_node_key !== null) {
-            return ApiResponse::error('This trigger is part of the workflow. Remove its node from the canvas, then publish.', 422);
-        }
-
-        $trigger->delete();
+        $delete->handle($trigger);
 
         return ApiResponse::noContent();
     }

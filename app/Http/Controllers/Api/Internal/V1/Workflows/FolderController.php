@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Internal\V1\Workflows;
 
+use App\Actions\Workflows\CreateFolder;
+use App\Actions\Workflows\DeleteFolder;
+use App\Actions\Workflows\UpdateFolder;
 use App\Enums\Workflows\FolderType;
 use App\Enums\Workspaces\Permission;
 use App\Http\Controllers\Controller;
@@ -36,33 +39,36 @@ final class FolderController extends Controller
     }
 
     /** Create one. */
-    public function store(StoreFolderRequest $request, Workspace $workspace): JsonResponse
+    public function store(StoreFolderRequest $request, Workspace $workspace, CreateFolder $create): JsonResponse
     {
         Gate::authorize('perform', [$workspace, $this->managePermission($request->enum('type', FolderType::class) ?? FolderType::Workflow)]);
 
-        $folder = Folder::query()->create([...$request->validated(), 'workspace_id' => $workspace->id]);
+        /** @var array{name: string, type: string, color?: ?string, parent_id?: ?string, position?: ?int} $details */
+        $details = $request->validated();
+        $folder = $create->handle($workspace, $details);
 
         return ApiResponse::created(['folder' => FolderResource::make($folder)], 'Folder created successfully.');
     }
 
     /** Change one. */
-    public function update(UpdateFolderRequest $request, Workspace $workspace, Folder $folder): JsonResponse
+    public function update(UpdateFolderRequest $request, Workspace $workspace, Folder $folder, UpdateFolder $update): JsonResponse
     {
         Gate::authorize('perform', [$workspace, $this->managePermission($folder->type)]);
         abort_if($folder->workspace_id !== $workspace->id, 404);
 
-        $folder->update($request->validated());
+        /** @var array{name?: string, color?: ?string, parent_id?: ?string, position?: int} $changes */
+        $changes = $request->validated();
 
-        return ApiResponse::success(['folder' => FolderResource::make($folder)], 'Folder updated successfully.');
+        return ApiResponse::success(['folder' => FolderResource::make($update->handle($folder, $changes))], 'Folder updated successfully.');
     }
 
     /** Delete one; what was in it falls back to no folder. */
-    public function destroy(Workspace $workspace, Folder $folder): Response
+    public function destroy(Workspace $workspace, Folder $folder, DeleteFolder $delete): Response
     {
         Gate::authorize('perform', [$workspace, $this->managePermission($folder->type)]);
         abort_if($folder->workspace_id !== $workspace->id, 404);
 
-        $folder->delete();
+        $delete->handle($folder);
 
         return ApiResponse::noContent();
     }
