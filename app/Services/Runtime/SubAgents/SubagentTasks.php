@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final readonly class SubagentTasks
 {
+    private const string STEP_LIMIT_NOTE = '[This subagent reached its step limit before finishing, so its work may be incomplete.]';
+
     public function __construct(private TurnLoop $loop) {}
 
     /** Start a task in a new child session, or get why it can't start. */
@@ -71,10 +73,19 @@ final readonly class SubagentTasks
 
         match ($turn->status) {
             TurnStatus::AwaitingApproval => $task->update(['status' => SubagentTaskStatus::AwaitingApproval]),
-            TurnStatus::Completed => $task->update(['status' => SubagentTaskStatus::Completed, 'result' => Message::query()->whereKey($turn->reply_message_id)->value('content') ?? '', 'finished_at' => now()]),
+            TurnStatus::Completed => $task->update(['status' => SubagentTaskStatus::Completed, 'result' => $this->result($turn), 'finished_at' => now()]),
             TurnStatus::Failed, TurnStatus::Cancelled => $task->update(['status' => SubagentTaskStatus::Failed, 'error' => $turn->error ?? 'The subagent stopped before it finished.', 'finished_at' => now()]),
             default => null,
         };
+    }
+
+    /** Get the sub-agent's answer, telling the parent when it ran out of steps before finishing. */
+    private function result(Turn $turn): string
+    {
+        $reply = Message::query()->find($turn->reply_message_id);
+        $content = $reply->content ?? '';
+
+        return $reply?->reachedStepLimit() === true ? trim($content."\n\n".self::STEP_LIMIT_NOTE) : $content;
     }
 
     /**

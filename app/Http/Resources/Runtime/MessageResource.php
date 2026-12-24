@@ -33,6 +33,7 @@ final class MessageResource extends JsonResource
             'attachments' => $this->attachments ?? [],
             'skill_id' => $this->meta['skill_id'] ?? null,
             'reasoning' => $this->meta['reasoning'] ?? null,
+            'step_limit' => $this->reachedStepLimit(),
             'citations' => $this->citations ?? [],
             'created_at' => $this->created_at,
         ];

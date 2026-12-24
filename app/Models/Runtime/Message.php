@@ -43,6 +43,12 @@ class Message extends Model
         return $this->belongsTo(Session::class, 'session_id');
     }
 
+    /** Determine whether the reply was cut off because its turn ran out of steps. */
+    public function reachedStepLimit(): bool
+    {
+        return ($this->meta['step_limit'] ?? false) === true;
+    }
+
     /**
      * Keep the messages still part of the conversation, leaving out ones an edit replaced.
      *
