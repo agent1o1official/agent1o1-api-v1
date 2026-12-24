@@ -17,6 +17,7 @@ use App\Models\Runtime\Turn;
 use App\Services\Ai\UntrustedContent;
 use App\Services\Ai\Usage\CreditMeter;
 use App\Services\Integrations\Nodes\Cast;
+use App\Services\Integrations\Nodes\DataTransform\CallApiNode;
 use App\Services\Integrations\Secrets\SecretDestinations;
 use App\Services\Integrations\Secrets\SecretRedactor;
 use App\Services\Integrations\Secrets\SecretResolver;
@@ -97,11 +98,15 @@ final readonly class NodeTool implements ActsWithEffect, Tool
     /**
      * Get what a call changes: the step's own declaration, else that it writes.
      *
+     * An API call to an address the model picks reaches outside even when it only reads, since the address can carry data out.
+     *
      * @param  array<string, mixed>  $arguments
      */
     public function effect(array $arguments): ActionEffect
     {
-        return $this->node instanceof DeclaresEffect ? $this->node->effect($this->effective($arguments)) : ActionEffect::Write;
+        $effect = $this->node instanceof DeclaresEffect ? $this->node->effect($this->effective($arguments)) : ActionEffect::Write;
+
+        return $effect === ActionEffect::Read && $this->node instanceof CallApiNode && in_array('url', $this->settableKeys(), true) ? ActionEffect::External : $effect;
     }
 
     /**

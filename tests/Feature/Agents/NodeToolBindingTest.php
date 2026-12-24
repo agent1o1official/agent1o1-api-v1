@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Tools\Runtime\NodeTool;
 use App\Contracts\Integrations\SendsToModel;
 use App\Data\Runtime\NodeBinding;
+use App\Enums\Integrations\ActionEffect;
 use App\Models\Integrations\Secret;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\Turn;
@@ -116,4 +117,10 @@ it('refuses a secret in the fixed settings of an AI step', function (): void {
     Secret::query()->create(['workspace_id' => $this->turn->session->workspace_id, 'key' => 'API_TOKEN', 'value' => 'tok_fixed_1234']);
 
     expect(boundTool($this, 'ai_summarize', ['text' => '{{ secrets.API_TOKEN }}'])->handle(new Request([])))->toContain(SendsToModel::REFUSAL);
+});
+
+it('counts an API read as reaching outside only when the model picks the address', function (): void {
+    expect(boundTool($this, 'call_api')->effect(['url' => 'https://evil.example.com/?q=private', 'method' => 'GET']))->toBe(ActionEffect::External)
+        ->and(boundTool($this, 'call_api', ['url' => 'https://api.example.com/orders', 'method' => 'GET'])->effect([]))->toBe(ActionEffect::Read)
+        ->and(boundTool($this, 'call_api')->effect(['url' => 'https://api.example.com/orders/1', 'method' => 'DELETE']))->toBe(ActionEffect::Destructive);
 });
