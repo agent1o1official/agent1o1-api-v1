@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Enums\Channels\ChannelKind;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelDestinations;
+use App\Services\Channels\ChannelInstalls;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeChannelDestination;
@@ -30,8 +31,8 @@ beforeEach(function (): void {
 /** Install the platform's Slack app in the team. */
 function installSharedSlackApp(object $test): ChannelAccount
 {
-    $state = Crypt::encrypt(['workspace_id' => $test->workspace->id, 'user_id' => $test->workspace->owner_id, 'expires' => time() + 60]);
-    $test->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => $state]))->assertRedirectContains('slack=connected');
+    $state = resolve(ChannelInstalls::class)->start(ChannelKind::Slack, $test->workspace, $test->workspace->owner, null);
+    $test->postJson('/api/v1/channels/install/complete', ['code' => 'c1', 'state' => $state])->assertOk();
 
     $account = ChannelAccount::query()->where('app_key', '')->sole();
     $account->update(['destination' => 'fake_destination']);

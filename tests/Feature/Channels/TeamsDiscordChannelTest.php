@@ -104,7 +104,8 @@ it('installs Discord in a server, answers its ping, reads /ask and buttons, and 
 
     $link = $this->postJson("{$this->base}/discord/install")->assertOk()->json('data.url');
     parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
-    $this->get(route('hooks.channels.discord-oauth', ['code' => 'c', 'state' => $query['state']]))->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/settings/channels?discord=connected");
+    $this->get(route('hooks.channels.discord-oauth', ['code' => 'c', 'state' => $query['state']]))->assertRedirectContains('/oauth/channel-complete?');
+    $this->postJson('/api/v1/channels/install/complete', ['code' => 'c', 'state' => $query['state']])->assertOk()->assertJsonPath('data.return_to', "/{$this->workspace->id}/settings/channels?discord=connected");
     ChannelAccount::query()->sole()->update(['destination' => 'fake_destination']);
     Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'PUT' && str_ends_with($request->url(), 'guilds/G1/commands') && array_column($request->data(), 'name') === ['ask', 'agents']);
 

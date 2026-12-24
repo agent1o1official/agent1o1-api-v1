@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 use App\Data\Channels\Button;
 use App\Data\Channels\OutgoingMessage;
+use App\Enums\Channels\ChannelKind;
 use App\Models\Channels\ChannelAccount;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelDestinations;
+use App\Services\Channels\ChannelInstalls;
 use App\Services\Channels\ChannelOutbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
@@ -85,8 +86,10 @@ it('sends the member back to the app page the Slack install started from, and on
     $link = $this->postJson("{$this->base}/slack/install", ['return_to' => "/{$this->workspace->id}/agents/a1?tab=channels"])->assertOk()->json('data.url');
     parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
 
-    $this->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => $query['state']]))
-        ->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/agents/a1?tab=channels&slack=connected");
+    $this->get(route('hooks.channels.slack-oauth', ['error' => 'access_denied', 'state' => $query['state']]))
+        ->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/agents/a1?tab=channels&slack=cancelled");
+    $this->postJson('/api/v1/channels/install/complete', ['code' => 'c1', 'state' => $query['state']])
+        ->assertOk()->assertJsonPath('data.return_to', "/{$this->workspace->id}/agents/a1?tab=channels&slack=connected");
 });
 
 it('installs the platform Slack app by OAuth and routes its shared events by team', function (): void {
@@ -95,15 +98,22 @@ it('installs the platform Slack app by OAuth and routes its shared events by tea
     $link = $this->postJson("{$this->base}/slack/install")->assertOk()->json('data.url');
     parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
 
-    $this->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => $query['state']]))->assertRedirect(config('app.frontend_url')."/{$this->workspace->id}/settings/channels?slack=connected");
     $this->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => 'tampered']))->assertStatus(400);
+    $this->get(route('hooks.channels.slack-oauth', ['code' => 'c1', 'state' => $query['state']]))
+        ->assertRedirect(config('app.frontend_url').'/oauth/channel-complete?'.http_build_query(['state' => $query['state'], 'code' => 'c1']));
+    expect(ChannelAccount::query()->exists())->toBeFalse();
+
+    $this->postJson('/api/v1/channels/install/complete', ['code' => 'c1', 'state' => $query['state']])
+        ->assertOk()->assertJsonPath('data.return_to', "/{$this->workspace->id}/settings/channels?slack=connected");
 
     $account = ChannelAccount::query()->sole();
     expect($account->name)->toBe('Globex')->and($account->credential('bot_token'))->toBe('xoxb-platform')->and($account->settings['platform'])->toBeTrue();
 
     $other = Workspace::factory()->create();
-    $state = Crypt::encrypt(['workspace_id' => $other->id, 'user_id' => $other->owner_id, 'expires' => time() + 60]);
-    $this->get(route('hooks.channels.slack-oauth', ['code' => 'c2', 'state' => $state]))->assertRedirect(config('app.frontend_url')."/{$other->id}/settings/channels?slack=taken");
+    Passport::actingAs($other->owner);
+    $state = resolve(ChannelInstalls::class)->start(ChannelKind::Slack, $other, $other->owner, null);
+    $this->postJson('/api/v1/channels/install/complete', ['code' => 'c2', 'state' => $state])
+        ->assertUnprocessable()->assertJsonPath('message', 'This Slack team is already connected to another workspace.');
 
     $account->update(['destination' => 'fake_destination']);
     $platform = route('hooks.channels.platform', ['kind' => 'slack']);
