@@ -1,0 +1,33 @@
+meta {
+  name: Submissions - Get
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/submissions/:submission
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  submission: {{pageSubmissionId}}
+}
+
+docs {
+  Read one, with its run.
+
+  Members using a page from inside the app, and its history; a test from the
+  builder may use the draft and doesn't count toward the daily limit.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/submissions/{submission}`
+  (route `internal.pages.submissions.show`)
+}

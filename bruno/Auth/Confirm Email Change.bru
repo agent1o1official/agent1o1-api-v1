@@ -1,0 +1,30 @@
+meta {
+  name: Confirm Email Change
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/auth/confirm-email-change/:id/:hash
+  body: none
+  auth: none
+}
+
+params:path {
+  id: {{confirmEmailChangeId}}
+  hash: {{confirmEmailChangeHash}}
+}
+
+docs {
+  Apply the email change and send the person to the frontend.
+
+  Confirm email changes from the link sent to the new address.
+
+  Signed instead of signed-in: the link is opened from the new mailbox, often
+  not the browser holding the session.
+
+  No sign-in needed.
+
+  `GET /api/v1/auth/confirm-email-change/{id}/{hash}` (route
+  `internal.auth.confirm-email-change`)
+}

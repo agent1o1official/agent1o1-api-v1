@@ -1,0 +1,42 @@
+meta {
+  name: Decisions - Decline
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/decisions/:approval/decline
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  approval: {{approvalId}}
+}
+
+body:json {
+  {
+    "note": "Example text",
+    "remember": true
+  }
+}
+
+docs {
+  Decide it.
+
+  Decline the action.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `DecideRequest`):
+  - `note` — nullable, string, max:2000
+  - `remember` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/decisions/{approval}/decline`
+  (route `internal.orb.decisions.decline`)
+}

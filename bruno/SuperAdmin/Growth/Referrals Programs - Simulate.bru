@@ -1,0 +1,46 @@
+meta {
+  name: Referrals Programs - Simulate
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/programs/:program/simulate
+  body: json
+  auth: bearer
+}
+
+params:path {
+  program: {{saProgramId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "trigger": "example"
+  }
+}
+
+docs {
+  Show what each of its rules would give for a step, and when.
+
+  Try a referral programme without anyone joining.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `trigger` — required
+  - `paying_referrals` — sometimes, integer, min:0, max:100000
+  - `credits_this_month` — sometimes, integer, min:0
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/programs/{program}/simulate` (route
+  `super-admin.referrals.programs.simulate`)
+}

@@ -1,0 +1,49 @@
+meta {
+  name: Conversations - Create
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations
+  body: multipartForm
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:multipart-form {
+  draft: 1
+  text: Hello
+  files[]: @file()
+}
+
+docs {
+  Start one on the published version, or on the draft as a test, optionally
+  with its first message.
+
+  Conversations with an agent: a member's own chats and tests, and every
+  conversation for those who manage agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` or `agent.manage` permission.
+
+  Body fields (from `StartAgentConversationRequest`):
+  - `draft` — sometimes, boolean
+  - `text` — nullable, string, max:20000
+  - `attachments` — nullable, array, max:10
+  - `attachments.*` — uuid, distinct
+  - `files` — nullable, array, max:10
+  - `files.*` — file,
+    mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md,markdown,json,xml,yaml,yml,html,htm,docx,xlsx,xls,pptx,odt,ods,
+    max:25600
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/conversations` (route
+  `internal.agents.conversations.store`)
+}

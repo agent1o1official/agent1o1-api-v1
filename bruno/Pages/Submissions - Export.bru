@@ -1,0 +1,37 @@
+meta {
+  name: Submissions - Export
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/submissions/export
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~include_tests: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  Download it.
+
+  Every submission of a page as a CSV file: when, how it ended, who, the
+  version, the inputs and the outputs the page shows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `include_tests` — boolean
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/submissions/export` (route
+  `internal.pages.submissions.export`)
+}

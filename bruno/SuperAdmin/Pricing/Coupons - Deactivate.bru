@@ -1,0 +1,41 @@
+meta {
+  name: Coupons - Deactivate
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/coupons/:coupon/deactivate
+  body: json
+  auth: bearer
+}
+
+params:path {
+  coupon: {{saCouponId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Switch it off.
+
+  Switch a discount code on or off.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/coupons/{coupon}/deactivate` (route
+  `super-admin.pricing.coupons.deactivate`)
+}

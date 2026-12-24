@@ -1,0 +1,35 @@
+meta {
+  name: Acquisition
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/growth/acquisition
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it, for the last month by default.
+
+  Show sign-ups by sign-in method, and how many ran something and paid.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/growth/acquisition` (route
+  `super-admin.growth.acquisition`)
+}

@@ -1,0 +1,37 @@
+meta {
+  name: AI Providers Connect - Complete
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/v1/ai-providers/connect/complete
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "code": "123456",
+    "state": "example"
+  }
+}
+
+docs {
+  Finish: exchange the code the provider sent back and save the connection.
+
+  Connect an AI provider in one click.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `ai-credential.view` permission.
+
+  Body fields (from `CompleteAiProviderConnectRequest`):
+  - `state` — required, string, max:200
+  - `code` — required, string, max:2000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/ai-providers/connect/complete` (route
+  `internal.ai-providers.connect.complete`)
+}

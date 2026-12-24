@@ -1,0 +1,53 @@
+meta {
+  name: Collections Items - Create
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections/:collection/items
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{templateCollectionId}}
+}
+
+body:json {
+  {
+    "template_id": "{{templateId}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.collection?.id;
+    if (id) {
+      bru.setVar("collectionId", id);
+    }
+  }
+}
+
+docs {
+  Add a template the workspace can see, at the end.
+
+  The templates in one of the workspace's collections: add one, put them in
+  order, and take one out.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Body fields:
+  - `template_id` — required, uuid
+
+  Stores the new record's ID as `collectionId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/template-collections/{collection}/items`
+  (route `internal.templates.collections.items.store`)
+}

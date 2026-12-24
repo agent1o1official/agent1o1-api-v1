@@ -1,0 +1,32 @@
+meta {
+  name: Backups - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/backups/:backup
+  body: none
+  auth: bearer
+}
+
+params:path {
+  backup: {{saBackupId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  List backups, show one, and run one now.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/backups/{backup}` (route
+  `super-admin.backups.show`)
+}

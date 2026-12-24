@@ -1,0 +1,35 @@
+meta {
+  name: Usage
+  type: http
+  seq: 64
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/usage
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+  ~workspace_id: {{workspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `days` — nullable, integer
+  - `workspace_id` — nullable, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/usage` (route `super-admin.models.usage`)
+}

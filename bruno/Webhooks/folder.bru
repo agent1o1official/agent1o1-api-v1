@@ -1,0 +1,13 @@
+meta {
+  name: Webhooks
+  seq: 22
+}
+
+docs {
+  Endpoints called by outside services: app event pushes, channel platforms
+  (Slack, Teams, Discord, WhatsApp, Telegram, email, SMS), trigger webhooks,
+  Wait-node callbacks and payment gateways. None use a bearer token: the token
+  or secret in the URL, or the provider's signature, is the whole check.
+  Signed provider payloads can't be produced by hand; those requests are here
+  for the URL shape.
+}

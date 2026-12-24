@@ -1,0 +1,33 @@
+meta {
+  name: Availability - Interest
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/availability/:kind/interest
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  kind: {{availabilityKind}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Ask.
+
+  Ask to hear when a channel that isn't offered yet opens.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/channels/availability/{kind}/interest`
+  (route `internal.channels.availability.interest`)
+}

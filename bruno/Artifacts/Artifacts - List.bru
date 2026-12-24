@@ -1,0 +1,58 @@
+meta {
+  name: Artifacts - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~kind: brief
+  ~origin: made
+  ~subject_type: example
+  ~subject_id: {{subjectId}}
+  ~agent_id: {{agentId}}
+  ~search: example
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the newest version of each piece of work, filtered by kind, origin,
+  what it belongs to, the agent it came from, or a search.
+
+  List the work a member can open, upload files, show one with its versions,
+  rename it, change its access, and delete it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `artifact.view` permission.
+
+  Query fields:
+  - `kind` — nullable,
+    in:brief,document,deck,sheet,image,dashboard,site,data,file
+  - `origin` — nullable, in:made,uploaded
+  - `subject_type` — nullable, string
+  - `subject_id` — nullable, string
+  - `agent_id` — nullable, uuid
+  - `search` — nullable, string, max:255
+
+  Each file names the `agent` it came from, and the `chat` when the member
+  can open it; both are null for other files.
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/artifacts` (route
+  `internal.artifacts.index`)
+}

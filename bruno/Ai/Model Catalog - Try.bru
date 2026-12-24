@@ -1,0 +1,40 @@
+meta {
+  name: Model Catalog - Try
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/model-catalog/:slug/try
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  slug: {{modelCatalogSlug}}
+}
+
+body:json {
+  {
+    "prompt": "Hello"
+  }
+}
+
+docs {
+  Send the message and show the answer, its tokens and its credits.
+
+  Try a model from the model picker with one message.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` permission.
+
+  Body fields (from `TryModelRequest`):
+  - `prompt` — required, string, max:1000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/model-catalog/{slug}/try` (route
+  `internal.model-catalog.try`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Reflection Runs - List
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/reflection-runs
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them, newest first.
+
+  An agent's reviews: list them, and start one now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/reflection-runs` (route
+  `internal.agents.reflection-runs.index`)
+}

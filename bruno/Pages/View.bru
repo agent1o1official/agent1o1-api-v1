@@ -1,0 +1,42 @@
+meta {
+  name: View
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/view
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~draft: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  Show it.
+
+  Open a page inside the app the way members use it: its published content, in
+  the variant they are given, with the view counted.
+
+  With draft=1 a member who may manage pages previews the unpublished draft
+  instead, which is not counted.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` or `page.manage` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `draft` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/view` (route
+  `internal.pages.view`)
+}

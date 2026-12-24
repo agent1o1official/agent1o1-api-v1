@@ -1,0 +1,35 @@
+meta {
+  name: Growth - Retention
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/growth/retention
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~weeks: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show weekly signup cohorts and how many stayed.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `weeks` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/growth/retention` (route
+  `super-admin.growth.retention`)
+}

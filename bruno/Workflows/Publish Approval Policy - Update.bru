@@ -1,0 +1,40 @@
+meta {
+  name: Publish Approval Policy - Update
+  type: http
+  seq: 22
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/publish-approval-policy
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "require_publish_approval": true
+  }
+}
+
+docs {
+  Switch review on or off.
+
+  Whether the workspace reviews workflow changes before they go live: readable
+  by anyone who sees workflows, set by admins while the plan includes it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.update` permission.
+
+  Body fields (from `UpdatePublishApprovalPolicyRequest`):
+  - `require_publish_approval` — required, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/publish-approval-policy` (route
+  `internal.publish-approval-policy.update`)
+}

@@ -1,0 +1,47 @@
+meta {
+  name: Login
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "user@example.com",
+    "password": "change-me-please"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 || res.status === 201) {
+    const d = res.body.data ?? {};
+    if (d.two_factor_challenge) bru.setVar("superAdminChallenge", d.two_factor_challenge);
+    if (d.tokens?.access_token) bru.setVar("superAdminToken", d.tokens.access_token);
+  }
+}
+
+docs {
+  Sign in.
+
+  Check a super admin's password: the answer is a two-factor challenge, or a
+  setup token when two-factor isn't set up yet.
+
+  No sign-in needed.
+
+  Body fields (from `SuperAdminLoginRequest`):
+  - `email` — required, string, email, max:255
+  - `password` — required, string, max:255
+
+  Stores `superAdminToken` (or `superAdminChallenge` when a two-factor code is
+  needed next). The refresh token comes back as an httpOnly cookie, so keep
+  Bruno's cookie jar on.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/auth/login` (route `super-admin.auth.login`)
+}

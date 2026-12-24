@@ -1,0 +1,30 @@
+meta {
+  name: Settings Delivery - Get
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/delivery
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the chosen routes and the member's conversations to choose from.
+
+  Choose which messaging service gets Orb's decisions and task updates.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/settings/delivery` (route
+  `internal.orb.settings.delivery.show`)
+}

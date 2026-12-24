@@ -1,0 +1,35 @@
+meta {
+  name: Runs Failures - Summary
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/runs/failures/summary
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them for the last days, seven by default.
+
+  Show the most common failure messages of recent runs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/runs/failures/summary` (route
+  `super-admin.runs.failures.summary`)
+}

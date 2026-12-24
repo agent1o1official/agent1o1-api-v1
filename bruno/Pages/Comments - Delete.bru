@@ -1,0 +1,32 @@
+meta {
+  name: Comments - Delete
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/comments/:comment
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  comment: {{pageCommentId}}
+}
+
+docs {
+  Delete a comment, or a thread with its replies.
+
+  Comments in a page's builder: anyone who can open the page reads and adds
+  them; a comment is edited by its author, and deleted, or its thread
+  resolved, by its author or someone who manages pages.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/pages/{page}/comments/{comment}`
+  (route `internal.pages.comments.destroy`)
+}

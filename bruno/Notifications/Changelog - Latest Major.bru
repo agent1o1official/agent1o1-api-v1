@@ -1,0 +1,25 @@
+meta {
+  name: Changelog - Latest Major
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/changelog/latest-major
+  body: none
+  auth: none
+}
+
+docs {
+  Show it, or nothing when there is none.
+
+  Show the newest major release the reader may see, and whether a signed-in
+  reader has read it, for a "what's new" prompt.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/changelog/latest-major` (route
+  `internal.changelog.latest-major`)
+}

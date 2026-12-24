@@ -1,0 +1,31 @@
+meta {
+  name: Reflection Settings - Get
+  type: http
+  seq: 54
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/reflection-settings
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Show the settings.
+
+  When an agent reviews its own conversations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/reflection-settings`
+  (route `internal.agents.reflection-settings.show`)
+}

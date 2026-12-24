@@ -1,0 +1,48 @@
+meta {
+  name: Runs - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/runs
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: pending
+  ~workspace_id: {{workspaceId}}
+  ~user_id: {{userId}}
+  ~from: 2027-01-04T09:00:00Z
+  ~to: 2027-01-04T09:00:00Z
+  ~per_page: 50
+  ~cursor: 
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List runs, newest first, by status, workspace, user or time.
+
+  List and show any workspace's runs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `status` — nullable,
+    in:pending,running,awaiting_approval,awaiting_callback,completed,failed,cancelled
+  - `workspace_id` — nullable, uuid
+  - `user_id` — nullable, uuid
+  - `from` — nullable, date
+  - `to` — nullable, date
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/runs` (route `super-admin.runs.index`)
+}

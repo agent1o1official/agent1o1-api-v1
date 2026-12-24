@@ -1,0 +1,41 @@
+meta {
+  name: Users - Unsuspend
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/users/:user/unsuspend
+  body: json
+  auth: bearer
+}
+
+params:path {
+  user: {{saUserId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Do it.
+
+  Restore a suspended user.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/users/{user}/unsuspend` (route
+  `super-admin.users.unsuspend`)
+}

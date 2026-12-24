@@ -1,0 +1,37 @@
+meta {
+  name: Dashboard - Overview
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/dashboard
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~days: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it, over the last two weeks by default.
+
+  The home screen in one request.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` or `billing.view` permission.
+
+  Query fields:
+  - `days` — sometimes, integer, min:1, max:90
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/dashboard` (route
+  `internal.templates.dashboard.overview`)
+}

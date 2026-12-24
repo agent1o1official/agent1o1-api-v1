@@ -1,0 +1,32 @@
+meta {
+  name: Publish Requests - List (Workflow)
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/publish-requests
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+docs {
+  List the open request, with its reviewed copy, and the latest 50 decided
+  ones.
+
+  List, show and ask for reviews of a workflow's changes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflows/{workflow}/publish-requests`
+  (route `internal.workflows.publish-requests.index`)
+}

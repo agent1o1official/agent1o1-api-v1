@@ -1,0 +1,31 @@
+meta {
+  name: Plans - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/plans
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the plans on sale in display order, and which gateways take payments
+  now.
+
+  Show the plan catalogue.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/plans` (route
+  `internal.billing.plans.index`)
+}

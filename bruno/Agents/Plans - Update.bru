@@ -1,0 +1,48 @@
+meta {
+  name: Plans - Update
+  type: http
+  seq: 42
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations/:conversation/plans/:plan
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  conversation: {{agentConversationId}}
+  plan: {{planId}}
+}
+
+body:json {
+  {
+    "skip_step": 1
+  }
+}
+
+docs {
+  Skip one step, or run the rest of the plan now.
+
+  List the plans of one of the member's agent conversations, skip a step, or
+  run what is left.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` permission.
+
+  Body fields:
+  - `skip_step` — required_without:run, prohibits:run, integer, min:0
+  - `run` — sometimes, accepted
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH
+  /api/v1/workspaces/{workspace}/agents/{agent}/conversations/{conversation}/plans/{plan}`
+  (route `internal.agents.plans.update`)
+}

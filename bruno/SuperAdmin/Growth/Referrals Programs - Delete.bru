@@ -1,0 +1,40 @@
+meta {
+  name: Referrals Programs - Delete
+  type: http
+  seq: 48
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/referrals/programs/:program
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  program: {{saProgramId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete one nobody joined through; switch the others off instead.
+
+  List referral programmes with how they are doing, show one, and make, change
+  and delete them.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/referrals/programs/{program}` (route
+  `super-admin.referrals.programs.destroy`)
+}

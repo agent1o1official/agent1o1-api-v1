@@ -1,0 +1,41 @@
+meta {
+  name: Events - Update
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/alerts/events/:event
+  body: json
+  auth: bearer
+}
+
+params:path {
+  event: {{saEventId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "status": "acknowledged"
+  }
+}
+
+docs {
+  Acknowledge one, or resolve it by hand.
+
+  List alert events, show one, and acknowledge or resolve one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `status` — required, in:acknowledged,resolved
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/alerts/events/{event}` (route
+  `super-admin.alerts.events.update`)
+}

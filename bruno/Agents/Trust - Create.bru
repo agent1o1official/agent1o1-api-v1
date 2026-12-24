@@ -1,0 +1,41 @@
+meta {
+  name: Trust - Create
+  type: http
+  seq: 71
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/trust
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "tool": "example"
+  }
+}
+
+docs {
+  Let a tool run without asking.
+
+  List the tools an agent runs without asking and the ones it has earned trust
+  on, trust one, or make one ask again.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.policy.manage` permission.
+
+  Body fields:
+  - `tool` — required, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/trust` (route
+  `internal.agents.trust.store`)
+}

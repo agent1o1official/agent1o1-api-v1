@@ -1,0 +1,39 @@
+meta {
+  name: Referrals - Claim
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/referrals/claim
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "code": "123456"
+  }
+}
+
+docs {
+  Join it; a link that doesn't count gets the same answer, so the checks can't
+  be probed.
+
+  Join a new account to the link it came from.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `code` — required, string, max:32
+  - `source` — sometimes,
+    array:utm_source,utm_medium,utm_campaign,landing_url
+  - `source.*` — nullable, string, max:500
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/referrals/claim` (route `internal.referrals.claim`)
+}

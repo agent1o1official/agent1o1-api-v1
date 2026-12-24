@@ -1,0 +1,27 @@
+meta {
+  name: Run Shares - Meta
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/s/:token/meta
+  body: none
+  auth: none
+}
+
+params:path {
+  token: {{shareToken}}
+}
+
+docs {
+  Show the card.
+
+  Describe a shared run for its preview card, without counting a view.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/s/{token}/meta` (route `internal.run-shares.meta`)
+}

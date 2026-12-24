@@ -1,0 +1,25 @@
+meta {
+  name: User Deletion Blockers - List
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}/v1/user/deletion-blockers
+  body: none
+  auth: inherit
+}
+
+docs {
+  Show them.
+
+  Say up front what the delete-account dialog needs: the owned workspaces in
+  the way, and whether the password is asked for.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/user/deletion-blockers` (route
+  `internal.user.deletion-blockers`)
+}

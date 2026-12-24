@@ -1,0 +1,42 @@
+meta {
+  name: Referrals - Restore
+  type: http
+  seq: 38
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/:referral/restore
+  body: json
+  auth: bearer
+}
+
+params:path {
+  referral: {{saReferralId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Put a rejected one back.
+
+  List who joined through links, show one, rule one out, or overrule a
+  rejection.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/{referral}/restore` (route
+  `super-admin.referrals.restore`)
+}

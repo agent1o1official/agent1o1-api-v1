@@ -1,0 +1,30 @@
+meta {
+  name: Session Subagent Tasks - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/sessions/:session/subagent-tasks
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{sessionId}}
+}
+
+docs {
+  List the latest, oldest first.
+
+  List the sub-agents a chat has working for it, for its progress cards.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/runtime/sessions/{session}/subagent-tasks`
+  (route `internal.runtime.sessions.subagent-tasks`)
+}

@@ -1,0 +1,36 @@
+meta {
+  name: Plans - Duplicate
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/duplicate
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Copy it.
+
+  Copy a plan as a starting point.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/pricing/plans/{plan}/duplicate` (route
+  `super-admin.pricing.plans.duplicate`)
+}

@@ -1,0 +1,49 @@
+meta {
+  name: Accounts - Create
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/accounts
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "email": "user@example.com",
+    "name": "Example Name",
+    "reason": "Checking an issue",
+    "role": "owner",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Make one, with a temporary password shown once.
+
+  List, show, make and change super admin accounts; owners only.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StoreSuperAdminRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `name` — required, string, max:120
+  - `email` — required, string, email, max:255, unique
+  - `role` — required, in:owner,operator,finance,support,viewer
+  - `allowed_ips` — sometimes, nullable, array, max:50
+  - `allowed_ips.*` — string, max:64
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/accounts` (route `super-admin.accounts.store`)
+}

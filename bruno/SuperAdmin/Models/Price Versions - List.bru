@@ -1,0 +1,30 @@
+meta {
+  name: Price Versions - List
+  type: http
+  seq: 45
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/prices/:price/versions
+  body: none
+  auth: bearer
+}
+
+params:path {
+  price: {{saPriceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Every price this model has had, newest first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/prices/{price}/versions` (route
+  `super-admin.models.prices.versions`)
+}

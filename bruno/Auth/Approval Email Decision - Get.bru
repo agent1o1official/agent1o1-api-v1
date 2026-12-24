@@ -1,0 +1,30 @@
+meta {
+  name: Approval Email Decision - Get
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/approvals/:approval/email-decision
+  body: none
+  auth: none
+}
+
+params:path {
+  approval: {{approvalId}}
+}
+
+docs {
+  Show the action with its Approve and Reject buttons.
+
+  Approve or reject from the link in an approval email; the URL's signature
+  stands in for signing in.
+
+  Opening the link only shows the action, because mail scanners open links on
+  their own; the decision is the form's POST to the same signed URL.
+
+  No sign-in needed.
+
+  `GET /api/v1/approvals/{approval}/email-decision` (route
+  `internal.approvals.email-decision.show`)
+}

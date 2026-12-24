@@ -1,0 +1,47 @@
+meta {
+  name: Scripts - Update
+  type: http
+  seq: 10
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/scripts/:script
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+  script: {{skillScriptId}}
+}
+
+body:json {
+  {
+    "code": "123456",
+    "description": "Example text",
+    "is_enabled": true,
+    "language": "python",
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Change a script.
+
+  List, add, change and remove a skill's helper scripts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillScriptRequest`):
+  - `name` — sometimes, string, max:255
+  - `description` — sometimes, nullable, string
+  - `language` — sometimes, string, in:python,javascript,typescript,bash
+  - `code` — sometimes, string
+  - `is_enabled` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/skills/{skill}/scripts/{script}`
+  (route `internal.skills.scripts.update`)
+}

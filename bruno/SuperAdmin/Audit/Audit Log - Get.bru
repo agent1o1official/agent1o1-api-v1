@@ -1,0 +1,32 @@
+meta {
+  name: Audit Log - Get
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/audit-log/:log
+  body: none
+  auth: bearer
+}
+
+params:path {
+  log: {{saAuditLogId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show one.
+
+  Browse the audit log.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/audit-log/{log}` (route
+  `super-admin.audit-log.show`)
+}

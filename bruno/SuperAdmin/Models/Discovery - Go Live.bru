@@ -1,0 +1,42 @@
+meta {
+  name: Discovery - Go Live
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/go-live
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "ids": [],
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Import, switch the route on and switch the model on for members, in one
+  step, for models whose price is already verified.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `GoLiveRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `ids` — required, array, min:1, max:25
+  - `ids.*` — uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/go-live` (route
+  `super-admin.models.discovery.go-live`)
+}

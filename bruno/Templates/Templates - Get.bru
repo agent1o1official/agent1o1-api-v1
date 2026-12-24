@@ -1,0 +1,32 @@
+meta {
+  name: Templates - Get
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/templates/:template
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  template: {{templateId}}
+}
+
+docs {
+  Read one, with its content.
+
+  The template catalogue: the workspace's own templates and the platform's
+  together, and writing, changing or deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/templates/{template}` (route
+  `internal.templates.show`)
+}

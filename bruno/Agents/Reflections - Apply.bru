@@ -1,0 +1,35 @@
+meta {
+  name: Reflections - Apply
+  type: http
+  seq: 58
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-reflections/:reflection/apply
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  reflection: {{reflectionId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Decide it.
+
+  Apply a proposed improvement to the agent's draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agent-reflections/{reflection}/apply`
+  (route `internal.agents.reflections.apply`)
+}

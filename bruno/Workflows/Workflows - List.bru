@@ -1,0 +1,52 @@
+meta {
+  name: Workflows - List
+  type: http
+  seq: 64
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~search: example
+  ~status: published
+  ~favorites: true
+  ~tag_id: {{tagId}}
+  ~sort: updated
+  ~page: 1
+  ~per_page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them filtered, sorted and paged on the server, with each one's step
+  types.
+
+  List, create, show, change and trash a workspace's workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Query fields (from `IndexWorkflowsRequest`):
+  - `search` — nullable, string, max:100
+  - `status` — nullable, in:published,draft
+  - `favorites` — nullable, boolean
+  - `tag_id` — nullable, uuid
+  - `sort` — nullable, in:updated,name,last_run,nodes
+  - `page` — nullable, integer, min:1
+  - `per_page` — nullable, integer, between:1,100
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/workflows` (route
+  `internal.workflows.index`)
+}

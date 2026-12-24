@@ -1,0 +1,30 @@
+meta {
+  name: Node Categories - List
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/node-categories
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~include_nodes: true
+}
+
+docs {
+  List the categories and how many nodes each has, optionally with the nodes.
+
+  Show the node categories, with whether the user pinned each.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `include_nodes` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/node-categories` (route `internal.node-categories.index`)
+}

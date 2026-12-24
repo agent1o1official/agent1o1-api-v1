@@ -1,0 +1,24 @@
+meta {
+  name: Summary
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/v1/notifications/summary
+  body: none
+  auth: inherit
+}
+
+docs {
+  Count unread notifications, those needing action, and by category and
+  workspace.
+
+  Count unread notifications for the bell.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/notifications/summary` (route `internal.notifications.summary`)
+}

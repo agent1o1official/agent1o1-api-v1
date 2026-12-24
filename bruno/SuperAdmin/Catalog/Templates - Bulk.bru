@@ -1,0 +1,38 @@
+meta {
+  name: Templates - Bulk
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/catalog/templates/bulk
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Do it.
+
+  Feature, unfeature, hide (unpublish) or show again (publish) many platform
+  templates at once.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/catalog/templates/bulk` (route
+  `super-admin.catalog.templates.bulk`)
+}

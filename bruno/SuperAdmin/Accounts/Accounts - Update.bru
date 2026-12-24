@@ -1,0 +1,46 @@
+meta {
+  name: Accounts - Update
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/accounts/:account
+  body: json
+  auth: bearer
+}
+
+params:path {
+  account: {{saAccountId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "allowed_ips": [
+      "example"
+    ],
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Rename one or change its allowed addresses.
+
+  List, show, make and change super admin accounts; owners only.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `UpdateSuperAdminRequest`):
+  - `name` — sometimes, string, max:120
+  - `allowed_ips` — sometimes, nullable, array, max:50
+  - `allowed_ips.*` — string, max:64
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/accounts/{account}` (route
+  `super-admin.accounts.update`)
+}

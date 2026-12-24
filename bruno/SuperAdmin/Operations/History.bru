@@ -1,0 +1,39 @@
+meta {
+  name: History
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/operations/history
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~task_id: {{taskId}}
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List it, for one task when asked.
+
+  List what was done and put off on the operations board, newest first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `task_id`
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/operations/history` (route
+  `super-admin.operations.history`)
+}

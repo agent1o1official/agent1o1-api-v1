@@ -1,0 +1,44 @@
+meta {
+  name: Skill Sources - Fork
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/fork
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {
+    "credential_id": "{{credentialId}}"
+  }
+}
+
+docs {
+  Create the fork, or use an existing one.
+
+  Start moving a repository onto the member's fork, or cancel that and keep
+  the original.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ForkSkillSourceRequest`):
+  - `credential_id` — required, string
+  - `fork_repo` — nullable, string, max:200,
+    regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/fork`
+  (route `internal.skill-sources.fork`)
+}

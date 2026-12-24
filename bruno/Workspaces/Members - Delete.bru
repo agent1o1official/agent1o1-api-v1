@@ -1,0 +1,31 @@
+meta {
+  name: Members - Delete
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/members/:member
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  member: {{memberId}}
+}
+
+docs {
+  Remove a member.
+
+  List members and manage their roles. Members are addressed by their user id.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `member.remove` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/members/{member}` (route
+  `internal.workspaces.members.destroy`)
+}

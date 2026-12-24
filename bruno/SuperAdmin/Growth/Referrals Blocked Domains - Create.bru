@@ -1,0 +1,42 @@
+meta {
+  name: Referrals Blocked Domains - Create
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/blocked-domains
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "domain": "example"
+  }
+}
+
+docs {
+  Block one.
+
+  The email domains whose sign-ups never count as referrals.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `domain` — required, string, max:253,
+    regex:/^([a-z0-9-]+\.)+[a-z]{2,}$/, unique:referral_blocked_domains,domain
+  - `reason` — nullable, string, max:250
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/blocked-domains` (route
+  `super-admin.referrals.blocked-domains.store`)
+}

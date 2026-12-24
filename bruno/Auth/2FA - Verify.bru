@@ -1,0 +1,44 @@
+meta {
+  name: 2FA - Verify
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/2fa/verify
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "challenge_token": "{{twoFactorChallenge}}",
+    "code": "123456"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 || res.status === 201) {
+    const d = res.body.data ?? {};
+    if (d.two_factor_challenge) bru.setVar("twoFactorChallenge", d.two_factor_challenge);
+    if (d.tokens?.access_token) bru.setVar("accessToken", d.tokens.access_token);
+  }
+}
+
+docs {
+  Check the code and sign in.
+
+  Finish sign-ins that need a two-factor code.
+
+  No sign-in needed.
+
+  Body fields (from `TwoFactorCodeRequest`):
+  - `challenge_token` — required, string
+  - `code` — required, string
+
+  Stores `accessToken` (or `twoFactorChallenge` when a two-factor code is
+  needed next). The refresh token comes back as an httpOnly cookie, so keep
+  Bruno's cookie jar on.
+
+  `POST /api/v1/auth/2fa/verify` (route `internal.auth.2fa.verify`)
+}

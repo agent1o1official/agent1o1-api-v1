@@ -1,0 +1,44 @@
+meta {
+  name: References - Update
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/references/:reference
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+  reference: {{skillReferenceId}}
+}
+
+body:json {
+  {
+    "content": "Hello",
+    "sort_order": 1,
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Change a reference.
+
+  List, add, change and remove a skill's reference material; each change bumps
+  the skill's version.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillReferenceRequest`):
+  - `title` — sometimes, string, max:255
+  - `content` — sometimes, string, max:100000
+  - `sort_order` — sometimes, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/skills/{skill}/references/{reference}`
+  (route `internal.skills.references.update`)
+}

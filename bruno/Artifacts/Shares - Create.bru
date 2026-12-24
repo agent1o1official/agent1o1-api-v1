@@ -1,0 +1,39 @@
+meta {
+  name: Shares - Create
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/artifacts/:artifact/shares
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  artifact: {{artifactId}}
+}
+
+body:json {
+  {
+    "user_id": "{{userId}}"
+  }
+}
+
+docs {
+  Share it.
+
+  Share a piece of work with a member of the workspace, or stop sharing it,
+  for its creator or a manager.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ShareArtifactRequest`):
+  - `user_id` — required, uuid
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/artifacts/{artifact}/shares` (route
+  `internal.artifacts.shares.store`)
+}

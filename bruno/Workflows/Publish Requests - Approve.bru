@@ -1,0 +1,42 @@
+meta {
+  name: Publish Requests - Approve
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/publish-requests/:publishRequest/approve
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  publishRequest: {{publishRequestId}}
+}
+
+body:json {
+  {
+    "notes": "Example text"
+  }
+}
+
+docs {
+  Approve it, publishing the reviewed copy.
+
+  Approve or reject a request to publish a workflow's changes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.approve-publish` permission.
+
+  Body fields (from `PublishRequestRequest`):
+  - `notes` — nullable, string, max:1000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflows/{workflow}/publish-requests/{publishRequest}/approve`
+  (route `internal.workflows.publish-requests.approve`)
+}

@@ -1,0 +1,44 @@
+meta {
+  name: Tags - Update
+  type: http
+  seq: 37
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/tags/:tag
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  tag: {{tagId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Change one.
+
+  List, create, change and delete a workspace's tags.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `TagRequest`):
+  - `name` — required, string, max:100, unique
+  - `color` — sometimes, nullable, string, regex:/^#[0-9a-fA-F]{6}$/
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/tags/{tag}` (route
+  `internal.tags.update`)
+}

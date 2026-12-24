@@ -1,0 +1,45 @@
+meta {
+  name: Interface Runs - Create
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/interface/runs
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "breakpoints": [
+      "example"
+    ],
+    "input": {}
+  }
+}
+
+docs {
+  Start it with the form's defaults filled in.
+
+  Start a run from a filled-in run form.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Body fields (from `SubmitWorkflowInterfaceRequest`):
+  - `input` — nullable, array
+  - `breakpoints` — nullable, array, max:200
+  - `breakpoints.*` — string, max:255, distinct
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/interface/runs`
+  (route `internal.workflows.interface.runs.store`)
+}

@@ -1,0 +1,34 @@
+meta {
+  name: Backups - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/backups
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first.
+
+  List backups, show one, and run one now.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/backups` (route `super-admin.backups.index`)
+}

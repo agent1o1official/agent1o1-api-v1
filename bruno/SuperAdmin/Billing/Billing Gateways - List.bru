@@ -1,0 +1,28 @@
+meta {
+  name: Billing Gateways - List
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/gateways
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them.
+
+  Show which payment gateways are set up.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/gateways` (route
+  `super-admin.billing.gateways`)
+}

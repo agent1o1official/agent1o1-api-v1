@@ -1,0 +1,43 @@
+meta {
+  name: Restore
+  type: http
+  seq: 57
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/:model/restore
+  body: json
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ModelChangeRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — nullable, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/{model}/restore` (route
+  `super-admin.models.restore`)
+}

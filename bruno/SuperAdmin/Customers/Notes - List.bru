@@ -1,0 +1,33 @@
+meta {
+  name: Notes - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/customers/:type/:id/notes
+  body: none
+  auth: bearer
+}
+
+params:path {
+  type: {{saCustomerType}}
+  id: {{saCustomerId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, with the tags.
+
+  List, add and delete notes on a customer.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/customers/{type}/{id}/notes` (route
+  `super-admin.customers.notes.index`)
+}

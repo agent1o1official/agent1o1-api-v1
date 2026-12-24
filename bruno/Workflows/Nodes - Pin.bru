@@ -1,0 +1,46 @@
+meta {
+  name: Nodes - Pin
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/nodes/:node/pin
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  node: {{workflowNodeId}}
+}
+
+body:json {
+  {
+    "data": {}
+  }
+}
+
+docs {
+  Pin data given outright, or a past run's output of this workflow.
+
+  Pin data to a step, to stand in for its output while building, or take the
+  pin off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `PinWorkflowNodeRequest`):
+  - `data` — required_without:node_run_id, nullable, array
+  - `node_run_id` — nullable, uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/nodes/{node}/pin`
+  (route `internal.workflows.nodes.pin`)
+}

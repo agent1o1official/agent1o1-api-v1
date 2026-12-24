@@ -1,0 +1,53 @@
+meta {
+  name: Endpoints - Create
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/endpoints
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "base_url": "https://example.com",
+    "name": "Example Name",
+    "reason": "Checking an issue",
+    "slug": "example-slug",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StoreEndpointRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `slug` — required, string, between:3,40,
+    regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/, unique,
+    not_in:anthropic,azure,bedrock,cohere,deepseek,eleven,fireworks,gemini,groq,huggingface,jina,laravel-cloud,mistral,ol...
+  - `name` — required, string, max:120
+  - `base_url` — required, string, max:500
+  - `api_key` — nullable, string, max:500
+  - `notes` — nullable, string, max:500
+  - `is_enabled` — sometimes, boolean
+  - `workspace_requests_per_minute` — nullable, integer, between:1,1000000
+  - `total_requests_per_minute` — nullable, integer, between:1,1000000
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/endpoints` (route
+  `super-admin.models.endpoints.store`)
+}

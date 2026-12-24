@@ -1,0 +1,24 @@
+meta {
+  name: Changelog - Unread
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/changelog-reads
+  body: none
+  auth: inherit
+}
+
+docs {
+  Count the unread ones.
+
+  Count a member's unread changelog entries, and mark them, or one of them,
+  read.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/changelog-reads` (route `internal.changelog.unread`)
+}

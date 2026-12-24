@@ -1,0 +1,45 @@
+meta {
+  name: Submissions - Create
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/submissions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "input": {},
+    "test": true,
+    "variant": "a"
+  }
+}
+
+docs {
+  Use the page as the member, or test the draft.
+
+  Members using a page from inside the app, and its history; a test from the
+  builder may use the draft and doesn't count toward the daily limit.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` or `page.manage` permission.
+
+  Body fields:
+  - `input` — nullable, array
+  - `test` — sometimes, boolean
+  - `variant` — sometimes, in:a,b
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/submissions` (route
+  `internal.pages.submissions.store`)
+}

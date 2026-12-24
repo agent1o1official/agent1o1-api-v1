@@ -1,0 +1,40 @@
+meta {
+  name: Runs - Continue
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/continue
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+body:json {
+  {
+    "mode": "continue"
+  }
+}
+
+docs {
+  Continue to the next breakpoint, or one step.
+
+  Carry a debug run on from a breakpoint.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Body fields (from `ContinueRunRequest`):
+  - `mode` — required, in:continue,step
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/runs/{run}/continue` (route
+  `internal.runs.continue`)
+}

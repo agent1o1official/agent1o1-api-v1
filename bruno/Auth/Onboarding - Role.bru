@@ -1,0 +1,33 @@
+meta {
+  name: Onboarding - Role
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/role
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "role": "founder"
+  }
+}
+
+docs {
+  Save it.
+
+  Save the member's role during onboarding.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `role` — required,
+    in:founder,sales,marketing,operations,support,engineering,product,security,hr,legal,finance,other
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/role` (route `internal.onboarding.role`)
+}

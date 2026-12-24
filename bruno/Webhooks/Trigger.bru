@@ -1,0 +1,38 @@
+meta {
+  name: Trigger
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/hooks/:token
+  body: json
+  auth: none
+}
+
+params:path {
+  token: {{triggerToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Take the request: a provider's GET check, or an event.
+
+  Take a webhook at a trigger's private URL; the token in the URL is the whole
+  of the auth.
+
+  Ignored, duplicate and skipped events still answer 200, since providers
+  retry and then disable a hook that answers otherwise.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  Body fields (read in the controller, not validated by a form request):
+  - `type`
+  - `challenge`
+
+  `POST /api/hooks/{token}` (route `hooks.trigger`)
+}

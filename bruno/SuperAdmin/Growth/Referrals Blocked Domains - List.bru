@@ -1,0 +1,28 @@
+meta {
+  name: Referrals Blocked Domains - List
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals/blocked-domains
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  The email domains whose sign-ups never count as referrals.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals/blocked-domains` (route
+  `super-admin.referrals.blocked-domains.index`)
+}

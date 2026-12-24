@@ -1,0 +1,45 @@
+meta {
+  name: Collections Items - Reorder
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections/:collection/items
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{templateCollectionId}}
+}
+
+body:json {
+  {
+    "item_ids": []
+  }
+}
+
+docs {
+  Put the items in the order given.
+
+  The templates in one of the workspace's collections: add one, put them in
+  order, and take one out.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Body fields:
+  - `item_ids` — required, array
+  - `item_ids.*` — uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/template-collections/{collection}/items`
+  (route `internal.templates.collections.items.reorder`)
+}

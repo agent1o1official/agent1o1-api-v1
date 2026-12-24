@@ -1,0 +1,32 @@
+meta {
+  name: Node Runs - Get
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/node-runs/:nodeRun
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+  nodeRun: {{nodeRunId}}
+}
+
+docs {
+  Show a step, with the runs it started.
+
+  List and show a run's steps in full.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runs/{run}/node-runs/{nodeRun}` (route
+  `internal.runs.node-runs.show`)
+}

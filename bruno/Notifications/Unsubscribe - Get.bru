@@ -1,0 +1,38 @@
+meta {
+  name: Unsubscribe - Get
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/v1/notifications/unsubscribe/:user
+  body: none
+  auth: none
+}
+
+params:query {
+  ~event: example
+}
+
+params:path {
+  user: {{unsubscribeUserId}}
+}
+
+docs {
+  Show the page to confirm on.
+
+  Switch one event's email off without signing in: straight from the
+  List-Unsubscribe header (RFC 8058), or from the email's Unsubscribe link,
+  which opens a page to confirm on, as mail scanners open links by themselves.
+  Leaving product news also opts out of every marketing message.
+
+  The URL's signature is the authentication.
+
+  No sign-in needed.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `event`
+
+  `GET /api/v1/notifications/unsubscribe/{user}` (route
+  `internal.notifications.unsubscribe.show`)
+}

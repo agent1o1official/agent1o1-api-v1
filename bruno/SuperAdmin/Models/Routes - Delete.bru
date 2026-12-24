@@ -1,0 +1,40 @@
+meta {
+  name: Routes - Delete
+  type: http
+  seq: 61
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/models/:model/routes/:route
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+  ~totp_code: 123456
+}
+
+params:path {
+  model: {{saModelId}}
+  route: {{saModelRouteId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ModelChangeRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — nullable, string
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/models/{model}/routes/{route}` (route
+  `super-admin.models.routes.destroy`)
+}

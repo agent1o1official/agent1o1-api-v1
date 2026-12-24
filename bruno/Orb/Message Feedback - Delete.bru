@@ -1,0 +1,32 @@
+meta {
+  name: Message Feedback - Delete
+  type: http
+  seq: 19
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/messages/:message/feedback
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  message: {{messageId}}
+}
+
+docs {
+  Take the rating back; a style it taught stays until it is changed.
+
+  Rate one of Orb's replies; a comment also teaches Orb the member's style,
+  once they agreed to that.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/orb/messages/{message}/feedback`
+  (route `internal.orb.messages.feedback.destroy`)
+}

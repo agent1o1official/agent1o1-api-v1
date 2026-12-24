@@ -1,0 +1,30 @@
+meta {
+  name: Workspace Notification Channels - List
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the channels.
+
+  Manage a workspace's notification channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/notification-channels` (route
+  `internal.workspaces.notification-channels.index`)
+}

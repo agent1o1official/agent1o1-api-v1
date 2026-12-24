@@ -1,0 +1,32 @@
+meta {
+  name: Broadcasts - Preview
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/preview
+  body: none
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show the count and a few names.
+
+  Show who a campaign would reach.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/broadcasts/{campaign}/preview` (route
+  `super-admin.broadcasts.preview`)
+}

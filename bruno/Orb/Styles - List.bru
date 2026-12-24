@@ -1,0 +1,31 @@
+meta {
+  name: Styles - List
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/styles
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show both kinds.
+
+  Show and change how the member likes Orb's words and finished work, with the
+  earlier versions.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/styles` (route
+  `internal.orb.styles.index`)
+}

@@ -1,0 +1,34 @@
+meta {
+  name: Settings Proactive - Update
+  type: http
+  seq: 39
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/proactive
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Switch them.
+
+  Switch Orb's own work on or off: the morning brief and check-ins.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/orb/settings/proactive` (route
+  `internal.orb.settings.proactive.update`)
+}

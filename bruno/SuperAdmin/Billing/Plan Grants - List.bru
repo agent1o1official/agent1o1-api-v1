@@ -1,0 +1,32 @@
+meta {
+  name: Plan Grants - List
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/plan-grants
+  body: none
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List the workspace's plan grants.
+
+  List, comp and withdraw a workspace's plan time.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/workspaces/{workspace}/plan-grants` (route
+  `super-admin.billing.plan-grants.index`)
+}

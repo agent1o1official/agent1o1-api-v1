@@ -1,0 +1,41 @@
+meta {
+  name: Versions - Create
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/versions
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "label": "Example Label"
+  }
+}
+
+docs {
+  Save the draft as a version, with an optional label.
+
+  A page's saved versions: list them, save the draft as one, and read one by
+  its number.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields:
+  - `label` — nullable, string, max:120
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/versions` (route
+  `internal.pages.versions.store`)
+}

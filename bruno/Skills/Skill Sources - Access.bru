@@ -1,0 +1,43 @@
+meta {
+  name: Skill Sources - Access
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/access
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "credential_id": "{{credentialId}}",
+    "repo": "example"
+  }
+}
+
+docs {
+  Check the access.
+
+  Check whether an account can publish skills to a repository, and why not.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `SkillRepositoryAccessRequest`):
+  - `repo` — required, string, max:200
+  - `branch` — nullable, string, max:255
+  - `credential_id` — required, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/access` (route
+  `internal.skill-sources.access`)
+}

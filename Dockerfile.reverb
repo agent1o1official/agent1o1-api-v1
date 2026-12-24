@@ -1,0 +1,53 @@
+# -----------------------------------------------------------------------------
+# Agent1o1 API: reverb
+# -----------------------------------------------------------------------------
+# Runs the Reverb WebSocket server on port 8000 for live updates.
+# Deployed in Coolify as its own resource, next to web, horizon and scheduler.
+FROM serversideup/php:8.5-fpm-nginx
+
+# Same extensions as the web image, plus uv.
+# uv gives Reverb's event loop libuv (ExtUvLoop) instead of the stream_select()
+# fallback, which is capped at about 1,024 open connections (FD_SETSIZE) no matter
+# how high the open-file limit is.
+USER root
+RUN install-php-extensions pcntl intl bcmath exif pdo_pgsql gd uv
+
+# OPcache on for production speed. TLS ends at Coolify's proxy.
+ENV PHP_OPCACHE_ENABLE=1 SSL_MODE=off
+
+USER www-data
+WORKDIR /var/www/html
+
+# Install dependencies before copying the code, so this layer stays cached
+# until composer.json or composer.lock change.
+COPY --chown=www-data:www-data composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction \
+    --prefer-dist --no-scripts --no-autoloader
+
+COPY --chown=www-data:www-data . .
+RUN composer dump-autoload --optimize --no-dev
+
+EXPOSE 8000
+STOPSIGNAL SIGTERM
+
+# A real HTTP check against Reverb's built-in /up endpoint, which proves the server
+# accepts connections, not only that the process is alive. Coolify and Traefik can
+# use the same path.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS http://localhost:8000/up || exit 1
+
+# Scaling: set REVERB_SCALING_ENABLED=true (with the app's Redis settings) in Coolify
+# whenever more than one Reverb instance can run at once. That includes every rolling
+# deploy, where old and new containers overlap. Without it, a broadcast reaches only
+# the clients connected to the instance that received it, and the rest miss events.
+#
+# Open files: every WebSocket uses a file descriptor. The command below raises the
+# soft limit as far as the container's hard limit allows. Raise the hard limit itself
+# in Coolify or compose so it can reach 10,000:
+#   ulimits:
+#     nofile:
+#       soft: 10000
+#       hard: 10000
+#
+# exec replaces the shell with PHP, so SIGTERM still reaches Reverb.
+CMD ["sh", "-c", "ulimit -n 10000 2>/dev/null || true; exec php /var/www/html/artisan reverb:start --host=0.0.0.0 --port=8000"]

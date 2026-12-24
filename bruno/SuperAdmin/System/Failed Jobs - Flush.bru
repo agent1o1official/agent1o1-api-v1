@@ -1,0 +1,39 @@
+meta {
+  name: Failed Jobs - Flush
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/failed-jobs/flush
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Forget them, on one queue or older than some hours when given.
+
+  Forget failed jobs in bulk.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/system/failed-jobs/flush` (route
+  `super-admin.system.failed-jobs.flush`)
+}

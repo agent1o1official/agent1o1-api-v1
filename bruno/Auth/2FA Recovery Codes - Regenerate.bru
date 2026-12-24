@@ -1,0 +1,33 @@
+meta {
+  name: 2FA Recovery Codes - Regenerate
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/v1/auth/2fa/recovery-codes/regenerate
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "current_password": "change-me-please"
+  }
+}
+
+docs {
+  Replace the recovery codes.
+
+  Manage two-factor recovery codes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `CurrentPasswordRequest`):
+  - `current_password` — required, string, current_password:api
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/auth/2fa/recovery-codes/regenerate` (route
+  `internal.auth.2fa.recovery-codes.regenerate`)
+}

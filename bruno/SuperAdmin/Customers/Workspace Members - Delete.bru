@@ -1,0 +1,42 @@
+meta {
+  name: Workspace Members - Delete
+  type: http
+  seq: 27
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/workspaces/:workspace/members/:member
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+  ~totp_code: 123456
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+  member: {{saMemberId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Remove one.
+
+  List and remove a workspace's members.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/workspaces/{workspace}/members/{member}` (route
+  `super-admin.workspaces.members.destroy`)
+}

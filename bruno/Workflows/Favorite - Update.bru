@@ -1,0 +1,40 @@
+meta {
+  name: Favorite - Update
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/favorite
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "is_favorite": true
+  }
+}
+
+docs {
+  Set the star.
+
+  Star or unstar a workflow for yourself.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.view` permission.
+
+  Body fields (from `UpdateWorkflowFavoriteRequest`):
+  - `is_favorite` — required, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/workflows/{workflow}/favorite` (route
+  `internal.workflows.favorite.update`)
+}

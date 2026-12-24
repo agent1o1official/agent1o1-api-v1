@@ -1,0 +1,41 @@
+meta {
+  name: Discovery Price Changes - List
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/price-changes
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: open
+  ~scope: catalog
+  ~provider: example
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Price changes the providers made, newest first: by default the ones nobody
+  has looked at yet. Each shows the price book's current price for the model,
+  so it is clear whether ours needs updating.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `status` — sometimes, in:open,all
+  - `scope` — sometimes, in:catalog,all
+  - `provider` — sometimes, string, max:60
+
+  Paginated: `?per_page=` and `?page=`.
+
+  `GET /api/super-admin/v1/models/discovery/price-changes` (route
+  `super-admin.models.discovery.price-changes.index`)
+}

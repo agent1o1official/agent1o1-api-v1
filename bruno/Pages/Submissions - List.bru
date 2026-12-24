@@ -1,0 +1,41 @@
+meta {
+  name: Submissions - List
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/submissions
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~per_page: 50
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  List the page's submissions, newest first, by status, version, dates and
+  whether tests are included.
+
+  Members using a page from inside the app, and its history; a test from the
+  builder may use the draft and doesn't count toward the daily limit.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.view` permission.
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/submissions` (route
+  `internal.pages.submissions.index`)
+}

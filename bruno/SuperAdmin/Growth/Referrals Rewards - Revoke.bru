@@ -1,0 +1,42 @@
+meta {
+  name: Referrals Rewards - Revoke
+  type: http
+  seq: 56
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/rewards/:reward/revoke
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reward: {{saRewardId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Take one back.
+
+  List referral rewards, give one by hand, approve one that waits, or take one
+  back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/rewards/{reward}/revoke` (route
+  `super-admin.referrals.rewards.revoke`)
+}

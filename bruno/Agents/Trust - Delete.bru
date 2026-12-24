@@ -1,0 +1,33 @@
+meta {
+  name: Trust - Delete
+  type: http
+  seq: 72
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/trust/:tool
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  tool: {{agentTool}}
+}
+
+docs {
+  Make a tool ask again.
+
+  List the tools an agent runs without asking and the ones it has earned trust
+  on, trust one, or make one ask again.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.policy.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}/trust/{tool}` (route
+  `internal.agents.trust.destroy`)
+}

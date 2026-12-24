@@ -1,0 +1,46 @@
+meta {
+  name: Sections - Create
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/page-sections
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "block": {
+      "type": "heading"
+    },
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Save a block.
+
+  Blocks saved to reuse across a workspace's pages, kept in the same shape a
+  page keeps them.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields:
+  - `name` — required, string, max:120
+  - `block` — required, array
+  - `block.type` — required,
+    in:heading,text,image,divider,spacer,callout,button,video,faq,testimonial,stats,logos,tabs,countdown,steps,features,c...
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/page-sections` (route
+  `internal.pages.sections.store`)
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Comments - List
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/comments
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+docs {
+  List the threads, oldest first, each with its replies.
+
+  Comments in a page's builder: anyone who can open the page reads and adds
+  them; a comment is edited by its author, and deleted, or its thread
+  resolved, by its author or someone who manages pages.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/pages/{page}/comments` (route
+  `internal.pages.comments.index`)
+}

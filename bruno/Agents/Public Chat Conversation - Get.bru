@@ -1,0 +1,28 @@
+meta {
+  name: Public Chat Conversation - Get
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{baseUrl}}/v1/a/:slug/conversation
+  body: none
+  auth: none
+}
+
+params:path {
+  slug: {{agentSlug}}
+}
+
+docs {
+  Show what was said and whether an answer is coming.
+
+  Start a visitor's conversation on a chat page, and show it back to them.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/a/{slug}/conversation` (route
+  `internal.public-chat.conversation.show`)
+}

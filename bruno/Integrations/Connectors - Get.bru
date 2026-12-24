@@ -1,0 +1,27 @@
+meta {
+  name: Connectors - Get
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/connectors/:connector
+  body: none
+  auth: inherit
+}
+
+params:path {
+  connector: {{connectorId}}
+}
+
+docs {
+  Show one app.
+
+  Show the app catalogue.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/connectors/{connector}` (route `internal.connectors.show`)
+}

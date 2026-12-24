@@ -1,0 +1,49 @@
+meta {
+  name: Collections - Update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections/:collection
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  collection: {{templateCollectionId}}
+}
+
+body:json {
+  {
+    "category": "example",
+    "color": "#336699",
+    "description": "Example text",
+    "icon": "example",
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Change one of the workspace's own.
+
+  Template collections: the workspace's own and the platform's, and making,
+  changing and deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Body fields (from `TemplateDetailsRequest`):
+  - `name` — sometimes, nullable, string, max:120
+  - `description` — sometimes, nullable, string, max:2000
+  - `category` — sometimes, nullable, string, max:60
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, max:20
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/template-collections/{collection}`
+  (route `internal.templates.collections.update`)
+}

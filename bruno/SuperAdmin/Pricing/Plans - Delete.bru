@@ -1,0 +1,39 @@
+meta {
+  name: Plans - Delete
+  type: http
+  seq: 21
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete one nobody ever had.
+
+  List, show, make, change and delete plans.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/pricing/plans/{plan}` (route
+  `super-admin.pricing.plans.destroy`)
+}

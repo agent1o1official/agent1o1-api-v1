@@ -1,0 +1,41 @@
+meta {
+  name: Failed Jobs - Retry
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/failed-jobs/:uuid/retry
+  body: json
+  auth: bearer
+}
+
+params:path {
+  uuid: {{saFailedJobUuid}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Retry one.
+
+  List, show, retry and forget failed jobs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/system/failed-jobs/{uuid}/retry` (route
+  `super-admin.system.failed-jobs.retry`)
+}

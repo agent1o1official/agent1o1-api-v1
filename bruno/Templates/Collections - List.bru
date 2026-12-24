@@ -1,0 +1,31 @@
+meta {
+  name: Collections - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, with their templates.
+
+  Template collections: the workspace's own and the platform's, and making,
+  changing and deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/template-collections` (route
+  `internal.templates.collections.index`)
+}

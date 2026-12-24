@@ -1,0 +1,42 @@
+meta {
+  name: Devices - Update
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{baseUrl}}/v1/devices/:device
+  body: json
+  auth: inherit
+}
+
+params:path {
+  device: {{deviceId}}
+}
+
+body:json {
+  {
+    "app_version": "example",
+    "name": "Example Name",
+    "push_enabled": true,
+    "push_token": "example"
+  }
+}
+
+docs {
+  Change one.
+
+  List, register, change and remove the signed-in member's own devices.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateDeviceRequest`):
+  - `name` — sometimes, nullable, string, max:255
+  - `push_token` — sometimes, nullable, string, max:512
+  - `push_enabled` — sometimes, boolean
+  - `app_version` — sometimes, nullable, string, max:32
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/devices/{device}` (route `internal.devices.update`)
+}

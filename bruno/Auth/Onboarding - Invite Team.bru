@@ -1,0 +1,38 @@
+meta {
+  name: Onboarding - Invite Team
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/invite-team
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "emails": []
+  }
+}
+
+docs {
+  Invite them.
+
+  Invite teammates during onboarding.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `emails` — required, array, min:1, max:20
+  - `emails.*` — email:rfc, distinct, max:255
+  - `role` — sometimes, in:
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/invite-team` (route
+  `internal.onboarding.invite-team`)
+}

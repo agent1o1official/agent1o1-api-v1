@@ -1,0 +1,32 @@
+meta {
+  name: Packs - Delete
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/pricing/packs/:pack
+  body: none
+  auth: bearer
+}
+
+params:path {
+  pack: {{saPackId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Take one off sale.
+
+  List, make, change and retire credit packs.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/pricing/packs/{pack}` (route
+  `super-admin.pricing.packs.destroy`)
+}

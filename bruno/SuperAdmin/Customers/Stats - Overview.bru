@@ -1,0 +1,35 @@
+meta {
+  name: Stats - Overview
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/stats/overview
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show them for the last days, thirty by default.
+
+  Show the dashboard's headline numbers.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/stats/overview` (route
+  `super-admin.stats.overview`)
+}

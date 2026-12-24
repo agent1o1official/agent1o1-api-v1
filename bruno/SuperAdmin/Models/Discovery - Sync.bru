@@ -1,0 +1,39 @@
+meta {
+  name: Discovery - Sync
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/sync
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "providers": [
+      "example"
+    ]
+  }
+}
+
+docs {
+  Reads every listable provider (or the ones named) in the background.
+  Providers already being read are left out.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `providers` — sometimes, array, min:1
+  - `providers.*` — string, in
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/sync` (route
+  `super-admin.models.discovery.sync`)
+}

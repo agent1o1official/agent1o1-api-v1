@@ -1,0 +1,42 @@
+# -----------------------------------------------------------------------------
+# Agent1o1 API: scheduler
+# -----------------------------------------------------------------------------
+# Runs Laravel's task scheduler with schedule:work, so no cron is needed.
+# Deployed in Coolify as its own resource, next to web, horizon and reverb.
+FROM serversideup/php:8.5-fpm-nginx
+
+# Same extensions as the web image, so scheduled commands run in an identical environment.
+USER root
+RUN install-php-extensions pcntl intl bcmath exif pdo_pgsql gd
+
+# pg_dump, for database backups. It must be as new as the PostgreSQL server, so it comes from PostgreSQL's own repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
+# OPcache on for production speed. TLS is off because nothing connects to this container.
+ENV PHP_OPCACHE_ENABLE=1 SSL_MODE=off
+
+USER www-data
+WORKDIR /var/www/html
+
+# Install dependencies before copying the code, so this layer stays cached
+# until composer.json or composer.lock change.
+COPY --chown=www-data:www-data composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction \
+    --prefer-dist --no-scripts --no-autoloader
+
+COPY --chown=www-data:www-data . .
+RUN composer dump-autoload --optimize --no-dev
+
+STOPSIGNAL SIGTERM
+
+# The image's schedule health check confirms the scheduler is running.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["healthcheck-schedule"]
+
+# Every scheduled task should use ->onOneServer(), so two schedulers overlapping
+# during a deploy never run the same task twice.
+CMD ["php", "/var/www/html/artisan", "schedule:work"]

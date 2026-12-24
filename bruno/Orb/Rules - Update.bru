@@ -1,0 +1,49 @@
+meta {
+  name: Rules - Update
+  type: http
+  seq: 26
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/rules/:rule
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  rule: {{ruleId}}
+}
+
+body:json {
+  {
+    "description": "Example text",
+    "destination": "example",
+    "enabled": true,
+    "recipients": [
+      "example"
+    ]
+  }
+}
+
+docs {
+  Change one or switch it off.
+
+  The member's rules for what Orb may do without asking.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `UpdateRuleRequest`):
+  - `description` — sometimes, string, max:1000
+  - `destination` — sometimes, nullable, string, max:500
+  - `recipients` — sometimes, nullable, array, max:50
+  - `recipients.*` — string, max:255
+  - `enabled` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/rules/{rule}` (route
+  `internal.orb.rules.update`)
+}

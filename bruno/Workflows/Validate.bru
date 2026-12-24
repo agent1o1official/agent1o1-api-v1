@@ -1,0 +1,65 @@
+meta {
+  name: Validate
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/validate
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "graph": {
+      "edges": [
+        {
+          "from": "example",
+          "to": "example"
+        }
+      ],
+      "nodes": [
+        {
+          "key": "example",
+          "type": "example"
+        }
+      ]
+    }
+  }
+}
+
+docs {
+  List what would keep it from publishing.
+
+  Check a workflow graph with the publish rules, without publishing.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `CheckWorkflowRequest`):
+  - `graph` — nullable, array
+  - `graph.nodes` — required_with:graph, array, max:500
+  - `graph.nodes.*.key` — required, string, max:255
+  - `graph.nodes.*.type` — required, string, max:255
+  - `graph.nodes.*.config` — nullable, array
+  - `graph.edges` — nullable, array, max:2000
+  - `graph.edges.*.from` — required, string, max:255
+  - `graph.edges.*.to` — required, string, max:255
+  - `graph.edges.*.condition` — nullable, string, max:255
+  - `input` — nullable, array
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/validate` (route
+  `internal.workflows.validate`)
+}

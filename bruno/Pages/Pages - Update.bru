@@ -1,0 +1,81 @@
+meta {
+  name: Pages - Update
+  type: http
+  seq: 16
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {
+    "access": "workspace",
+    "content": {
+      "blocks": [
+        {
+          "id": "example",
+          "type": "heading"
+        }
+      ]
+    },
+    "name": "Example Name",
+    "variant_content": [],
+    "workflow_id": "{{workflowId}}"
+  }
+}
+
+docs {
+  Change one.
+
+  A workspace's pages: list them, make one for a Playbook, read, change and
+  delete one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Body fields (from `UpdatePageRequest`):
+  - `name` — sometimes, required, string, max:120
+  - `description` — sometimes, nullable, string, max:1000
+  - `workflow_id` — sometimes, required, uuid, exists
+  - `content` — sometimes, required, array
+  - `content.blocks` — present_with:content, array, max:300
+  - `content.blocks.*` — array
+  - `content.blocks.*.id` — required, string, max:64
+  - `content.blocks.*.type` — required,
+    in:heading,text,image,divider,spacer,callout,button,video,faq,testimonial,stats,logos,tabs,countdown,steps,features,c...
+  - `content.blocks.*.width` — nullable, in:full,two_thirds,half,third
+  - `content.blocks.*.props` — nullable, array
+  - `content.blocks.*.children` — nullable, array
+  - `content.theme` — nullable, array
+  - `variant_content` — sometimes, required, array
+  - `variant_content.blocks` — present_with:variant_content, array, max:300
+  - `variant_content.theme` — nullable, array
+  - `variant_split` — sometimes, integer, min:1, max:99
+  - `base_revision` — sometimes, nullable, integer, min:0
+  - `access` — sometimes, required, in:workspace,link,password
+  - `password` — sometimes, nullable, string, min:6, max:200
+  - `is_enabled` — sometimes, boolean
+  - `max_runs_per_day` — sometimes, nullable, integer, min:1, max:100000
+  - `share_title` — sometimes, nullable, string, max:120
+  - `share_description` — sometimes, nullable, string, max:300
+  - `share_image_url` — sometimes, nullable, string, max:2048,
+    url:http,https
+  - `hide_from_search` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/pages/{page}` (route
+  `internal.pages.update`)
+}

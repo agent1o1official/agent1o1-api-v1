@@ -1,0 +1,31 @@
+meta {
+  name: Eval Suites - Delete
+  type: http
+  seq: 33
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-suites/:suite
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  suite: {{agentEvalSuiteId}}
+}
+
+docs {
+  Delete one with its cases and runs.
+
+  An agent's eval suites.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agent-eval-suites/{suite}` (route
+  `internal.agents.eval-suites.destroy`)
+}

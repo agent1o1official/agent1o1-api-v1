@@ -1,0 +1,32 @@
+meta {
+  name: Workspace Notification Channels - Delete
+  type: http
+  seq: 29
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels/:notificationChannel
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationChannel: {{notificationChannelId}}
+}
+
+docs {
+  Delete a channel, with its rules and history.
+
+  Manage a workspace's notification channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/notification-channels/{notificationChannel}`
+  (route `internal.workspaces.notification-channels.destroy`)
+}

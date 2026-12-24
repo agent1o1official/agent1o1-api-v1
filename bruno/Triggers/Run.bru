@@ -1,0 +1,35 @@
+meta {
+  name: Run
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger/run
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Queue a run, answering busy when one is already going.
+
+  Run a trigger's target now, by hand.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/triggers/{trigger}/run` (route
+  `internal.triggers.run`)
+}

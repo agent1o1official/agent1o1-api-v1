@@ -1,0 +1,27 @@
+meta {
+  name: Revenue Plans - List
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/plans
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show revenue per plan.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/revenue/plans` (route `super-admin.revenue.plans`)
+}

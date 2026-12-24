@@ -1,0 +1,28 @@
+meta {
+  name: Public Pages - Get
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/v1/p/:token
+  body: none
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+}
+
+docs {
+  Show it.
+
+  A page at its public link, as this visitor gets it (version B when a test
+  puts them there), counted as a view.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/p/{token}` (route `internal.public-pages.show`)
+}

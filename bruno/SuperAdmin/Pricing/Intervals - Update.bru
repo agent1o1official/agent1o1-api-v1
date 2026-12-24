@@ -1,0 +1,37 @@
+meta {
+  name: Intervals - Update
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/pricing/intervals
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Switch them; what was already bought is untouched.
+
+  Show and switch which billing intervals are on sale across every plan.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/pricing/intervals` (route
+  `super-admin.pricing.intervals.update`)
+}

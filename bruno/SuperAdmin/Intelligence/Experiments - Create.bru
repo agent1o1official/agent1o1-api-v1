@@ -1,0 +1,54 @@
+meta {
+  name: Experiments - Create
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/intelligence/experiments
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "key": "example",
+    "name": "Example Name",
+    "variants": [
+      {
+        "key": "example",
+        "weight": 1
+      }
+    ]
+  }
+}
+
+docs {
+  Create one, as a draft.
+
+  List, show with results and create experiments.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `key` — required, string, max:80, alpha_dash, unique
+  - `name` — required, string, max:160
+  - `hypothesis` — nullable, string, max:2000
+  - `variants` — required, array, min:2, max:6
+  - `variants.*.key` — required, string, max:64, distinct
+  - `variants.*.weight` — required, integer, min:0, max:100
+  - `variants.*.settings` — sometimes, array
+  - `guard_threshold` — nullable, numeric
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/intelligence/experiments` (route
+  `super-admin.intelligence.experiments.store`)
+}

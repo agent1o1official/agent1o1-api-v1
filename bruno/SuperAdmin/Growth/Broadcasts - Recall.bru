@@ -1,0 +1,42 @@
+meta {
+  name: Broadcasts - Recall
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/recall
+  body: json
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Recall it.
+
+  Take a sent campaign back out of members' notification bells; emails already
+  sent can't be recalled.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/broadcasts/{campaign}/recall` (route
+  `super-admin.broadcasts.recall`)
+}

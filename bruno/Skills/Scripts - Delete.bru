@@ -1,0 +1,30 @@
+meta {
+  name: Scripts - Delete
+  type: http
+  seq: 11
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skills/:skill/scripts/:script
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skill: {{skillId}}
+  script: {{skillScriptId}}
+}
+
+docs {
+  Remove a script.
+
+  List, add, change and remove a skill's helper scripts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/skills/{skill}/scripts/{script}`
+  (route `internal.skills.scripts.destroy`)
+}

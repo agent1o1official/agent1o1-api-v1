@@ -1,0 +1,43 @@
+meta {
+  name: App Categories - Revert
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/catalog/app-categories/:category/history/:log/revert
+  body: json
+  auth: bearer
+}
+
+params:path {
+  category: {{saAppCategoryId}}
+  log: {{saCategoryLogId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Undo it.
+
+  Undo one change to an app.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/super-admin/v1/catalog/app-categories/{category}/history/{log}/revert`
+  (route `super-admin.catalog.app-categories.revert`)
+}

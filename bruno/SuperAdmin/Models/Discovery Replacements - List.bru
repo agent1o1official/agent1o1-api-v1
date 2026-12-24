@@ -1,0 +1,32 @@
+meta {
+  name: Discovery Replacements - List
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/models/:providerModel/replacements
+  body: none
+  auth: bearer
+}
+
+params:path {
+  providerModel: {{saProviderModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The same model at other providers, for a model whose provider stopped
+  listing it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/super-admin/v1/models/discovery/models/{providerModel}/replacements`
+  (route `super-admin.models.discovery.replacements`)
+}

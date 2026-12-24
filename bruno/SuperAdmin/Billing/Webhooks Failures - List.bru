@@ -1,0 +1,41 @@
+meta {
+  name: Webhooks Failures - List
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/webhooks/failures
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~all: true
+  ~gateway: example
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, unresolved by default, newest first; payloads are left out.
+
+  List the payment gateway events billing failed to handle.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `all` — boolean
+  - `gateway`
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/webhooks/failures` (route
+  `super-admin.billing.webhooks.failures`)
+}

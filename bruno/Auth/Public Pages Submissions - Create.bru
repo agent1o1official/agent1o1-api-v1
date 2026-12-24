@@ -1,0 +1,41 @@
+meta {
+  name: Public Pages Submissions - Create
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/v1/p/:token/submissions
+  body: json
+  auth: none
+}
+
+params:path {
+  token: {{pageToken}}
+}
+
+body:json {
+  {
+    "input": {}
+  }
+}
+
+docs {
+  Submit it.
+
+  Use a page at its public link, and read the result back with the secret the
+  submission returned.
+
+  What is the owner's to fix (credits, an unpublished Playbook) reaches the
+  visitor only as "can't run right now".
+
+  No sign-in needed.
+
+  Body fields:
+  - `input` — nullable, array
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/p/{token}/submissions` (route
+  `internal.public-pages.submissions.store`)
+}

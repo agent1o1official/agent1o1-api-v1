@@ -1,0 +1,32 @@
+meta {
+  name: Deployments - List
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/deployments
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List an agent's deployments.
+
+  Where an agent answers customers: put it on a channel account, change its
+  limits or pause it, and take it off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/deployments` (route
+  `internal.agents.deployments.index`)
+}

@@ -1,0 +1,49 @@
+meta {
+  name: Knowledge Base - List
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~private: example
+  ~collection: example
+  ~source: example
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the chunks the member can see, by collection and document.
+
+  List, add and remove knowledge base chunks.
+
+  Shared knowledge needs agent.manage to change; a member's own needs only
+  agent.view.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `private`
+  - `collection`
+  - `source`
+  - `per_page` — integer
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/knowledge-base` (route
+  `internal.knowledge-base.index`)
+}

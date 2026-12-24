@@ -1,0 +1,45 @@
+meta {
+  name: Tags - Update
+  type: http
+  seq: 17
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/customers/:type/:id/tags
+  body: json
+  auth: bearer
+}
+
+params:path {
+  type: {{saCustomerType}}
+  id: {{saCustomerId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "tags": [
+      "example"
+    ]
+  }
+}
+
+docs {
+  Make them exactly the ones given.
+
+  Set a customer's tags.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `CustomerTagsRequest`):
+  - `tags` — present, array, max:8
+  - `tags.*` — string, max:24, regex:/^[\pL\pN ._-]+$/u
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/customers/{type}/{id}/tags` (route
+  `super-admin.customers.tags.update`)
+}

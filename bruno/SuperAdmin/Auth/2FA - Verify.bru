@@ -1,0 +1,45 @@
+meta {
+  name: 2FA - Verify
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/auth/2fa/verify
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "challenge_token": "{{superAdminChallenge}}",
+    "code": "123456"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 || res.status === 201) {
+    const d = res.body.data ?? {};
+    if (d.two_factor_challenge) bru.setVar("superAdminChallenge", d.two_factor_challenge);
+    if (d.tokens?.access_token) bru.setVar("superAdminToken", d.tokens.access_token);
+  }
+}
+
+docs {
+  Complete sign-in.
+
+  Answer the two-factor challenge for the real tokens.
+
+  No sign-in needed.
+
+  Body fields (from `TwoFactorChallengeRequest`):
+  - `challenge_token` — required, string
+  - `code` — required, string, max:64
+
+  Stores `superAdminToken` (or `superAdminChallenge` when a two-factor code is
+  needed next). The refresh token comes back as an httpOnly cookie, so keep
+  Bruno's cookie jar on.
+
+  `POST /api/super-admin/v1/auth/2fa/verify` (route
+  `super-admin.auth.2fa.verify`)
+}

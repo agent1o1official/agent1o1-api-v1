@@ -1,0 +1,28 @@
+meta {
+  name: Teams - Package
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/teams/package
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Download it.
+
+  Download the Teams app package an admin uploads to Teams to add the bot.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  `GET /api/v1/workspaces/{workspace}/channels/teams/package` (route
+  `internal.channels.teams.package`)
+}

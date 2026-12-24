@@ -1,0 +1,34 @@
+meta {
+  name: Notes - Delete
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/customers/:type/:id/notes/:note
+  body: none
+  auth: bearer
+}
+
+params:path {
+  type: {{saCustomerType}}
+  id: {{saCustomerId}}
+  note: {{saCustomerNoteId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete one.
+
+  List, add and delete notes on a customer.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/customers/{type}/{id}/notes/{note}` (route
+  `super-admin.customers.notes.destroy`)
+}

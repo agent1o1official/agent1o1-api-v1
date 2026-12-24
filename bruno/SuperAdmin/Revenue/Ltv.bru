@@ -1,0 +1,27 @@
+meta {
+  name: Ltv
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/revenue/ltv
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it.
+
+  Show lifetime value by plan.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/revenue/ltv` (route `super-admin.revenue.ltv`)
+}

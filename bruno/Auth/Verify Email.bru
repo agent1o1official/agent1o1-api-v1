@@ -1,0 +1,30 @@
+meta {
+  name: Verify Email
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/v1/auth/verify-email/:id/:hash
+  body: none
+  auth: none
+}
+
+params:path {
+  id: {{verifyEmailId}}
+  hash: {{verifyEmailHash}}
+}
+
+docs {
+  Verify the email and send the person to the frontend.
+
+  Verify emails from the link in the verification email.
+
+  The link is opened from a mail client, so it lands on the frontend with a
+  status instead of answering JSON.
+
+  No sign-in needed.
+
+  `GET /api/v1/auth/verify-email/{id}/{hash}` (route
+  `internal.auth.verify-email`)
+}

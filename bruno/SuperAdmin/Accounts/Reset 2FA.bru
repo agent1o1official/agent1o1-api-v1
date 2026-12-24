@@ -1,0 +1,43 @@
+meta {
+  name: Reset 2FA
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/accounts/:account/reset-2fa
+  body: json
+  auth: bearer
+}
+
+params:path {
+  account: {{saAccountId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Do it.
+
+  Reset a super admin's two-factor, for a lost device.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/accounts/{account}/reset-2fa` (route
+  `super-admin.accounts.reset-2fa`)
+}

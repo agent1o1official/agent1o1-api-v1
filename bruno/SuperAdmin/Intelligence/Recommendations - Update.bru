@@ -1,0 +1,41 @@
+meta {
+  name: Recommendations - Update
+  type: http
+  seq: 21
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/intelligence/recommendations/:recommendation
+  body: json
+  auth: bearer
+}
+
+params:path {
+  recommendation: {{saRecommendationId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "status": "dismissed"
+  }
+}
+
+docs {
+  Dismiss one, or mark it done.
+
+  List recommendations, work them out again, and decide one.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `status` — required, in:dismissed,done
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/intelligence/recommendations/{recommendation}`
+  (route `super-admin.intelligence.recommendations.update`)
+}

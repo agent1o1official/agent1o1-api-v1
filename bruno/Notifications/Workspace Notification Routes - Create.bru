@@ -1,0 +1,47 @@
+meta {
+  name: Workspace Notification Routes - Create
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-routes
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "notification_channel_id": "{{notificationChannelId}}"
+  }
+}
+
+docs {
+  Add a rule.
+
+  Manage the rules that send a workspace's notifications to its channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Body fields (from `StoreNotificationRouteRequest`):
+  - `notification_channel_id` — required, uuid, exists
+  - `event_key` — sometimes, nullable, prohibits:category,
+    in:workspace.member_invited,workspace.member_joined,workspace.member_removed,workspace.member_role_changed,billing.pl...
+  - `category` — sometimes, nullable,
+    in:workspace,runs,triggers,connections,agents,billing,assistant,referrals,security,product_updates
+  - `min_severity` — sometimes, nullable, in:critical,warning,info,success
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/notification-routes` (route
+  `internal.workspaces.notification-routes.store`)
+}

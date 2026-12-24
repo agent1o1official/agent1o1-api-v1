@@ -1,0 +1,31 @@
+meta {
+  name: Tags - Delete
+  type: http
+  seq: 38
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/tags/:tag
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  tag: {{tagId}}
+}
+
+docs {
+  Delete one.
+
+  List, create, change and delete a workspace's tags.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/tags/{tag}` (route
+  `internal.tags.destroy`)
+}

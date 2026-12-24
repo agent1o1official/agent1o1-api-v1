@@ -1,0 +1,41 @@
+meta {
+  name: Discovery - Replace
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/discovery/models/:providerModel/replace
+  body: json
+  auth: bearer
+}
+
+params:path {
+  providerModel: {{saProviderModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "replacement_id": "{{replacementId}}"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReplaceGoneModelRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `replacement_id` — required, uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/discovery/models/{providerModel}/replace`
+  (route `super-admin.models.discovery.replace`)
+}

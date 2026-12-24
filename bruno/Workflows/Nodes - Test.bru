@@ -1,0 +1,46 @@
+meta {
+  name: Nodes - Test
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/nodes/:node/test
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+  node: {{workflowNodeId}}
+}
+
+body:json {
+  {
+    "config": {},
+    "input": {},
+    "nodes": []
+  }
+}
+
+docs {
+  Test the step.
+
+  Run one draft step for real; editing rights alone mustn't fire its side
+  effects, so it also needs run rights.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` or `run.trigger` permission.
+
+  Body fields (from `TestWorkflowNodeRequest`):
+  - `input` — nullable, array
+  - `nodes` — nullable, array
+  - `config` — nullable, array
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/nodes/{node}/test`
+  (route `internal.workflows.nodes.test`)
+}

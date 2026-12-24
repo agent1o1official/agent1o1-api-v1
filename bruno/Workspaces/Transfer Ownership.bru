@@ -1,0 +1,45 @@
+meta {
+  name: Transfer Ownership
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/transfer-ownership
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "user_id": "{{memberId}}",
+    "current_password": ""
+  }
+}
+
+docs {
+  Transfer the workspace, answering with it as its previous owner now sees it.
+
+  The member becomes the owner and the previous owner stays on as an admin.
+  The plan, credits and saved payment method stay with the workspace; Stripe's
+  billing emails move to the new owner, unless another address was chosen.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.transfer` permission, which only the owner has.
+
+  Body fields (from `TransferOwnershipRequest`):
+  - `user_id` — required, another member of the workspace
+  - `current_password` — required for accounts with a password
+  - `confirmation_code` — required instead for accounts without one; ask for it
+    with `POST /api/v1/user/confirmation-code`
+
+  Limited to 5 requests a minute.
+
+  `POST /api/v1/workspaces/{workspace}/transfer-ownership` (route
+  `internal.workspaces.transfer-ownership`)
+}

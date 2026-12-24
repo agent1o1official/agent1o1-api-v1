@@ -1,0 +1,42 @@
+meta {
+  name: App Category Nodes - Update
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/catalog/app-categories/:category/nodes/:type
+  body: json
+  auth: bearer
+}
+
+params:path {
+  category: {{saAppCategoryId}}
+  type: {{saCategoryType}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Set or clear the flag.
+
+  Flag one of an app's nodes as beta, deprecated or hidden.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/catalog/app-categories/{category}/nodes/{type}`
+  (route `super-admin.catalog.app-categories.nodes.update`)
+}

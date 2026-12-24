@@ -1,0 +1,33 @@
+meta {
+  name: Billing - Webhooks
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/:gateway/webhook
+  body: json
+  auth: none
+}
+
+params:path {
+  gateway: stripe
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Check the signature and handle the event once.
+
+  Take Stripe's and Razorpay's billing webhooks.
+
+  Without a signing secret anyone could forge a paid checkout, so the endpoint
+  refuses to work at all outside tests.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  `POST /api/{gateway}/webhook` (route `billing.webhooks`)
+}

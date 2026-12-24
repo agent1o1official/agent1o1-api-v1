@@ -1,0 +1,44 @@
+meta {
+  name: Folders Move Workflows - Create
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/folders/move-workflows
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "workflow_ids": []
+  }
+}
+
+docs {
+  Move them into a folder, or out of every folder.
+
+  Move workflows between folders.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `MoveWorkflowsRequest`):
+  - `workflow_ids` — required, array, min:1, max:500
+  - `workflow_ids.*` — uuid
+  - `folder_id` — nullable, uuid, exists
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/folders/move-workflows` (route
+  `internal.folders.move-workflows`)
+}

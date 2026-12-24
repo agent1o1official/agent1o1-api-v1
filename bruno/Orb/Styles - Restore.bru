@@ -1,0 +1,37 @@
+meta {
+  name: Styles - Restore
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/styles/:kind/revisions/:revision/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  kind: tone
+  revision: {{styleRevisionId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Bring it back.
+
+  Bring back an earlier version of a style, as a new version.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/orb/styles/{kind}/revisions/{revision}/restore`
+  (route `internal.orb.styles.restore`)
+}

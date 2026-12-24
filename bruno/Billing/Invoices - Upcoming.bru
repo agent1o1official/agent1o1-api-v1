@@ -1,0 +1,30 @@
+meta {
+  name: Invoices - Upcoming
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/invoices/upcoming
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the upcoming invoice, or null when nothing will be billed again.
+
+  Show the next charge before it lands.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/invoices/upcoming` (route
+  `internal.billing.invoices.upcoming`)
+}

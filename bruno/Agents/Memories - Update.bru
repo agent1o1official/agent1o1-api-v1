@@ -1,0 +1,40 @@
+meta {
+  name: Memories - Update
+  type: http
+  seq: 39
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/memories/:memory
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  memory: {{memoryId}}
+}
+
+body:json {
+  {
+    "value": "example"
+  }
+}
+
+docs {
+  Correct one.
+
+  List, add, correct and forget what an agent has remembered across its
+  conversations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `value` — required, string, max:5000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/agents/{agent}/memories/{memory}`
+  (route `internal.agents.memories.update`)
+}

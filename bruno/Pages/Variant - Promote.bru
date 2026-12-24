@@ -1,0 +1,35 @@
+meta {
+  name: Variant - Promote
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/variant/promote
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Promote version B.
+
+  End a page's A/B test with version B the winner.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `page.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/pages/{page}/variant/promote` (route
+  `internal.pages.variant.promote`)
+}

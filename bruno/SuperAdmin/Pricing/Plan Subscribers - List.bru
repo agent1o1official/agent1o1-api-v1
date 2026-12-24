@@ -1,0 +1,39 @@
+meta {
+  name: Plan Subscribers - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/subscribers
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~per_page: 25
+  ~page: 1
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first.
+
+  List the workspaces subscribed to a plan.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/plans/{plan}/subscribers` (route
+  `super-admin.pricing.plans.subscribers`)
+}

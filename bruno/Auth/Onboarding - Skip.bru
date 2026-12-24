@@ -1,0 +1,33 @@
+meta {
+  name: Onboarding - Skip
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/skip
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "step": "create_workspace"
+  }
+}
+
+docs {
+  Put it off.
+
+  Move past a finished onboarding step, or put one off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `step` — required,
+    in:create_workspace,role_selection,choose_template,choose_plan,connect_ai,connect_apps,invite_team
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/skip` (route `internal.onboarding.skip`)
+}

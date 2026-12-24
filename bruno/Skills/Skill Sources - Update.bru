@@ -1,0 +1,46 @@
+meta {
+  name: Skill Sources - Update
+  type: http
+  seq: 17
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {
+    "two_way": true
+  }
+}
+
+docs {
+  Change the account, branch or two-way setting.
+
+  List, connect, configure and disconnect the GitHub repositories a workspace
+  syncs skills from.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Body fields (from `UpdateSkillSourceRequest`):
+  - `two_way` — required, boolean
+  - `branch` — nullable, string, max:255, regex:/^[^\s~^:?*\[\\]+$/
+  - `credential_id` — nullable, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/skill-sources/{skillSource}` (route
+  `internal.skill-sources.update`)
+}

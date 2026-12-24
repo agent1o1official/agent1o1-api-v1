@@ -1,0 +1,40 @@
+meta {
+  name: Install - Complete
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/v1/channels/install/complete
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "state": "example",
+    "code": "123456"
+  }
+}
+
+docs {
+  Exchange the code sent back and save the account, answering with the app path
+  to go back to.
+
+  Finish installing the platform Slack or Discord app. Only the member who
+  started the install can finish it, once, within ten minutes.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission in the workspace the install was
+  started in.
+
+  Body fields:
+  - `state` — required, string, max:200
+  - `code` — required, string, max:2000
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/channels/install/complete` (route
+  `internal.channels.install.complete`)
+}

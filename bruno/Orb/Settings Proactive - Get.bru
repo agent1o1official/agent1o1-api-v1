@@ -1,0 +1,30 @@
+meta {
+  name: Settings Proactive - Get
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/proactive
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show which are on.
+
+  Switch Orb's own work on or off: the morning brief and check-ins.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/orb/settings/proactive` (route
+  `internal.orb.settings.proactive.show`)
+}

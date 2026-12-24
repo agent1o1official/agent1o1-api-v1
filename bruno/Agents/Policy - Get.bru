@@ -1,0 +1,30 @@
+meta {
+  name: Policy - Get
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-policy
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show them.
+
+  Show and change the limits a workspace puts on all its agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agent-policy` (route
+  `internal.agents.policy.show`)
+}

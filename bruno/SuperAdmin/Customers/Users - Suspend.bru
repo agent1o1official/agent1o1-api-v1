@@ -1,0 +1,41 @@
+meta {
+  name: Users - Suspend
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/users/:user/suspend
+  body: json
+  auth: bearer
+}
+
+params:path {
+  user: {{saUserId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Do it.
+
+  Suspend a user and sign them out everywhere.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/users/{user}/suspend` (route
+  `super-admin.users.suspend`)
+}

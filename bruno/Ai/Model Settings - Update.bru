@@ -1,0 +1,44 @@
+meta {
+  name: Model Settings - Update
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/model-settings
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "allowed_model_catalog_ids": [
+      "{{allowedModelCatalogIdsId}}"
+    ],
+    "default_model_catalog_id": "{{defaultModelCatalogId}}"
+  }
+}
+
+docs {
+  Change the settings.
+
+  Show and change which models a workspace offers, and its default.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workspace.update` permission.
+
+  Body fields (from `UpdateModelSettingsRequest`):
+  - `default_model_catalog_id` — sometimes, nullable, uuid, exists
+  - `allowed_model_catalog_ids` — sometimes, nullable, array, min:1
+  - `allowed_model_catalog_ids.*` — uuid, distinct, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/model-settings` (route
+  `internal.model-settings.update`)
+}

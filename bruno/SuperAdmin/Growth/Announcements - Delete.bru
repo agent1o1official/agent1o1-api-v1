@@ -1,0 +1,32 @@
+meta {
+  name: Announcements - Delete
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/announcements/:announcement
+  body: none
+  auth: bearer
+}
+
+params:path {
+  announcement: {{saAnnouncementId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Delete one.
+
+  List, write and delete in-app announcements.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/announcements/{announcement}` (route
+  `super-admin.announcements.destroy`)
+}

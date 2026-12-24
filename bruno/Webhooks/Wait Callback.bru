@@ -1,0 +1,31 @@
+meta {
+  name: Wait Callback
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/hooks/wait/:token
+  body: json
+  auth: none
+}
+
+params:path {
+  token: {{waitToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Settle the waiting step with what was sent.
+
+  Take the one-time callback a Wait step is waiting for; the token in the URL
+  is the whole of the auth.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  `POST /api/hooks/wait/{token}` (route `hooks.wait-callback`)
+}

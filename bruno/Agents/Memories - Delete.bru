@@ -1,0 +1,31 @@
+meta {
+  name: Memories - Delete
+  type: http
+  seq: 40
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/memories/:memory
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  memory: {{memoryId}}
+}
+
+docs {
+  Forget one.
+
+  List, add, correct and forget what an agent has remembered across its
+  conversations.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/agents/{agent}/memories/{memory}`
+  (route `internal.agents.memories.destroy`)
+}

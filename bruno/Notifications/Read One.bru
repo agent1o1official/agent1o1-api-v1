@@ -1,0 +1,32 @@
+meta {
+  name: Read One
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/notifications/:notification/read
+  body: json
+  auth: inherit
+}
+
+params:path {
+  notification: {{notificationId}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Mark one notification read.
+
+  Mark notifications read.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/notifications/{notification}/read` (route
+  `internal.notifications.read-one`)
+}

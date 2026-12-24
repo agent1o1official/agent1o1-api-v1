@@ -1,0 +1,37 @@
+meta {
+  name: Changelog - Unarchive
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/changelog/:entry/unarchive
+  body: json
+  auth: bearer
+}
+
+params:path {
+  entry: {{saChangelogEntryId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Bring it back as a draft.
+
+  Archive a changelog entry so readers no longer see it, or bring it back as a
+  draft.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/changelog/{entry}/unarchive` (route
+  `super-admin.changelog.unarchive`)
+}

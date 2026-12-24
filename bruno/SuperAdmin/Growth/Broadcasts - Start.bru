@@ -1,0 +1,45 @@
+meta {
+  name: Broadcasts - Start
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/broadcasts/:campaign/start
+  body: json
+  auth: bearer
+}
+
+params:path {
+  campaign: {{saCampaignId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "expected_count": 1,
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Start it.
+
+  Start a campaign, or schedule it.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StartCampaignRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `expected_count` — required, integer, min:1
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/broadcasts/{campaign}/start` (route
+  `super-admin.broadcasts.start`)
+}

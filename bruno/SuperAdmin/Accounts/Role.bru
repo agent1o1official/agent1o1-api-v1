@@ -1,0 +1,45 @@
+meta {
+  name: Role
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/accounts/:account/role
+  body: json
+  auth: bearer
+}
+
+params:path {
+  account: {{saAccountId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue",
+    "role": "owner",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Do it.
+
+  Change a super admin's role.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ChangeSuperAdminRoleRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `role` — required, in:owner,operator,finance,support,viewer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/accounts/{account}/role` (route
+  `super-admin.accounts.role`)
+}

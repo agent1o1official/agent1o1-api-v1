@@ -1,0 +1,39 @@
+meta {
+  name: Dashboard - Credit Usage
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/dashboard/credit-usage
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~days: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it, for the last month by default. Which members spent most
+  (`top_members`) is null for those who cannot manage billing.
+
+  Show where the credits went: by day, by kind of work, the workflows and
+  agents that spent most, and the models used.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Query fields:
+  - `days` — sometimes, integer, min:1, max:365
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/dashboard/credit-usage` (route
+  `internal.dashboard.credit-usage`)
+}

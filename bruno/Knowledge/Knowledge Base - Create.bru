@@ -1,0 +1,51 @@
+meta {
+  name: Knowledge Base - Create
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/knowledge-base
+  body: multipartForm
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:multipart-form {
+  text: Hello
+  file: @file()
+}
+
+docs {
+  Add a document, or queue it when it is long.
+
+  List, add and remove knowledge base chunks.
+
+  Shared knowledge needs agent.manage to change; a member's own needs only
+  agent.view.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` or `agent.manage` permission.
+
+  Body fields (from `IngestKnowledgeRequest`):
+  - `private` — sometimes, boolean
+  - `text` — required_without:file, prohibits:file, nullable, string,
+    max:200000
+  - `file` — required_without:text, nullable, file, max:5120
+  - `source` — nullable, string, max:255
+  - `collection` — nullable, string, max:255,
+    regex:/^[A-Za-z0-9][A-Za-z0-9._:-]*$/, not_regex:/^artifacts\:/i
+  - `metadata` — nullable, array, max:50
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/knowledge-base` (route
+  `internal.knowledge-base.store`)
+}

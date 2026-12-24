@@ -1,0 +1,44 @@
+meta {
+  name: Decisions - Allow
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/decisions/:approval/allow
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  approval: {{approvalId}}
+}
+
+body:json {
+  {
+    "note": "Example text",
+    "remember": true
+  }
+}
+
+docs {
+  Decide it.
+
+  Allow the action once, and optionally save a rule so Orb won't ask next
+  time. A card whose `rule_offer` is set asks for this: show its `question` with
+  an Always allow button that sends `remember: true`.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `DecideRequest`):
+  - `note` — nullable, string, max:2000
+  - `remember` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/orb/decisions/{approval}/allow` (route
+  `internal.orb.decisions.allow`)
+}

@@ -1,0 +1,39 @@
+meta {
+  name: Run Shares - Delete
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/run-shares/:share
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+}
+
+params:path {
+  share: {{saRunShareId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Take a link down at once.
+
+  See every public link to a run, and take one down.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/run-shares/{share}` (route
+  `super-admin.run-shares.destroy`)
+}

@@ -1,0 +1,56 @@
+meta {
+  name: Workflows - Create
+  type: http
+  seq: 66
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.workflow?.id;
+    if (id) {
+      bru.setVar("workflowId", id);
+    }
+  }
+}
+
+docs {
+  Create one.
+
+  List, create, show, change and trash a workspace's workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `StoreWorkflowRequest`):
+  - `name` — required, string, max:255
+  - `slug` — nullable, string, max:255, alpha_dash, unique
+  - `description` — nullable, string
+  - `folder_id` — nullable, uuid, exists
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `workflowId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows` (route
+  `internal.workflows.store`)
+}

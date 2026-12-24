@@ -1,0 +1,43 @@
+meta {
+  name: Comments - Update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/pages/:page/comments/:comment
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  page: {{pageId}}
+  comment: {{pageCommentId}}
+}
+
+body:json {
+  {
+    "body": "Hello",
+    "resolved": true
+  }
+}
+
+docs {
+  Edit a comment's text, or resolve or reopen a thread.
+
+  Comments in a page's builder: anyone who can open the page reads and adds
+  them; a comment is edited by its author, and deleted, or its thread
+  resolved, by its author or someone who manages pages.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `body` — sometimes, string, max:5000
+  - `resolved` — sometimes, boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/pages/{page}/comments/{comment}`
+  (route `internal.pages.comments.update`)
+}

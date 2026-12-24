@@ -1,0 +1,34 @@
+meta {
+  name: Models Margins - List
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/margins
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~lifetime_months: 6
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `AdminRequest`):
+  - `lifetime_months` — nullable, integer, between:6,120
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/margins` (route
+  `super-admin.models.margins`)
+}

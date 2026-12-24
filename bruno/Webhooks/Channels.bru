@@ -1,0 +1,32 @@
+meta {
+  name: Channels
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/hooks/channels/:account/:secret
+  body: json
+  auth: none
+}
+
+params:path {
+  account: {{channelAccountId}}
+  secret: {{channelSecret}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Handle the call; the URL's secret must match the account's.
+
+  Take a messaging service's webhook for one account: its verification call,
+  or messages to route.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  `POST /api/hooks/channels/{account}/{secret}` (route `hooks.channels`)
+}

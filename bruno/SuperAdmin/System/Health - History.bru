@@ -1,0 +1,35 @@
+meta {
+  name: Health - History
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/system/health/history
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~hours: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List snapshots for the last hours, a day by default.
+
+  Show how health changed over time.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `hours` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/system/health/history` (route
+  `super-admin.system.health.history`)
+}

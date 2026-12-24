@@ -1,0 +1,32 @@
+meta {
+  name: Channels - Platform
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/hooks/channels/:kind/events
+  body: json
+  auth: none
+}
+
+params:path {
+  kind: slack
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Handle the call; an event for an account nobody installed is acknowledged
+  and dropped.
+
+  Take a platform app's shared webhook: its verification call, or an event for
+  whichever installed account it names.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  `POST /api/hooks/channels/{kind}/events` (route `hooks.channels.platform`)
+}

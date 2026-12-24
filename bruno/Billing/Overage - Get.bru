@@ -1,0 +1,33 @@
+meta {
+  name: Overage - Get
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/overage
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show the overage settings and this period's use.
+
+  Show and change a workspace's overage.
+
+  credits_remaining is what a run is gated on once credits hit zero; null
+  means unlimited.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/billing/overage` (route
+  `internal.billing.overage.show`)
+}

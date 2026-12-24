@@ -1,0 +1,27 @@
+meta {
+  name: Changelog - Get
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/changelog/:slug
+  body: none
+  auth: none
+}
+
+params:path {
+  slug: {{changelogSlug}}
+}
+
+docs {
+  Show one by its slug.
+
+  Show the changelog: to visitors the public entries, to members also theirs.
+
+  No sign-in needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/changelog/{slug}` (route `internal.changelog.show`)
+}

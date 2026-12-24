@@ -1,0 +1,32 @@
+meta {
+  name: Sessions - Delete
+  type: http
+  seq: 13
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/auth/sessions/:token
+  body: none
+  auth: bearer
+}
+
+params:path {
+  token: {{saSessionTokenId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  End one.
+
+  List and end the signed-in super admin's sessions.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/auth/sessions/{token}` (route
+  `super-admin.auth.sessions.destroy`)
+}

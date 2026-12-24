@@ -1,0 +1,32 @@
+meta {
+  name: Tasks - Delete
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/operations/tasks/:task
+  body: none
+  auth: bearer
+}
+
+params:path {
+  task: {{saTaskId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Remove one.
+
+  Add, change and remove operations tasks.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/super-admin/v1/operations/tasks/{task}` (route
+  `super-admin.operations.tasks.destroy`)
+}

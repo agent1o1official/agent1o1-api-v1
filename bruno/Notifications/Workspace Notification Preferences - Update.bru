@@ -1,0 +1,49 @@
+meta {
+  name: Workspace Notification Preferences - Update
+  type: http
+  seq: 33
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-preferences
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "preferences": [
+      {
+        "key": "example"
+      }
+    ]
+  }
+}
+
+docs {
+  Save changes to the settings.
+
+  Show and change where the signed-in user gets notifications: account-wide,
+  or in a workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateNotificationPreferencesRequest`):
+  - `preferences` — required, array, min:1
+  - `preferences.*.key` — required, string
+  - `preferences.*.in_app` — sometimes, boolean
+  - `preferences.*.email` — sometimes, boolean
+  - `preferences.*.email_digest` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/notification-preferences` (route
+  `internal.workspaces.notification-preferences.update`)
+}

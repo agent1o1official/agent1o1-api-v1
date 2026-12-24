@@ -1,0 +1,51 @@
+meta {
+  name: Channel Settings - Plan
+  type: http
+  seq: 14
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/system/channel-settings/:channel/plan
+  body: json
+  auth: bearer
+}
+
+params:path {
+  channel: {{saChannelSettingChannel}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "scheduled_for": "2027-01-04T09:00:00Z"
+  }
+}
+
+docs {
+  Save it; a null status cancels the launch.
+
+  Set what a channel does by itself: pause when it keeps failing, open at a
+  set time with its changelog entry, and cap agents' monthly credits by
+  default.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `AdminRequest`):
+  - `auto_pause` — sometimes, boolean:strict
+  - `scheduled_status` — sometimes, nullable, in:
+  - `scheduled_for` — required_with:scheduled_status, nullable, date,
+    after:now
+  - `default_monthly_credits` — sometimes, nullable, integer, min:1
+  - `launch_changelog_entry_id` — sometimes, nullable, uuid, exists
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/system/channel-settings/{channel}/plan` (route
+  `super-admin.system.channel-settings.plan`)
+}

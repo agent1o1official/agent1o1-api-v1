@@ -1,0 +1,32 @@
+meta {
+  name: Tools - List
+  type: http
+  seq: 66
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/tools
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them.
+
+  The tools on an agent's draft: app steps, Playbooks, knowledge, skills and
+  sub-agents.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/tools` (route
+  `internal.agents.tools.index`)
+}

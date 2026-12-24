@@ -1,0 +1,58 @@
+meta {
+  name: Workspace API Keys - Create
+  type: http
+  seq: 54
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/api-keys
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "abilities": [],
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.api_key?.id;
+    if (id) {
+      bru.setVar("apiKeyId", id);
+    }
+  }
+}
+
+docs {
+  Create a key; its plain text is shown this once.
+
+  Manage a workspace's public API keys.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `api-key.manage` permission.
+
+  Body fields (from `StoreApiKeyRequest`):
+  - `name` — required, string, max:255
+  - `abilities` — required, array, min:1
+  - `abilities.*` —
+    in:*,workflows:read,workflows:write,agents:invoke,runs:read,connectors:manage
+  - `expires_at` — sometimes, nullable, date, after:now
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `apiKeyId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/api-keys` (route
+  `internal.workspaces.api-keys.store`)
+}

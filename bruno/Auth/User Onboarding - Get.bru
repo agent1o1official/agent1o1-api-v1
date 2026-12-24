@@ -1,0 +1,23 @@
+meta {
+  name: User Onboarding - Get
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{baseUrl}}/v1/user/onboarding
+  body: none
+  auth: inherit
+}
+
+docs {
+  Show it.
+
+  Show a member's onboarding, and hide it without finishing.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/user/onboarding` (route `internal.user.onboarding.show`)
+}

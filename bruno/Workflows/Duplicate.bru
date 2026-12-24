@@ -1,0 +1,46 @@
+meta {
+  name: Duplicate
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/duplicate
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.workflow?.id;
+    if (id) {
+      bru.setVar("workflowId", id);
+    }
+  }
+}
+
+docs {
+  Duplicate it.
+
+  Copy a workflow into a new draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Stores the new record's ID as `workflowId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/workflows/{workflow}/duplicate` (route
+  `internal.workflows.duplicate`)
+}

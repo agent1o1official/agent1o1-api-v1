@@ -1,0 +1,34 @@
+meta {
+  name: Plans - List
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/conversations/:conversation/plans
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  conversation: {{agentConversationId}}
+}
+
+docs {
+  List them, newest first.
+
+  List the plans of one of the member's agent conversations, skip a step, or
+  run what is left.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.chat` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/agents/{agent}/conversations/{conversation}/plans`
+  (route `internal.agents.plans.index`)
+}

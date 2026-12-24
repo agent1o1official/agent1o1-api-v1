@@ -1,0 +1,37 @@
+meta {
+  name: Prices - List
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/prices
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~provider: example
+  ~q: example
+  ~stale: true
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `provider`
+  - `q`
+  - `stale` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/prices` (route
+  `super-admin.models.prices.index`)
+}

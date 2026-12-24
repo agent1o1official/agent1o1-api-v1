@@ -1,0 +1,33 @@
+meta {
+  name: Conversations - Get
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account/conversations/:conversation
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+  conversation: {{accountConversationId}}
+}
+
+docs {
+  Show one with its latest messages.
+
+  List an account's conversations and read one with its messages.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/channels/accounts/{account}/conversations/{conversation}`
+  (route `internal.channels.conversations.show`)
+}

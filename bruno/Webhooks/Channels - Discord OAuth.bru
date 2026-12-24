@@ -1,0 +1,34 @@
+meta {
+  name: Channels - Discord OAuth
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/hooks/channels/discord/oauth
+  body: none
+  auth: none
+}
+
+params:query {
+  ~state: example
+  ~code: 123456
+}
+
+docs {
+  Handle Discord's redirect.
+
+  Send whoever comes back to the app's `/oauth/channel-complete` page, which
+  finishes the install signed in (`POST /api/v1/channels/install/complete`).
+  Nothing is installed here.
+
+  Called by an outside service, not a person: no bearer token. Whatever proves
+  the sender is in the URL or the signed payload.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `state`
+  - `code`
+
+  `GET /api/hooks/channels/discord/oauth` (route
+  `hooks.channels.discord-oauth`)
+}

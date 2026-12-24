@@ -1,0 +1,35 @@
+meta {
+  name: Intelligence Economics - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/economics
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show the totals.
+
+  Show whether customers pay for their AI use.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/economics` (route
+  `super-admin.intelligence.economics`)
+}

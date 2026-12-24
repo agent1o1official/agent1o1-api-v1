@@ -1,0 +1,32 @@
+meta {
+  name: Versions - List
+  type: http
+  seq: 73
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/versions
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  List them, newest first.
+
+  An agent's published versions: list them, read one by its number, and
+  publish the draft as the next.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/versions` (route
+  `internal.agents.versions.index`)
+}

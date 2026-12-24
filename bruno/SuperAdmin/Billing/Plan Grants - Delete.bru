@@ -1,0 +1,41 @@
+meta {
+  name: Plan Grants - Delete
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/super-admin/v1/billing/plan-grants/:grant
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~reason: Checking an issue
+  ~totp_code: 123456
+}
+
+params:path {
+  grant: {{saPlanGrantId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Withdraw a grant.
+
+  List, comp and withdraw a workspace's plan time.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (from `StepUpRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/super-admin/v1/billing/plan-grants/{grant}` (route
+  `super-admin.billing.plan-grants.destroy`)
+}

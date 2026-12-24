@@ -1,0 +1,51 @@
+meta {
+  name: Duplicate
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/duplicate
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.agent?.id;
+    if (id) {
+      bru.setVar("agentId", id);
+    }
+  }
+}
+
+docs {
+  Copy it.
+
+  Copy an agent into a new, unpublished one.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `DuplicateAgentRequest`):
+  - `name` — sometimes, nullable, string, max:255
+
+  Stores the new record's ID as `agentId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/duplicate` (route
+  `internal.agents.duplicate`)
+}

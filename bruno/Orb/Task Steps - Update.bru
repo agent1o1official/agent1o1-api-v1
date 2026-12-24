@@ -1,0 +1,45 @@
+meta {
+  name: Task Steps - Update
+  type: http
+  seq: 46
+}
+
+patch {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/tasks/:task/steps/:step
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  task: {{taskId}}
+  step: {{taskStepId}}
+}
+
+body:json {
+  {
+    "done": true,
+    "position": 1,
+    "title": "Example Title"
+  }
+}
+
+docs {
+  Rename, tick off or move a step.
+
+  Add, change, tick off and remove a task's steps.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `UpdateTaskStepRequest`):
+  - `title` — sometimes, string, max:255
+  - `done` — sometimes, boolean
+  - `position` — sometimes, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/workspaces/{workspace}/orb/tasks/{task}/steps/{step}` (route
+  `internal.orb.tasks.steps.update`)
+}

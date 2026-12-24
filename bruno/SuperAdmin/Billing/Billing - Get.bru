@@ -1,0 +1,32 @@
+meta {
+  name: Billing - Get
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace
+  body: none
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Show it; the look is audited.
+
+  Show a workspace's billing.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/billing/workspaces/{workspace}` (route
+  `super-admin.billing.show`)
+}

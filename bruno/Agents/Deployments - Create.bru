@@ -1,0 +1,44 @@
+meta {
+  name: Deployments - Create
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/deployments
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+body:json {
+  {
+    "channel_account_id": "{{channelAccountId}}"
+  }
+}
+
+docs {
+  Put the agent on a channel account.
+
+  Where an agent answers customers: put it on a channel account, change its
+  limits or pause it, and take it off.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields:
+  - `channel_account_id` — required, uuid
+  - `places` — sometimes, array, max:50
+  - `places.*` — string, distinct, max:255
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agents/{agent}/deployments` (route
+  `internal.agents.deployments.store`)
+}

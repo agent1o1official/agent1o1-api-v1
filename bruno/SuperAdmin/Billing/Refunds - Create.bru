@@ -1,0 +1,49 @@
+meta {
+  name: Refunds - Create
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/billing/workspaces/:workspace/refunds
+  body: json
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "payment_reference": "example",
+    "reason": "Checking an issue",
+    "totp_code": "123456"
+  }
+}
+
+docs {
+  Refund it.
+
+  Refund one of a workspace's payments.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `RefundRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — required, string
+  - `payment_reference` — required, string, regex:/^(pi|pay)_[A-Za-z0-9]+$/
+  - `amount_cents` — nullable, integer, min:1
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/billing/workspaces/{workspace}/refunds` (route
+  `super-admin.billing.refunds.store`)
+}

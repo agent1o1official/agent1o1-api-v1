@@ -1,0 +1,27 @@
+meta {
+  name: Onboarding - Complete
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/v1/onboarding/complete
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Finish it.
+
+  Finish onboarding.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/onboarding/complete` (route `internal.onboarding.complete`)
+}

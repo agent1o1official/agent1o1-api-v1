@@ -1,0 +1,33 @@
+meta {
+  name: Accounts - Setup
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account/setup
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+docs {
+  Show it; null for an account whose service was pointed here when it was
+  connected.
+
+  Show what a connected account still needs pasted into its service: the
+  webhook address and verify token, for those who manage channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/channels/accounts/{account}/setup` (route
+  `internal.channels.accounts.setup`)
+}

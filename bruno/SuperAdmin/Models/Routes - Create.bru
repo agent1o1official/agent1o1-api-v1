@@ -1,0 +1,48 @@
+meta {
+  name: Routes - Create
+  type: http
+  seq: 59
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/models/:model/routes
+  body: json
+  auth: bearer
+}
+
+params:path {
+  model: {{saModelId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "execution_model_id": "{{executionModelId}}",
+    "execution_provider": "example"
+  }
+}
+
+docs {
+  Authenticates a private or presence broadcast channel for Reverb.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `StoreRouteRequest`):
+  - `execution_provider` — required, string, max:100
+  - `execution_model_id` — required, string, max:200
+  - `priority` — sometimes, integer, between:0,1000
+  - `is_enabled` — sometimes, boolean
+  - `member_label` — sometimes, nullable, string, max:60
+  - `member_selectable` — sometimes, boolean
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/models/{model}/routes` (route
+  `super-admin.models.routes.store`)
+}

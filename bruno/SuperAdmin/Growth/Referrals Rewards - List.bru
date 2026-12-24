@@ -1,0 +1,40 @@
+meta {
+  name: Referrals Rewards - List
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/referrals/rewards
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: example
+  ~per_page: 25
+  ~page: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them, newest first, by status when asked.
+
+  List referral rewards, give one by hand, approve one that waits, or take one
+  back.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `status`
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/referrals/rewards` (route
+  `super-admin.referrals.rewards.index`)
+}

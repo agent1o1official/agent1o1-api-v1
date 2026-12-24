@@ -1,0 +1,37 @@
+meta {
+  name: Versions - Restore
+  type: http
+  seq: 76
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/versions/:version/restore
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+  version: {{agentVersionNumber}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Restore it into the draft.
+
+  Put an earlier version back into the agent's draft.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/agents/{agent}/versions/{version}/restore`
+  (route `internal.agents.versions.restore`)
+}

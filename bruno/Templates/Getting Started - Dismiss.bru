@@ -1,0 +1,30 @@
+meta {
+  name: Getting Started - Dismiss
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/dashboard/getting-started
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Hide it for the member.
+
+  The home page's checklist for a new workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/dashboard/getting-started` (route
+  `internal.templates.getting-started.dismiss`)
+}

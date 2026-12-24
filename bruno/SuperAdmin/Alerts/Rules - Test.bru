@@ -1,0 +1,36 @@
+meta {
+  name: Rules - Test
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/alerts/rules/:rule/test
+  body: json
+  auth: bearer
+}
+
+params:path {
+  rule: {{saRuleId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Send it.
+
+  Send a test of an alert rule's notification.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/alerts/rules/{rule}/test` (route
+  `super-admin.alerts.rules.test`)
+}

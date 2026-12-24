@@ -1,0 +1,37 @@
+meta {
+  name: App Categories - Bulk
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/catalog/app-categories/bulk
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Change them.
+
+  Change many apps at once.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/catalog/app-categories/bulk` (route
+  `super-admin.catalog.app-categories.bulk`)
+}

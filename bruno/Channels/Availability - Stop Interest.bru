@@ -1,0 +1,33 @@
+meta {
+  name: Availability - Stop Interest
+  type: http
+  seq: 27
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/availability/:kind/interest
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  kind: {{availabilityKind}}
+}
+
+docs {
+  Stop asking.
+
+  Ask to hear when a channel that isn't offered yet opens, or stop asking.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.view` permission.
+
+  Limited to 20 requests a minute.
+
+  Answers 204 with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/channels/availability/{kind}/interest`
+  (route `internal.channels.availability.interest.destroy`)
+}

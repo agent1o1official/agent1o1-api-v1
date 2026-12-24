@@ -1,0 +1,41 @@
+meta {
+  name: Referrals Programs - Make Default
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/referrals/programs/:program/make-default
+  body: json
+  auth: bearer
+}
+
+params:path {
+  program: {{saProgramId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Make it the default; the one that was stops being it.
+
+  Make a referral programme the default, offered when no other is live.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/referrals/programs/{program}/make-default` (route
+  `super-admin.referrals.programs.make-default`)
+}

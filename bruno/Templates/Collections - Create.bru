@@ -1,0 +1,59 @@
+meta {
+  name: Collections - Create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/template-collections
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "category": "example",
+    "color": "#336699",
+    "description": "Example text",
+    "icon": "example",
+    "name": "Example Name"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.collection?.id;
+    if (id) {
+      bru.setVar("collectionId", id);
+    }
+  }
+}
+
+docs {
+  Make one.
+
+  Template collections: the workspace's own and the platform's, and making,
+  changing and deleting the workspace's own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `template.manage` permission.
+
+  Body fields (from `TemplateDetailsRequest`):
+  - `name` — sometimes, nullable, string, max:120
+  - `description` — sometimes, nullable, string, max:2000
+  - `category` — sometimes, nullable, string, max:60
+  - `icon` — sometimes, nullable, string, max:50
+  - `color` — sometimes, nullable, string, max:20
+
+  Stores the new record's ID as `collectionId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/template-collections` (route
+  `internal.templates.collections.store`)
+}

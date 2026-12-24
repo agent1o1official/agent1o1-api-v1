@@ -1,0 +1,31 @@
+meta {
+  name: Scoring Settings - Get
+  type: http
+  seq: 63
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agents/:agent/scoring-settings
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  agent: {{agentId}}
+}
+
+docs {
+  Show the settings.
+
+  What an agent's conversations are scored on.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/agents/{agent}/scoring-settings` (route
+  `internal.agents.scoring-settings.show`)
+}

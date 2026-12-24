@@ -1,0 +1,56 @@
+meta {
+  name: Providers - Update
+  type: http
+  seq: 53
+}
+
+patch {
+  url: {{baseUrl}}/super-admin/v1/models/providers/:provider
+  body: json
+  auth: bearer
+}
+
+params:path {
+  provider: {{saProvider}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Changes the switches for customers' own keys (`AiProviderSettings`). Turning
+  customer keys off needs a fresh authenticator code, and can tell the
+  workspaces that have a key for it (`notify`).
+
+  The provider kill switch (stop the platform's own key for a provider
+  everywhere at once, and start again: `SuperAdminProviderPauseService`), and
+  the switches for customers' own keys (`SuperAdminProviderSettingsService`).
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `UpdateProviderSettingsRequest`):
+  - `reason` — required, string, min:10, max:500
+  - `totp_code` — nullable, string
+  - `byok_enabled` — sometimes, boolean
+  - `connect_enabled` — sometimes, nullable, boolean
+  - `featured` — sometimes, boolean
+  - `sort_order` — sometimes, nullable, integer, min:0, max:999
+  - `free_tier_note` — sometimes, nullable, string, max:200
+  - `disabled_message` — sometimes, nullable, string, max:300
+  - `notify` — sometimes, in:none,in_app,email
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/super-admin/v1/models/providers/{provider}` (route
+  `super-admin.models.providers.update`)
+}

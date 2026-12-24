@@ -1,0 +1,27 @@
+meta {
+  name: Models Providers - List
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/models/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  The read-only views of the model setup: what is wrong, what is connected,
+  what workspaces bring, what is used and what it earns.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/models/providers` (route
+  `super-admin.models.providers`)
+}

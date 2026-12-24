@@ -1,0 +1,37 @@
+meta {
+  name: Channel Setting Interests - Notify
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/system/channel-settings/:channel/interests/notify
+  body: json
+  auth: bearer
+}
+
+params:path {
+  channel: {{saChannelSettingChannel}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {}
+}
+
+docs {
+  Tell everyone still waiting, if the channel is open to them.
+
+  List the people waiting on a channel, and tell them it opened.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/super-admin/v1/system/channel-settings/{channel}/interests/notify`
+  (route `super-admin.system.channel-settings.interests.notify`)
+}

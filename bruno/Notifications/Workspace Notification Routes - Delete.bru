@@ -1,0 +1,32 @@
+meta {
+  name: Workspace Notification Routes - Delete
+  type: http
+  seq: 37
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-routes/:notificationRoute
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationRoute: {{notificationRouteId}}
+}
+
+docs {
+  Delete a rule.
+
+  Manage the rules that send a workspace's notifications to its channels.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.manage` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE
+  /api/v1/workspaces/{workspace}/notification-routes/{notificationRoute}`
+  (route `internal.workspaces.notification-routes.destroy`)
+}

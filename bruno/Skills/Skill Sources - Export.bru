@@ -1,0 +1,40 @@
+meta {
+  name: Skill Sources - Export
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource/export
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+body:json {
+  {
+    "path": "example",
+    "skill_id": "{{skillId}}"
+  }
+}
+
+docs {
+  Link it; the next sync writes it to GitHub.
+
+  Link a workspace skill to a folder of a two-way repository.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `ExportSkillRequest`):
+  - `skill_id` — required, uuid
+  - `path` — required, string, max:200
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/skill-sources/{skillSource}/export`
+  (route `internal.skill-sources.export`)
+}

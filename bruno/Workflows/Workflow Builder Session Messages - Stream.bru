@@ -1,0 +1,41 @@
+meta {
+  name: Workflow Builder Session Messages - Stream
+  type: http
+  seq: 53
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/messages/:message/stream
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~after_seq: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+  message: {{sessionMessageId}}
+}
+
+docs {
+  Get the events after the given number; when truncated, the app reloads the
+  message instead.
+
+  Catch up on a builder reply's live events after the last one the app saw.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Query fields (from `LiveEventsRequest`):
+  - `after_seq` — sometimes, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/messages/{message}/stream`
+  (route `internal.workflow-builder-sessions.messages.stream`)
+}

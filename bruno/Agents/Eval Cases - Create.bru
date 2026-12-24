@@ -1,0 +1,56 @@
+meta {
+  name: Eval Cases - Create
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/agent-eval-suites/:suite/cases
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  suite: {{agentEvalSuiteId}}
+}
+
+body:json {
+  {
+    "assertions": [
+      {
+        "type": "contains",
+        "value": "example"
+      }
+    ],
+    "input": "example",
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Add one at the end.
+
+  The cases of an eval suite.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.manage` permission.
+
+  Body fields (from `EvalCaseRequest`):
+  - `name` — required, string, max:255
+  - `input` — required, string, max:20000
+  - `assertions` — required, array, min:1, max:20
+  - `assertions.*.type` — required,
+    in:contains,not_contains,equals,tool_called,tool_not_called,rubric
+  - `assertions.*.value` — required, string, max:5000
+  - `position` — sometimes, integer, min:0
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/agent-eval-suites/{suite}/cases` (route
+  `internal.agents.eval-cases.store`)
+}

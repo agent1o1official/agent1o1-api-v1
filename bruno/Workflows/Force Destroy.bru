@@ -1,0 +1,31 @@
+meta {
+  name: Force Destroy
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/force
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+docs {
+  Delete one for good, with the hidden children the engine made for it.
+
+  List, bring back and permanently delete trashed workflows.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/workflows/{workflow}/force` (route
+  `internal.workflows.force-destroy`)
+}

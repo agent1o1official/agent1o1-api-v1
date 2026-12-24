@@ -1,0 +1,42 @@
+meta {
+  name: Workspace Notification Channel Deliveries - List
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-channels/:notificationChannel/deliveries
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~page: 1
+  ~status: failed
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  notificationChannel: {{notificationChannelId}}
+}
+
+docs {
+  List the channel's deliveries, newest first, or only those with one status.
+
+  Show what was posted to a channel.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `notification-channel.view` permission.
+
+  Query fields:
+  - `status` — sometimes, in:pending,delivered,failed
+
+  Paginated, 25 a page: `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/notification-channels/{notificationChannel}/deliveries`
+  (route `internal.workspaces.notification-channels.deliveries`)
+}

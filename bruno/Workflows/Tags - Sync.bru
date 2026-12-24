@@ -1,0 +1,43 @@
+meta {
+  name: Tags - Sync
+  type: http
+  seq: 39
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflows/:workflow/tags
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  workflow: {{workflowId}}
+}
+
+body:json {
+  {
+    "tag_ids": [
+      "{{tagIdsId}}"
+    ]
+  }
+}
+
+docs {
+  Replace its tags.
+
+  Set which tags label a workflow.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.manage` permission.
+
+  Body fields (from `SyncWorkflowTagsRequest`):
+  - `tag_ids` — present, array, max:50
+  - `tag_ids.*` — uuid, exists
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/workflows/{workflow}/tags` (route
+  `internal.workflows.tags.sync`)
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Economics Customers - List
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/intelligence/economics/customers
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~days: 1
+  ~limit: 1
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them.
+
+  Show each customer's revenue against AI cost, lowest margin first.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `days` — integer
+  - `limit` — integer
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/intelligence/economics/customers` (route
+  `super-admin.intelligence.economics.customers`)
+}

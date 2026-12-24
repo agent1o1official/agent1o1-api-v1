@@ -1,0 +1,48 @@
+meta {
+  name: Accounts - Replace Keys
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/channels/accounts/:account/credentials
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  account: {{accountId}}
+}
+
+body:json {
+  {
+    "credentials": {
+      "access_token": ""
+    }
+  }
+}
+
+docs {
+  Replace them.
+
+  Replace the keys of a connected account, as after they were rotated or ran
+  out. The new keys must be for the same account.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `channel.manage` permission.
+
+  Body fields (from `ReplaceChannelCredentialsRequest`):
+  - `credentials` — required, array; any of the keys the account was connected
+    with, and those left out stay as they are
+
+  The example body is for WhatsApp; other channels have their own keys.
+
+  Limited to 10 requests a minute.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/channels/accounts/{account}/credentials`
+  (route `internal.channels.accounts.credentials`)
+}

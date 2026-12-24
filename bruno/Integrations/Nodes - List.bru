@@ -1,0 +1,38 @@
+meta {
+  name: Nodes - List
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/nodes
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~category: example
+  ~search: example
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List them, optionally of one category or matching a search.
+
+  List the nodes a workspace can place: the built-in ones, then its own.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `node.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `category`
+  - `search`
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/nodes` (route `internal.nodes.index`)
+}

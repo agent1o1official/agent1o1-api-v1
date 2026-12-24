@@ -1,0 +1,30 @@
+meta {
+  name: Workspace Notification Preferences - Get
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/notification-preferences
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the user's saved settings; anything not listed uses the catalogue's
+  defaults.
+
+  Show and change where the signed-in user gets notifications: account-wide,
+  or in a workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/notification-preferences` (route
+  `internal.workspaces.notification-preferences.show`)
+}

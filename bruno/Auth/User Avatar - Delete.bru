@@ -1,0 +1,23 @@
+meta {
+  name: User Avatar - Delete
+  type: http
+  seq: 44
+}
+
+delete {
+  url: {{baseUrl}}/v1/user/avatar
+  body: none
+  auth: inherit
+}
+
+docs {
+  Remove it.
+
+  Upload or remove the member's picture.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/user/avatar` (route `internal.user.avatar.destroy`)
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Plans - List
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~archived: true
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List every plan, archived ones on request.
+
+  List, show, make, change and delete plans.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `archived` — boolean
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/pricing/plans` (route
+  `super-admin.pricing.plans.index`)
+}

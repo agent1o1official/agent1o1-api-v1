@@ -1,0 +1,51 @@
+meta {
+  name: Runs - List
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~status: pending
+  ~workflow_id: {{workflowId}}
+  ~runnable_type: example
+  ~trigger_type: example
+  ~exclude_trigger_type: example
+  ~per_page: 1
+  ~page: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  List the runs, newest first; "awaiting approval" includes runs with a step
+  waiting for one.
+
+  List and show a workspace's runs.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Query fields (from `IndexRunsRequest`):
+  - `status` — nullable,
+    in:pending,running,awaiting_approval,awaiting_callback,completed,failed,cancelled
+  - `workflow_id` — nullable, uuid
+  - `runnable_type` — nullable, string, max:64
+  - `trigger_type` — nullable, string, max:255
+  - `exclude_trigger_type` — nullable, string, max:255
+  - `per_page` — nullable, integer, min:1, max:100
+
+  Paginated: `?per_page=` and `?page=`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runs` (route `internal.runs.index`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Workflow Builder Sessions - Model Availability
+  type: http
+  seq: 62
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/model-availability
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it.
+
+  Say whether any model can answer the member in the builder, so the editor
+  can offer it or ask for a key.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/model-availability`
+  (route `internal.workflow-builder-sessions.model-availability`)
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Getting Started - Get
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/dashboard/getting-started
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+docs {
+  Show it.
+
+  The home page's checklist for a new workspace.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.view` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/dashboard/getting-started` (route
+  `internal.templates.getting-started.show`)
+}

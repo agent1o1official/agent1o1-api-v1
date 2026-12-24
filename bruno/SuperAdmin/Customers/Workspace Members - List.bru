@@ -1,0 +1,32 @@
+meta {
+  name: Workspace Members - List
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/workspaces/:workspace/members
+  body: none
+  auth: bearer
+}
+
+params:path {
+  workspace: {{saWorkspaceId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  List them; the look is audited.
+
+  List and remove a workspace's members.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/workspaces/{workspace}/members` (route
+  `super-admin.workspaces.members`)
+}

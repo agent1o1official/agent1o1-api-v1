@@ -1,0 +1,43 @@
+meta {
+  name: Credit Packs - Checkout
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/billing/credit-packs/checkout
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "pack_key": "example"
+  }
+}
+
+docs {
+  Open a checkout for a pack.
+
+  Start credit pack checkouts.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `billing.manage` permission.
+
+  Body fields (from `CheckoutCreditPackRequest`):
+  - `pack_key` — required, string
+  - `gateway` — sometimes, nullable, in:stripe,razorpay
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/billing/credit-packs/checkout` (route
+  `internal.billing.credit-packs.checkout`)
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Notifications - Delete
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/v1/notifications/:notification
+  body: none
+  auth: inherit
+}
+
+params:path {
+  notification: {{notificationId}}
+}
+
+docs {
+  Delete one notification.
+
+  List and delete the signed-in user's notifications.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `DELETE /api/v1/notifications/{notification}` (route
+  `internal.notifications.destroy`)
+}

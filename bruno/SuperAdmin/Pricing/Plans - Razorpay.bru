@@ -1,0 +1,41 @@
+meta {
+  name: Plans - Razorpay
+  type: http
+  seq: 28
+}
+
+put {
+  url: {{baseUrl}}/super-admin/v1/pricing/plans/:plan/razorpay
+  body: json
+  auth: bearer
+}
+
+params:path {
+  plan: {{saPlanId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Link it.
+
+  Link a plan to Razorpay plans made in the Razorpay dashboard.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/super-admin/v1/pricing/plans/{plan}/razorpay` (route
+  `super-admin.pricing.plans.razorpay`)
+}

@@ -1,0 +1,38 @@
+meta {
+  name: User - Update
+  type: http
+  seq: 41
+}
+
+patch {
+  url: {{baseUrl}}/v1/user
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "email": "user@example.com",
+    "name": "Example Name"
+  }
+}
+
+docs {
+  Change the name, or ask to move to a new email.
+
+  Show and change the signed-in user's own account.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Body fields (from `UpdateProfileRequest`):
+  - `name` — sometimes, required, string, max:255
+  - `email` — sometimes, required, string, email, max:255, unique, unique
+  - `timezone` — sometimes, nullable, string
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PATCH /api/v1/user` (route `internal.user.update`)
+}

@@ -1,0 +1,38 @@
+meta {
+  name: Turns - Stream
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runtime/turns/:turn/stream
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~after_seq: 1
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  turn: {{turnId}}
+}
+
+docs {
+  Get the events after the given number; once done, or when truncated, the app
+  reads the session's messages instead.
+
+  Catch up on a reply being written, by Orb or an agent, after the last live
+  event the app saw.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Query fields (from `LiveEventsRequest`):
+  - `after_seq` — sometimes, integer, min:0
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/runtime/turns/{turn}/stream` (route
+  `internal.runtime.turns.stream`)
+}

@@ -1,0 +1,42 @@
+meta {
+  name: Templates - Publish
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/super-admin/v1/catalog/templates/:template/publish
+  body: json
+  auth: bearer
+}
+
+params:path {
+  template: {{saTemplateId}}
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+body:json {
+  {
+    "reason": "Checking an issue"
+  }
+}
+
+docs {
+  Publish it as a platform copy, or show a hidden platform one again.
+
+  Offer a workspace's template to everyone, or show a hidden platform template
+  again.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Body fields (from `ReasonRequest`):
+  - `reason` — required, string, min:10, max:500
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/super-admin/v1/catalog/templates/{template}/publish` (route
+  `super-admin.catalog.templates.publish`)
+}

@@ -1,0 +1,23 @@
+meta {
+  name: Connectors - List
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/connectors
+  body: none
+  auth: inherit
+}
+
+docs {
+  List the active apps, featured first.
+
+  Show the app catalogue.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/connectors` (route `internal.connectors.index`)
+}

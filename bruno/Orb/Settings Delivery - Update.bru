@@ -1,0 +1,44 @@
+meta {
+  name: Settings Delivery - Update
+  type: http
+  seq: 31
+}
+
+put {
+  url: {{baseUrl}}/v1/workspaces/:workspace/orb/settings/delivery
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+}
+
+body:json {
+  {
+    "routes": []
+  }
+}
+
+docs {
+  Save the routes; each must be one of the member's own conversations.
+
+  Choose which messaging service gets Orb's decisions and task updates.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `assistant.use` permission.
+
+  Body fields (from `UpdateDeliveryRequest`):
+  - `routes` — required, array
+  - `routes.decision` — present, nullable, uuid
+  - `routes.task_update` — present, nullable, uuid
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `PUT /api/v1/workspaces/{workspace}/orb/settings/delivery` (route
+  `internal.orb.settings.delivery.update`)
+}

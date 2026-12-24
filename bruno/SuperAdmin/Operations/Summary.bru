@@ -1,0 +1,28 @@
+meta {
+  name: Summary
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/super-admin/v1/operations/summary
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{superAdminToken}}
+}
+
+docs {
+  Count it.
+
+  Count what needs doing on the operations board, for the panel's badge.
+
+  Super Admin API: uses `superAdminToken`.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/super-admin/v1/operations/summary` (route
+  `super-admin.operations.summary`)
+}

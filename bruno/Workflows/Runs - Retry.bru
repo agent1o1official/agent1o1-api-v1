@@ -1,0 +1,40 @@
+meta {
+  name: Runs - Retry
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/runs/:run/retry
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  run: {{runId}}
+}
+
+body:json {
+  {
+    "from_node_key": "example"
+  }
+}
+
+docs {
+  Retry it as a new run, from the start or one step.
+
+  Run a finished workflow run again.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Body fields (from `RetryRunRequest`):
+  - `from_node_key` — nullable, string, max:255
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST /api/v1/workspaces/{workspace}/runs/{run}/retry` (route
+  `internal.runs.retry`)
+}

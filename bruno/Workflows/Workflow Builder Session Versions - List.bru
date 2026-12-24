@@ -1,0 +1,43 @@
+meta {
+  name: Workflow Builder Session Versions - List
+  type: http
+  seq: 54
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/versions
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~per_page: 1
+  ~cursor: 
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+docs {
+  List the snapshots, newest first.
+
+  List a builder draft's undo history and restore a snapshot.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `per_page` — integer
+
+  Cursor-paginated: `?per_page=` and `?cursor=` (the previous page's
+  `meta.next_cursor`); keep going while `meta.has_more` is true.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/versions`
+  (route `internal.workflow-builder-sessions.versions.index`)
+}

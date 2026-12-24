@@ -1,0 +1,31 @@
+meta {
+  name: Sample
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger/sample
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+docs {
+  Read a few items, explaining a failure in words.
+
+  Show what a trigger would hand a run right now.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `run.trigger` permission.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `GET /api/v1/workspaces/{workspace}/triggers/{trigger}/sample` (route
+  `internal.triggers.sample`)
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Triggers - Delete
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/triggers/:trigger
+  body: none
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  trigger: {{triggerId}}
+}
+
+docs {
+  Delete one, unless a workflow node owns it, since the next publish would
+  bring it back.
+
+  List, create, change and delete a workspace's triggers.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `trigger.manage` permission.
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/triggers/{trigger}` (route
+  `internal.triggers.destroy`)
+}

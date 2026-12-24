@@ -1,0 +1,49 @@
+# -----------------------------------------------------------------------------
+# Agent1o1 API: web
+# -----------------------------------------------------------------------------
+# Serves HTTP requests with nginx and PHP-FPM on port 8080.
+# Deployed in Coolify as its own resource, next to horizon, reverb and scheduler.
+#
+# Pin a versioned image tag (for example 8.5-fpm-nginx-v5.x.y) once it is stable,
+# so a new upstream release never changes production without a deploy.
+FROM serversideup/php:8.5-fpm-nginx
+
+# PHP extensions:
+#   pcntl     - process control, required by Horizon
+#   intl      - locale-aware formatting
+#   bcmath    - exact decimal math for credits and billing
+#   exif      - reading image metadata on uploads
+#   pdo_pgsql - PostgreSQL driver
+#   gd        - image processing
+# Redis goes through predis (pure PHP), so no redis extension is installed.
+USER root
+RUN install-php-extensions pcntl intl bcmath exif pdo_pgsql gd
+
+# pg_dump, for database backups. It must be as new as the PostgreSQL server, so it comes from PostgreSQL's own repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
+# OPcache on for production speed. TLS ends at Coolify's proxy, so the container
+# serves plain HTTP. The image's built-in health check calls Laravel's /up route.
+ENV PHP_OPCACHE_ENABLE=1 \
+    SSL_MODE=off \
+    HEALTHCHECK_PATH=/up
+
+USER www-data
+WORKDIR /var/www/html
+
+# Install dependencies before copying the code, so this layer stays cached
+# until composer.json or composer.lock change.
+COPY --chown=www-data:www-data composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction \
+    --prefer-dist --no-scripts --no-autoloader
+
+COPY --chown=www-data:www-data . .
+RUN composer dump-autoload --optimize --no-dev
+
+# No CMD: the image's default command starts nginx and PHP-FPM.
+# Set AUTORUN_ENABLED=true in Coolify for this resource only, so migrations and
+# caches run once on the web container and never on the workers.

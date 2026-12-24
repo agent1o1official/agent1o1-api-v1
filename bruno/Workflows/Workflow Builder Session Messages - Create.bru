@@ -1,0 +1,70 @@
+meta {
+  name: Workflow Builder Session Messages - Create
+  type: http
+  seq: 52
+}
+
+post {
+  url: {{baseUrl}}/v1/workspaces/:workspace/workflow-builder-sessions/:session/messages
+  body: json
+  auth: inherit
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  session: {{workflowBuilderSessionId}}
+}
+
+body:json {
+  {
+    "message": "Hello"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    const id = res.body.data?.message?.id;
+    if (id) {
+      bru.setVar("messageId", id);
+    }
+  }
+}
+
+docs {
+  Send a message, getting the pending reply.
+
+  List, send and read builder messages; a reply is followed live on the
+  session channel or by reading it.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `workflow.builder.use` permission.
+
+  Body fields (from `StoreBuilderMessageRequest`):
+  - `message` — required_without_all:files,attachments, nullable, string,
+    max:10000
+  - `mode` — nullable, in:build,ask
+  - `model_catalog_id` — nullable, uuid, exists
+  - `context` — nullable, array:nodes,credentials
+  - `context.nodes` — array, max:20
+  - `context.nodes.*` — string, distinct
+  - `context.credentials` — array, max:20
+  - `context.credentials.*` — uuid, distinct
+  - `attachments` — nullable, array, max:10
+  - `attachments.*` — uuid, distinct
+  - `files` — nullable, array, max:10
+  - `files.*` — file,
+    mimes:jpg,jpeg,png,gif,webp,pdf,txt,csv,md,markdown,json,xml,yaml,yml,html,htm,docx,xlsx,xls,pptx,odt,ods,
+    max:25600
+
+  The example body holds only the required fields; add the optional ones as
+  needed.
+
+  Stores the new record's ID as `messageId` for the rest of the folder.
+
+  Response is wrapped: `{ success, statusCode, message, data }`.
+
+  `POST
+  /api/v1/workspaces/{workspace}/workflow-builder-sessions/{session}/messages`
+  (route `internal.workflow-builder-sessions.messages.store`)
+}

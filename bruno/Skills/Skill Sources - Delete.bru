@@ -1,0 +1,39 @@
+meta {
+  name: Skill Sources - Delete
+  type: http
+  seq: 18
+}
+
+delete {
+  url: {{baseUrl}}/v1/workspaces/:workspace/skill-sources/:skillSource
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~keep_skills: true
+}
+
+params:path {
+  workspace: {{workspaceId}}
+  skillSource: {{skillSourceId}}
+}
+
+docs {
+  Disconnect a repository, keeping its skills as ordinary ones when asked.
+
+  List, connect, configure and disconnect the GitHub repositories a workspace
+  syncs skills from.
+
+  Needs a signed-in member: uses the collection's bearer `accessToken`.
+
+  Requires the `agent.view` permission.
+
+  Query fields (read in the controller, not validated by a form request):
+  - `keep_skills` — boolean
+
+  Answers `204 No Content`, with no body.
+
+  `DELETE /api/v1/workspaces/{workspace}/skill-sources/{skillSource}` (route
+  `internal.skill-sources.destroy`)
+}
