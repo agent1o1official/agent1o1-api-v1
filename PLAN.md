@@ -36,9 +36,9 @@ Agents, Playbooks, Pages, Templates, Knowledge and Skills keep their own screens
 ### Orb's behaviour (Claude Duet parity)
 
 - **Scheduled tasks.** The morning brief, check-ins, follow-ups and routines are all tasks that repeat on a schedule. There is no separate brief or check-in system.
-  - Brief: priorities, quick decisions, meeting prep, overnight updates, calendar clashes.
-  - Check-ins: every few hours Orb checks your apps and messages only when something needs you, waiting for a pause in the chat.
-- **Decision cards.** Show the action, destination, content, every recipient and Orb's recommendation, with **Allow once**. Orb finishes the other parts of a task while a card waits.
+  - Brief: priorities, quick decisions, meeting prep, overnight updates, calendar clashes. The first one is written as soon as you connect your email or calendar, and ends with things Orb can do for you now.
+  - Check-ins: every few hours Orb checks your apps and messages only when something needs you, waiting for a pause in the chat. Everything else, such as a task you asked for or a customer waiting, is posted at once.
+- **Decision cards.** Show the action, destination, content, every recipient and Orb's recommendation, with **Allow once**. After three in a row for the same action, place and people, the card also offers **Always allow**, which saves a rule. Orb finishes the other parts of a task while a card waits.
 - **Small changes happen without asking** (saving a draft, adding an event with no guests).
 - **Rules and instructions.** Tell Orb once what it may do without asking. Rules never cover payments, deletions, purchases or account creation.
 - **Never allowed:** trading securities, moving money between bank accounts, using someone else's account.
