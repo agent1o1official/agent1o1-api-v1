@@ -123,6 +123,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Rule Offers
+    |--------------------------------------------------------------------------
+    |
+    | After this many Allow once decisions in a row on the same action to the
+    | same place and people, the next card offers to always allow it. 0 turns
+    | the offer off.
+    |
+    */
+
+    'offer_rule_after' => (int) env('ORB_OFFER_RULE_AFTER', 3),
+
+    /*
+    |--------------------------------------------------------------------------
     | Safety Check
     |--------------------------------------------------------------------------
     |

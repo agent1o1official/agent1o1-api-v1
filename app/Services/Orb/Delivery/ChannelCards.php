@@ -12,11 +12,13 @@ use App\Services\Integrations\Nodes\Cast;
 use Illuminate\Support\Str;
 
 /**
- * Shape an Orb message for a messaging service: a decision card becomes its details with Allow once and Decline, as buttons where the service has them and as words to reply with where it doesn't.
+ * Shape an Orb message for a messaging service: a decision card becomes its details with Allow once and Decline, and Always allow when a rule is offered, as buttons where the service has them and as words to reply with where it doesn't.
  */
 final readonly class ChannelCards
 {
     public const string ALLOW = 'allow';
+
+    public const string ALWAYS = 'always';
 
     public const string DECLINE = 'decline';
 
@@ -37,7 +39,7 @@ final readonly class ChannelCards
      */
     public static function parseButton(?string $buttonId): ?array
     {
-        return $buttonId !== null && preg_match('/^orb:(allow|decline):([0-9a-f-]{36})$/i', $buttonId, $match) === 1 ? [mb_strtolower($match[1]), $match[2]] : null;
+        return $buttonId !== null && preg_match('/^orb:(allow|always|decline):([0-9a-f-]{36})$/i', $buttonId, $match) === 1 ? [mb_strtolower($match[1]), $match[2]] : null;
     }
 
     /** Read a typed answer to a card, for services without buttons. */
@@ -45,6 +47,7 @@ final readonly class ChannelCards
     {
         return match (mb_strtolower(trim($text, " \t\n\r\0\x0B.!"))) {
             'allow', 'allow once' => self::ALLOW,
+            'always allow' => self::ALWAYS,
             'decline' => self::DECLINE,
             default => null,
         };
@@ -64,6 +67,7 @@ final readonly class ChannelCards
         $task = Cast::string($card['task_title'] ?? '');
         $approvalId = Cast::string($card['approval_id'] ?? '');
         $safety = Cast::array($card['safety'] ?? null);
+        $offer = Cast::string(Cast::array($card['rule_offer'] ?? null)['question'] ?? '');
         $flagged = in_array($safety['level'] ?? null, ['caution', 'block'], true) ? 'Safety check: '.implode(' ', Cast::strings($safety['reasons'] ?? [])) : null;
 
         $lines = array_filter([
@@ -73,6 +77,7 @@ final readonly class ChannelCards
             blank($card['destination'] ?? null) ? null : 'Where: '.Cast::string($card['destination']),
             // Services cut long cards from the end, so the warning comes before the recipients and the content.
             $flagged,
+            $offer ?: null,
             $recipients === [] ? null : 'To: '.implode(', ', $recipients),
             $content === '' ? null : "\n".Str::limit($content, self::CONTENT_CHARS),
             $reason === '' ? null : "\nOrb recommends: {$reason}",
@@ -80,6 +85,7 @@ final readonly class ChannelCards
 
         return new OutgoingMessage(implode("\n", $lines), [
             new Button(self::buttonId(self::ALLOW, $approvalId), 'Allow once'),
+            ...($offer === '' ? [] : [new Button(self::buttonId(self::ALWAYS, $approvalId), 'Always allow')]),
             new Button(self::buttonId(self::DECLINE, $approvalId), 'Decline'),
         ]);
     }

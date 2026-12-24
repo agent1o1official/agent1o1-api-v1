@@ -7,6 +7,7 @@ namespace App\Services\Orb\Decisions;
 use App\Actions\Approvals\ResolveApproval;
 use App\Actions\Orb\CreateRule;
 use App\Enums\Approvals\ApprovalSource;
+use App\Enums\Orb\RuleEffect;
 use App\Enums\Workspaces\Permission;
 use App\Exceptions\Approvals\ApprovalClosed;
 use App\Exceptions\Orb\RuleRefused;
@@ -75,12 +76,26 @@ final readonly class Decisions
             $error = 'Rules only cover Orb\'s own actions. Set what an agent may do on its own page.';
         } elseif ($allow && $remember) {
             try {
-                $rule = $this->createRule->handle($user, $approval->workspace, Cast::string($approval->payload['tool'] ?? ''), "{$approval->title} without asking", $approval->destination, $approval->recipients ?? []);
+                $rule = $this->savedRule($approval, $user) ?? $this->createRule->handle($user, $approval->workspace, Cast::string($approval->payload['tool'] ?? ''), "{$approval->title} without asking", $approval->destination, $approval->recipients ?? []);
             } catch (RuleRefused $e) {
                 $error = $e->getMessage();
             }
         }
 
         return ['approval' => $approval, 'rule' => $rule, 'rule_error' => $error];
+    }
+
+    /** Get the rule an earlier press of the same button saved, so a double tap doesn't leave a second one behind. */
+    private function savedRule(Approval $approval, User $user): ?Rule
+    {
+        return Rule::query()
+            ->where('workspace_id', $approval->workspace_id)
+            ->where('user_id', $user->id)
+            ->where('tool', Cast::string($approval->payload['tool'] ?? ''))
+            ->where('effect', RuleEffect::Allow)
+            ->where('enabled', true)
+            ->where('destination', $approval->destination)
+            ->get()
+            ->first(fn (Rule $rule): bool => ($rule->recipients ?? []) === ($approval->recipients ?? []));
     }
 }

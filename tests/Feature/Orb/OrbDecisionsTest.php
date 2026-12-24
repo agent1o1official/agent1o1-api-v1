@@ -98,6 +98,59 @@ it('saves a rule from Allow once so the same action runs without asking next tim
     RuntimeAgent::assertPrompted(fn ($prompt): bool => str_contains($prompt->agent->instructions(), 'rules for what you may do without asking'));
 });
 
+it('offers to always allow an action the member keeps allowing for the same person', function (): void {
+    $send = fn (int $id, string $to = 'sam@acme.com', string $text = 'Hello'): array => [new ToolCall("call_{$id}", 'send_note', ['to' => $to, 'text' => $text]), 'Waiting on you.'];
+    RuntimeAgent::fake([
+        ...$send(1), 'Sent.', ...$send(2), 'Sent.', ...$send(3), 'Sent.',
+        ...$send(4, 'eve@other.com'), ...$send(5, text: 'Your diagnosis is in.'), ...$send(6), 'Sent.',
+        new ToolCall('call_7', 'send_note', ['to' => 'sam@acme.com', 'text' => 'Hello']), 'Sent.',
+    ]);
+    $ask = function (): Message {
+        $this->travel(1)->minutes();
+        $this->postJson("{$this->base}/messages", ['text' => 'Send the note'])->assertCreated();
+
+        return Message::query()->where('kind', MessageKind::Decision)->latest()->latest('id')->firstOrFail();
+    };
+
+    foreach (range(1, 3) as $ignored) {
+        $card = $ask();
+        expect($card->card['rule_offer'])->toBeNull();
+        $this->postJson("{$this->base}/decisions/{$card->card['approval_id']}/allow")->assertOk();
+    }
+
+    expect($ask()->card['rule_offer'])->toBeNull()
+        ->and($ask()->card['rule_offer'])->toBeNull();
+
+    $offered = $ask();
+    expect($offered->card['rule_offer'])->toBe(['times' => 3, 'question' => 'You allowed this the last 3 times. Always allow it?']);
+
+    foreach (range(1, 2) as $ignored) {
+        $this->postJson("{$this->base}/decisions/{$offered->card['approval_id']}/allow", ['remember' => true])->assertOk()->assertJsonPath('data.rule.recipients', ['sam@acme.com']);
+    }
+
+    expect(Rule::query()->count())->toBe(1);
+    $ask();
+    expect(Approval::query()->count())->toBe(6)->and(FakeActionTool::$ran)->toHaveCount(5);
+});
+
+it('makes no offer after a decline or a change, for payments, or when offers are off', function (string $tool, array $last, int $after): void {
+    config()->set('orb.offer_rule_after', $after);
+    $past = fn (int $minutesAgo, array $values = []) => new Approval(['workspace_id' => $this->workspace->id, 'source' => 'orb_action', 'title' => 'Past', 'destination' => 'sam@acme.com', 'recipients' => ['Sam@acme.com'], 'payload' => ['tool' => $tool], 'approver_ids' => [$this->workspace->owner_id], 'requested_at' => now()])
+        ->forceFill(['status' => ApprovalStatus::Approved, 'decided_by' => $this->workspace->owner_id, 'decided_at' => now()->subMinutes($minutesAgo), ...$values])->save();
+    array_map($past, [5, 4, 3]);
+    $past(1, $last);
+    RuntimeAgent::fake([new ToolCall('call_1', $tool, ['to' => 'sam@acme.com']), 'Waiting on you.']);
+
+    $this->postJson("{$this->base}/messages", ['text' => 'Do it'])->assertCreated();
+
+    expect(Message::query()->where('kind', MessageKind::Decision)->sole()->card['rule_offer'])->toBeNull();
+})->with([
+    'declined last time' => ['send_note', ['status' => ApprovalStatus::Rejected], 3],
+    'changed last time' => ['send_note', ['edited_arguments' => ['text' => 'Hi']], 3],
+    'a payment' => ['stripe_create_payment', [], 3],
+    'offers off' => ['send_note', [], 0],
+]);
+
 it('follows a member\'s rules that say never or always ask, and their instructions for every chat', function (): void {
     $this->postJson("{$this->base}/rules", ['tool' => 'send_note', 'effect' => 'deny', 'description' => 'Never send notes'])->assertCreated()->assertJsonPath('data.rule.effect', 'deny');
     $this->postJson("{$this->base}/rules", ['tool' => 'save_draft', 'effect' => 'ask', 'description' => 'Check drafts with me'])->assertCreated();
