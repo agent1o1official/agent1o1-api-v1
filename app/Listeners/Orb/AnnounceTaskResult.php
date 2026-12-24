@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Listeners\Orb;
 
 use App\Enums\Runtime\TurnStatus;
+use App\Enums\Triggers\TriggerType;
 use App\Events\Runtime\TurnFinished;
 use App\Models\Orb\Task;
+use App\Models\Runs\Run;
 use App\Models\Runtime\Message;
 use App\Services\Orb\OrbHost;
 use App\Services\Orb\Tasks\TaskAnnouncer;
@@ -39,6 +41,8 @@ final readonly class AnnounceTaskResult
             return;
         }
 
-        $this->announcer->announce($task, $text, $failed);
+        $asked = Run::query()->whereKey($turn->run_id)->where('trigger_type', TriggerType::Manual)->exists();
+
+        $this->announcer->announce($task, $text, $failed, asked: $asked);
     }
 }

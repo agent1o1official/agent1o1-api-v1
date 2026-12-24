@@ -151,8 +151,9 @@ return [
     | Task Updates
     |--------------------------------------------------------------------------
     |
-    | A task's update waits for a pause of this many minutes in the chat, up
-    | to `max_announce_waits` times, before it is posted anyway.
+    | A check-in's update waits for a pause of this many minutes in the chat,
+    | up to `max_announce_waits` times, before it is posted anyway. Other tasks
+    | post theirs at once.
     |
     */
 
@@ -206,7 +207,7 @@ return [
     | Announcement Waits
     |--------------------------------------------------------------------------
     |
-    | How many times a task's update waits for a pause in the chat before it
+    | How many times a check-in's update waits for a pause in the chat before it
     | is posted.
     |
     */

@@ -142,14 +142,35 @@ it('keeps a quiet check-in silent when nothing needs the member, and waits for a
     expect(Run::query()->sole()->status)->toBe(RunStatus::Completed)
         ->and($task->thread?->messages()->count())->toBe(0)
         ->and(Thread::query()->where('kind', ThreadKind::Main)->exists())->toBeFalse();
+    $this->travel(3)->hours();
 
     Thread::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'kind' => ThreadKind::Main, 'last_message_at' => now()]);
     Bus::fake([AnnounceTaskUpdateJob::class]);
-    $this->postJson("{$this->base}/tasks/{$task->id}/runs")->assertStatus(202);
+    runDueTask($task->refresh());
 
     Bus::assertDispatched(AnnounceTaskUpdateJob::class, fn (AnnounceTaskUpdateJob $job): bool => $job->waits === 1 && str_contains($job->text, 'Sam is waiting'));
     expect(Thread::query()->where('kind', ThreadKind::Main)->sole()->messages()->count())->toBe(0);
 });
+
+it('posts what the member asked for at once, even in the middle of a chat', function (array $task, bool $scheduled): void {
+    RuntimeAgent::fake(['All done.']);
+    Bus::fake([AnnounceTaskUpdateJob::class]);
+    $main = Thread::query()->create(['workspace_id' => $this->workspace->id, 'user_id' => $this->workspace->owner_id, 'kind' => ThreadKind::Main, 'last_message_at' => now()]);
+    $made = Task::query()->findOrFail($this->postJson("{$this->base}/tasks", $task)->assertCreated()->json('data.task.id'));
+
+    if ($scheduled) {
+        runDueTask($made);
+    } elseif ($made->trigger_id !== null) {
+        $this->postJson("{$this->base}/tasks/{$made->id}/runs")->assertStatus(202);
+    }
+
+    expect($main->messages()->where('kind', MessageKind::TaskUpdate)->sole()->content)->toEndWith('All done.');
+    Bus::assertNotDispatched(AnnounceTaskUpdateJob::class);
+})->with([
+    'a task just added' => [['title' => 'Research Acme'], false],
+    'a check-in run by hand' => [['preset' => 'check_in'], false],
+    'a brief on its schedule' => [['preset' => 'brief'], true],
+]);
 
 it('stops scheduled runs when the task leaves the active list or all scheduled tasks are paused, and only the member marks done', function (): void {
     RuntimeAgent::fake(['Done for today.']);

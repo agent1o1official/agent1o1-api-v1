@@ -30,12 +30,12 @@ final readonly class TaskAnnouncer
         private Delivery $delivery,
     ) {}
 
-    /** Post the update now, or wait for a pause in the chat, up to a limit. */
-    public function announce(Task $task, string $text, bool $failed = false, int $waits = 0): void
+    /** Post the update now; only a quiet task's, unless the member asked for that run, waits for a pause in the chat, up to a limit. */
+    public function announce(Task $task, string $text, bool $failed = false, int $waits = 0, bool $asked = false): void
     {
         $main = $this->threads->main($task->workspace_id, $task->user_id);
         $pause = config()->integer('orb.chat_pause_minutes');
-        $busy = $main->last_message_at?->gt(now()->subMinutes($pause)) ?? false;
+        $busy = $task->quiet && ! $asked && ($main->last_message_at?->gt(now()->subMinutes($pause)) ?? false);
 
         if ($busy && $waits < config()->integer('orb.max_announce_waits')) {
             dispatch(new AnnounceTaskUpdateJob($task->id, $text, $failed, $waits + 1))->delay(now()->addMinutes($pause));

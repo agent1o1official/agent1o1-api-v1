@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
 
-/** Try again to post a task update that waited for a pause in the member's chat. */
+/** Try again to post a check-in's update that waited for a pause in the member's chat. */
 #[Timeout(55)]
 final class AnnounceTaskUpdateJob implements ShouldQueue
 {
