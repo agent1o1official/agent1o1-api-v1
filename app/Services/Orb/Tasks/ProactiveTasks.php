@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace App\Services\Orb\Tasks;
 
 use App\Actions\Orb\CreateTask;
+use App\Actions\Orb\RunTask;
 use App\Actions\Orb\UpdateTask;
 use App\Data\Orb\NewTask;
 use App\Enums\Orb\MessageRole;
 use App\Enums\Orb\TaskPreset;
 use App\Enums\Orb\TaskStatus;
+use App\Enums\Triggers\TriggerType;
+use App\Exceptions\Billing\InsufficientCredits;
 use App\Exceptions\Billing\PlanLimitExceeded;
 use App\Exceptions\Orb\TaskChangeRefused;
+use App\Exceptions\Workspaces\WorkspaceSuspended;
 use App\Models\Auth\User;
 use App\Models\Orb\OrbSettings;
 use App\Models\Orb\Task;
+use App\Models\Runs\Run;
 use App\Models\Workspaces\Workspace;
+use App\Services\Billing\Credits\CreditGate;
 use App\Services\Orb\Delivery;
 use App\Services\Orb\Threads;
 
@@ -25,11 +31,18 @@ final readonly class ProactiveTasks
     /** @var array<string, TaskPreset> */
     public const array SWITCHES = ['brief' => TaskPreset::Brief, 'check_ins' => TaskPreset::CheckIn];
 
+    private const string FIRST_BRIEF = <<<'TEXT'
+        This is my first brief: I have just connected my account and want to see what you can do. Write it now, whatever the time or day, from what is already in my apps: the last few days of messages and the next few days of my calendar.
+        End with the three most useful things you could do for me right now, each about something real you found, and add each as a suggested task I can accept. Suggest fewer when there aren't three, and never make one up.
+        TEXT;
+
     public function __construct(
         private CreateTask $create,
         private UpdateTask $update,
         private Threads $threads,
         private Delivery $delivery,
+        private RunTask $run,
+        private CreditGate $credits,
     ) {}
 
     /** Set them up the first time and say so; a member who already has them, or switched them off, is left alone. */
@@ -48,10 +61,12 @@ final readonly class ProactiveTasks
         }
 
         $made = 0;
+        $brief = null;
 
         try {
             foreach ($missing as $preset) {
-                $this->create->handle(new NewTask($user, $workspace, preset: $preset));
+                $task = $this->create->handle(new NewTask($user, $workspace, preset: $preset));
+                $brief = $preset === TaskPreset::Brief ? $task : $brief;
                 $made++;
             }
         } catch (PlanLimitExceeded|TaskChangeRefused) {
@@ -64,16 +79,26 @@ final readonly class ProactiveTasks
             return;
         }
 
+        $startsNow = $brief instanceof Task && $this->canStartNow($workspace, $user);
+        $opening = $startsNow
+            ? 'I\'m writing your first brief now, with things I can do for you today. After that I\'ll send you a short one each working day at 8'
+            : 'From the next working day I\'ll send you a short brief each morning at 8';
+
         $thread = $this->threads->main($workspace->id, $user->id);
         $message = $thread->messages()->create([
             'role' => MessageRole::Orb,
-            'content' => $made === count($missing)
-                ? 'You\'re connected. From the next working day I\'ll send you a short brief each morning at 8, and look through your apps every few hours, writing only when something needs you. This uses your credits. You can change the times or switch either one off in settings, or just tell me.'
-                : 'You\'re connected. From the next working day I\'ll send you a short brief each morning at 8. This uses your credits. Your plan has no room for the check-ins as well. You can change the time or switch the brief off in settings, or just tell me.',
+            'content' => "You're connected. {$opening}".($made === count($missing)
+                ? ', and look through your apps every few hours, writing only when something needs you. This uses your credits. You can change the times or switch either one off in settings, or just tell me.'
+                : '. This uses your credits. Your plan has no room for the check-ins as well. You can change the time or switch the brief off in settings, or just tell me.'),
             'source' => 'orb',
         ]);
         $thread->forceFill(['last_message_at' => now()])->save();
         $this->delivery->send($message);
+
+        if ($startsNow) {
+            // This runs inside the account connection, which a brief that can't start must not fail.
+            rescue(fn (): Run => $this->run->handle($brief->loadMissing('thread.runtimeSession'), TriggerType::Manual->value, [], self::FIRST_BRIEF));
+        }
     }
 
     /**
@@ -96,6 +121,22 @@ final readonly class ProactiveTasks
         } elseif ($on) {
             $this->create->handle(new NewTask($user, $workspace, preset: $preset));
         }
+    }
+
+    /** Determine whether the first brief can be written now: the member hasn't paused their scheduled tasks, and the workspace has credits. */
+    private function canStartNow(Workspace $workspace, User $user): bool
+    {
+        if (OrbSettings::schedulesPaused($workspace->id, $user->id)) {
+            return false;
+        }
+
+        try {
+            $this->credits->assertCanSpend($workspace, countHolds: false);
+        } catch (InsufficientCredits|WorkspaceSuspended) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Find the member's task of a kind, the one that is on first. */

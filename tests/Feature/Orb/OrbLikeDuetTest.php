@@ -154,8 +154,9 @@ it('lists only the app actions it looked for once there are many, and remembers 
     Http::assertSentCount(2);
 });
 
-it('sets up the brief and check-ins once when the member connects their email, and switches them off and on', function (): void {
+it('sets up the brief and check-ins once when the member connects their email, writes the first brief at once, and switches them off and on', function (): void {
     syncSetup('connectors');
+    RuntimeAgent::fake(['Dana wants the lease signed. I could draft the reply.']);
     event(new AccountConnected(orbApp($this, 'slack')));
     expect(Task::query()->count())->toBe(0);
 
@@ -163,8 +164,10 @@ it('sets up the brief and check-ins once when the member connects their email, a
     event(new AccountConnected(orbApp($this, 'google_calendar')));
     expect(Task::query()->orderBy('preset')->get()->map(fn (Task $task): string => $task->preset->value)->all())->toBe(['brief', 'check_in'])
         ->and(Trigger::query()->where('is_active', true)->count())->toBe(2)
-        ->and(Run::query()->count())->toBe(0)
-        ->and(OrbMessage::query()->sole()->content)->toContain('switch either one off');
+        ->and(Run::query()->sole()->runnable_id)->toBe(Task::query()->where('preset', 'brief')->sole()->id)
+        ->and(OrbMessage::query()->where('kind', MessageKind::Text)->whereNull('runtime_turn_id')->sole()->content)->toContain('writing your first brief now')->toContain('switch either one off')
+        ->and(OrbMessage::query()->where('kind', MessageKind::TaskUpdate)->sole()->content)->toBe('Morning brief: Dana wants the lease signed. I could draft the reply.');
+    RuntimeAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, 'This is my first brief') && ! str_contains($prompt->prompt, 'report only what changed'));
 
     $this->putJson("{$this->base}/settings/proactive", ['check_ins' => false])->assertOk()->assertJsonPath('data.proactive', ['brief' => true, 'check_ins' => false]);
     expect(Trigger::query()->where('is_active', true)->count())->toBe(1);
@@ -176,6 +179,7 @@ it('sets up the brief and check-ins once when the member connects their email, a
 it('connects the account even when the plan has no room for the brief and check-ins', function (int $room): void {
     syncSetup('connectors');
     Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'limits' => ['active_triggers' => $room]]);
+    $this->postJson("{$this->base}/schedules/pause")->assertOk();
 
     event(new AccountConnected(orbApp($this, 'gmail')));
 
@@ -183,6 +187,26 @@ it('connects the account even when the plan has no room for the brief and check-
         ->and(OrbMessage::query()->count())->toBe($room)
         ->and(OrbSettings::query()->sole()->proactive_started_at === null)->toBe($room === 0);
 })->with([0, 1]);
+
+it('connects the account and leaves the brief for the next working day when it can\'t be written now', function (bool $paused): void {
+    syncSetup('connectors');
+    RuntimeAgent::fake()->preventStrayPrompts();
+
+    if ($paused) {
+        $this->postJson("{$this->base}/schedules/pause")->assertOk();
+    } else {
+        Plan::factory()->create(['slug' => 'free', 'is_active' => true, 'credits_monthly' => 0]);
+    }
+
+    event(new AccountConnected(orbApp($this, 'gmail')));
+
+    expect(Task::query()->count())->toBe(2)
+        ->and(Run::query()->count())->toBe(0)
+        ->and(OrbMessage::query()->sole()->content)->toContain('From the next working day');
+})->with([
+    'schedules paused' => [true],
+    'no credits' => [false],
+]);
 
 it('tells the app an account was connected with a key', function (): void {
     syncSetup('connectors');

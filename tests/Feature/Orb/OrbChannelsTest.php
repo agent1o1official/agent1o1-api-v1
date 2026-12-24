@@ -18,6 +18,7 @@ use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelIdentity;
 use App\Models\Channels\Device;
 use App\Models\Orb\Message;
+use App\Models\Orb\Rule;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
@@ -79,6 +80,26 @@ it('sends a decision card to the channel with Allow once and Decline buttons, an
     ($this->say)('e3', ['button' => "orb:decline:{$approval->id}"]);
     expect(array_column($this->driver->sent, 'text'))->toContain('That decision was already made: Run send_note');
 });
+
+it('adds an Always allow button when a rule is offered, and saves the rule on a press or a typed answer', function (array $answer): void {
+    config()->set('orb.offer_rule_after', 1);
+    RuntimeAgent::fake([new ToolCall('call_1', 'send_note', ['to' => 'sam@acme.com']), 'Waiting on you.', 'Sent it.', new ToolCall('call_2', 'send_note', ['to' => 'sam@acme.com']), 'Waiting on you.', 'Sent it.']);
+    ($this->say)('e1', ['text' => 'Send Sam the note']);
+    ($this->say)('e2', ['text' => 'Allow once']);
+    $this->travel(1)->minutes();
+    ($this->say)('e3', ['text' => 'Send Sam another']);
+
+    $approval = Approval::query()->where('status', ApprovalStatus::Pending)->sole();
+    $card = collect($this->driver->sent)->last(fn (array $sent): bool => isset($sent['buttons']));
+    expect($card['text'])->toContain('Always allow it?')
+        ->and($card['buttons'])->toBe(["orb:allow:{$approval->id}", "orb:always:{$approval->id}", "orb:decline:{$approval->id}"]);
+
+    ($this->say)('e4', array_map(fn (string $value): string => str_replace('ID', $approval->id, $value), $answer));
+
+    expect($approval->refresh()->status)->toBe(ApprovalStatus::Approved)
+        ->and(Rule::query()->sole()->recipients)->toBe(['sam@acme.com'])
+        ->and(array_column($this->driver->sent, 'text'))->toContain('Allowed, and Orb won\'t ask next time: Run send_note');
+})->with(['a press' => [['button' => 'orb:always:ID']], 'typed' => [['text' => 'Always allow']]]);
 
 it('takes a typed "decline" for the latest card, and keeps other members\' cards out of reach', function (): void {
     RuntimeAgent::fake([new ToolCall('call_1', 'send_note', ['to' => 'sam@acme.com']), 'Waiting on you.', 'Okay, I won\'t.']);

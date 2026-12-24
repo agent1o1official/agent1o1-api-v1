@@ -15,6 +15,7 @@ use App\Models\Orb\Task;
 use App\Models\Orb\Thread;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
+use App\Services\Orb\Decisions\RuleOffers;
 use App\Services\Orb\Delivery;
 use App\Services\Orb\OrbHost;
 use App\Services\Orb\Threads;
@@ -30,6 +31,7 @@ final readonly class CreateDecisionCard
     public function __construct(
         private Threads $threads,
         private Delivery $delivery,
+        private RuleOffers $offers,
     ) {}
 
     /** Handle the event. */
@@ -63,7 +65,7 @@ final readonly class CreateDecisionCard
             'role' => MessageRole::Orb,
             'kind' => MessageKind::Decision,
             'content' => $approval->title,
-            'card' => $this->card($approval, $call, $task),
+            'card' => [...$this->card($approval, $call, $task), 'rule_offer' => $this->offers->for($approval, $call, $thread->user_id)],
             'source' => 'orb',
         ]);
         $target->forceFill(['last_message_at' => now()])->save();

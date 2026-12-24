@@ -123,6 +123,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Rule Offers
+    |--------------------------------------------------------------------------
+    |
+    | After this many Allow once decisions in a row on the same action to the
+    | same place and people, the next card offers to always allow it. 0 turns
+    | the offer off.
+    |
+    */
+
+    'offer_rule_after' => (int) env('ORB_OFFER_RULE_AFTER', 3),
+
+    /*
+    |--------------------------------------------------------------------------
     | Safety Check
     |--------------------------------------------------------------------------
     |
@@ -151,8 +164,9 @@ return [
     | Task Updates
     |--------------------------------------------------------------------------
     |
-    | A task's update waits for a pause of this many minutes in the chat, up
-    | to `max_announce_waits` times, before it is posted anyway.
+    | A check-in's update waits for a pause of this many minutes in the chat,
+    | up to `max_announce_waits` times, before it is posted anyway. Other tasks
+    | post theirs at once.
     |
     */
 
@@ -206,7 +220,7 @@ return [
     | Announcement Waits
     |--------------------------------------------------------------------------
     |
-    | How many times a task's update waits for a pause in the chat before it
+    | How many times a check-in's update waits for a pause in the chat before it
     | is posted.
     |
     */

@@ -23,6 +23,7 @@ use App\Models\Approvals\Approval;
 use App\Models\Auth\User;
 use App\Models\Channels\ChannelConversation;
 use App\Models\Channels\ChannelMessage;
+use App\Models\Orb\Rule;
 use App\Models\Orb\Thread;
 use App\Services\Channels\ChannelFiles;
 use App\Services\Channels\ChannelOutbox;
@@ -116,7 +117,7 @@ final readonly class OrbChannelDestination implements ChannelDestination, StopsR
         return $allowed ? null : 'You\'ve reached today\'s limit for texting Orb. Carry on in the app, or text again tomorrow.';
     }
 
-    /** Decide a card when the message is a press of its button, or a typed "allow" or "decline" for the latest card waiting that was sent here; get whether it was. */
+    /** Decide a card when the message is a press of its button, or a typed "allow", "always allow" or "decline" for the latest card waiting that was sent here; get whether it was. */
     private function decide(ChannelConversation $conversation, ChannelMessage $message, InboundMessage $inbound, User $user): bool
     {
         $pressed = ChannelCards::parseButton($inbound->buttonId);
@@ -147,11 +148,15 @@ final readonly class OrbChannelDestination implements ChannelDestination, StopsR
             return true;
         }
 
-        $allow = ($pressed[0] ?? $typed) === ChannelCards::ALLOW;
+        $choice = $pressed[0] ?? $typed;
 
         try {
-            $this->decisions->decide($approval, $user, $allow, channel: $conversation->account->kind->value);
-            $reply = ($allow ? 'Allowed once: ' : 'Declined: ').$approval->title;
+            $decided = $this->decisions->decide($approval, $user, $choice !== ChannelCards::DECLINE, remember: $choice === ChannelCards::ALWAYS, channel: $conversation->account->kind->value);
+            $reply = match (true) {
+                $choice === ChannelCards::DECLINE => "Declined: {$approval->title}",
+                $decided['rule'] instanceof Rule => "Allowed, and Orb won't ask next time: {$approval->title}",
+                default => trim("Allowed once: {$approval->title}\n{$decided['rule_error']}"),
+            };
         } catch (ApprovalClosed) {
             $reply = "That decision was already made: {$approval->title}";
         }
