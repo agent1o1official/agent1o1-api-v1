@@ -20,6 +20,8 @@ use App\Services\Runtime\TurnFiles;
 /** When a deployed agent finishes a turn, send its reply and the files it made to the customer; a failed turn sends the fallback message. */
 final readonly class AnswerCustomer
 {
+    private const string STEP_LIMIT_NOTE = '_I ran out of steps before finishing. Reply "continue" to let me carry on._';
+
     public function __construct(private ReplyToCustomer $reply, private LiveReplies $live, private ChannelOutbox $outbox, private TurnFiles $files) {}
 
     /** Handle the event. */
@@ -61,12 +63,14 @@ final readonly class AnswerCustomer
         }
     }
 
-    /** Get the reply without its source numbers, which a chat app has nothing to show for. */
+    /** Get the reply without its source numbers, which a chat app has nothing to show for, and with how to carry on when it ran out of steps. */
     private function answer(Turn $turn): string
     {
         $message = Message::query()->find($turn->reply_message_id);
         $text = $message->content ?? '';
 
-        return ($message->citations ?? []) === [] ? $text : (string) preg_replace('/ ?(?:\[\d+\])+/', '', $text);
+        $text = ($message->citations ?? []) === [] ? $text : (string) preg_replace('/ ?(?:\[\d+\])+/', '', $text);
+
+        return $message?->reachedStepLimit() === true ? trim($text."\n\n".self::STEP_LIMIT_NOTE) : $text;
     }
 }

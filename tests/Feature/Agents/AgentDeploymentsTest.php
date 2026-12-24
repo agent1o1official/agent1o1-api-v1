@@ -14,6 +14,7 @@ use App\Models\Workspaces\Workspace;
 use App\Services\Channels\ChannelManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Passport\Passport;
 use Tests\Fakes\FakeChannelDriver;
 
@@ -145,4 +146,16 @@ it('holds a deployment with no limit of its own to the channel\'s platform defau
     ($this->customer)('m2', 'Still there?');
 
     expect(array_column($this->driver->sent, 'text'))->toBe(['Sure.', 'We are closed for now.']);
+});
+
+it('tells a customer how to carry on when the answer ran out of steps', function (): void {
+    config()->set('runtime.max_steps', 1);
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/versions")->assertCreated();
+    $this->postJson("{$this->api}/agents/{$this->agent->id}/deployments", ['channel_account_id' => $this->account->id])->assertCreated();
+    RuntimeAgent::fake([new ToolCall('call_1', 'unknown_tool', [])]);
+
+    ($this->customer)('m1', 'How fast do you ship?');
+
+    expect(array_column($this->driver->sent, 'text'))->toHaveCount(1)
+        ->and($this->driver->sent[0]['text'])->toContain('Reply "continue"');
 });
