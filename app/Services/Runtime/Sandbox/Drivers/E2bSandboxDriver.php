@@ -33,7 +33,7 @@ final class E2bSandboxDriver implements SandboxDriver
      */
     public function create(int $idleSeconds): array
     {
-        $response = $this->api()->post('/sandboxes', ['templateID' => config()->string('runtime.sandbox.e2b.template'), 'timeout' => $idleSeconds]);
+        $response = $this->api()->post('/sandboxes', ['templateID' => config()->string('runtime.sandbox.e2b.template'), 'timeout' => $idleSeconds, ...$this->network()]);
         $this->ensureOk($response, 'start');
         $token = $response->json('envdAccessToken');
 
@@ -96,6 +96,20 @@ final class E2bSandboxDriver implements SandboxDriver
     public function keepAlive(string $id, int $idleSeconds): void
     {
         $this->ensureAlive($this->api()->post("/sandboxes/{$id}/timeout", ['timeout' => $idleSeconds]));
+    }
+
+    /**
+     * Get the settings that keep a computer off the internet, but for the hosts it may reach.
+     *
+     * Code runs without asking anyone, so an open connection would let a planted instruction send private data out.
+     *
+     * @return array<string, mixed>
+     */
+    private function network(): array
+    {
+        $hosts = Cast::strings(config()->array('runtime.sandbox.allowed_hosts'));
+
+        return $hosts === [] ? ['allow_internet_access' => false] : ['network' => ['allowOut' => $hosts, 'denyOut' => ['0.0.0.0/0']]];
     }
 
     /** Get the API client. */

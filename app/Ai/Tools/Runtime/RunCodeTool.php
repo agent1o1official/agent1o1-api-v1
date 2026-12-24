@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ai\Tools\Runtime;
 
 use App\Models\Runtime\Turn;
+use App\Services\Integrations\Nodes\Cast;
 use App\Services\Runtime\Sandbox\Sandboxes;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
@@ -30,7 +31,10 @@ final readonly class RunCodeTool implements Tool
     /** Get the description of the tool's purpose. */
     public function description(): string
     {
-        return 'Runs code on your own cloud computer for this conversation (Linux, internet access, Python with pandas, numpy and matplotlib). Use it for calculations, data analysis, charts, converting files or anything easier in code. Files under /home/user and Python variables stay between runs while the computer is in use. Print what you need to see.';
+        $hosts = Cast::strings(config()->array('runtime.sandbox.allowed_hosts'));
+        $internet = $hosts === [] ? 'no internet access, so nothing can be downloaded or installed' : 'internet access only to '.implode(', ', $hosts);
+
+        return "Runs code on your own cloud computer for this conversation (Linux, {$internet}, Python with pandas, numpy and matplotlib). Use it for calculations, data analysis, charts, converting files or anything easier in code. Files under /home/user and Python variables stay between runs while the computer is in use. Print what you need to see.";
     }
 
     /** Execute the tool. */

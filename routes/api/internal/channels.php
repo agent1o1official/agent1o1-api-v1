@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Internal\V1\Channels\ChannelAvailabilityController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelConversationController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelCredentialsController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelIdentityController;
+use App\Http\Controllers\Api\Internal\V1\Channels\ChannelInstallCompletionController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelInterestController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelLinkCodeController;
 use App\Http\Controllers\Api\Internal\V1\Channels\ChannelPlaceController;
@@ -57,6 +58,19 @@ Route::prefix('workspaces/{workspace}/channels')->whereUuid('workspace')->middle
     Route::get('accounts/{account}/conversations', [ChannelConversationController::class, 'index'])->whereUuid('account')->name('conversations.index');
     Route::get('accounts/{account}/conversations/{conversation}', [ChannelConversationController::class, 'show'])->whereUuid(['account', 'conversation'])->name('conversations.show');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Finishing an Install
+|--------------------------------------------------------------------------
+|
+| Finishing a Slack or Discord install, signed in as the member who
+| started it. Not workspace-scoped: the `state` says which workspace it
+| belongs to.
+|
+*/
+
+Route::post('channels/install/complete', [ChannelInstallCompletionController::class, 'store'])->middleware(['auth:api', 'throttle:60,1'])->name('channels.install.complete');
 
 /*
 |--------------------------------------------------------------------------

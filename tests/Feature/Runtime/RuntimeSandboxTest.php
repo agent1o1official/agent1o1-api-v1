@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\Runtime\RuntimeAgent;
+use App\Ai\Tools\Runtime\RunCodeTool;
 use App\Enums\Runtime\TurnStatus;
 use App\Models\Ai\ModelCatalog;
 use App\Models\Artifacts\Artifact;
@@ -10,6 +11,7 @@ use App\Models\Billing\CreditTransaction;
 use App\Models\Runtime\Sandbox;
 use App\Models\Runtime\Session;
 use App\Models\Runtime\ToolCall;
+use App\Models\Runtime\Turn;
 use App\Models\Workspaces\Workspace;
 use App\Services\Runtime\Browser\BrowserManager;
 use App\Services\Runtime\Devices\DeviceManager;
@@ -121,3 +123,16 @@ it('offers code running only with a driver on and a host that allows it, and kee
         ->and(resolve(BrowserManager::class)->current()->isAvailable())->toBeFalse()
         ->and(resolve(DeviceManager::class)->current()->isAvailable())->toBeFalse();
 });
+
+it('keeps the computer off the internet, but for the hosts it may reach', function (string $hosts, array $network, string $told): void {
+    config()->set('runtime.sandbox.allowed_hosts', $hosts === '' ? [] : explode(',', $hosts));
+    Http::fake(['api.e2b.dev/sandboxes' => Http::response(['sandboxID' => 'sbx1'])]);
+
+    resolve(SandboxManager::class)->current()->create(900);
+
+    Http::assertSent(fn (HttpRequest $request): bool => array_diff_key($request->data(), ['templateID' => true, 'timeout' => true]) === $network);
+    expect(new RunCodeTool(new Turn)->description())->toContain($told);
+})->with([
+    'none by default' => ['', ['allow_internet_access' => false], 'no internet access'],
+    'allowed hosts' => ['pypi.org,files.pythonhosted.org', ['network' => ['allowOut' => ['pypi.org', 'files.pythonhosted.org'], 'denyOut' => ['0.0.0.0/0']]], 'internet access only to pypi.org, files.pythonhosted.org'],
+]);

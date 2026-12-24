@@ -4,58 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Webhooks\Channels;
 
-use App\Actions\Channels\InstallSlackApp;
-use App\Exceptions\Channels\ChannelConnectFailed;
+use App\Data\Channels\PendingChannelInstall;
+use App\Enums\Channels\ChannelKind;
 use App\Http\Controllers\Controller;
-use App\Models\Auth\User;
-use App\Models\Workspaces\Workspace;
+use App\Services\Channels\ChannelInstalls;
 use App\Services\Integrations\Nodes\Cast;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 
-/** Finish installing the platform Slack app, then send the member back to the app with the outcome. */
+/**
+ * Send whoever comes back from Slack's consent screen to the app, which finishes the install signed in.
+ *
+ * Nothing is installed here: this request doesn't say who is making it, and the link may have been sent to someone else.
+ */
 final class SlackOAuthController extends Controller
 {
     /** Handle Slack's redirect. */
-    public function __invoke(Request $request, InstallSlackApp $install): RedirectResponse
+    public function __invoke(Request $request, ChannelInstalls $installs): RedirectResponse
     {
-        try {
-            $state = Crypt::decrypt(Cast::string($request->query('state')));
-        } catch (DecryptException) {
-            abort(400, 'Invalid install link.');
-        }
+        $state = Cast::string($request->query('state'));
+        $code = Cast::string($request->query('code'));
+        $pending = $installs->find($state);
+        abort_if(! $pending instanceof PendingChannelInstall || $pending->kind !== ChannelKind::Slack, 400, 'This install link has expired. Start again from the app.');
 
-        abort_if(! is_array($state) || Cast::int($state['expires'] ?? 0) < time(), 400, 'This install link has expired. Start again from the app.');
+        $path = $code !== ''
+            ? '/oauth/channel-complete?'.http_build_query(['state' => $state, 'code' => $code])
+            : $pending->returnPath('cancelled');
 
-        $workspace = Workspace::query()->find(Cast::string($state['workspace_id'] ?? null));
-        $user = User::query()->find(Cast::string($state['user_id'] ?? null));
-        $back = $this->back($state, $workspace);
-
-        if (! $workspace instanceof Workspace || ! $user instanceof User || ! $request->filled('code')) {
-            return redirect()->away($back.'slack=cancelled');
-        }
-
-        try {
-            $install->handle($workspace, $user, $request->string('code')->toString(), route('hooks.channels.slack-oauth'));
-        } catch (ChannelConnectFailed $exception) {
-            return redirect()->away($back.'slack='.(str_contains($exception->getMessage(), 'another workspace') ? 'taken' : 'failed'));
-        }
-
-        return redirect()->away($back.'slack=connected');
-    }
-
-    /**
-     * Get where to send the member back, ready for the outcome to be added: the app path the install started from, or the channel settings.
-     *
-     * @param  array<array-key, mixed>  $state
-     */
-    private function back(array $state, ?Workspace $workspace): string
-    {
-        $path = Cast::string($state['return_to'] ?? null);
-        $path = preg_match('#^/(?![/\\\\])[^\\\\]*$#', $path) === 1 ? $path : "/{$workspace?->id}/settings/channels";
-
-        return config()->string('app.frontend_url').$path.(str_contains($path, '?') ? '&' : '?');
+        return redirect()->away(config()->string('app.frontend_url').$path);
     }
 }
