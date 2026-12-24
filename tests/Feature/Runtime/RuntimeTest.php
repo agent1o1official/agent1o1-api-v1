@@ -162,3 +162,18 @@ it('keeps a settled turn settled when something listening for its end fails', fu
     expect($turn->status)->toBe(TurnStatus::Completed)
         ->and($turn->replyMessage->content)->toBe('Hi there.');
 });
+
+it('marks a reply cut off by the step limit, and lets the person carry on', function (): void {
+    config()->set('runtime.max_steps', 1);
+    RuntimeAgent::fake([new ToolCall('call_1', 'echo', ['text' => 'hi']), 'All done.']);
+
+    $cutOff = resolve(TurnLoop::class)->send($this->session, 'Say hi, then sum it up');
+    $finished = resolve(TurnLoop::class)->send($this->session, 'Continue where you left off.');
+
+    expect($cutOff->status)->toBe(TurnStatus::Completed)
+        ->and($cutOff->replyMessage->reachedStepLimit())->toBeTrue()
+        ->and($finished->replyMessage->content)->toBe('All done.');
+    $this->getJson("{$this->base}/sessions/{$this->session->id}")->assertOk()
+        ->assertJsonPath('data.session.messages.1.step_limit', true)
+        ->assertJsonPath('data.session.messages.3.step_limit', false);
+});

@@ -150,3 +150,23 @@ it('stops the sub-agents when the person stops the turn that holds the session',
     expect($childTurn->refresh()->status)->toBe(TurnStatus::Cancelled)
         ->and($task->refresh()->status)->toBe(SubagentTaskStatus::Failed);
 });
+
+it('tells the parent when a sub-agent ran out of steps, and links to the sub-agent\'s own session', function (): void {
+    config()->set('runtime.max_steps', 2);
+    RuntimeAgent::fake([
+        new ToolCallData('call_1', 'invoke_subagent', ['agent' => 'researcher', 'task' => 'Echo hi, then sum it up']),
+        new ToolCallData('call_2', 'echo', ['text' => 'hi']),
+        new ToolCallData('call_3', 'echo', ['text' => 'hi again']),
+        'I asked the researcher.',
+    ]);
+    resolve(TurnLoop::class)->send($this->session, 'Delegate it.');
+
+    $task = SubagentTask::query()->sole();
+    expect($task->status)->toBe(SubagentTaskStatus::Completed)
+        ->and($task->result)->toContain('reached its step limit');
+
+    Passport::actingAs($this->workspace->owner);
+    $runtime = "/api/v1/workspaces/{$this->workspace->id}/runtime/sessions";
+    $sessionId = $this->getJson("{$runtime}/{$this->session->id}/subagent-tasks")->assertOk()->json('data.tasks.0.session_id');
+    $this->getJson("{$runtime}/{$sessionId}")->assertOk()->assertJsonPath('data.session.messages.0.content', 'Echo hi, then sum it up');
+});

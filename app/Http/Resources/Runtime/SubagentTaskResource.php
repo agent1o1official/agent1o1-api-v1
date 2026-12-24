@@ -27,6 +27,7 @@ final class SubagentTaskResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'session_id' => $this->session_id,
             'target' => $this->target,
             'task' => $this->task,
             'status' => $this->status->value,

@@ -15,6 +15,7 @@ use App\Enums\Approvals\ApprovalRecommendation;
 use App\Enums\Integrations\ActionEffect;
 use App\Enums\Runtime\Screening;
 use App\Enums\Runtime\ToolCallStatus;
+use App\Models\Runs\Run;
 use App\Models\Runtime\ToolCall;
 use App\Models\Runtime\Turn;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -91,6 +92,7 @@ final readonly class GuardedTool implements Tool
             title: $preview->title,
             summary: $preview->summary,
             subject: $call,
+            run: $this->turn->run_id === null ? null : Run::query()->find($this->turn->run_id),
             dedupeKey: "runtime_tool_call:{$call->id}",
             destination: $preview->destination,
             recipients: $preview->recipients,

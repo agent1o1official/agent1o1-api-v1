@@ -23,6 +23,7 @@ final class InviteMemberRequest extends FormRequest
         return [
             'email' => ['required', 'email', 'max:255'],
             'role' => ['required', Rule::enum(Role::class)->only(Role::assignable())],
+            'personal_note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

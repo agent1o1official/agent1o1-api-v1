@@ -102,7 +102,7 @@ final readonly class Onboarding
      * @throws OnboardingRefused
      * @throws AuthorizationException when the member may not invite people to the workspace
      */
-    public function inviteTeam(User $user, array $emails, Role $role): array
+    public function inviteTeam(User $user, array $emails, Role $role, ?string $note = null): array
     {
         $workspace = $this->workspace($user) ?? throw new OnboardingRefused('Create a workspace before inviting your team.');
 
@@ -111,7 +111,7 @@ final readonly class Onboarding
         }
 
         foreach ($emails as $email) {
-            $this->invite->handle($workspace, $email, $role, $user);
+            $this->invite->handle($workspace, $email, $role, $user, $note);
         }
 
         $this->advancePast($user, OnboardingStep::InviteTeam);

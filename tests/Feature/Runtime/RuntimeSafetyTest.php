@@ -116,7 +116,8 @@ it('settles the run a paused turn was started for when the member moves on', fun
     RuntimeAgent::fake([new ToolCallData('call_1', 'send_note', ['to' => 'sam@example.com']), 'Waiting.', 'Sure, something else.']);
     $run = Run::query()->create(['workspace_id' => $this->workspace->id, 'runnable_type' => Run::WORKFLOW_RUNNABLE, 'runnable_id' => (string) Str::uuid(), 'status' => RunStatus::Running, 'started_at' => now()]);
     resolve(TurnLoop::class)->send($this->session, 'Send Sam a note', $run->id);
-    expect($run->refresh()->status)->toBe(RunStatus::AwaitingApproval);
+    expect($run->refresh()->status)->toBe(RunStatus::AwaitingApproval)
+        ->and(Approval::query()->sole()->run_id)->toBe($run->id);
 
     resolve(TurnLoop::class)->send($this->session, 'Actually, forget it');
 

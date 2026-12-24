@@ -56,6 +56,15 @@ it('invites by email and lets the invited person join with the role', function (
     $this->postJson('/api/v1/workspaces/invitations/accept', ['token' => $token])->assertUnprocessable();
 });
 
+it('sends the inviter\'s note with the invitation', function (): void {
+    $workspace = Workspace::factory()->create();
+    Passport::actingAs($workspace->owner);
+
+    $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", ['email' => 'ada@example.com', 'role' => 'editor', 'personal_note' => 'Jump in when you have a minute.'])->assertCreated();
+
+    Notification::assertSentOnDemand(InvitedToWorkspace::class, fn (InvitedToWorkspace $notification): bool => $notification->note === 'Jump in when you have a minute.');
+});
+
 it('stores only a hash of the invitation token', function (): void {
     $workspace = Workspace::factory()->create();
     $token = inviteAndGetToken($workspace, 'ada@example.com');

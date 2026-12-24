@@ -39,9 +39,11 @@ use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\Error as StreamError;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
+use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
@@ -110,7 +112,7 @@ final readonly class TurnRunner
                 fn () => $this->creditGate->assertCanSpend($session->workspace),
             );
 
-            [$text, $cancelled, $calls, $results, $reasoning] = $outcome->result;
+            [$text, $cancelled, $calls, $results, $reasoning, $cutOff] = $outcome->result;
             $turn->forceFill(['credits' => $turn->credits + $outcome->credits, 'usage' => $this->addUsage($turn->usage ?? [], $outcome->usage->toArray())])->save();
 
             if (! $cancelled && $agent->ranOutOfTime()) {
@@ -119,7 +121,7 @@ final readonly class TurnRunner
                 return;
             }
 
-            $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results, $reasoning);
+            $this->settle($turn, $text, $cancelled ? TurnStatus::Cancelled : TurnStatus::Completed, $calls, $results, $reasoning, $cutOff);
         } catch (Throwable $exception) {
             if (! $exception instanceof InsufficientCredits && ! $exception instanceof CostLimitReached && ! $exception instanceof ModelUnavailable && ! $exception instanceof WorkspaceSuspended) {
                 report($exception);
@@ -155,7 +157,7 @@ final readonly class TurnRunner
      *
      * @param  array<string, string>  $providers
      *
-     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string}
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string, 5: bool}
      */
     private function answer(Turn $turn, SessionHost $host, RuntimeAgent $agent, array $providers): array
     {
@@ -228,9 +230,9 @@ final readonly class TurnRunner
     }
 
     /**
-     * Pull the stream to its end, relaying text and the model's reasoning in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled.
+     * Pull the stream to its end, relaying text and the model's reasoning in chunks and tool activity, and logging each tool call; stop pulling when the turn is cancelled. The last value tells whether the model still wanted to call tools when its steps ran out.
      *
-     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string}
+     * @return array{0: string, 1: bool, 2: list<array<mixed>>, 3: list<array<mixed>>, 4: string, 5: bool}
      */
     private function consume(Turn $turn, SessionHost $host, StreamableAgentResponse $stream): array
     {
@@ -240,6 +242,7 @@ final readonly class TurnRunner
         $reasoned = '';
         $calls = [];
         $results = [];
+        $cutOff = false;
         $checked = microtime(true);
         $chunk = config()->integer('runtime.chunk_bytes');
 
@@ -275,6 +278,8 @@ final readonly class TurnRunner
                 $output = $event->error ?? (is_scalar($event->toolResult->result) ? (string) $event->toolResult->result : json_encode($event->toolResult->result));
                 $turn->toolCalls()->where('tool_call_id', $event->toolResult->id)->where('status', ToolCallStatus::Running)->update(['result' => $output, 'status' => $event->successful ? ToolCallStatus::Succeeded : ToolCallStatus::Failed, 'finished_at' => now(), 'updated_at' => now()]);
                 $this->show(new TurnActivity($turn, $host, 'tool-finished', ['tool_call_id' => $event->toolResult->id, 'name' => $event->toolResult->name, 'successful' => $event->successful]));
+            } elseif ($event instanceof StreamEnd) {
+                $cutOff = $event->reason === FinishReason::ToolCalls->value;
             } elseif ($event instanceof StreamError && ! $event->recoverable) {
                 throw new RuntimeException("Provider stream error: {$event->message}");
             }
@@ -286,7 +291,7 @@ final readonly class TurnRunner
                 if ($turn->isCancelRequested()) {
                     $this->flush($turn, $host, $buffer);
 
-                    return [$text, true, $calls, $results, $reasoned];
+                    return [$text, true, $calls, $results, $reasoned, false];
                 }
             }
         }
@@ -295,7 +300,7 @@ final readonly class TurnRunner
 
         $this->flushReasoning($turn, $host, $reasoning);
 
-        return [$text, $turn->isCancelRequested(), $calls, $results, $reasoned];
+        return [$text, $turn->isCancelRequested(), $calls, $results, $reasoned, $cutOff];
     }
 
     /** Broadcast a step of the turn, numbered and kept a while for apps that reconnect. */
@@ -342,9 +347,13 @@ final readonly class TurnRunner
      * @param  list<array<mixed>>  $calls
      * @param  list<array<mixed>>  $results
      */
-    private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = [], string $reasoning = ''): void
+    private function settle(Turn $turn, string $text, TurnStatus $status, array $calls = [], array $results = [], string $reasoning = '', bool $cutOff = false): void
     {
         [$text, $citations] = $this->citations->number($turn->session, $text, $results);
+
+        if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $this->holdsCalls($turn)) {
+            $status = TurnStatus::AwaitingApproval;
+        }
 
         $reply = trim($text) === '' && $calls === [] ? null : $turn->session->messages()->create([
             'turn_id' => $turn->id,
@@ -354,12 +363,8 @@ final readonly class TurnRunner
             'tool_results' => $results ?: null,
             'usage' => $turn->usage,
             'citations' => $citations ?: null,
-            'meta' => $this->reasoningMeta($reasoning),
+            'meta' => [...$this->reasoningMeta($reasoning) ?? [], ...($cutOff && $status === TurnStatus::Completed ? ['step_limit' => true] : [])] ?: null,
         ]);
-
-        if ($status === TurnStatus::Completed && ! $this->hosts->for($turn->session) instanceof DecidesInBackground && $this->holdsCalls($turn)) {
-            $status = TurnStatus::AwaitingApproval;
-        }
 
         if ($status === TurnStatus::Cancelled) {
             $this->withdrawUnlessBackground($turn, 'The person stopped it.');
