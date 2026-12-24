@@ -136,6 +136,9 @@ return [
     | off. A conversation's computer is deleted after `idle_seconds` idle, and
     | `run_timeout_seconds` and `max_output_chars` bound one run.
     |
+    | Code runs without approval, so it has no internet access but for the
+    | `allowed_hosts`. List only hosts nobody could receive private data at.
+    |
     */
 
     'sandbox' => [
@@ -144,6 +147,7 @@ return [
         'run_timeout_seconds' => 240,
         'max_output_chars' => 20000,
         'credits_per_minute' => 2,
+        'allowed_hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('RUNTIME_SANDBOX_ALLOWED_HOSTS', ''))))),
         'e2b' => [
             'api_key' => env('E2B_API_KEY'),
             'api_url' => env('E2B_API_URL', 'https://api.e2b.dev'),
