@@ -30,12 +30,12 @@ final readonly class InviteMember
     ) {}
 
     /**
-     * Save the invitation and email its link; only the token's hash is kept.
+     * Save the invitation and email its link; only the token's hash is kept. The inviter's note goes in the email and isn't saved.
      *
      * @throws ValidationException
      * @throws PlanLimitExceeded
      */
-    public function handle(Workspace $workspace, string $email, Role $role, User $inviter): WorkspaceInvitation
+    public function handle(Workspace $workspace, string $email, Role $role, User $inviter, ?string $note = null): WorkspaceInvitation
     {
         $email = User::normalizeEmail($email);
 
@@ -77,6 +77,7 @@ final readonly class InviteMember
             $workspace->name,
             $inviter->name,
             config()->string('app.frontend_url').'/invitations/accept?'.http_build_query(['token' => $token]),
+            $note,
         ));
 
         $this->sendNotification->handle($workspace->ownersAndAdmins($inviter), new MemberInvited($workspace, $inviter->name, $email, $role->value));

@@ -41,6 +41,7 @@ final class InvitationController extends Controller
             $request->string('email')->toString(),
             $request->enum('role', Role::class) ?? Role::Viewer,
             $user,
+            $request->string('personal_note')->trim()->toString() ?: null,
         );
 
         return ApiResponse::created(['invitation' => InvitationResource::make($invitation)], 'Invitation sent successfully.');

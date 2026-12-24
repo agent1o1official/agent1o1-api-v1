@@ -7,7 +7,9 @@ use App\Models\Auth\User;
 use App\Models\Billing\Plan;
 use App\Models\Workspaces\WorkspaceInvitation;
 use App\Notifications\Auth\FinishOnboarding;
+use App\Notifications\Workspaces\InvitedToWorkspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Passport\Passport;
@@ -76,4 +78,18 @@ it('does not count the plan as chosen when a later step is skipped first', funct
 
     $this->postJson('/api/v1/onboarding/plan', ['plan' => 'free'])->assertOk()->assertJsonPath('data.current_step', 'connect_ai');
     $this->postJson('/api/v1/onboarding/complete')->assertOk()->assertJsonPath('data.completed', true);
+});
+
+it('sends the personal note with the invitations, as plain text', function (): void {
+    Notification::fake();
+    $this->postJson('/api/v1/workspaces', ['name' => 'Acme'])->assertCreated();
+    $this->postJson('/api/v1/onboarding/invite-team', ['emails' => ['sam@acme.test'], 'personal_note' => str_repeat('a', 1001)])->assertUnprocessable();
+
+    $this->postJson('/api/v1/onboarding/invite-team', ['emails' => ['sam@acme.test'], 'personal_note' => "Join us!\n\n[Click](https://evil.test) <b>now</b>"])->assertOk();
+
+    Notification::assertSentOnDemand(InvitedToWorkspace::class, function (InvitedToWorkspace $notification): bool {
+        $html = (string) $notification->toMail(new AnonymousNotifiable)->render();
+
+        return str_contains($html, 'Join us!') && str_contains($html, '[Click](https://evil.test) &lt;b&gt;now&lt;/b&gt;') && ! str_contains($html, 'href="https://evil.test"');
+    });
 });
